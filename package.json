@@ -1,7 +1,7 @@
 {
   "name": "hummingbird-browser",
   "productName": "Hummingbird Browser",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "A browser that is just a floating bar.",
   "author": "Firas",
   "private": true,

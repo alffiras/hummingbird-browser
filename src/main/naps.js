@@ -4,6 +4,7 @@
 const { isWeb } = require('./address');
 
 const LAST = 5 * 60000; // the page that was left most recently, which is likely wanted again
+const AWAY = 2 * 60000; // the same page when the whole window is minimised or put away
 const OTHERS = 90000;
 const CLOSED = 60000; // the empty window behind the bar
 
@@ -11,14 +12,35 @@ class Naps {
   constructor(B) {
     this.B = B;
     this.kept = new Map(); // page id -> what is needed to bring it back; only ever in memory
-    setInterval(() => this.round(), 10000);
+    this.bar = null; // the bar's own page, through which background workers are reached
+    this.stale = false; // a page went, and may have left its worker behind
+    B.on('page-gone', () => this.gone());
+    B.on('page-left', () => this.gone());
+    setInterval(() => { this.round(); if (this.stale) this.gone(); }, 10000);
+  }
+
+  /** A site's background worker lives on after its last page and holds the whole process, 220 MB for YouTube. It is stopped
+      shortly after; the browser starts it again whenever the site needs it, for a message too. */
+  gone() { this.stale = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.sweep().catch(() => {}), 1500); }
+
+  async sweep() {
+    const { B, bar } = this, open = [...B.live.values()].map((r) => r.wc).concat([...B.windows].map((w) => w.webContents)).filter((wc) => !wc.isDestroyed());
+    if (!bar || bar.isDestroyed() || bar.debugger.isAttached() || B.loads || open.some((wc) => wc.isLoading())) return; // a worker may be at work for these; the next round tries again
+    this.stale = false;
+    const used = new Set(open.flatMap((wc) => wc.mainFrame.framesInSubtree.map((f) => f.origin))), idle = Object.entries(bar.session.serviceWorkers.getAllRunning()).filter(([, w]) => !used.has(new URL(w.scriptUrl).origin));
+    if (!idle.length) return;
+    bar.debugger.attach();
+    try {
+      await bar.debugger.sendCommand('ServiceWorker.enable');
+      for (const [versionId] of idle) await bar.debugger.sendCommand('ServiceWorker.stopWorker', { versionId });
+    } finally { bar.debugger.detach(); }
   }
 
   round(now = Date.now()) {
     const { B } = this;
     for (const [id, r] of B.live) if (!r.seen || B.onScreen(id)) r.seen = now;
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
-    away.forEach(([id, r], i) => { if (now - r.seen >= (i ? OTHERS : LAST)) this.sleep(id).catch(() => {}); });
+    away.forEach(([id, r], i) => { if (now - r.seen >= (i ? OTHERS : B.window.visible ? LAST : AWAY)) this.sleep(id).catch(() => {}); });
     if (!B.live.size && !B.window.visible && now - (B.window.left || now) >= CLOSED) B.window.drop();
   }
 
@@ -56,6 +78,7 @@ class Naps {
           B.window.win?.contentView.removeChildView(run.view);
           if (B.window.visible && B.room().panes.includes(id)) B.present(false);
           B.changed();
+          this.gone();
         }
         done(true);
       };

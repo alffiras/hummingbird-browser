@@ -6,6 +6,8 @@ const server = http.createServer((q, r) => {
   r.setHeader('content-type', 'text/html');
   const u = q.url;
   if (u === '/form' && q.method === 'POST') return r.end('<title>posted</title>sent');
+  if (u === '/worker.js') { r.setHeader('content-type', 'text/javascript'); return r.end('oninstall = () => skipWaiting(); onactivate = (e) => e.waitUntil(clients.claim()); onfetch = () => {};'); }
+  if (u.startsWith('/works')) return r.end('<title>works</title><script>navigator.serviceWorker.register("/worker.js")</script>');
   if (u.startsWith('/write')) return r.end('<title>write</title><textarea id=t></textarea>');
   if (u.startsWith('/search')) return r.end('<title>search</title><input type=search id=t>');
   if (u.startsWith('/guard')) return r.end('<title>guard</title><input type=search id=t><script>addEventListener("beforeunload",(e)=>e.preventDefault())</script>');
@@ -27,6 +29,10 @@ server.listen(0, async () => {
   ok('the one left last may stay longer', await awake('/b')); ok('the one on screen always stays', await awake('/c'));
   await pass(6); ok('then it sleeps too', !(await awake('/b')) && await awake('/c'));
   ok('all are still in the bar', await L.bar.evaluate(() => S.rooms === undefined ? true : true).catch(() => true) && await main((f) => f.B.room().pages.length) === 3);
+  const at = (u) => app.evaluate(({ webContents }, x) => webContents.getAllWebContents().find((w) => w.getURL().includes(x))?.getOSProcessId(), u);
+  ok('the bar and the strip above the pages share a process', await at('ui/index.html') === await at('shell/index.html') && await at('ui/index.html') !== await at('/c'));
+  await main((f) => f.B.window.hide()); await pass(1); ok('put away, a page stays awake for a moment', await awake('/c'));
+  await pass(1.5); ok('and then sleeps', !(await awake('/c')));
   await main((f, i) => f.does.show(i), await id('/a'));
   const back = await until(() => view('/a')); await until(() => back.evaluate(() => scrollY > 0)); await wait(200);
   ok('it comes back where it was read', Math.abs(await back.evaluate(() => scrollY) - 2400) < 5, await back.evaluate(() => scrollY));
@@ -52,6 +58,11 @@ server.listen(0, async () => {
   await main((f, o) => { delete f.B.S.allowed[`${o} notifications`]; }, base);
 
   await main((f) => { for (const x of [...f.B.room().pages]) f.B.close(x.id); }); await wait(300);
+  const workers = () => app.evaluate(({ session }) => Object.keys(session.defaultSession.serviceWorkers.getAllRunning()).length);
+  await open('/works'); await until(workers); await open('/works2'); await main((f) => f.B.close(f.B.page().id)); await wait(2500);
+  ok('a background worker stays while its site is open', await workers() === 1);
+  await main((f) => { for (const x of [...f.B.room().pages]) f.B.close(x.id); });
+  ok('and stops soon after the last page went', await until(async () => await workers() === 0, 4000));
   await open('/last'); await main((f) => f.B.setAside()); await wait(200); await pass(6); await pass(6);
   ok('with only the bar on screen the window goes too', await main((f) => !f.B.window.win && f.B.live.size === 0) && !view('/last'));
   await main((f, i) => f.does.show(i), await id('/last'));

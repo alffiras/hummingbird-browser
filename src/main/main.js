@@ -19,7 +19,9 @@ if (!app.isPackaged && process.env.HUMMINGBIRD_DATA) app.setPath('userData', pro
 if (app.isPackaged) app.setPath('userData', moved(path.join(app.getPath('appData'), 'Floating Bar'), app.getPath('userData')));
 /* A page's script memory grows by a third at a time instead of up to fourfold. In a page that makes and drops objects without
    pause this kept 100 to 140 MB instead of 270, for about a sixth more time spent tidying; ordinary scripts ran as fast. */
-app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=30 --max-semi-space-size=8');
+if (!app.commandLine.hasSwitch('js-flags')) app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=30 --max-semi-space-size=8');
+app.commandLine.appendSwitch('mse-video-buffer-size-limit-mb', '48'); // how much video a page may hold ready, instead of 150: well over 10 s of 4K, more than a minute of 1080p
+app.commandLine.appendSwitch('process-per-site'); // pages of one site share a process, and so do the bar and the strip above the pages; different sites stay apart
 app.commandLine.appendSwitch('hide-scrollbars'); // pages still scroll; the circle shows how far
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else app.whenReady().then(start);
@@ -112,8 +114,10 @@ function start() {
   const icons = new Icons(B, send);
   const tools = new Tools(B), suggest = new Suggest(B, icons);
   icons.tidy();
+  B.naps.bar = over.webContents;
   setRules(B, { ask, toast, bar: over.webContents });
-  over.webContents.once('did-finish-load', () => over.webContents.executeJavaScript('queryLocalFonts().then((l) => [...new Set(l.map((f) => f.family))])', true).then((l) => { S.fonts = l; shield.cover(l); B.save(); }).catch(() => {}));
+  /* Asking for every font takes the bar some 20 MB, so it is done once a week. */
+  if (!S.fonts?.length || !(Date.now() - S.fontsAt < 7 * 864e5)) over.webContents.once('did-finish-load', () => over.webContents.executeJavaScript('queryLocalFonts().then((l) => [...new Set(l.map((f) => f.family))])', true).then((l) => { S.fonts = l; S.fontsAt = Date.now(); shield.cover(l); B.save(); }).catch(() => {}));
   /* ---------- the private room: a session that is only in memory, and wiped when the room is left ---------- */
   const hidden = session.fromPartition('private');
   shield.guard(hidden, {});
