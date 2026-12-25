@@ -2,7 +2,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
 (async () => {
   const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`, data = fresh();
   const { app, bar, errors, main } = await launch(data);
-  ok('opens with only the bar', await main(({ B, over }) => over.isVisible() && !B.window.visible && !B.window.win));
+  ok('opens with only the bar', await until(() => main(({ over }) => over.isVisible())) && await main(({ B }) => !B.window.visible && !B.window.win)); // the very first start on a new computer takes a moment
   ok('no page buttons yet', await bar.evaluate(() => document.querySelectorAll('.pgb').length === 0 && !document.querySelector('[data-h]')));
   await bar.screenshot({ path: '/tmp/s1.png', omitBackground: true });
   await bar.keyboard.press('Control+r'); await bar.waitForSelector('#goin');
