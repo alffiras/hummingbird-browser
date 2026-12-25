@@ -12,5 +12,5 @@ if command -v makensis >/dev/null; then MAKE=makensis; else
   chmod +x "$MAKE"
   export NSISDIR="$NSIS"
 fi
-"$MAKE" -V2 -DVERSION="$VERSION" -DFROM="$PWD/dist/win-unpacked" -DOUT="$PWD/dist/Floating-Bar-Setup-$VERSION.exe" build/installer.nsi
+"$MAKE" -V2 -DVERSION="$VERSION" -DFROM="$PWD/dist/win-unpacked" -DOUT="$PWD/dist/Hummingbird-Browser-Setup-$VERSION.exe" build/installer.nsi
 ls -la dist

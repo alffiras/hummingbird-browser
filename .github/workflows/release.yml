@@ -53,4 +53,4 @@ jobs:
           git diff --cached --quiet || git commit -m "Version ${{ steps.next.outputs.version }}: newest engine"
           git push
           v="v${{ steps.next.outputs.version }}"
-          gh release create "$v" "dist/Floating-Bar-Setup-${v#v}.exe" --target "$(git rev-parse HEAD)" --title "Floating Bar ${v#v}" --notes "The browser installs this by itself."
+          gh release create "$v" "dist/Hummingbird-Browser-Setup-${v#v}.exe" --target "$(git rev-parse HEAD)" --title "Hummingbird Browser ${v#v}" --notes "The browser installs this by itself."

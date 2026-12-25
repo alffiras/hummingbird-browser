@@ -1,15 +1,16 @@
-; Installs Floating Bar for the person who runs it, without asking for administrator rights.
+; Installs Hummingbird Browser for the person who runs it, without asking for administrator rights.
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
-!define APP "Floating Bar"
-!define EXE "Floating Bar.exe"
+!define APP "Hummingbird Browser"
+!define EXE "Hummingbird Browser.exe"
+!define OLD "Floating Bar" ; its name up to version 1.5
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FloatingBar"
 Name "${APP}"
 OutFile "${OUT}"
 Icon "icon.ico"
 UninstallIcon "icon.ico"
-InstallDir "$LOCALAPPDATA\Programs\Floating Bar"
+InstallDir "$LOCALAPPDATA\Programs\Hummingbird Browser"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 AutoCloseWindow true
@@ -30,13 +31,15 @@ VIAddVersionKey "LegalCopyright" "Firas"
 
 !macro CloseApp
   nsExec::Exec 'taskkill /IM "${EXE}"' ; ask it to close first, so it can save
+  nsExec::Exec 'taskkill /IM "${OLD}.exe"'
   Sleep 1200
   nsExec::Exec 'taskkill /F /IM "${EXE}"'
+  nsExec::Exec 'taskkill /F /IM "${OLD}.exe"'
   Sleep 400
 !macroend
 
 Function .onInit ; two at once would trip over each other
-  System::Call 'kernel32::CreateMutex(p 0, i 0, t "FloatingBarSetup") p .r1 ?e'
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "HummingbirdBrowserSetup") p .r1 ?e'
   Pop $0
   StrCmp $0 183 0 +2
     Abort
@@ -78,6 +81,9 @@ Section
     Goto open
   placed:
   RMDir /r "$INSTDIR.old"
+  RMDir /r "$LOCALAPPDATA\Programs\${OLD}"
+  Delete "$DESKTOP\${OLD}.lnk"
+  Delete "$SMPROGRAMS\${OLD}.lnk"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\icon-${VERSION}.ico"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\icon-${VERSION}.ico"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
@@ -101,7 +107,7 @@ Section
   done:
 SectionEnd
 
-; Rooms, notes and sign-ins stay in %APPDATA%\Floating Bar, so installing again brings them back.
+; Rooms, notes and sign-ins stay in %APPDATA%\Hummingbird Browser, so installing again brings them back.
 Section "Uninstall"
   !insertmacro CloseApp
   Delete "$DESKTOP\${APP}.lnk"

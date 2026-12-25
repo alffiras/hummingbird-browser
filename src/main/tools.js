@@ -91,7 +91,7 @@ class Tools {
     const run = this.run();
     if (!run) return false;
     const night = this.B.S.night, code = run.reading
-      ? "document.getElementById('floating-bar-reader')?.remove(); document.documentElement.style.removeProperty('overflow'); true"
+      ? "document.getElementById('hummingbird-reader')?.remove(); document.documentElement.style.removeProperty('overflow'); true"
       : `${READABILITY};(${reader})(${night})`;
     const ok = await run.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]).catch(() => false);
     if (ok) { run.reading = !run.reading; this.B.changed(); }
@@ -134,7 +134,7 @@ function reader(night) {
   for (const el of doc.querySelectorAll('script,style,iframe,form,object,embed,link')) el.remove();
   for (const el of doc.querySelectorAll('*')) for (const a of [...el.attributes]) if (/^on|^style$|^class$/i.test(a.name)) el.removeAttribute(a.name);
   const host = document.createElement('div');
-  host.id = 'floating-bar-reader';
+  host.id = 'hummingbird-reader';
   const root = host.attachShadow({ mode: 'closed' }), css = new CSSStyleSheet();
   const [bg, ink, link] = night ? ['#141414', '#ececf2', '#9db7ff'] : ['#ffffff', '#1c1d22', '#1f4fd8'];
   css.replaceSync(`:host{all:initial;position:fixed;inset:0;z-index:2147483647;overflow:auto;background:${bg};color:${ink};color-scheme:${night ? 'dark' : 'light'}}

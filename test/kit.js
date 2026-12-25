@@ -4,8 +4,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, v, more = '') => { if (!v) bad++; console.log(`${v ? 'ok  ' : 'FAIL'} ${name}${v ? '' : ` ${JSON.stringify(more)}`}`); };
 async function launch(data) {
-  const env = { ...process.env, FLOATING_BAR_DATA: data };
-  const app = await _electron.launch({ colorScheme: 'no-override', executablePath: path.join(__dirname, '../node_modules/electron/dist/electron'), args: ['--no-sandbox', '--use-fake-device-for-media-stream', ...(process.env.FLOATING_BAR_RULES ? [`--host-resolver-rules=${process.env.FLOATING_BAR_RULES}`, '--no-proxy-server', '--ignore-certificate-errors'] : []), path.join(__dirname, '..')], env });
+  const env = { ...process.env, HUMMINGBIRD_DATA: data };
+  const app = await _electron.launch({ colorScheme: 'no-override', executablePath: path.join(__dirname, '../node_modules/electron/dist/electron'), args: ['--no-sandbox', '--use-fake-device-for-media-stream', ...(process.env.HUMMINGBIRD_RULES ? [`--host-resolver-rules=${process.env.HUMMINGBIRD_RULES}`, '--no-proxy-server', '--ignore-certificate-errors'] : []), path.join(__dirname, '..')], env });
   let bar;
   for (let i = 0; i < 100 && !bar; i++) { bar = app.windows().find((w) => w.url().endsWith('ui/index.html')); if (!bar) await wait(100); }
   const errors = [];
@@ -13,7 +13,7 @@ async function launch(data) {
   app.process().stderr.on('data', (d) => { const t = String(d); if (/Error:|Unhandled/.test(t) && !/dbus|ERROR:/.test(t)) errors.push(t.slice(0, 400)); });
   await bar.waitForSelector('#track .t');
   await wait(400);
-  const main = (f, a) => app.evaluate((_, [src, a_]) => (0, eval)(`(${src})`)(global.floatingBar, a_), [f.toString(), a]);
+  const main = (f, a) => app.evaluate((_, [src, a_]) => (0, eval)(`(${src})`)(global.hummingbird, a_), [f.toString(), a]);
   return { app, bar, errors, main, wait };
 }
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bar-'));

@@ -5,7 +5,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   const open = async (x) => { await main(({ B }, y) => { B.open(y); }, x); await until(() => main(({ B }, y) => B.page().url === y && !B.live.get(B.page().id).loading, x)); const p = await until(() => app.windows().filter((w) => w.url() === x).at(-1)); await wait(150); return p; };
   const text = (s) => bar.evaluate((q) => document.querySelector(q)?.textContent || '', s);
   const uni = await open(u('uni'));
-  ok('hides that it is Electron', !/Electron|floating/i.test(await uni.evaluate(() => navigator.userAgent)), await uni.evaluate(() => navigator.userAgent));
+  ok('hides that it is Electron', !/Electron|floating|hummingbird/i.test(await uni.evaluate(() => navigator.userAgent)), await uni.evaluate(() => navigator.userAgent));
   ok('the site sees nothing of the browser', await uni.evaluate(() => typeof require === 'undefined' && !window.bar && !window.shell && !window.process));
   // selection menu
   await uni.evaluate(() => getSelection().selectAllChildren(document.querySelector('#p')));
@@ -51,7 +51,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   // cookies
   const c = await open(u('video', '/cookie'));
   // reading
-  const art = await open(u('article')); await main(({ does }) => does.read()); ok('reading view', await until(() => main(({ B }) => B.live.get(B.page().id).reading)) && await art.evaluate(() => !!document.querySelector('#floating-bar-reader'))); await art.screenshot({ path: '/tmp/s9.png' }); await main(({ does }) => does.read()); ok('and back', await art.evaluate(() => !document.querySelector('#floating-bar-reader')));
+  const art = await open(u('article')); await main(({ does }) => does.read()); ok('reading view', await until(() => main(({ B }) => B.live.get(B.page().id).reading)) && await art.evaluate(() => !!document.querySelector('#hummingbird-reader'))); await art.screenshot({ path: '/tmp/s9.png' }); await main(({ does }) => does.read()); ok('and back', await art.evaluate(() => !document.querySelector('#hummingbird-reader')));
   // full screen
   await main(({ B }) => { const w = B.live.get(B.page().id).wc; return w.executeJavaScript('document.documentElement.requestFullscreen()', true); }); ok('full screen hides the bar', await until(() => bar.evaluate(() => document.querySelector('#app').style.display === 'none'))); await art.evaluate(() => document.exitFullscreen()); ok('and it returns', await until(() => bar.evaluate(() => document.querySelector('#app').style.display !== 'none')));
   // move the bar

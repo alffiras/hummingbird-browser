@@ -2,12 +2,13 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { launch, fresh, ok, until, wait, done } = require('./kit');
 const { Links, clean } = require('../src/main/links');
+const { moved } = require('../src/main/move');
 const { newer } = require('../src/main/version'), { choose } = require('../build/engine');
 const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(body).digest('hex');
 let release = { version: '99.0.0', digest: `sha256:${sum}` };
 const server = http.createServer((q, r) => {
   if (q.url.endsWith('.exe')) return r.end(body);
-  r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Floating-Bar-Setup-${release.version}.exe`, digest: release.digest, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
+  r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
 });
 server.listen(0, '127.0.0.1', async () => {
   ok('versions compare as numbers', newer('1.10.0', '1.9.3') && !newer('1.9.3', '1.9.3') && !newer('1.6.0', '2.0.0'));
@@ -21,7 +22,14 @@ server.listen(0, '127.0.0.1', async () => {
   ok('a new engine line waits three weeks', choose({ created: day(900), '45.0.0': day(80), '45.8.2': day(5), '45.9.0-beta.1': day(1), '46.0.0': day(9), '46.0.1': day(2) }, Date.now()) === '45.8.2');
   ok('then it is taken', choose({ '45.0.0': day(80), '45.8.2': day(5), '46.0.0': day(22), '46.1.0': day(1) }, Date.now()) === '46.1.0');
 
-  process.env.FLOATING_BAR_UPDATES = `http://127.0.0.1:${server.address().port}/latest`;
+  const at = fresh(), old = path.join(at, 'Floating Bar'), now = path.join(at, 'Hummingbird Browser');
+  ok('a new person starts in the new folder', moved(old, now) === now && !fs.existsSync(now));
+  fs.mkdirSync(old); fs.mkdirSync(now); fs.writeFileSync(path.join(old, 'browser.json'), '1');
+  ok('what the browser knew under its first name comes along', moved(old, now) === now && fs.readFileSync(path.join(now, 'browser.json'), 'utf8') === '1' && !fs.existsSync(old));
+  fs.mkdirSync(old); fs.writeFileSync(path.join(old, 'browser.json'), '2');
+  ok('and is never written over', moved(old, now) === now && fs.readFileSync(path.join(now, 'browser.json'), 'utf8') === '1');
+
+  process.env.HUMMINGBIRD_UPDATES = `http://127.0.0.1:${server.address().port}/latest`;
   const data = fresh();
   fs.writeFileSync(path.join(data, 'browser.json'), JSON.stringify({ version: '0.9.0' }));
   const { bar, main, app, errors } = await launch(data);

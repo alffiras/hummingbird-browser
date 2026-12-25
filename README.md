@@ -1,4 +1,4 @@
-# Floating Bar
+# Hummingbird Browser
 
 A Windows browser that is only a floating bar. Pages get a window when one is open, and it goes away with the last one.
 
@@ -10,7 +10,7 @@ A Windows browser that is only a floating bar. Pages get a window when one is op
 - `src/main/engines.js` lists the searches. Google unless `engine` in browser.json says `duck` or `brave`.
 - The Private room has its own session in memory. Leaving it closes its pages and wipes it; nothing in it reaches browser.json or history.json.
 - `src/main/update.js` keeps it new: it looks at this repository's releases every four hours, checks what it fetched against GitHub's checksum, and installs it on closing, on Restart, or while nobody is at the PC. `.github/workflows/release.yml` makes those releases: every day it takes the newest Electron (`build/engine.js`), runs all tests, and releases only when they pass. To release a change of your own, raise the version in `package.json` and push.
-- What it remembers is in `%APPDATA%\Floating Bar`.
+- What it remembers is in `%APPDATA%\Hummingbird Browser` (`Floating Bar` until 1.5, moved at the first start).
 
 ## Work on it
 
@@ -18,7 +18,7 @@ A Windows browser that is only a floating bar. Pages get a window when one is op
     npm run lists            # fetches the lists of trackers; they are not kept in the repository
     npm start
     npm test                 # needs a display; on Linux: test/desk.sh test/t3.js runs a small desktop
-    npm run dist             # makes dist/Floating-Bar-Setup-<version>.exe, on Linux or Mac
+    npm run dist             # makes dist/Hummingbird-Browser-Setup-<version>.exe, on Linux or Mac
 
 If `npm start` says Electron is missing behind a proxy: `ELECTRON_GET_USE_PROXY=1 node node_modules/electron/install.js`.
 The installer is not signed, so Windows SmartScreen warns the first time.

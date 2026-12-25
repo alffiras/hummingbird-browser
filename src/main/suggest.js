@@ -5,7 +5,7 @@ const { engine } = require('./engines');
 const { popular, byHost } = require('./popular');
 
 /* The chosen search completes what is typed. It is asked from a separate, empty session, so it never sees who is signed in. */
-const TRY = !app.isPackaged && process.env.FLOATING_BAR_SUGGEST; // the tests answer for themselves
+const TRY = !app.isPackaged && process.env.HUMMINGBIRD_SUGGEST; // the tests answer for themselves
 const TEST = { words: `${TRY}/complete?q=`, icon: (host) => `${TRY}/icon?domain=${host}` };
 
 class Suggest {

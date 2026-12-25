@@ -28,7 +28,7 @@ const server = https.createServer({ key: fs.readFileSync(file('k')), cert: fs.re
 });
 server.listen(0, '127.0.0.1', async () => {
   const P = server.address().port, data = fresh();
-  process.env.FLOATING_BAR_RULES = 'MAP * 127.0.0.1';
+  process.env.HUMMINGBIRD_RULES = 'MAP * 127.0.0.1';
   const go = async (L, url) => { await L.main((f, u) => f.does.go(u), url); return until(() => L.app.windows().find((w) => w.url() === url)); };
   let L = await launch(data);
   await go(L, `https://friend.example:${P}/fp`);
@@ -69,7 +69,7 @@ server.listen(0, '127.0.0.1', async () => {
   /* Google's sign-in */
   const door = await go(L, `https://accounts.google.com:${P}/fp`), heard = await door.evaluate(() => [navigator.userAgent, navigator.appVersion, navigator.hardwareConcurrency]);
   ok('Google\'s sign-in hears the browser\'s own full name, from the page and the request', / Electron\/\d/.test(heard[0]) && heard[0] === `Mozilla/${heard[1]}` && to('accounts.google.com').every((x) => x.ua === heard[0]), [heard, to('accounts.google.com').map((x) => x.ua)]);
-  ok('no other site does', seen.filter((x) => x.host !== 'accounts.google.com' && x.ua).every((x) => !/Electron|floating/i.test(x.ua)));
+  ok('no other site does', seen.filter((x) => x.host !== 'accounts.google.com' && x.ua).every((x) => !/Electron|floating|hummingbird/i.test(x.ua)));
   console.log('name', heard[0]);
 
   /* links */

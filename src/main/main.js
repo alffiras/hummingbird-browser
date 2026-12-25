@@ -11,19 +11,22 @@ const { setRules } = require('./rules');
 const { Shield } = require('./shield');
 const { Update } = require('./update');
 const { plainAgent } = require('./agent');
+const { moved } = require('./move');
 const { isWeb, hostOf, toAddress } = require('./address');
 const { engine, searchFor } = require('./engines');
 
-if (!app.isPackaged && process.env.FLOATING_BAR_DATA) app.setPath('userData', process.env.FLOATING_BAR_DATA);
+if (!app.isPackaged && process.env.HUMMINGBIRD_DATA) app.setPath('userData', process.env.HUMMINGBIRD_DATA);
+if (app.isPackaged) app.setPath('userData', moved(path.join(app.getPath('appData'), 'Floating Bar'), app.getPath('userData')));
 app.commandLine.appendSwitch('hide-scrollbars'); // pages still scroll; the circle shows how far
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else app.whenReady().then(start);
 plainAgent();
-app.setAppUserModelId('com.floatingbar.app');
+app.setAppUserModelId('com.floatingbar.app'); // from its first name; Windows knows the browser by it, so it stays
 
 const PICTURE = path.join(__dirname, process.platform === 'win32' ? '../ui/icon.ico' : '../ui/icon.png'); // the .ico has its own cleaner drawing for each small size
 
 function start() {
+  if (app.isPackaged && app.getLoginItemSettings({ path: path.join(process.env.LOCALAPPDATA || '', 'Programs/Floating Bar/Floating Bar.exe').replaceAll('/', '\\') }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true }); // started with Windows under its first name
   const file = (n) => path.join(app.getPath('userData'), n);
   const store = new Store(file('browser.json'), structuredClone(FRESH));
   const pastStore = new Store(file('history.json'), { list: [] });
@@ -36,7 +39,7 @@ function start() {
      everywhere except on the bar itself ---------- */
   const over = new BrowserWindow({
     ...room(), show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    skipTaskbar: true, hasShadow: false, thickFrame: false, type: 'toolbar', alwaysOnTop: true, title: 'Floating Bar', icon: PICTURE,
+    skipTaskbar: true, hasShadow: false, thickFrame: false, type: 'toolbar', alwaysOnTop: true, title: 'Hummingbird Browser', icon: PICTURE,
     webPreferences: { preload: path.join(__dirname, '../preload/overlay.js'), sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false },
   });
   over.setMenu(null);
@@ -236,7 +239,7 @@ function start() {
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
   const tray = new Tray(process.platform === 'win32' ? PICTURE : nativeImage.createFromPath(PICTURE).resize({ width: 32, height: 32, quality: 'best' }));
   const findBar = () => { S.dock.d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id; refit(); over.show(); over.moveTop(); over.focus(); send('here'); };
-  tray.setToolTip('Floating Bar');
+  tray.setToolTip('Hummingbird Browser');
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', findBar);
 
@@ -246,7 +249,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); });
 
-  if (!app.isPackaged) global.floatingBar = { B, over, tools, does, tray, shield, update }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, does, tray, shield, update }; // for the tests
 }
 
 /** The nearest edge to a point, and how far along it. */

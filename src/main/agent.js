@@ -8,7 +8,7 @@ let own = '';
     gives only the main version: the whole number is so rare that it would point at this one browser. */
 function plainAgent() {
   own = app.userAgentFallback;
-  app.userAgentFallback = own.replace(/\s(Electron|floating-bar|FloatingBar|Floating Bar)\/\S+/gi, '').replace(/(Chrome\/\d+)[\d.]*/, '$1.0.0.0');
+  app.userAgentFallback = own.replace(/\s(Electron|Hummingbird-?Browser|Hummingbird Browser)\/\S+/gi, '').replace(/(Chrome\/\d+)[\d.]*/, '$1.0.0.0');
 }
 
 /** Google's sign-in is the other way round. It checks whether a browser that sounds like Chrome is Chrome, and refuses this

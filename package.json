@@ -1,6 +1,6 @@
 {
-  "name": "floating-bar",
-  "productName": "Floating Bar",
+  "name": "hummingbird-browser",
+  "productName": "Hummingbird Browser",
   "version": "1.7.0",
   "description": "A browser that is just a floating bar.",
   "author": "Firas",
@@ -25,7 +25,7 @@
   "license": "UNLICENSED",
   "build": {
     "appId": "com.floatingbar.app",
-    "productName": "Floating Bar",
+    "productName": "Hummingbird Browser",
     "directories": {
       "output": "dist",
       "buildResources": "build"

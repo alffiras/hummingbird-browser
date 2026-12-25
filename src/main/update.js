@@ -10,7 +10,7 @@ const { pipeline } = require('stream/promises');
 const { app, powerMonitor, session } = require('electron');
 const { newer } = require('./version');
 
-const FROM = (!app.isPackaged && process.env.FLOATING_BAR_UPDATES) || 'https://api.github.com/repos/alffiras/floating-bar/releases/latest';
+const FROM = (!app.isPackaged && process.env.HUMMINGBIRD_UPDATES) || 'https://api.github.com/repos/alffiras/hummingbird-browser/releases/latest';
 const HOUR = 3600000, AWAY = 20 * 60; // seconds without a key or the mouse
 
 class Update {
@@ -39,7 +39,7 @@ class Update {
       if (!r.ok) return;
       const { tag_name = '', assets = [] } = await r.json(), version = /^v(\d+\.\d+\.\d+)$/.exec(tag_name)?.[1];
       if (!version || !newer(version, this.ready?.version || app.getVersion())) return;
-      const file = assets.find((a) => a.name === `Floating-Bar-Setup-${version}.exe`), sum = /^sha256:([0-9a-f]{64})$/.exec(file?.digest || '')?.[1];
+      const file = assets.find((a) => a.name === `Hummingbird-Browser-Setup-${version}.exe`), sum = /^sha256:([0-9a-f]{64})$/.exec(file?.digest || '')?.[1];
       if (!sum) return;
       const got = await get(file.browser_download_url);
       if (!got.ok) return;

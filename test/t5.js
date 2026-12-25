@@ -63,7 +63,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit')
 
   ok('transparency stays between 30 and 70', await main(({ B }) => { const r = B.room(), a = r.glass; B.editRoom(r.id, { glass: 5 }); const lo = r.glass; B.editRoom(r.id, { glass: 99 }); const hi = r.glass; if (a === undefined) delete r.glass; else r.glass = a; return lo === 30 && hi === 70; }));
   // filling the screen
-  const W = (f, v) => app.evaluate(({ screen }, [f_, v_]) => { const w = global.floatingBar.B.window; if (f_) w[f_](v_); const d = screen.getPrimaryDisplay(); return { b: w.win.getBounds(), corner: w.corner, max: w.max, d: d.bounds, a: d.workArea }; }, [f, v]);
+  const W = (f, v) => app.evaluate(({ screen }, [f_, v_]) => { const w = global.hummingbird.B.window; if (f_) w[f_](v_); const d = screen.getPrimaryDisplay(); return { b: w.win.getBounds(), corner: w.corner, max: w.max, d: d.bounds, a: d.workArea }; }, [f, v]);
   const w0 = await W(); await handle(app, main, await main(({ B }) => B.page().id), 'large'); await wait(500); let w1 = await W();
   ok('it fills the screen with square corners', w1.max && w1.corner === 0 && w1.b.width === w1.a.width && w1.b.height >= w1.a.height - 1, w1);
   await W('toggleMax'); await wait(500); w1 = await W(); ok('and goes back to its size and round corners', w1.corner === 16 && JSON.stringify(w1.b) === JSON.stringify(w0.b), w1);

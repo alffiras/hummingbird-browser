@@ -27,7 +27,7 @@ class PageWindow {
   create() {
     const S = this.browser.S;
     const win = new BrowserWindow({
-      ...this.startBounds(), show: false, minWidth: 420, minHeight: 320, title: 'Floating Bar',
+      ...this.startBounds(), show: false, minWidth: 420, minHeight: 320, title: 'Hummingbird Browser',
       frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, maximizable: false, fullscreenable: false, // see-through, so the pages in it can have corners of their own
       webPreferences: { preload: path.join(__dirname, '../preload/shell.js'), sandbox: true, contextIsolation: true },
     });
@@ -188,7 +188,7 @@ class PageWindow {
   paint() {
     if (!this.win || this.win.webContents.isDestroyed()) return;
     const B = this.browser, night = B.S.night, two = this.shown.length > 1, p = B.page();
-    this.win.setTitle(p ? `${p.title || p.url} - Floating Bar` : 'Floating Bar');
+    this.win.setTitle(p ? `${p.title || p.url} - Hummingbird Browser` : 'Hummingbird Browser');
     this.win.webContents.send('paint', {
       night, two, full: !!this.full, max: this.max || this.all, round: this.corner, strip: STRIP,
       panes: this.rects().map((r) => {
