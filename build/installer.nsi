@@ -17,7 +17,7 @@ AutoCloseWindow true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 BrandingText " "
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMBERS}.0" ; Windows takes only numbers here, so a test version drops its last part
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} setup"
 VIAddVersionKey "FileVersion" "${VERSION}"

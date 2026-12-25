@@ -12,6 +12,7 @@ const server = http.createServer((q, r) => {
 });
 server.listen(0, '127.0.0.1', async () => {
   ok('versions compare as numbers', newer('1.10.0', '1.9.3') && !newer('1.9.3', '1.9.3') && !newer('1.6.0', '2.0.0'));
+  ok('a test version comes before the one for everyone', newer('1.11.0', '1.11.0-test.2') && newer('1.11.0-test.10', '1.11.0-test.9') && newer('1.11.0-test.1', '1.10.7') && !newer('1.11.0-test.2', '1.11.0') && !newer('1.10.7', '1.11.0-test.1'));
   const L = new Links();
   ok('links keep everything but the codes', clean('https://a.com/p?id=1&fbclid=x&b=a%20b#h') === 'https://a.com/p?id=1&b=a%20b#h' && clean('https://a.com/?gclid=1') === 'https://a.com/' && clean('https://a.com/p?utm_source=x') === 'https://a.com/p?utm_source=x');
   ok('a detour is skipped', L.better('https://go.skimresources.com/?id=1&url=https%3A%2F%2Fshop.com%2Fx%3Fgclid%3D3') === 'https://shop.com/x');

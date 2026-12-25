@@ -23,7 +23,7 @@ async function main() {
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8')), have = lock.packages['node_modules/electron'].version;
   if (!want || !newer(want, have)) return console.log('same');
   npm('install', '--save-dev', `electron@^${want}`);
-  npm('version', 'patch', '--no-git-tag-version');
+  npm('version', ...(/-test\./.test(require('../package.json').version) ? ['prerelease'] : ['patch']), '--no-git-tag-version');
   console.log('changed');
 }
 

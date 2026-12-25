@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 const { app, powerMonitor, session } = require('electron');
-const { newer } = require('./version');
+const { newer, said } = require('./version');
 
 const FROM = (!app.isPackaged && process.env.HUMMINGBIRD_UPDATES) || 'https://api.github.com/repos/alffiras/hummingbird-browser/releases/latest';
 const HOUR = 3600000, AWAY = 20 * 60; // seconds without a key or the mouse
@@ -18,7 +18,7 @@ class Update {
     this.B = B; this.toast = toast; this.ready = null; this.busy = false; this.started = false;
     this.dir = path.join(app.getPath('userData'), 'updates');
     const was = B.S.version, now = app.getVersion();
-    if (was !== now) { B.S.version = now; B.save(); if (was && newer(now, was)) this.whenSeen(() => toast(`Updated to ${now}`)); }
+    if (was !== now) { B.S.version = now; B.save(); if (was && newer(now, was)) this.whenSeen(() => toast(`Updated to ${said(now)}`)); }
     try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch {} // the one that brought this version; still open for a moment, it goes next time
     if (!app.isPackaged || process.platform !== 'win32') return;
     setTimeout(() => this.look(), 60000);
