@@ -127,10 +127,4 @@ function guard(B, wc, run = { input: 0 }, secret = false) {
 
 const idOf = (B, wc) => [...B.live].find(([, r]) => r.wc === wc)?.[0];
 
-/** Sites that see "Electron" in the browser's name often turn it away, so it goes by the engine it runs on. Like Chrome, it
-    gives only the main version: the whole number is so rare that it would point at this one browser. */
-function plainAgent() {
-  app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|floating-bar|FloatingBar|Floating Bar)\/\S+/gi, '').replace(/(Chrome\/\d+)[\d.]*/, '$1.0.0.0');
-}
-
-module.exports = { openView, idOf, plainAgent };
+module.exports = { openView, idOf };

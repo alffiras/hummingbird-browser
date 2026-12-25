@@ -10,7 +10,7 @@ const { Suggest } = require('./suggest');
 const { setRules } = require('./rules');
 const { Shield } = require('./shield');
 const { Update } = require('./update');
-const { plainAgent } = require('./page');
+const { plainAgent } = require('./agent');
 const { isWeb, hostOf, toAddress } = require('./address');
 const { engine, searchFor } = require('./engines');
 

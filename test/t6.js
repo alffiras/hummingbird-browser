@@ -66,6 +66,12 @@ server.listen(0, '127.0.0.1', async () => {
   ok('but one that the site brings is', await d.evaluate(async (f) => { const s = document.createElement('style'); s.textContent = `@font-face{font-family:"${f}";src:local("FreeSerif")}`; document.head.append(s); await document.fonts.load(`72px "${f}"`); const e = document.querySelector('span'); e.style.fontFamily = `"${f}", monospace`; return e.offsetWidth; }, odd) !== W[1]);
   ok('pages can\'t list the fonts', await d.evaluate(() => queryLocalFonts().then((l) => l.length, () => 0)) === 0);
 
+  /* Google's sign-in */
+  const door = await go(L, `https://accounts.google.com:${P}/fp`), heard = await door.evaluate(() => [navigator.userAgent, navigator.appVersion, navigator.hardwareConcurrency]);
+  ok('Google\'s sign-in hears the browser\'s own full name, from the page and the request', / Electron\/\d/.test(heard[0]) && heard[0] === `Mozilla/${heard[1]}` && to('accounts.google.com').every((x) => x.ua === heard[0]), [heard, to('accounts.google.com').map((x) => x.ua)]);
+  ok('no other site does', seen.filter((x) => x.host !== 'accounts.google.com' && x.ua).every((x) => !/Electron|floating/i.test(x.ua)));
+  console.log('name', heard[0]);
+
   /* links */
   const gone = (h) => L.app.windows().map((x) => x.url()).find((u) => u.includes(h));
   await L.main((f, u) => f.does.go(u), `https://clean.example:${P}/fp?id=4&fbclid=abc&x=a%20b`);

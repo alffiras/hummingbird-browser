@@ -11,6 +11,7 @@ const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { getDomain, getHostname } = require('tldts-experimental');
 const { isWeb } = require('./address');
 const { Links } = require('./links');
+const { ownAgent } = require('./agent');
 
 const LISTS = [
   ['https://easylist.to/easylist/', 'https://raw.githubusercontent.com/easylist/easylist/gh-pages/'], // the second is the same lists, for when the first is down
@@ -131,7 +132,9 @@ class Shield {
 
     net.onBeforeSendHeaders(all, (d, done) => {
       const requestHeaders = d.requestHeaders, page = topOf(d) || d.referrer;
-      if (this.off(siteOf(d.resourceType === 'mainFrame' ? d.url : page))) return done({});
+      const name = ownAgent(d.url);
+      if (name) requestHeaders['User-Agent'] = name;
+      if (this.off(siteOf(d.resourceType === 'mainFrame' ? d.url : page))) return done({ requestHeaders });
       requestHeaders['Sec-GPC'] = '1'; // "do not sell or share my data", which sites must follow in some countries
       const key = Object.keys(requestHeaders).find((k) => k.toLowerCase() === 'cookie');
       if (key && d.resourceType !== 'mainFrame' && this.outsider(d.url, page)) {
@@ -192,9 +195,11 @@ class Shield {
   /* ---------- what each page is told ---------- */
   veil(e, href) {
     const f = e.senderFrame, top = f && f.parent ? urlOf(f.top) : href, site = siteOf(top), own = isWeb(href) ? href : top;
-    if (!site || this.off(site)) return null;
+    const agent = ownAgent(own);
+    if (!site || this.off(site)) return agent && { agent };
     const plain = isPlain(own) || isPlain(top);
     return {
+      agent,
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
       hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };

@@ -4,12 +4,12 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const told = /^(https?|about|blob|data):/.test(location.protocol) ? ipcRenderer.sendSync('veil', location.href) : null;
-if (told?.seed || told?.mute) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute] }); } catch {} }
+if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
 
 /** Runs inside the page, so it can use nothing from outside itself. */
-function veil(seed, mute) {
+function veil(seed, mute, agent) {
   const names = new WeakMap(), dressed = new WeakSet(), { apply, getOwnPropertyDescriptor: desc, defineProperty } = Object.assign({}, { apply: Reflect.apply, getOwnPropertyDescriptor: Object.getOwnPropertyDescriptor, defineProperty: Object.defineProperty });
 
   function dress(win) {
@@ -26,6 +26,10 @@ function veil(seed, mute) {
       getter(win.Document.prototype, 'cookie', (call) => { call(); return ''; });
       setter(win.Document.prototype, 'cookie', () => undefined);
       for (const [n, v] of [['set'], ['delete'], ['get', null], ['getAll', []]]) method(win.CookieStore?.prototype, n, () => win.Promise.resolve(v));
+    }
+    if (agent) { // Google's sign-in, see src/main/agent.js
+      getter(win.Navigator.prototype, 'userAgent', (call) => { call(); return agent; });
+      getter(win.Navigator.prototype, 'appVersion', (call) => { call(); return agent.replace('Mozilla/', ''); });
     }
     if (!seed) return;
 
