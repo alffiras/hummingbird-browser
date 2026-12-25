@@ -17,6 +17,13 @@ const FAILED = {
 
 const webPreferences = (secret) => ({ ...(secret && { partition: 'private' }), preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
 
+/** The small picture of a page: its top left part in the shape of a preview (16:11, 256 wide), drawn at twice that size so it is sharp.
+    Shrinking the whole page instead left a very wide one too low to fill the preview, and it was blown up again. */
+function small(img) {
+  const { width: w, height: h } = img.getSize(), cut = { x: 0, y: 0, width: Math.min(w, Math.round(h * 16 / 11)), height: Math.min(h, Math.round(w * 11 / 16)) };
+  return `data:image/jpeg;base64,${img.crop(cut).resize({ width: 512, height: 352, quality: 'best' }).toJPEG(88).toString('base64')}`;
+}
+
 /** Gives page `p` a running view and returns the handle the browser keeps for it. */
 function openView(B, p, { typed = false, webContents } = {}) {
   const rest = !webContents && B.naps.take(p.id); // it was asleep
@@ -29,7 +36,7 @@ function openView(B, p, { typed = false, webContents } = {}) {
   run.snap = async () => {
     try {
       const img = await wc.capturePage();
-      if (!img.isEmpty()) run.thumb = `data:image/jpeg;base64,${img.resize({ width: 480 }).toJPEG(72).toString('base64')}`;
+      if (!img.isEmpty()) run.thumb = small(img);
     } catch {}
     return run.thumb;
   };

@@ -23,6 +23,9 @@ server.listen(0, async () => {
   await main((f) => { f.B.naps.shared = () => false; }); // the test itself looks at every page, which counts as sharing it
   const a = await open('/a');
   await a.evaluate(() => { sessionStorage.setItem('k', 'kept'); location.hash = 'here'; scrollTo(0, 2400); }); await wait(300);
+  const small = async (w, h) => main(async (f, b) => { const v = f.B.live.get(f.B.page().id).view, was = v.getBounds(); v.setBounds({ ...was, width: b[0], height: b[1] }); await new Promise((r) => setTimeout(r, 400)); const t = await f.B.live.get(f.B.page().id).snap(); v.setBounds(was); return t; }, [w, h]);
+  const size = (t) => L.bar.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return `${i.width}x${i.height}`; }, t);
+  ok('the small picture of a wide and of a narrow page fills its preview', await size(await small(1300, 400)) === '512x352' && await size(await small(420, 700)) === '512x352');
   await open('/b'); await pass(0); await open('/c');
   await pass(1); ok('pages left a moment ago stay awake', await awake('/a') && await awake('/b'));
   await pass(3); ok('pages left for longer fall asleep', !(await awake('/a')) && !view('/a'));
