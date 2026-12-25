@@ -8,7 +8,7 @@ function moved(old, now) {
   const has = (d) => fs.existsSync(path.join(d, 'browser.json'));
   if (!has(old) || has(now)) return now;
   try {
-    if (fs.existsSync(now)) fs.renameSync(now, `${now}.empty-${Date.now()}`); // made by the start itself, nothing of the person's is in it
+    if (fs.existsSync(now)) fs.rmdirSync(now); // made by the start itself; only an empty folder can be removed this way
     fs.renameSync(old, now);
     return now;
   } catch { return old; }

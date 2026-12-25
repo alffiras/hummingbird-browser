@@ -5,7 +5,7 @@ let bad = 0;
 const ok = (name, v, more = '') => { if (!v) bad++; console.log(`${v ? 'ok  ' : 'FAIL'} ${name}${v ? '' : ` ${JSON.stringify(more)}`}`); };
 async function launch(data) {
   const env = { ...process.env, HUMMINGBIRD_DATA: data };
-  const app = await _electron.launch({ colorScheme: 'no-override', executablePath: path.join(__dirname, '../node_modules/electron/dist/electron'), args: ['--no-sandbox', '--use-fake-device-for-media-stream', ...(process.env.HUMMINGBIRD_RULES ? [`--host-resolver-rules=${process.env.HUMMINGBIRD_RULES}`, '--no-proxy-server', '--ignore-certificate-errors'] : []), path.join(__dirname, '..')], env });
+  const app = await _electron.launch({ colorScheme: 'no-override', executablePath: path.join(__dirname, '../node_modules/electron/dist/electron'), args: ['--no-sandbox', ...(process.env.HUMMINGBIRD_FLAGS || '').split('~').filter(Boolean), '--use-fake-device-for-media-stream', ...(process.env.HUMMINGBIRD_RULES ? [`--host-resolver-rules=${process.env.HUMMINGBIRD_RULES}`, '--no-proxy-server', '--ignore-certificate-errors'] : []), path.join(__dirname, '..')], env });
   let bar;
   for (let i = 0; i < 100 && !bar; i++) { bar = app.windows().find((w) => w.url().endsWith('ui/index.html')); if (!bar) await wait(100); }
   const errors = [];
