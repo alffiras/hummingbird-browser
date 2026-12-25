@@ -3,9 +3,10 @@ const { tidy, hostOf } = require('./address');
 
 /** Pages visited before, so search can offer them. */
 class Past {
-  constructor(store) { this.store = store; this.list = store.data.list; }
+  constructor(store) { this.store = store; this.list = store.data.list; this.off = () => false; }
 
   visit(url, title) {
+    if (this.off()) return;
     const key = tidy(url), i = this.list.findIndex((x) => tidy(x.url) === key);
     const x = i >= 0 ? this.list.splice(i, 1)[0] : { url, title: '', n: 0 };
     x.n++; x.t = Date.now(); if (title) x.title = title.slice(0, 200);
@@ -28,7 +29,8 @@ class Past {
     return this.list.map((x) => [score(x), x]).filter(([s]) => s).sort((a, b) => b[0] - a[0]).slice(0, n).map(([, x]) => ({ url: x.url, title: x.title || hostOf(x.url) }));
   }
 
-  clear() { this.list.length = 0; this.store.save(); }
+  /** Takes out what `gone` says, and hands it back. */
+  drop(gone) { const out = this.list.filter(gone); if (out.length) { this.list = this.store.data.list = this.list.filter((x) => !out.includes(x)); this.store.save(); } return out; }
 }
 
 module.exports = { Past };

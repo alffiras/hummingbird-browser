@@ -32,6 +32,7 @@ class PageWindow {
       webPreferences: { preload: path.join(__dirname, '../preload/shell.js'), sandbox: true, contextIsolation: true },
     });
     this.win = win;
+    if (this.face) win.setIcon(this.face); // the bird in the colour chosen in the settings
     win.setMenu(null);
     win.loadFile(path.join(__dirname, '../shell/index.html'));
     this.max = !!S.win?.max; this.all = false; this.before = null;

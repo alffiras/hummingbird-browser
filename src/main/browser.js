@@ -1,10 +1,12 @@
 'use strict';
 const { EventEmitter } = require('events');
-const { screen } = require('electron');
+const path = require('path');
+const { app, screen } = require('electron');
 const { isWeb, hostOf, siteName, tidy } = require('./address');
 const { PageWindow } = require('./window');
 const { openView, idOf } = require('./page');
 const { Naps } = require('./naps');
+const { WORDS } = require('./words');
 
 const FRESH = {
   v: 1, next: 1, cur: 'home', night: false, hinted: false, win: null, mode: 'rail',
@@ -15,6 +17,8 @@ const FRESH = {
     { id: 'uni', name: 'University', icon: 'cap', color: '#f7c62f', sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
   ],
   notes: {}, clips: [], picked: [], zoom: {}, allowed: {}, icons: {}, hosts: {},
+  /* what the settings change; settings.js says what each may be */
+  tint: 'red', size: 60, rest: 'stay', nightBy: 'me', engine: 'google', hints: true, words: WORDS, history: -1, nap: 5, folder: '', byroom: false, ask: false, keys: {}, text: 100, awake: {}, stopped: 0,
 };
 
 const body = (v) => (Number.isFinite(v) ? Math.max(30, Math.min(70, Math.round(v))) : undefined); // how solid a room's glass is; left out, it is the usual
@@ -65,6 +69,12 @@ class Browser extends EventEmitter {
   find(id) { for (const r of this.S.rooms) { const p = r.pages.find((q) => q.id === id); if (p) return { r, p }; } return null; }
   display() { return screen.getAllDisplays().find((d) => d.id === this.S.dock.d) || screen.getPrimaryDisplay(); }
   secret(id) { return !!this.find(id)?.r.secret; }
+  /** How large a site's text is: its own size, or the one chosen for every site. */
+  zoomOf(url) { return this.S.zoom[hostOf(url)] || this.S.text / 100; }
+  rezoom() { for (const [id, r] of this.live) if (!r.wc.isDestroyed()) r.wc.setZoomFactor(this.zoomOf(this.find(id)?.p.url)); }
+  /** Where downloads go. */
+  folder() { return this.S.folder || app.getPath('downloads'); }
+  folderFor(r) { return this.S.byroom && r && !r.secret ? path.join(this.folder(), r.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'Room') : this.folder(); }
   onScreen(id) { return this.window.visible && this.window.shown.includes(id); }
 
   /* ---------- pages ---------- */
@@ -137,7 +147,7 @@ class Browser extends EventEmitter {
     const at = this.find(id);
     if (!at) return;
     const { r, p } = at, k = r.pages.indexOf(p);
-    r.closed = [...r.closed, { url: p.url, title: p.title }].slice(-15);
+    r.closed = [...r.closed, { url: p.url, title: p.title, t: Date.now() }].slice(-15);
     r.pages.splice(k, 1);
     this.leave(r, id, k);
     const seen = this.window.visible;
@@ -281,10 +291,13 @@ class Browser extends EventEmitter {
     this.emit('forget', some);
   }
 
-  makeRoom({ name, icon, color, clear, glass }) {
-    const r = { id: `r${Date.now()}`, name: clean(name, 24) || 'Room', icon: clean(icon, 12), color: hex(color), clear: !!clear, glass: body(glass), sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] };
+  makeRoom(o) { this.enter(this.addRoom(o).id); }
+
+  addRoom({ name, icon, color, clear, glass }) {
+    const r = { id: `r${Date.now()}${this.S.rooms.length}`, name: clean(name, 24) || 'Room', icon: clean(icon, 12), color: hex(color), clear: !!clear, glass: body(glass), sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] };
     this.S.rooms.push(r);
-    this.enter(r.id);
+    this.changed();
+    return r;
   }
 
   editRoom(id, { name, icon, color, clear, glass }) {

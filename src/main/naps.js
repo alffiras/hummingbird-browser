@@ -1,11 +1,11 @@
 'use strict';
 /* A page that is out of sight for a while is put to sleep: its process ends and its memory goes back to the PC. Where it was,
    its history, what was filled in and how far a video had played are kept, and it comes back like that when it is shown. */
-const { isWeb } = require('./address');
+const { isWeb, hostOf } = require('./address');
 
-const LAST = 5 * 60000; // the page that was left most recently, which is likely wanted again
-const AWAY = 2 * 60000; // the same page when the whole window is minimised or put away
-const OTHERS = 90000;
+/* Parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
+const AWAY = 0.4; // the same page when the whole window is minimised or put away
+const OTHERS = 0.3;
 const CLOSED = 60000; // the empty window behind the bar
 
 class Naps {
@@ -40,35 +40,46 @@ class Naps {
     const { B } = this;
     for (const [id, r] of B.live) if (!r.seen || B.onScreen(id)) r.seen = now;
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
-    away.forEach(([id, r], i) => { if (now - r.seen >= (i ? OTHERS : B.window.visible ? LAST : AWAY)) this.sleep(id).catch(() => {}); });
+    const last = B.S.nap * 60000; // 0 is never
+    if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.window.visible ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
     if (!B.live.size && !B.window.visible && now - (B.window.left || now) >= CLOSED) B.window.drop();
   }
 
+  /** The person wants this site awake always. */
+  keeps(p) { return !!p && (!!p.keep || !!this.B.S.awake[hostOf(p.url)]); }
+
   shared(wc) { return wc.isBeingCaptured(); }
 
-  /** Something is going on in the page that would be lost, or that the person counts on. */
-  busy(run, url) {
+  /** Something is going on in the page that would be lost, or that the person counts on: what it is, or an empty text.
+      `asked` when the person puts it to sleep themselves. */
+  busy(run, url, asked) {
     const { wc } = run;
-    if (run.napping || run.loading || wc.isDestroyed() || !isWeb(url) || run.posted || run.kids > 0 || wc.isCurrentlyAudible() || this.shared(wc) || wc.isDevToolsOpened()) return true;
-    if (wc.opener && !wc.opener.isDestroyed?.()) return true;
+    if (run.napping || wc.isDestroyed()) return 'It is already going to sleep';
+    if (run.loading) return 'It is still loading';
+    if (wc.isCurrentlyAudible()) return 'Something is playing in it';
+    if (this.shared(wc)) return 'It is being recorded or shared';
+    if (!isWeb(url) || run.posted || run.kids > 0 || wc.isDevToolsOpened() || (wc.opener && !wc.opener.isDestroyed?.())) return 'It is in the middle of something';
+    if (asked) return '';
     const { origin } = new URL(url), may = this.B.secret(this.B.idOf(wc)) ? {} : this.B.S.allowed;
-    return ['notifications', 'camera', 'microphone'].some((w) => may[`${origin} ${w}`]); // it may be waiting for a message, or be in a call
+    return ['notifications', 'camera', 'microphone'].some((w) => may[`${origin} ${w}`]) ? 'It may be waiting for a message' : ''; // it may be waiting for a message, or be in a call
   }
 
-  async sleep(id) {
+  async sleep(id, asked) {
     const { B } = this, run = B.live.get(id), p = B.find(id)?.p;
-    if (!run || !p || this.busy(run, p.url)) return false;
+    if (!run || !p) return false;
+    this.why = B.onScreen(id) ? 'It is on your screen now' : this.busy(run, p.url, asked);
+    if (this.why) return false;
     const { wc } = run, h = wc.navigationHistory, rest = { tone: run.tone, thumb: run.thumb, scroll: run.scroll };
     if (!run.err) {
       const looks = await Promise.all(wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(`(${look})(${!!run.wrote}, ${f === wc.mainFrame})`).catch(() => null)));
-      if (looks.some((x) => x?.typed)) return false;
+      if (looks.some((x) => x?.typed)) { this.why = 'You wrote something in it'; return false; }
       rest.origin = looks[0]?.origin; rest.store = looks[0]?.store; rest.video = looks[0]?.video;
     }
-    if (B.live.get(id) !== run || B.onScreen(id) || this.busy(run, p.url)) return false; // shown again meanwhile
+    if (B.live.get(id) !== run || B.onScreen(id) || this.busy(run, p.url, asked)) return false; // shown again meanwhile
     rest.url = p.url; rest.index = h.getActiveIndex(); rest.entries = h.getAllEntries();
     run.napping = true;
     return new Promise((done) => {
-      const stay = () => { run.napping = false; run.seen = Date.now(); wc.removeListener('destroyed', gone); clearTimeout(late); done(false); }; // the page said it holds something unsaved
+      const stay = () => { run.napping = false; this.why = 'It holds something unsaved'; run.seen = Date.now(); wc.removeListener('destroyed', gone); clearTimeout(late); done(false); }; // the page said it holds something unsaved
       const late = setTimeout(stay, 5000);
       const gone = () => {
         clearTimeout(late);

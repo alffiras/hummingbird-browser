@@ -23,7 +23,7 @@ class Suggest {
 
   async ask(text) {
     this.asking?.abort();
-    if (!this.from.words || this.private(text)) return { sites: [], words: [] };
+    if (!this.B.S.hints || !this.from.words || this.private(text)) return { sites: [], words: [] };
     if (this.kept.has(text)) return this.kept.get(text);
     const stop = this.asking = new AbortController();
     try {
@@ -52,7 +52,7 @@ class Suggest {
 
   /** The picture for a site that is only being suggested. It is not kept once the app closes. */
   async icon(host) {
-    if (!this.from.icon || !/^[a-z\d.-]+$/i.test(host)) return null;
+    if (!this.B.S.hints || !this.from.icon || !/^[a-z\d.-]+$/i.test(host)) return null;
     if (!this.pictures.has(host)) this.pictures.set(host, this.icons.fetch(this.from.icon(encodeURIComponent(host)), this.session));
     return this.pictures.get(host);
   }

@@ -58,15 +58,17 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
   });
 
   ses.on('will-download', (e, item, wc) => {
-    const id = wc && !wc.getURL() && idOf(B, wc); // a page that opened only to start this download
+    const room = B.find(wc && idOf(B, wc))?.r || B.room(), id = wc && !wc.getURL() && idOf(B, wc); // a page that opened only to start this download
     if (id) setImmediate(() => { B.close(id); B.room().closed.pop(); });
-    const file = freeName(app.getPath('downloads'), item.getFilename() || 'download'), name = path.basename(file);
-    item.setSavePath(file);
-    toast(`Downloading ${name}`);
+    let dir = B.folderFor(secret ? null : room);
+    try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = app.getPath('downloads'); } // a drive that is not there today
+    let file = freeName(dir, item.getFilename() || 'download'), name = path.basename(file);
+    if (B.S.ask) item.setSaveDialogOptions({ title: 'Save', defaultPath: file }); else { item.setSavePath(file); toast(`Downloading ${name}`); }
     B.loads = (B.loads || 0) + 1;
     item.once('done', (_, state) => {
       B.loads--;
-      if (state === 'completed') toast(`${name} is in Downloads`, ['Show it', () => shell.showItemInFolder(file)]);
+      if (item.getSavePath()) { file = item.getSavePath(); name = path.basename(file); }
+      if (state === 'completed') toast(`${name} is in ${path.basename(path.dirname(file)) || 'your folder'}`, ['Show it', () => shell.showItemInFolder(file)]);
       else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);
     });
   });

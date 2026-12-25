@@ -1,0 +1,243 @@
+'use strict';
+/* What the settings change. The window itself is drawn by the bar (src/ui/settings); everything here is checked before it is kept. */
+const fs = require('fs');
+const path = require('path');
+const { app, dialog, globalShortcut, nativeImage, nativeTheme, session } = require('electron');
+const { isWeb, hostOf, tidy } = require('./address');
+const { WORDS, word, words } = require('./words');
+const { USUAL, keyFor, takenBy } = require('./keys');
+const { isDark, sunset } = require('./sun');
+const { offer, isMain } = require('./standard');
+
+const DAY = 864e5;
+const TINTS = ['red', 'blue', 'mint', 'honey', 'lavender', 'pink'];
+const one = (...all) => (v) => (all.includes(v) ? v : undefined);
+const num = (a, z) => (v) => (Number.isFinite(v) ? Math.max(a, Math.min(z, Math.round(v))) : undefined);
+/* each setting: what it is until it is changed, and what it may be */
+const PREFS = {
+  tint: ['red', one(...TINTS)], size: [60, num(44, 84)], rest: ['stay', one('stay', 'circle')], nightBy: ['me', one('me', 'sun', 'win')],
+  engine: ['google', one('google', 'duck', 'brave')], hints: [true, one(true, false)], words: [WORDS, words],
+  history: [-1, one(0, 7, 90, -1)], nap: [5, one(2, 5, 15, 0)], folder: ['', (v) => (typeof v === 'string' && (!v || path.isAbsolute(v)) ? v : undefined)], byroom: [false, one(true, false)], ask: [false, one(true, false)],
+  keys: [{}, (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, c]) => Object.hasOwn(USUAL, k) && typeof c === 'string' && c.length < 40)) : undefined)], text: [100, num(80, 150)],
+};
+const START = Object.fromEntries(Object.entries(PREFS).map(([k, [v]]) => [k, structuredClone(v)]));
+const CAN = { camera: 'camera', microphone: 'microphone', geolocation: 'place', notifications: 'messages', 'clipboard-read': 'clipboard', midi: 'MIDI', 'open': 'apps' };
+
+class Settings {
+  constructor(B, { over, tools, tray, picture, update, suggest, icons, shield, call }) {
+    Object.assign(this, { B, over, tools, tray, picture, update, suggest, icons, shield, call });
+    B.S.since ||= Date.now();
+    B.past.off = () => B.S.history === 0;
+    this.trim();
+    this.dress();
+    this.dial(B.S.keys.call);
+    nativeTheme.on('updated', () => this.windows());
+    this.night();
+    setInterval(() => this.night(), 30000);
+    setInterval(() => this.trim(), DAY / 4);
+  }
+
+  /** What the window shows that the bar does not already know. */
+  async about() {
+    const { S } = this.B, set = sunset();
+    return { version: app.getVersion(), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '' };
+  }
+
+  /** Changes one setting. Resolves to an empty text, or to why it could not be done. */
+  async set(key, value) {
+    const { S } = this.B;
+    if (key === 'login') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!value }); return this.B.changed() || ''; }
+    if (!Object.hasOwn(PREFS, key)) return 'There is no such setting';
+    const v = PREFS[key][1](value);
+    if (v === undefined || v === null) return 'That does not fit here';
+    if (key === 'keys' && (v.call || '') !== (S.keys.call || '') && !this.dial(v.call)) { this.dial(S.keys.call); return 'Another app already uses these keys'; }
+    S[key] = v;
+    if (key === 'tint') this.dress();
+    if (key === 'engine') this.suggest.kept.clear();
+    if (key === 'nightBy') { S.nightWas = undefined; if (v !== 'win') nativeTheme.themeSource = S.night ? 'dark' : 'light'; this.night(); this.windows(true); }
+    if (key === 'text') this.B.rezoom();
+    this.B.changed();
+    return '';
+  }
+
+  addWord(w, site) {
+    const x = word(w, site), { S } = this.B;
+    if (!x) return false;
+    S.words = [...S.words.filter((o) => o.w !== x.w), x].slice(-12);
+    this.B.changed();
+    return true;
+  }
+
+  /** The chosen colour is also on the icon near the clock and on the page window in the taskbar. */
+  dress() {
+    const { tint } = this.B.S, img = nativeImage.createFromPath(path.join(__dirname, `../ui/birds/${tint}.png`));
+    this.B.window.face = tint === 'red' ? null : img;
+    if (tint !== 'red' || this.dressed) { this.tray.setImage(tint === 'red' ? this.picture : img.resize({ width: 32, height: 32, quality: 'best' })); this.B.window.win?.setIcon(tint === 'red' ? this.picture : img); }
+    this.dressed = true;
+  }
+
+  /** The shortcut that works while any app is in front. */
+  dial(chord) {
+    if (this.dialled) globalShortcut.unregister(this.dialled);
+    this.dialled = '';
+    if (!chord) return true;
+    const keys = chord.split(' ').map((k) => ({ Backquote: '`', Plus: 'Plus', Minus: '-' }[k] || k)).join('+');
+    try { if (globalShortcut.register(keys, this.call)) { this.dialled = keys; return true; } } catch {}
+    return false;
+  }
+
+  /* ---------- night mode by itself. Switching it by hand holds until the next sunrise, sunset or change in Windows. ---------- */
+  night() {
+    const { S } = this.B;
+    if (S.nightBy !== 'sun') return;
+    const dark = isDark();
+    if (dark === S.nightWas) return;
+    S.nightWas = dark;
+    if (S.night !== dark) this.tools.night(dark); else this.B.save();
+  }
+
+  windows(now) {
+    const { S } = this.B;
+    if (S.nightBy !== 'win' || this.asking || (!now && Date.now() - this.tools.nightAt < 1000)) return;
+    this.asking = true;
+    if (nativeTheme.themeSource !== 'system') nativeTheme.themeSource = 'system';
+    const dark = nativeTheme.shouldUseDarkColors;
+    if (now || dark !== S.night) this.tools.night(dark, 'system');
+    this.asking = false;
+  }
+
+  /* ---------- what is remembered ---------- */
+  /** Pages older than the person wants to keep. It runs when the settings close, so trying a choice costs nothing. */
+  trim() { const { history: days } = this.B.S; if (days >= 0) this.lose((x) => !days || x.t < Date.now() - days * DAY); }
+
+  lose(gone) {
+    const { S, past } = this.B, out = past.drop(gone);
+    if (!out.length) return 0;
+    const used = new Set([...past.list, ...S.pins, ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words].map((x) => hostOf(x.url)));
+    for (const h of new Set(out.map((x) => hostOf(x.url)))) if (!used.has(h)) delete S.hosts[h]; // a site's picture would tell it was visited
+    this.icons.tidy();
+    this.suggest.kept.clear();
+    this.B.changed();
+    return out.length;
+  }
+
+  /** The last hour, today, or everything. Sign-ins stay. */
+  async forget(what) {
+    const { S } = this.B, from = what === 'hour' ? Date.now() - 3600000 : what === 'day' ? new Date().setHours(0, 0, 0, 0) : what === 'all' ? 0 : NaN;
+    if (Number.isNaN(from)) return 0;
+    for (const r of S.rooms) r.closed = r.closed.filter((c) => (c.t || 0) < from);
+    const n = this.lose((x) => x.t >= from);
+    if (!from) await Promise.all([session.defaultSession.clearCache(), session.defaultSession.clearHostResolverCache()]).catch(() => {});
+    this.B.changed();
+    return n;
+  }
+
+  /** What each site was allowed or refused, and where trackers are let through. */
+  allowed() {
+    const { S } = this.B, sites = new Map(), at = (h) => sites.get(h) || sites.set(h, { site: h, can: [], not: [] }).get(h);
+    for (const [k, yes] of Object.entries(S.allowed)) { const [origin, want] = k.split(' '); if (want === 'both') continue; at(hostOf(origin))[yes ? 'can' : 'not'].push(CAN[want] || want); }
+    for (const site of Object.keys(S.trusted || {})) at(site).can.push('trackers');
+    return [...sites.values()].map((x) => ({ site: x.site, can: [...new Set(x.can)].join(', '), not: [...new Set(x.not)].join(', ') })).filter((x) => x.can || x.not);
+  }
+
+  unallow(site) {
+    const { S } = this.B;
+    for (const k of Object.keys(S.allowed)) if (hostOf(k.split(' ')[0]) === site) delete S.allowed[k];
+    if (S.trusted) delete S.trusted[site];
+    this.B.save();
+    return this.allowed();
+  }
+
+  /* ---------- memory ---------- */
+  /** MB for each open page, and for the browser itself. A process that several pages share is split between them. */
+  memory() {
+    const { B } = this, size = new Map(app.getAppMetrics().map(({ pid, memory: m }) => [pid, Math.min(m.workingSetSize, m.privateBytes || Infinity) / 1024])), owners = new Map(), mine = new Map();
+    for (const [id, r] of B.live) {
+      if (r.wc.isDestroyed()) continue;
+      const pids = new Set([r.wc.getOSProcessId(), ...r.wc.mainFrame.framesInSubtree.map((f) => f.osProcessId)].filter((p) => size.has(p)));
+      mine.set(id, pids);
+      for (const p of pids) owners.set(p, (owners.get(p) || 0) + 1);
+    }
+    const mb = (id) => [...(mine.get(id) || [])].reduce((a, p) => a + size.get(p) / owners.get(p), 0), total = [...size.values()].reduce((a, v) => a + v, 0);
+    const pages = B.S.rooms.flatMap((r) => r.pages.map((p) => ({ id: p.id, url: p.url, title: p.title, icon: p.icon, room: r.name, mb: Math.round(mb(p.id)), nap: !B.live.has(p.id), keep: B.naps.keeps(p), shown: B.onScreen(p.id) })));
+    return { total: Math.round(total), base: Math.round(total - pages.reduce((a, p) => a + p.mb, 0)), pages };
+  }
+
+  /** Puts a page to sleep, or wakes it. Resolves to an empty text, or to why it stays awake. */
+  async nap(id) {
+    const { B } = this, p = B.find(id)?.p;
+    if (!p) return '';
+    if (!B.live.has(id)) { B.wake(p).view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); return ''; }
+    return (await B.naps.sleep(id, true)) ? '' : B.naps.why || 'It is busy right now';
+  }
+
+  keepAwake(id) {
+    const { B } = this, at = B.find(id);
+    if (!at) return;
+    const on = !B.naps.keeps(at.p), host = hostOf(at.p.url);
+    if (at.r.secret) at.p.keep = on; else if (on) B.S.awake[host] = true; else delete B.S.awake[host];
+    if (on && !B.live.has(id)) this.nap(id);
+    B.changed();
+  }
+
+  /* ---------- downloads ---------- */
+  async pickFolder() {
+    const { canceled, filePaths: [to] = [] } = await dialog.showOpenDialog(this.over, { title: 'Where downloads go', defaultPath: this.B.folder(), properties: ['openDirectory', 'createDirectory'] });
+    if (canceled || !to) return '';
+    await this.set('folder', to === app.getPath('downloads') ? '' : to);
+    return path.basename(to) || to;
+  }
+
+  /* ---------- a setup to take to another PC ---------- */
+  setup() {
+    const { S } = this.B, site = ({ url, name, icon }) => ({ url, name, ...(S.icons[icon] && { icon: S.icons[icon] }) });
+    return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
+  }
+
+  async save() {
+    const { canceled, filePath } = await dialog.showSaveDialog(this.over, { title: 'Save your setup', defaultPath: path.join(app.getPath('documents'), 'Hummingbird setup.json'), filters: [{ name: 'Hummingbird setup', extensions: ['json'] }] });
+    if (canceled || !filePath) return '';
+    try { fs.writeFileSync(filePath, JSON.stringify(this.setup(), null, 1)); return 'Saved'; } catch { return 'It could not be saved there'; }
+  }
+
+  async bring() {
+    const { canceled, filePaths: [from] = [] } = await dialog.showOpenDialog(this.over, { title: 'Bring in a setup', properties: ['openFile'], filters: [{ name: 'Hummingbird setup', extensions: ['json'] }] });
+    if (canceled || !from) return '';
+    try { return (await this.take(JSON.parse(fs.readFileSync(from, 'utf8')))) ? 'Brought in' : 'That is not a Hummingbird setup'; } catch { return 'That is not a Hummingbird setup'; }
+  }
+
+  /** Adds what the file has and this PC has not. Nothing here is taken away. */
+  async take(file) {
+    if (file?.hummingbird !== 1) return false;
+    const { B } = this, { S } = B, list = (v) => (Array.isArray(v) ? v : []), bring = (where, l) => {
+      for (const x of list(l).slice(0, 200)) {
+        if (!isWeb(x?.url) || B.list(where).some((o) => tidy(o.url) === tidy(x.url))) continue;
+        const host = hostOf(x.url), i = x.icon, key = `in-${host}`.slice(0, 80);
+        if (!S.hosts[host] && /^data:image\/png;base64,[\w+/=]+$/.test(i?.png) && i.png.length < 60000 && /^#[\da-f]{6}$/.test(i.tint) && ['solid', 'clear', 'light'].includes(i.kind)) B.setIcon(host, key, { png: i.png, tint: i.tint, kind: i.kind });
+        B.keep(where, { url: x.url, name: x.name });
+      }
+    };
+    bring('pins', file.pins);
+    for (const o of list(file.rooms).slice(0, 40)) {
+      if (!o || typeof o.name !== 'string' || !o.name.trim()) continue;
+      const r = S.rooms.find((x) => !x.secret && x.name.toLowerCase() === o.name.trim().toLowerCase()) || B.addRoom(o);
+      bring(r.id, o.sites);
+    }
+    if (Array.isArray(file.tools)) S.tools = [...new Set([...S.tools, ...file.tools.filter((t) => /^[a-z]{1,12}$/.test(t))])].slice(0, 12);
+    for (const [h, z] of Object.entries(file.zoom || {})) if (Number.isFinite(z) && z >= 0.5 && z <= 3) S.zoom[h] ??= z;
+    for (const [k, v] of Object.entries(file.settings || {})) if (k !== 'folder' && k !== 'history' && Object.hasOwn(PREFS, k)) await this.set(k, v); // a shorter history would delete pages here
+    B.changed();
+    return true;
+  }
+
+  /** Everything the settings window may ask for. */
+  get does() {
+    return {
+      about: () => this.about(), pref: (k, v) => this.set(k, v), addWord: (w, s) => this.addWord(w, s), forget: (w) => this.forget(w), unallow: (s) => this.unallow(String(s)), memory: () => this.memory(), napPage: (id) => this.nap(id), keepAwake: (id) => this.keepAwake(id),
+      pickFolder: () => this.pickFolder(), saveSetup: () => this.save(), bringSetup: () => this.bring(), checkNew: async () => { const said = await this.update.look(); return this.update.ready ? 'ready' : said; }, restartNew: () => { if (this.update.ready) this.update.install(true); }, makeMain: () => offer().catch(() => false), isMain,
+      settled: () => this.trim(),
+    };
+  }
+}
+
+module.exports = { Settings, START, keyFor, takenBy };

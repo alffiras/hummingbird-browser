@@ -45,7 +45,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   // permission
   const cam = await open(u('uni', '/cam')); await cam.click('#b'); await bar.waitForSelector('.card'); await wait(300); await bar.screenshot({ path: '/tmp/s7.png' }); ok('asks for the camera', /use your camera/.test(await text('.card'))); await bar.click('.card >> text=Block'); ok('block is respected', await until(async () => /NotAllowed/.test(await cam.textContent('#r')))); await cam.click('#b'); await wait(300); ok('and remembered', !(await bar.$('.card')));
   // download
-  const uni2 = await open(u('uni')); await uni2.click('#d'); ok('download finishes', await until(async () => /is in Downloads/.test(await text('.card:last-child'))), await text('#cards'));
+  const uni2 = await open(u('uni')); await uni2.click('#d'); ok('download finishes', await until(async () => /notes.*is in /.test(await text('.card:last-child'))), await text('#cards'));
   // failures
   await main(({ B }, x) => { B.open(x); }, u('uni', '/dead')); ok('a page that fails says so', await until(() => main(({ B }) => B.live.get(B.page().id).err?.title)) === "This page didn't open"); const shell = app.windows().find((w) => w.url().endsWith('shell/index.html')); await wait(200); await shell.screenshot({ path: '/tmp/s8.png' }); ok('message is on screen', /Try again/.test(await shell.textContent('.pane')));
   // cookies

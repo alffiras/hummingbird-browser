@@ -117,5 +117,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR.old"
   RMDir /r "$INSTDIR.new"
   DeleteRegKey HKCU "${KEY}"
+  DeleteRegKey HKCU "Software\Classes\HummingbirdBrowserURL" ; written when it was made the browser for links
+  DeleteRegKey HKCU "Software\Clients\StartMenuInternet\${APP}"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "${APP}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.floatingbar.app"
 SectionEnd

@@ -63,7 +63,7 @@ function openView(B, p, { typed = false, webContents } = {}) {
     B.window.paint();
     B.changed();
   };
-  wc.on('did-navigate', (e, url) => { arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; wc.setZoomFactor(B.S.zoom[hostOf(url)] || 1); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate', (e, url) => { arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; wc.setZoomFactor(B.zoomOf(url)); B.emit('page-arrived', p.id); });
   wc.on('did-navigate-in-page', (e, url, main) => { if (main) arrived(url); });
   wc.on('did-fail-load', (e, code, text, url, main) => {
     if (!main || code === -3) return; // -3: the load was replaced by another one
@@ -85,7 +85,7 @@ function openView(B, p, { typed = false, webContents } = {}) {
   wc.on('context-menu', (e, d) => B.emit('menu', p.id, d));
   wc.on('page-favicon-updated', (e, urls) => B.emit('icons', p.id, urls));
   wc.on('before-input-event', (e, i) => {
-    const act = actionFor(i);
+    const act = actionFor(i, B.S.keys);
     if (!act) return;
     if (act !== 'esc' && act !== 'settle') e.preventDefault();
     B.emit('key', act);

@@ -123,6 +123,7 @@ class Shield {
           const page = topOf(d) || d.referrer, site = siteOf(page); // a site's background worker has no frame, only a referrer
           if (site && !this.off(site) && !isAlone(site)) {
             const from = d.resourceType === 'subFrame' ? page : urlOf(d.frame), { match, redirect } = this.engine.match(this.ask(d, isWeb(from) ? from : page));
+            if (redirect || match) this.count();
             if (redirect) answer = { redirectURL: redirect.dataUrl }; else if (match) answer = { cancel: true };
           }
         }
@@ -164,6 +165,9 @@ class Shield {
       if (d.resourceType === 'mainFrame' && ses === session.defaultSession && site !== siteOf(d.redirectURL) && !this.met.has(site)) { this.B.S.passed[site] = 1; this.B.save(); }
     });
   }
+
+  /** The settings show how many were stopped. Saved now and then, since a page can hold dozens. */
+  count() { this.B.S.stopped++; this.later ||= setTimeout(() => { this.later = 0; this.B.save(); }, 60000).unref(); }
 
   /** A page about to open: where to go instead, if anywhere. */
   route(d) {

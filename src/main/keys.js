@@ -1,9 +1,24 @@
 'use strict';
+/* The browser's own shortcuts. Anything else a key does belongs to the page. */
 
-/** The browser's own shortcuts. Anything else a key does belongs to the page. */
-function actionFor({ type, key, code, control, meta, alt, shift, isAutoRepeat }) {
-  if (type === 'keyUp') return key === 'Alt' ? 'settle' : null;
-  if (type !== 'keyDown') return null;
+/* the ones the person can change; 'call' works in every app and is empty until they choose it */
+const USUAL = { seek: 'Ctrl R', flick: 'Alt Q', find: 'Ctrl F', close: 'Ctrl W', reopen: 'Ctrl Shift T', call: '' };
+/* the ones that stay */
+const FIXED = { F5: 'Reload', 'Ctrl F5': 'Reload', 'Ctrl Shift R': 'Reload', F11: 'Full screen', 'Ctrl P': 'Print', 'Ctrl C': 'Copy', 'Ctrl X': 'Cut', 'Ctrl V': 'Paste', 'Ctrl Z': 'Undo', 'Ctrl A': 'Select all', 'Alt Left': 'Back', 'Alt Right': 'Forward', 'Alt F4': 'Close the window', 'Alt Tab': 'Windows', 'Ctrl 0': 'Text size', 'Ctrl Plus': 'Text size', 'Ctrl Minus': 'Text size' };
+
+/** A pressed key by name, such as "Ctrl Shift T". Letters go by their place on the keyboard, so they also work while typing Arabic. */
+function chordOf({ key, code = '', control, meta, alt, shift }) {
+  const k = /^(?:Key([A-Z])|Digit(\d)|Arrow(\w+)|(F\d+))$/.exec(code), name = k ? k[1] || k[2] || k[3] || k[4] : code === 'Space' ? 'Space' : { Equal: 'Plus', NumpadAdd: 'Plus', Minus: 'Minus', NumpadSubtract: 'Minus', Backquote: 'Backquote' }[code] || (String(key).length === 1 ? String(key).toUpperCase() : String(key));
+  return [(control || meta) && 'Ctrl', alt && 'Alt', shift && 'Shift', name].filter(Boolean).join(' ');
+}
+const keyFor = (name, own = {}) => own[name] ?? USUAL[name];
+/** What a shortcut already does, or an empty text when it is free. */
+function takenBy(chord, own = {}, but = '') {
+  const other = Object.keys(USUAL).find((n) => n !== but && chord && keyFor(n, own) === chord);
+  return other || (FIXED[chord] ? `=${FIXED[chord]}` : /^Alt [1-9]$/.test(chord) ? '=Go to a room' : '');
+}
+
+function usual({ type, key, code, control, meta, alt, shift, isAutoRepeat }) {
   const ctrl = control || meta, k = String(key).toLowerCase(), is = (c, l) => code === c || k === l;
   if (key === 'Escape') return 'esc';
   if (key === 'F5') return ctrl || shift ? 'reload-hard' : 'reload';
@@ -27,4 +42,18 @@ function actionFor({ type, key, code, control, meta, alt, shift, isAutoRepeat })
   return null;
 }
 
-if (typeof module !== 'undefined') module.exports = { actionFor }; // the bar loads this file too
+/** `own` holds the shortcuts the person changed. */
+function actionFor(i, own = {}) {
+  const flick = keyFor('flick', own);
+  if (i.type === 'keyUp') return (i.key === 'Alt' && /Alt/.test(flick)) || (i.key === 'Control' && !/Alt/.test(flick)) ? 'settle' : null;
+  if (i.type !== 'keyDown') return null;
+  const c = chordOf(i);
+  for (const n of ['seek', 'flick', 'find', 'close', 'reopen']) if (own[n] !== undefined && own[n] === c) return i.isAutoRepeat && n !== 'flick' && n !== 'find' ? 'none' : n;
+  if (own.flick !== undefined && i.shift && c.replace('Shift ', '') === own.flick) return 'flick-back';
+  const does = usual(i), name = does === 'flick-back' ? 'flick' : does;
+  if (own[name] === undefined) return does;
+  if (name === 'seek') return /^Ctrl R$/.test(c) ? 'reload' : 'seek'; // Ctrl R is free now, and reloads as in other browsers
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { actionFor, chordOf, keyFor, takenBy, USUAL }; // the bar loads this file too

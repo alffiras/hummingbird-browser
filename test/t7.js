@@ -39,16 +39,16 @@ server.listen(0, '127.0.0.1', async () => {
   ok('it says that it was updated', await says('Updated to '));
 
   release.digest = `sha256:${'0'.repeat(64)}`;
-  await main((f) => f.update.look());
+  await main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); });
   ok('a download that is not whole is thrown away', !(await main((f) => f.update.ready)) && !fs.readdirSync(path.join(data, 'updates')).length);
   release.digest = undefined;
-  await main((f) => f.update.look());
+  await main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); });
   ok('one that can not be checked is not taken', !(await main((f) => f.update.ready)));
   release = { version: '0.0.1', digest: `sha256:${sum}` };
-  await main((f) => f.update.look());
+  await main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); });
   ok('an older one is not taken', !(await main((f) => f.update.ready)));
   release.version = '99.0.0';
-  await main((f) => f.update.look());
+  await main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); });
   const ready = await main((f) => f.update.ready);
   ok('a newer one is fetched', ready?.version === '99.0.0' && fs.readFileSync(ready.file).equals(body), ready);
   await main(() => process.mainModule.require('electron').app.emit('browser-window-focus'));

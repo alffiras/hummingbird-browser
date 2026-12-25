@@ -30,17 +30,26 @@ class Update {
   /** Waits until the person is using the browser, so nothing appears over a game or a film. */
   whenSeen(f) { app.once('browser-window-focus', () => setTimeout(f, 800)); }
 
+  /** Looks for a newer version, and says what it found: 'new' while it is being fetched, 'same', 'off' without a connection. */
   async look() {
-    if (this.busy) return;
+    if (this.busy) return 'new';
     this.busy = true;
     try {
       const from = session.fromPartition('updates'), get = (url, headers) => from.fetch(url, { credentials: 'omit', headers });
       const r = await get(FROM, { accept: 'application/vnd.github+json' });
-      if (!r.ok) return;
+      if (!r.ok) return 'off';
       const { tag_name = '', assets = [] } = await r.json(), version = /^v(\d+\.\d+\.\d+)$/.exec(tag_name)?.[1];
-      if (!version || !newer(version, this.ready?.version || app.getVersion())) return;
+      if (!version || !newer(version, this.ready?.version || app.getVersion())) return 'same';
       const file = assets.find((a) => a.name === `Hummingbird-Browser-Setup-${version}.exe`), sum = /^sha256:([0-9a-f]{64})$/.exec(file?.digest || '')?.[1];
-      if (!sum) return;
+      if (!sum) return 'same';
+      this.fetch(version, file, sum, get);
+      return 'new';
+    } catch { return 'off'; } finally { if (!this.fetching) this.busy = false; } // offline: it looks again later
+  }
+
+  async fetch(version, file, sum, get) {
+    this.fetching = true;
+    try {
       const got = await get(file.browser_download_url);
       if (!got.ok) return;
       fs.mkdirSync(this.dir, { recursive: true });
@@ -49,7 +58,7 @@ class Update {
       if (hash.digest('hex') !== sum) { fs.rmSync(to, { force: true }); return; } // cut short or changed on the way
       this.ready = { version, file: to };
       this.whenSeen(() => { if (this.ready?.version === version) this.toast(`Version ${version} is ready`, ['Restart now', () => this.install(true)]); });
-    } catch {} finally { this.busy = false; } // offline or cut off: it looks again later
+    } catch {} finally { this.busy = this.fetching = false; } // cut off: it looks again later
   }
 
   /** Nobody is here, and nothing playing, downloading or half written would be lost. */

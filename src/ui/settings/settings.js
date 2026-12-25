@@ -1,0 +1,362 @@
+'use strict';
+/* The settings window. It opens from the circle in the bar and is taken apart again when it closes.
+   `D` is the way to the rest of the bar: D.S what is set now, D.set changes one thing, D.ask reaches the main process. */
+window.Settings = (() => {
+  const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const G = {
+    look: '<path d="M12 3.800c4.800 0 8.400 3.200 8.400 7.300 0 2.700-2 4.300-4.500 4.300h-1.500c-1.500 0-2 1.500-1.200 2.500.7 1 .1 2.300-1.200 2.300-4.700 0-8.400-3.600-8.400-8.200s3.700-8.200 8.400-8.200z"/><circle cx="8" cy="11" r=".6"/><circle cx="11" cy="7.800" r=".6"/><circle cx="15.300" cy="8.600" r=".6"/>',
+    search: '<circle cx="10.800" cy="10.800" r="6.300"/><path d="m15.600 15.600 4.600 4.600"/>',
+    privacy: '<path d="M12 3.500 19 6v5.500c0 4.300-2.900 7.400-7 9-4.100-1.600-7-4.700-7-9V6z"/><path d="m9 11.800 2.200 2.200 4-4.200"/>',
+    memory: '<path d="M4 15.500a8 8 0 1 1 16 0"/><path d="m12 15.500 3.600-4.800"/><path d="M4 19.500h16"/>',
+    files: '<path d="M3.800 7.500a2 2 0 0 1 2-2h3.700l2 2.300h6.700a2 2 0 0 1 2 2v6.700a2 2 0 0 1-2 2H5.800a2 2 0 0 1-2-2z"/><path d="M12 10.500v4.500M9.900 13 12 15.100 14.100 13"/>',
+    keys: '<rect x="3" y="6.500" width="18" height="11" rx="3"/><path d="M7 10.500h.010M10.300 10.500h.010M13.700 10.500h.010M17 10.500h.010M8.500 14h7"/>',
+    pc: '<rect x="3.500" y="4.500" width="17" height="11.500" rx="2.200"/><path d="M12 16v3.500M8.500 19.500h7"/>',
+    x: '<path d="M7 7l10 10M17 7 7 17"/>', plus: '<path d="M12 6v12M6 12h12"/>',
+  };
+  const g = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${G[n]}</svg>`;
+  const TABS = [['look', 'Look', 'Colour, size, night'], ['search', 'Search', 'Where it looks, and short words'], ['privacy', 'Privacy', 'What is stopped, kept and forgotten'], ['memory', 'Memory', 'What each page uses'], ['files', 'Downloads', 'Where files land'], ['keys', 'Keys', 'Your own shortcuts'], ['pc', 'This PC', 'Windows, updates, your setup']];
+  /* what can be found by typing: where it is, its name, and other words people use for it */
+  const FIND = [['look', 'Colour', 'color theme bird flower'], ['look', 'Size of the bar', 'circle big small'], ['look', 'When I stop using the bar', 'shrink hide fold'], ['look', 'Night mode', 'dark sunset theme'],
+    ['search', 'Search with', 'engine google duckduckgo brave'], ['search', 'Suggest while I type', 'suggestions'], ['search', 'Short words', 'shortcut site yt wiki maps'],
+    ['privacy', 'Keep my history', 'visited pages'], ['privacy', 'Forget now', 'delete clear erase history cache'], ['privacy', 'What sites may do', 'permissions camera microphone location notifications trackers allowed blocked'],
+    ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
+    ['keys', 'Shortcuts', 'keyboard hotkey keys'], ['keys', 'Bring the bar to me', 'global'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Links from other apps', 'default browser main'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring']];
+  const ON = [[true, 'On'], [false, 'Off']];
+  const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
+  const KEYS = { seek: 'Search or go to', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', call: 'Bring the bar to me, from any app' };
+  const SLIDE = { size: { a: 44, z: 84, step: 2, w: (v) => v }, text: { a: 80, z: 150, step: 5, w: () => 46 } };
+  const caps = (s) => s.split(' ').map((k) => `<kbd>${esc({ Left: '←', Right: '→', Up: '↑', Down: '↓', Plus: '+', Minus: '-' }[k] || k)}</kbd>`).join('');
+  const line = (label, control, note = '', id = '') => `<div class="ln" data-row="${label}"><span>${label}${note || id ? `<small${id ? ` id="${id}"` : ''}>${note}</small>` : ''}</span>${control}</div>`;
+  const petal = (t) => { const { o, m, d } = TINTS[t]; return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="${m}" stroke="${mix(m, '#ffffff', 0.6)}" stroke-width="1.300" stroke-dasharray="3 2.600" stroke-linecap="round">${[0, 72, 144, 216, 288].map((a) => `<path stroke="none" d="M32 32C20 25 20 5 32 3c12 2 12 22 0 29z" transform="rotate(${a} 32 32)"/><path fill="none" d="M32 26C24.500 21 25 9.500 32 7.500c7 2 7.500 13.500 0 18.500" transform="rotate(${a} 32 32)"/>`).join('')}</g><circle stroke="none" cx="32" cy="32" r="7.500" fill="${d}"/><circle stroke="none" cx="32" cy="31" r="4.200" fill="${o}"/></svg>`; };
+
+  /* Circles that lie together without touching, in a box w by h. `was` keeps each near its last place. */
+  const BOX = [536, 176];
+  function pack(list, was) {
+    const [w, h] = BOX;
+    for (let k = 1; k > 0.3; k *= 0.93) {
+      const c = list.map((p, i) => ({ id: p.id, r: k * (p.nap ? 27 : Math.min(h / 2 - 2, 25 + Math.sqrt(p.mb) * 2.5)), ...(was.get(p.id) || { x: w / 2 + (i % 2 ? 1 : -1) * (i + 1) * 26, y: h / 2 + ((i * 37) % 60) - 30 }) }));
+      for (let n = 0; n < 260; n++) {
+        const pull = n < 200 ? 0.03 : 0;
+        for (const a of c) { a.x += (w / 2 - a.x) * pull; a.y += (h / 2 - a.y) * pull * 1.6; }
+        for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+          const a = c[i], b = c[j], dx = b.x - a.x || 0.1, dy = b.y - a.y || 0.1, d = Math.hypot(dx, dy), over = a.r + b.r + 6 - d;
+          if (over > 0) { const q = over / d / 2; a.x -= dx * q; a.y -= dy * q; b.x += dx * q; b.y += dy * q; }
+        }
+        for (const a of c) { a.x = Bird.clamp(a.x, a.r, w - a.r); a.y = Bird.clamp(a.y, a.r, h - a.r); }
+      }
+      if (c.every((a, i) => c.every((b, j) => j <= i || Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 1))) return c;
+    }
+    return null;
+  }
+
+  class Settings {
+    constructor(D) {
+      this.D = D; this.about = D.about; this.end = new AbortController();
+      const box = this.box = Object.assign(document.createElement('div'), { id: 'st' });
+      box.innerHTML = `<div class="veil"></div><div class="bloom" role="dialog" aria-label="Settings" tabindex="-1"><canvas class="cloth"></canvas><nav aria-label="Subjects">${TABS.map(([k, l]) => `<button data-tab="${k}">${g(k)}<span>${l}</span></button>`).join('')}</nav><button class="nest" aria-label="Back to the middle"></button><div class="hello" role="status"></div><section class="leaf"></section></div>`;
+      document.body.append(box);
+      this.bloom = $('.bloom', box); this.cv = $('.cloth', box); this.leaf = $('.leaf', box); this.nest = $('.nest', box); this.hello = $('.hello', box);
+      this.bird = new Bird.Live(box); this.bird.tint = D.S.tint;
+      this.v = { tint: D.S.tint, was: D.S.tint, wash: 1, from: [Cloth.CX, Cloth.CY], open: 0, side: -Math.PI / 2, lift: 0, paper: '#fff8ee' };
+      this.tab = ''; this.on = false; this.scale = 0.2; this.turnTo = -Math.PI / 2; this.want = 0; this.pointer = null; this.at = new Map();
+      this.adding = false; this.hearing = ''; this.clash = ''; this.trying = ''; this.query = ''; this.mem = null; this.news_ = '';
+      $$('nav button', box).forEach((b, i) => { const s = Cloth.seat(i, TABS.length); b.style.left = `${s.x}px`; b.style.top = `${s.y}px`; b.q = s.q; });
+      this.wire();
+    }
+    get S() { return this.D.S; }
+    /* ---------- where it is and how it opens ---------- */
+    place() {
+      this.k = Math.min(1, (innerHeight - 16) / (Cloth.H - 84), (innerWidth - 16) / (Cloth.W - 84)); this.ox = innerWidth / 2; this.oy = innerHeight / 2;
+      Object.assign(this.bloom.style, { left: `${this.ox - Cloth.W / 2}px`, top: `${this.oy - Cloth.H / 2}px` });
+      this.v.d = Math.min(2, Math.max(1, devicePixelRatio));
+      if (this.cv.width !== Cloth.W * this.v.d) { this.cv.width = Cloth.W * this.v.d; this.cv.height = Cloth.H * this.v.d; }
+      this.bird.fit();
+    }
+    perch() {
+      this.bird.go(this.ox, this.oy + (this.tab ? -232 : -14) * this.k, (this.tab ? 128 : 338) * this.k);
+      Object.assign(this.nest.style, this.tab ? { width: '120px', height: '104px', top: `${Cloth.CY - 288}px` } : { width: '320px', height: '300px', top: `${Cloth.CY - 164}px` });
+    }
+    async open() {
+      await Bird.ready(this.S.tint);
+      if (this.on) return;
+      this.on = true; this.place(); this.dress(); this.box.classList.add('on'); this.scale = 0.06;
+      this.bird.jump(...this.D.home()); this.home(true); this.bloom.focus({ preventScroll: true });
+      this.last = performance.now(); requestAnimationFrame((t) => this.frame(t)); this.D.opened();
+    }
+    close() {
+      if (!this.on || this.leaving) return;
+      this.leaving = performance.now(); this.box.classList.remove('on'); this.hearing = ''; clearInterval(this.beat); this.D.leaving?.();
+      this.bird.sleepy = false; this.bird.busy++; this.bird.aim = 0; this.want = 0; this.bird.go(...this.D.home(), 1.7);
+    }
+    gone() { this.on = false; this.end.abort(); clearTimeout(this.soon); this.box.remove(); Cloth.rest(); Bird.rest(); this.D.closed(); }
+    /** Colours for the chosen flower, by day or by night. */
+    dress(t = this.S.tint) {
+      const s = this.box.style, night = this.S.night, paper = paperOf(t, night);
+      for (const k of 'omd') s.setProperty(`--${k}`, TINTS[t][k]);
+      for (const [k, v] of [['--ink', inkOf(t)], ['--field', night ? mix(paper, '#ffffff', 0.12) : '#f3e4d6'], ['--text', night ? '#fdeee8' : '#2b1a1c'], ['--soft', night ? '#d6b9b3' : '#745c5a'], ['--paper', paper], ['--card', night ? mix(paper, '#ffffff', 0.2) : '#fffdf9']]) s.setProperty(k, v);
+      this.v.paper = paper; this.drawn = '';
+    }
+    /** Something changed elsewhere in the browser. */
+    news() { if (!this.on) return; if (this.wore !== this.S.night) { this.wore = this.S.night; this.dress(); } }
+    greet(s) { this.hello.innerHTML = s || '<b>Hummingbird</b><small>Pick one, or type what you are looking for</small>'; }
+    home(first) {
+      this.tab = ''; this.query = ''; this.hearing = ''; this.adding = false; this.want = 0; this.found = null; this.greet(); clearInterval(this.beat);
+      if (!first && this.leaf.contains(document.activeElement)) this.bloom.focus({ preventScroll: true });
+      this.bird.sleepy = false; this.leaf.classList.remove('in'); this.leaf.inert = true; this.bloom.classList.remove('deep'); this.mark(); if (!first) this.bird.busy++; this.bird.aim = 0; this.perch();
+    }
+    mark() { for (const b of $$('nav button', this.box)) { b.setAttribute('aria-current', b.dataset.tab === this.tab); b.classList.toggle('dim', !!this.query && !this.hits?.some((x) => x[0] === b.dataset.tab)); b.classList.toggle('hit', this.found?.[0] === b.dataset.tab); } }
+    show(k, row) {
+      if (this.tab === k) return;
+      const b = $(`[data-tab=${k}]`, this.box), was = this.tab;
+      this.tab = k; this.query = ''; this.found = null; this.hearing = this.clash = ''; this.adding = false; this.mark(); clearInterval(this.beat);
+      let to = b.q;
+      if (was) { while (to - this.v.side > Math.PI) to -= 2 * Math.PI; while (to - this.v.side < -Math.PI) to += 2 * Math.PI; } else this.v.side = to;
+      this.turnTo = to; this.want = 1;
+      this.bird.busy++; this.bird.aim = 0; this.bird.sleepy = false; this.bloom.classList.add('deep'); this.perch(); this.leaf.classList.remove('in'); this.leaf.inert = false; clearTimeout(this.soon);
+      this.soon = setTimeout(async () => {
+        if (k === 'memory') await this.weigh(true);
+        if (this.tab !== k) return;
+        this.draw(); this.leaf.classList.add('in');
+        if (k === 'memory') this.beat = setInterval(() => this.weigh(), 2000);
+        if (row) { const r = $(`[data-row="${row}"]`, this.leaf); r?.classList.add('here'); $('button,input,[tabindex]', r || this.leaf)?.focus({ preventScroll: true }); }
+      }, was ? 130 : 230);
+    }
+
+    /* ---------- finding a setting by typing ---------- */
+    seek(q) {
+      this.query = q;
+      const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      const rank = ([, name, more]) => (words.every((w) => name.toLowerCase().includes(w)) ? (name.toLowerCase().startsWith(words[0]) ? 0 : 1) : words.every((w) => `${name} ${more}`.toLowerCase().split(' ').some((x) => x.startsWith(w))) ? 2 : 9);
+      this.hits = words.length ? FIND.map((x) => [rank(x), x]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).map(([, x]) => x) : [];
+      this.found = this.hits[0] || null;
+      this.mark();
+      if (!q) return this.greet();
+      this.greet(`<b>${esc(q)}<i class="caret"></i></b><small>${this.found ? `${this.found[1]}, in ${TABS.find(([k]) => k === this.found[0])[1]}. Press Enter` : 'No setting goes by that word'}</small>`);
+    }
+
+    /* ---------- the subjects ---------- */
+    pick(k, all, label, now = this.S[k]) { return `<div class="pick" role="radiogroup" aria-label="${label}"><i></i>${all.map(([v, l]) => `<button role="radio" tabindex="${now === v ? 0 : -1}" data-set="${k}" data-to='${JSON.stringify(v)}' aria-checked="${now === v}">${l}</button>`).join('')}</div>`; }
+    slider(k, label) { const { a, z } = SLIDE[k]; return `<div class="grow ${k === 'text' ? 'text' : ''}" data-slide="${k}" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${a}" aria-valuemax="${z}" aria-valuenow="${this.S[k]}"><i></i><span class="knob">${k === 'text' ? 'Aa' : ''}</span></div>`; }
+    nightNote() { const { nightBy } = this.S, { sunset } = this.about; return nightBy === 'sun' ? (sunset ? `Next sunset is at ${sunset}` : 'The sun does not set today') : nightBy === 'win' ? 'Dark when Windows is dark' : 'You switch it in Tools'; }
+    sends() { const { engine, hints } = this.S; return !hints ? 'Nothing is sent before you press Enter' : engine === 'brave' ? 'From what you have used before' : `Sends what you type to ${NAMES[engine]}`; }
+    keepNote() { const n = this.about.kept; return this.S.history === -1 ? `${n.toLocaleString('en')} pages kept so far` : this.S.history ? 'Older pages go when you close this' : 'What is kept now goes when you close this'; }
+    leafOf() {
+      const { S, about } = this;
+      return {
+        look: () => `<div class="flowers" data-row="Colour" role="radiogroup" aria-label="Colour">${Object.keys(TINTS).map((t) => `<button role="radio" data-tint="${t}" aria-checked="${S.tint === t}" aria-label="${TINTS[t].name}" title="${TINTS[t].name}">${petal(t)}</button>`).join('')}</div>
+          ${line('Size of the bar', this.slider('size', 'Size of the bar'), 'Its circle, as big as it will be')}
+          ${line('When I stop using the bar', this.pick('rest', [['stay', 'It stays open'], ['circle', 'It shrinks']], 'When I stop using the bar'))}
+          ${line('Night mode', this.pick('nightBy', [['me', 'When I say'], ['sun', 'At sunset'], ['win', 'Like Windows']], 'Night mode'), this.nightNote(), 'dusk')}`,
+        search: () => `<label class="try"><input id="try" placeholder="Type here to try your search" autocomplete="off" spellcheck="false" aria-label="Try a search" value="${esc(this.trying)}"><span id="said">${this.guess(this.trying)}</span></label>
+          ${line('Search with', this.pick('engine', Object.entries(NAMES), 'Search with'))}
+          ${line('Suggest while I type', this.pick('hints', ON, 'Suggest while I type'), this.sends(), 'sends')}
+          <div class="ln top" data-row="Short words"><span>Short words<small>Type one, then what you want</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>`}</div></div>`,
+        privacy: () => `<div class="count"><b>${about.stopped.toLocaleString('en')}</b><span>trackers and ads stopped since ${esc(about.since)}</span></div>
+          ${line('Keep my history', this.pick('history', [[0, 'Never'], [7, 'A week'], [90, '3 months'], [-1, 'Always']], 'Keep my history'), this.keepNote(), 'kept')}
+          <div class="ln" data-row="Forget now"><span>Forget now<small>Press and hold. You stay signed in</small></span><div class="holds">${[['hour', 'Last hour'], ['day', 'Today'], ['all', 'Everything']].map(([k, l]) => `<button class="hold" data-wipe="${k}"><i></i><span>${l}</span></button>`).join('')}</div></div>
+          <div class="ln top" data-row="What sites may do"><span>What sites may do<small>The cross makes them ask again</small></span><div class="yes">${about.allowed.length ? about.allowed.map((a) => `<span class="wd"><b>${esc(a.site)}</b>${esc([a.can, a.not && `no ${a.not}`].filter(Boolean).join(', '))}<button data-unallow="${esc(a.site)}" aria-label="Make ${esc(a.site)} ask again">${g('x')}</button></span>`).join('') : '<em>No site asked for anything yet</em>'}</div></div>`,
+        memory: () => `<div class="count"><b id="mb">${this.mem.total}</b><span id="base">MB in use, ${this.mem.base} of it the browser itself</span></div>
+          <div class="bubs">${this.mem.pages.length ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about">Click a page to put it to sleep. Hold it to keep it awake always.</p>
+          ${line('Pages out of sight sleep after', this.pick('nap', [[2, '2 min'], [5, '5 min'], [15, '15 min'], [0, 'Never']], 'Pages out of sight sleep after'), 'Those you left earlier go sooner')}`,
+        files: () => `${this.path()}
+          ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
+          ${line('A folder for each room', this.pick('byroom', ON, 'A folder for each room'), 'A room keeps its downloads together')}
+          ${line('Ask me every time', this.pick('ask', ON, 'Ask me every time'))}`,
+        keys: () => `<div class="kys" data-row="Shortcuts">${Object.entries(KEYS).map(([k, l]) => { const c = keyFor(k, S.keys); return `<button data-hear="${k}" class="${this.hearing === k ? 'on' : ''}" data-row="${k === 'call' ? 'Bring the bar to me' : l}"><span>${l}</span><em>${this.hearing === k ? 'Press the new keys' : c ? caps(c) : 'Not set'}</em></button>`; }).join('')}</div><p class="tip" role="status">${this.clash || (this.hearing ? 'Backspace puts the usual one back. Esc leaves it.' : 'Click one, then press the keys you want.')}</p>`,
+        pc: () => `${line('Start with Windows', this.pick('login', ON, 'Start with Windows', about.login), 'Only the bar appears')}
+          ${line('Links from other apps', about.main ? '<em class="fine">They open here</em>' : '<button class="do" data-main="1">Open them here</button>', about.main ? '' : 'Windows asks you to choose it there')}
+          ${line('Text on every site', this.slider('text', 'Text on every site'), `${S.text}%`, 'pct')}
+          ${line('Version', about.ready ? '<button class="do" data-restart="1">Restart now</button>' : '<button class="do" data-check="1">Check for a newer one</button>', about.ready ? `${esc(about.ready)} is ready` : `${esc(about.version)}, it updates by itself`, 'ver')}
+          ${line('My setup', '<span class="two"><button class="do" data-save="1">Save to a file</button><button class="do" data-bring="1">Bring one in</button></span>', 'Rooms, pins, tools and settings')}`,
+      }[this.tab]();
+    }
+    path() { const { S, about } = this, room = S.rooms.find((r) => r.id === S.cur); return `<div class="path"><span class="paper"><b>Your file</b></span><svg viewBox="0 0 90 24" aria-hidden="true"><path d="M4 12h74M70 5l9 7-9 7"/></svg><span class="folder">${S.ask ? '<b>You choose</b>' : S.byroom && !room.secret ? `<small>${esc(about.folderName)}</small><b>${esc(room.name)}</b>` : `<b>${esc(about.folderName)}</b>`}</span></div>`; }
+    guess(q) { // what the search box would do with it
+      const { S } = this, [w, ...rest] = q.trim().split(/\s+/), x = S.words.find((o) => o.w === w?.toLowerCase());
+      if (!w) return S.words[0] ? `Such as <b>${esc(S.words[0].w)} birds</b>, for birds on ${esc(S.words[0].name)}` : 'Such as <b>birds</b> or <b>archdaily.com</b>';
+      if (x) return rest.length ? `Looks for <b>${esc(rest.join(' '))}</b> on ${esc(x.name)}` : `Opens ${esc(x.name)}`;
+      if (!rest.length && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(w)) return `Goes to <b>${esc(w)}</b>`;
+      return `Looks for <b>${esc(q.trim())}</b> with ${NAMES[S.engine]}`;
+    }
+    draw() { if (!this.tab) return; const y = $('.yes', this.leaf)?.scrollTop || 0; this.leaf.innerHTML = `<div class="rows r-${this.tab}">${this.leafOf()}</div>`; this.slide(true); this.grow(); if (this.tab === 'memory') this.bubbles(); if (this.adding) $('#add input', this.leaf)?.focus(); const l = $('.yes', this.leaf); if (l) l.scrollTop = y; }
+    slide(still) { for (const p of $$('.pick', this.leaf)) { const b = $('[aria-checked=true]', p), i = $('i', p); if (!b) continue; if (still) i.style.transition = 'none'; Object.assign(i.style, { left: `${b.offsetLeft}px`, width: `${b.offsetWidth}px` }); if (still) { void i.offsetWidth; i.style.transition = ''; } } }
+    grow() {
+      for (const s of $$('.grow', this.leaf)) {
+        const n = s.dataset.slide, { a, z, w } = SLIDE[n], v = this.S[n], kn = $('.knob', s), px = w(v), q = (v - a) / (z - a) * (s.clientWidth - px);
+        kn.style.width = kn.style.height = `${px}px`; kn.style.left = `${q}px`; $('i', s).style.width = `${q + px / 2}px`; s.setAttribute('aria-valuenow', v);
+        if (n === 'text') { kn.style.fontSize = `${17 * v / 100}px`; $('#pct', this.leaf).textContent = `${v}%`; } else if (kn.dataset.t !== this.S.tint) { kn.dataset.t = this.S.tint; kn.innerHTML = `<img src="birds/${this.S.tint}.png" alt="" draggable="false">`; }
+      }
+    }
+    async tint(t, b) {
+      if (t === this.S.tint) return;
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, ready = Bird.ready(t);
+      $$('[data-tint]', this.leaf).forEach((e) => e.setAttribute('aria-checked', e === b));
+      const back = await this.bird.sip(x, y, 84 * this.k);
+      if (!back) return;
+      await ready;
+      Object.assign(this.v, { was: this.v.tint, tint: t, wash: 0, from: [Cloth.CX + (x - this.ox) / this.k, Cloth.CY + (y - this.oy) / this.k] });
+      this.bird.tint = t; this.D.set('tint', t); this.dress(t); b.classList.add('sip'); setTimeout(() => b.classList.remove('sip'), 500); this.grow(); back();
+    }
+
+    /* ---------- memory: a circle for each page ---------- */
+    async weigh(first) {
+      const m = await this.D.ask('memory');
+      if (this.tab !== 'memory' || this.touching) return;
+      const was = this.mem; this.mem = m;
+      if (first) return;
+      if (!was?.pages.length !== !m.pages.length) return this.draw();
+      this.count(); this.bubbles();
+    }
+    bubbles() {
+      const box = $('.bubs', this.leaf);
+      if (!box || !this.mem.pages.length) return;
+      const list = [...this.mem.pages].sort((a, b) => a.nap - b.nap || b.mb - a.mb).slice(0, 40), spots = pack(list, this.at) || [];
+      for (const b of $$('.bub', box)) if (!spots.some((c) => c.id === +b.dataset.page)) b.remove();
+      for (const c of spots) {
+        const p = list.find((x) => x.id === c.id), name = this.D.name(p); this.at.set(c.id, { x: c.x, y: c.y });
+        let b = $(`[data-page="${c.id}"]`, box);
+        if (!b) { b = document.createElement('button'); b.dataset.page = c.id; b.innerHTML = '<i class="face"></i><b></b><span></span>'; box.append(b); }
+        b.className = `bub ${p.nap ? 'nap' : ''} ${p.keep ? 'keep' : ''} ${c.r > 47 ? '' : c.r > 33 ? 'mid' : 'low'}`;
+        Object.assign(b.style, { left: `${c.x - c.r}px`, top: `${c.y - c.r}px`, width: `${c.r * 2}px`, height: `${c.r * 2}px` });
+        const pic = this.D.pic(p), text = p.nap ? 'asleep' : `${p.mb} MB`;
+        if (b.pic !== pic) { b.pic = pic; b.firstChild.innerHTML = pic; }
+        $(':scope>b', b).textContent = name; $(':scope>span', b).textContent = text; b.setAttribute('aria-label', `${name}, ${text}${p.keep ? ', always awake' : ''}`);
+      }
+      this.bird.sleepy = list.every((p) => p.nap);
+    }
+    tell(p) { const e = $('#about', this.leaf); if (e) e.textContent = this.news_ || (p ? `${this.D.name(p)} in ${p.room}. ${p.nap ? 'Asleep, click to wake it.' : `${p.mb} MB${p.shown ? ', on your screen' : ''}.`}${p.keep ? ' Always awake, hold to change that.' : ''}` : 'Click a page to put it to sleep. Hold it to keep it awake always.'); }
+    say(t) { this.news_ = t; this.tell(); clearTimeout(this.hush); this.hush = setTimeout(() => { this.news_ = ''; this.tell(); }, 3200); }
+    async touch(id, hold) {
+      const p = this.mem.pages.find((x) => x.id === id);
+      if (!p) return;
+      const name = this.D.name(p);
+      if (hold) { await this.D.ask('keepAwake', id); this.say(p.keep ? `${name} may sleep again` : `${name} stays awake from now on`); } else { const no = await this.D.ask('napPage', id); if (no) this.say(`${name} stays awake. ${no}.`); else if (!p.nap) this.say(`${name} is asleep, and comes back as you left it`); }
+      this.touching = false; await this.weigh();
+    }
+    count() {
+      const e = $('#mb', this.leaf);
+      if (!e) return;
+      $('#base', this.leaf).textContent = `MB in use, ${this.mem.base} of it the browser itself`;
+      const a = +e.textContent, z = this.mem.total, s = performance.now(), go = (t) => { const q = Math.min(1, (t - s) / 420); e.textContent = Math.round(a + (z - a) * (1 - (1 - q) ** 3)); if (q < 1) requestAnimationFrame(go); };
+      if (a !== z) requestAnimationFrame(go);
+    }
+
+    /* ---------- every picture ---------- */
+    frame(t) {
+      if (!this.on) return;
+      const dt = Math.min(0.034, (t - this.last) / 1000), v = this.v, e = (k) => 1 - Math.exp(-dt * k); this.last = t;
+      this.scale += ((this.leaving ? 0 : 1) - this.scale) * e(this.leaving ? 11 : 8.5); this.bloom.style.transform = Math.abs(this.scale - 1) < 0.0015 && this.k === 1 ? 'none' : `scale(${this.scale * this.k})`; this.bloom.style.opacity = Math.min(1, Math.max(0, (this.scale - 0.05) * 3));
+      v.open += (this.want - v.open) * e(10); if (Math.abs(this.want - v.open) < 0.002) v.open = this.want;
+      v.side += (this.turnTo - v.side) * e(11); v.lift += ((this.tab ? 1 : 0) - v.lift) * e(9); v.wash = Math.min(1, v.wash + dt * 1.5);
+      const key = [v.tint, v.was, v.wash.toFixed(3), v.open.toFixed(3), v.side.toFixed(3), v.lift.toFixed(3), v.d, v.paper].join(); if (key !== this.drawn) { this.drawn = key; Cloth.draw(this.cv, v); }
+      this.bird.cv.style.opacity = 1; this.bird.step(dt, this.leaving ? null : this.eye || this.pointer);
+      if (this.leaving && (this.bird.near || t - this.leaving > 1300)) return this.gone();
+      requestAnimationFrame((q) => this.frame(q));
+    }
+
+    /* ---------- what the person does ---------- */
+    async change(b) {
+      const { S, leaf } = this, k = b.dataset.set, v = JSON.parse(b.dataset.to), was = k === 'login' ? this.about.login : S[k];
+      if (v === was) return;
+      $$('button', b.parentNode).forEach((x) => { x.setAttribute('aria-checked', x === b); x.tabIndex = x === b ? 0 : -1; }); this.slide();
+      if (k === 'login') this.about.login = v;
+      const no = await this.D.set(k, v);
+      if (no) { if (k === 'login') this.about.login = was; else S[k] = was; return this.draw(); }
+      const put = (id, text) => { const e = $(id, leaf); if (e) e.textContent = text; };
+      if (k === 'engine' || k === 'hints') { put('#sends', this.sends()); const s = $('#said', leaf); if (s) s.innerHTML = this.guess(this.trying); }
+      if (k === 'nightBy') put('#dusk', this.nightNote());
+      if (k === 'history') put('#kept', this.keepNote());
+      if (k === 'byroom' || k === 'ask') { const p = $('.path', leaf); if (p) p.outerHTML = this.path(); }
+    }
+    async listen(e) {
+      const { S } = this, name = this.hearing;
+      e.preventDefault();
+      if (e.repeat || /^(Control|Shift|Alt|Meta|AltGraph)$/.test(e.key)) return;
+      if (e.key === 'Escape') { this.hearing = this.clash = ''; return this.draw(); }
+      const c = chordOf({ key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift: e.shiftKey }), back = c === 'Backspace', other = back ? takenBy(USUAL[name], S.keys, name) : takenBy(c, S.keys, name);
+      if (!back && !/^(Ctrl|Alt) /.test(c) && !/^(Shift )?F\d+$/.test(c)) this.clash = 'Start with Ctrl or Alt.';
+      else if (other) this.clash = `${(back ? USUAL[name] : c).replaceAll(' ', ' + ')} is taken by "${esc(other[0] === '=' ? other.slice(1) : KEYS[other].split(',')[0])}".`;
+      else {
+        const keys = { ...S.keys }, was = S.keys; if (back || c === USUAL[name]) delete keys[name]; else keys[name] = c;
+        const no = await this.D.set('keys', keys);
+        if (no) { S.keys = was; this.clash = `${no}.`; } else this.hearing = this.clash = '';
+      }
+      this.draw();
+      $(`[data-hear=${name}]`, this.leaf)?.focus({ preventScroll: true });
+    }
+    key(e) {
+      if (!this.on || this.leaving) return;
+      e.stopPropagation(); // nothing here is for the bar
+      if (this.hearing) return this.listen(e);
+      const field = e.target.matches?.('input'), i = TABS.findIndex(([k]) => k === this.tab), side = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (e.key === 'Escape') { e.preventDefault(); if (this.adding) { this.adding = false; return this.draw(); } if (this.query) return this.seek(''); return this.tab ? this.home() : this.close(); }
+      const s = e.target.closest?.('.grow'), h = e.target.closest?.('[data-wipe]'), p = e.target.closest?.('.pick');
+      if (s && side) { e.preventDefault(); const n = s.dataset.slide, { a, z, step } = SLIDE[n]; this.D.set(n, Bird.clamp(this.S[n] + (/Right|Up/.test(e.key) ? step : -step), a, z)); return this.grow(); }
+      if (p && side) { e.preventDefault(); const l = $$('button', p), to = l[(l.indexOf(e.target) + side + l.length) % l.length]; to.focus(); return this.change(to); }
+      if (h && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.hold(h); return addEventListener('keyup', () => dispatchEvent(new PointerEvent('pointerup')), { once: true }); }
+      if (field || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (side) { e.preventDefault(); return this.show(TABS[(i + side + TABS.length) % TABS.length][0]); }
+      if (e.key === 'Enter' && this.found && !this.tab) { e.preventDefault(); return this.show(this.found[0], this.found[1]); }
+      if (e.key === 'Backspace' && this.query) { e.preventDefault(); return this.seek(this.query.slice(0, -1)); }
+      if (e.key.length === 1 && (e.key !== ' ' || this.query)) { e.preventDefault(); if (this.tab) this.home(); this.seek((this.query + e.key).slice(0, 30)); }
+    }
+    hold(h) {
+      h.classList.add('go'); this.bird.excited = true;
+      const stop = () => { clearTimeout(id); h.classList.remove('go'); this.bird.excited = false; removeEventListener('pointerup', stop); h.removeEventListener('pointerleave', stop); };
+      const id = setTimeout(async () => {
+        stop(); h.classList.add('done'); $('span', h).textContent = 'Forgotten';
+        await this.D.ask('forget', h.dataset.wipe); this.about.kept = (await this.D.ask('about')).kept;
+        setTimeout(() => { if (this.tab === 'privacy') this.draw(); }, 1400);
+      }, 950);
+      addEventListener('pointerup', stop); h.addEventListener('pointerleave', stop);
+    }
+    pull(e, s) {
+      e.preventDefault(); s.focus({ preventScroll: true }); s.setPointerCapture(e.pointerId);
+      const n = s.dataset.slide, { a, z, step, w } = SLIDE[n];
+      const to = (x) => { const r = s.getBoundingClientRect(), px = w(this.S[n]) * this.k, v = a + Bird.clamp((x - r.left - px / 2) / (r.width - px), 0, 1) * (z - a), v2 = n === 'text' ? Math.round(v / step) * step : Math.round(v); if (v2 !== this.S[n]) { this.D.set(n, v2); this.grow(); } };
+      to(e.clientX);
+      const mv = (m) => to(m.clientX); s.addEventListener('pointermove', mv); s.addEventListener('lostpointercapture', () => s.removeEventListener('pointermove', mv), { once: true });
+    }
+    async press(b) {
+      const d = b.dataset, { D, S } = this, wait = async (text, f) => { const was = b.textContent; b.disabled = true; b.textContent = text; const r = await f; if (r) { b.textContent = r; await new Promise((q) => setTimeout(q, 2400)); } if (b.isConnected) { b.textContent = was; b.disabled = false; } };
+      if (d.set) return this.change(b);
+      if (d.tint) return this.tint(d.tint, b);
+      if (d.unword) { await D.set('words', S.words.filter((x) => x.w !== d.unword)); return this.draw(); }
+      if (d.add) { this.adding = true; return this.draw(); }
+      if (d.unallow) { this.about.allowed = await D.ask('unallow', d.unallow); return this.draw(); }
+      if (d.hear) { this.hearing = this.hearing === d.hear ? '' : d.hear; this.clash = ''; this.draw(); return $(`[data-hear=${d.hear}]`, this.leaf).focus({ preventScroll: true }); }
+      if (d.folder) { const name = await D.ask('pickFolder'); if (name) { this.about.folderName = name; this.draw(); } return; }
+      if (d.main) { await D.ask('makeMain'); clearInterval(this.beat); this.beat = setInterval(async () => { if (await D.ask('isMain')) { clearInterval(this.beat); this.about.main = true; this.draw(); } }, 2000); return; }
+      if (d.save) return wait('Saving', D.ask('saveSetup'));
+      if (d.bring) { const said = await D.ask('bringSetup'); this.v.tint === S.tint || (await Bird.ready(S.tint), Object.assign(this.v, { was: this.v.tint, tint: S.tint, wash: 0 }), this.bird.tint = S.tint, this.dress()); if (said) await wait(said, Promise.resolve(said)); return; }
+      if (d.restart) return D.ask('restartNew');
+      if (d.check) return wait('Looking', D.ask('checkNew').then(async (r) => { if (r === 'ready') { this.about = await D.ask('about'); this.draw(); return ''; } return { same: 'You have the newest', new: 'Fetching a newer one', off: 'No connection' }[r] || 'You have the newest'; }));
+    }
+    wire() {
+      const { box, leaf } = this, nav = $('nav', box), { signal } = this.end;
+      addEventListener('pointermove', (e) => { this.pointer = [e.clientX, e.clientY]; }, { signal });
+      addEventListener('resize', () => { if (this.on) { this.place(); this.perch(); } }, { signal });
+      addEventListener('keydown', (e) => this.key(e), { signal, capture: true });
+      addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });
+      box.addEventListener('contextmenu', (e) => e.preventDefault());
+      box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bloom')) this.close(); });
+      this.nest.addEventListener('click', () => { if (this.tab) this.home(); else { this.bird.loop(377 * this.k, 345 * this.k, this.ox, this.oy); this.greet('<b>Whee</b>'); setTimeout(() => { if (!this.tab && !this.query) this.greet(); }, 1600); } });
+      nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { if (b.dataset.tab === this.tab) this.home(); else this.show(b.dataset.tab, this.found?.[0] === b.dataset.tab ? this.found[1] : ''); } });
+      for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${TABS.find(([k]) => k === b.dataset.tab)[2]}</b>` : ''); });
+      let held = false;
+      leaf.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.wipe) return; if (b.dataset.page) { if (!held) this.touch(+b.dataset.page); return; } this.press(b); });
+      leaf.addEventListener('input', (e) => { if (e.target.id === 'try') { this.trying = e.target.value; $('#said', leaf).innerHTML = this.guess(this.trying); } });
+      leaf.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; if (await this.D.ask('addWord', f.w.value, f.site.value)) { this.adding = false; setTimeout(() => this.draw(), 60); } else (/^[^\s./:]{1,12}$/.test(f.w.value.trim()) ? f.site : f.w).focus(); });
+      leaf.addEventListener('pointerdown', (e) => {
+        if (e.button) return;
+        const s = e.target.closest('.grow'), h = e.target.closest('[data-wipe]'), p = e.target.closest('[data-page]');
+        if (s) this.pull(e, s);
+        if (h) this.hold(h);
+        if (p) { held = false; const id = setTimeout(() => { held = true; this.touch(+p.dataset.page, true); }, 480); addEventListener('pointerup', () => clearTimeout(id), { once: true }); }
+      });
+      for (const ev of ['pointerover', 'focusin']) leaf.addEventListener(ev, (e) => { if (this.tab === 'memory') { const b = e.target.closest('[data-page]'); this.tell(b && this.mem.pages.find((x) => x.id === +b.dataset.page)); } });
+    }
+  }
+  return Settings;
+})();

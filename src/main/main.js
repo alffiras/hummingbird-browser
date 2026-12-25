@@ -1,6 +1,6 @@
 'use strict';
 const path = require('path');
-const { app, BrowserWindow, Menu, Tray, clipboard, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const { Store } = require('./store');
 const { Past } = require('./past');
 const { Browser, FRESH } = require('./browser');
@@ -8,6 +8,8 @@ const { Icons } = require('./icons');
 const { Tools } = require('./tools');
 const { Suggest } = require('./suggest');
 const { setRules } = require('./rules');
+const { Settings } = require('./settings');
+const { short } = require('./words');
 const { Shield } = require('./shield');
 const { Update } = require('./update');
 const { plainAgent } = require('./agent');
@@ -97,7 +99,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, version: undefined, win: undefined, clips: S.clips.map(({ thumb, ...c }) => c), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : S.zoom[hostOf(B.page()?.url)] || 1, live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, ...c }) => c), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -192,7 +194,8 @@ function start() {
     ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons }; },
     icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
     visit: (url) => B.visit(url),
-    go: (text) => B.open(toAddress(text) || searchFor(S.engine, text), { typed: !!toAddress(text) }),
+    go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
+    search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
     swap: () => B.swap(),
@@ -207,7 +210,6 @@ function start() {
       if (key === 'tools' && Array.isArray(v)) S.tools = v.filter((t) => typeof t === 'string').slice(0, 12);
       if (key === 'mode') S.mode = v === 'menu' ? 'menu' : 'rail';
       if (key === 'hinted') S.hinted = true;
-      if (key === 'login' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v });
       B.changed();
     },
     dock: (e, p, x, y) => { // x and y say which screen the bar was dropped on
@@ -220,7 +222,7 @@ function start() {
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? tools.clip(id, { ...o, width: r.w, height: r.h }) : false; },
     clipPicture: (src) => tools.clipPicture(src), openClip: (id) => tools.openClip(id), copyClip: (id) => tools.copyClip(id), dropClip: (id) => tools.dropClip(id),
-    saveClip: (id) => { const to = tools.saveClip(id); toast(`${path.basename(to)} is in Downloads`, ['Show it', () => shell.showItemInFolder(to)]); },
+    saveClip: (id) => { const to = tools.saveClip(id); toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
     palette: () => tools.palette(), pick: (id, x, y) => { const o = toWindow(id, x, y); return o ? tools.pick(id, o.x, o.y) : null; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : run.thumb) : B.naps.kept.get(id)?.thumb || ''; },
     copy: (text) => clipboard.writeText(String(text)),
@@ -238,7 +240,9 @@ function start() {
     quit: () => app.quit(),
   };
   ipcMain.handle('bar', async (e, name, args) => {
-    if (e.sender !== over.webContents || !Object.hasOwn(does, name)) throw new Error('Not allowed');
+    if (e.sender !== over.webContents) throw new Error('Not allowed');
+    if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
+    if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
     return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
   });
@@ -249,6 +253,8 @@ function start() {
   tray.setToolTip('Hummingbird Browser');
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', findBar);
+  const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, call: findBar });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
 
   const fromArgs = (argv) => argv.slice(1).find((a) => isWeb(a));
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
@@ -256,7 +262,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, does, tray, shield, update }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, does, settings, tray, shield, update }; // for the tests
 }
 
 /** The nearest edge to a point, and how far along it. */

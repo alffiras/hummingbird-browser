@@ -288,3 +288,5 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 #ctx .pb{flex:none;width:38px;height:38px;border-radius:15px;display:grid;place-items:center;opacity:.4;transition:opacity .15s}#ctx .pb .ic{width:17px;height:17px}#ctx .pb:hover,#ctx .pb:focus-visible,#ctx .pb[aria-pressed=true]{opacity:1}#ctx .pb[aria-pressed=true] .ic{fill:currentColor}
 /* holding the rooms icon */
 #ring .rm{width:50px;height:50px}#ring .rm .ic{width:26px;height:26px}#ring .rm{box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.4),0 6px 18px rgb(0 0 0/.4)}#ring .rm.glass{background:var(--deep)}#ring>span.now .rm{outline:2.5px solid var(--f);outline-offset:2px}
+.flown #puck i.mark{opacity:.25}#puck i.mark{transition:opacity .3s}
+.li i,.rs i{font-style:normal}
