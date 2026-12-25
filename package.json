@@ -1,7 +1,7 @@
 {
   "name": "floating-bar",
   "productName": "Floating Bar",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "A browser that is just a floating bar.",
   "author": "Firas",
   "private": true,

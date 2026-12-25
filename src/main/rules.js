@@ -12,8 +12,8 @@ const WANTS = {
 const FINE = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'storage-access', 'top-level-storage-access', 'speaker-selection']);
 
 /** What sites may do, and where their downloads go. `ask` shows a card and resolves to true or false. */
-function setRules(B, { ask, toast, bar }) {
-  const ses = session.defaultSession, { allowed } = B.S;
+function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = false }) {
+  const allowed = secret ? {} : B.S.allowed; // what the private room was allowed goes with it
   const originOf = (u) => { try { return new URL(u).origin; } catch { return ''; } };
   const known = (origin, want) => allowed[`${origin} ${want}`];
 
@@ -70,6 +70,8 @@ function setRules(B, { ask, toast, bar }) {
       else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);
     });
   });
+
+  return () => { for (const k of Object.keys(allowed)) delete allowed[k]; };
 }
 
 function freeName(dir, name) {

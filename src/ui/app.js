@@ -226,7 +226,7 @@ function drawBar() {
 const SUB = {
   go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(room_().name)}`),
   clip: () => (!page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
-  note: () => (page() ? `On ${esc(noteHost())}` : 'From every site'), find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
+  note: () => (page() ? `On ${esc(noteHost())}` : 'From every site'), find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
 const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span></button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
@@ -311,8 +311,8 @@ function goItems() {
   if (!t) return all.slice(0, 7);
   const like = (s) => String(s).toLowerCase().includes(low), hosts = new Set(all.filter((x) => x.url && (x.k === 'show' || front(x.url))).map((x) => hostOf(x.url)));
   const sites = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!like(x.name) && !like(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
-  const words = online.words.filter((w) => w.toLowerCase() !== low && (online.q === t || like(w))).map((w) => ({ k: 'web', v: w, a: w, b: 'Search Google', i: `<i>${ic('go')}</i>` }));
-  const typed = found.q === t && found.address ? { k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` } : { k: 'web', v: t, a: `Search the web for “${t}”`, b: 'Google', i: `<i>${ic('go')}</i>` };
+  const words = online.words.filter((w) => w.toLowerCase() !== low && (online.q === t || like(w))).map((w) => ({ k: 'web', v: w, a: w, b: `Search ${S.searcher}`, i: `<i>${ic('go')}</i>` }));
+  const typed = found.q === t && found.address ? { k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` } : { k: 'web', v: t, a: `Search the web for “${t}”`, b: S.searcher, i: `<i>${ic('go')}</i>` };
   if (found.q === t && found.address) return [typed, ...all.slice(0, 5), ...sites.slice(0, 2)];
   const first = all.filter(starts), rest = all.filter((x) => !first.includes(x));
   const sure_ = sites.filter((x) => x.exact), likely = sites.filter((x) => !x.exact);

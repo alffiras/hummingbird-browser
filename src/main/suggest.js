@@ -1,16 +1,17 @@
 'use strict';
 const { app, session } = require('electron');
 const { isWeb, hostOf, siteName, toAddress } = require('./address');
+const { engine } = require('./engines');
 const { popular, byHost } = require('./popular');
 
-/* Google completes what is typed in search. It is asked from a separate, empty session, so it never sees who is signed in. */
+/* The chosen search completes what is typed. It is asked from a separate, empty session, so it never sees who is signed in. */
 const TRY = !app.isPackaged && process.env.FLOATING_BAR_SUGGEST; // the tests answer for themselves
-const WORDS = TRY ? `${TRY}/complete?q=` : 'https://www.google.com/complete/search?client=chrome&ie=utf-8&oe=utf-8&q=';
-const ICONS = TRY ? `${TRY}/icon?domain=` : 'https://www.google.com/s2/favicons?sz=64&domain=';
+const TEST = { words: `${TRY}/complete?q=`, icon: (host) => `${TRY}/icon?domain=${host}` };
 
 class Suggest {
   constructor(B, icons) { this.B = B; this.icons = icons; this.kept = new Map(); this.pictures = new Map(); }
 
+  get from() { return TRY ? TEST : engine(this.B.S.engine); }
   get session() { return this.own ||= session.fromPartition('suggestions'); }
   site({ name, url, exact }) { return { name, url, exact: !!exact, icon: this.B.S.hosts[hostOf(url)] || '' }; }
 
@@ -22,11 +23,11 @@ class Suggest {
 
   async ask(text) {
     this.asking?.abort();
-    if (this.private(text)) return { sites: [], words: [] };
+    if (!this.from.words || this.private(text)) return { sites: [], words: [] };
     if (this.kept.has(text)) return this.kept.get(text);
     const stop = this.asking = new AbortController();
     try {
-      const r = await this.session.fetch(WORDS + encodeURIComponent(text), { credentials: 'omit', signal: AbortSignal.any([stop.signal, AbortSignal.timeout(4000)]) });
+      const r = await this.session.fetch(this.from.words + encodeURIComponent(text), { credentials: 'omit', signal: AbortSignal.any([stop.signal, AbortSignal.timeout(4000)]) });
       if (!r.ok) return null;
       const out = this.read(JSON.parse((await r.text()).replace(/^\)\]\}'/, '')));
       this.kept.set(text, out);
@@ -39,7 +40,7 @@ class Suggest {
     const kind = more['google:suggesttype'] || [], sites = [], words = [];
     list.slice(0, 20).forEach((s, i) => {
       if (typeof s !== 'string') return;
-      if (kind[i] === 'NAVIGATION') {
+      if (kind[i] === 'NAVIGATION' || (!kind[i] && toAddress(s))) {
         const url = isWeb(s) ? s : toAddress(s);
         if (!url) return;
         const known = byHost.get(hostOf(url)), title = String(about[i] || '').split(/\s[|–—-]\s|:\s/)[0].trim();
@@ -51,8 +52,8 @@ class Suggest {
 
   /** The picture for a site that is only being suggested. It is not kept once the app closes. */
   async icon(host) {
-    if (!/^[a-z\d.-]+$/i.test(host)) return null;
-    if (!this.pictures.has(host)) this.pictures.set(host, this.icons.fetch(ICONS + encodeURIComponent(host), this.session));
+    if (!this.from.icon || !/^[a-z\d.-]+$/i.test(host)) return null;
+    if (!this.pictures.has(host)) this.pictures.set(host, this.icons.fetch(this.from.icon(encodeURIComponent(host)), this.session));
     return this.pictures.get(host);
   }
 }

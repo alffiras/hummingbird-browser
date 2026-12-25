@@ -14,11 +14,11 @@ const FAILED = {
   '-310': 'The site keeps sending the page in circles. Clearing it from another tab or signing in again may help.',
 };
 
-const webPreferences = () => ({ preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
+const webPreferences = (secret) => ({ ...(secret && { partition: 'private' }), preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
 
 /** Gives page `p` a running view and returns the handle the browser keeps for it. */
 function openView(B, p, { typed = false, webContents } = {}) {
-  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: webPreferences() });
+  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: webPreferences(B.secret(p.id)) });
   const wc = view.webContents;
   view.setBackgroundColor(B.S.night ? '#141414' : '#ffffff');
   const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */ };
@@ -32,23 +32,25 @@ function openView(B, p, { typed = false, webContents } = {}) {
     return run.thumb;
   };
 
-  guard(B, wc, run);
+  const secret = B.secret(p.id), hosts = secret ? {} : B.S.hosts;
 
-  wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); B.past.name(p.url, p.title); B.window.paint(); B.changed(); });
+  guard(B, wc, run, secret);
+
+  wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.window.paint(); B.changed(); });
   wc.on('did-start-loading', () => { run.loading = true; B.window.paint(); B.changed(); });
   wc.on('did-stop-loading', () => { run.loading = false; B.window.paint(); B.window.look(p.id); B.changed(); });
   wc.on('dom-ready', () => setTimeout(() => B.window.look(p.id), 250));
   wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.window.layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
   const arrived = (url) => {
     if (!isWeb(url)) return;
-    if (hostOf(url) !== hostOf(p.url)) p.icon = B.S.hosts[hostOf(url)] || '';
+    if (hostOf(url) !== hostOf(p.url)) p.icon = hosts[hostOf(url)] || '';
     p.url = url;
     const h = wc.navigationHistory;
     const all = h.getAllEntries().filter((x) => isWeb(x.url)).map((x) => ({ url: x.url, title: x.title }));
     const from = Math.max(0, h.getActiveIndex() - 15);
     p.trail = { index: h.getActiveIndex() - from, entries: all.slice(from, from + 20) };
     if (p.trail.index >= p.trail.entries.length) p.trail.index = p.trail.entries.length - 1;
-    B.past.visit(url, wc.getTitle());
+    if (!secret) B.past.visit(url, wc.getTitle());
     B.window.paint();
     B.changed();
   };
@@ -58,6 +60,8 @@ function openView(B, p, { typed = false, webContents } = {}) {
     if (!main || code === -3) return; // -3: the load was replaced by another one
     // An address typed without "https" may belong to an old site that only speaks http, as other browsers assume.
     if (run.typed && url.startsWith('https:') && [-100, -101, -102, -107, -109, -118].includes(code)) { run.typed = false; run.go(url.replace(/^https/, 'http')); return; }
+    const plain = isWeb(url) && [-100, -101, -102, -107, -109, -113, -118, -200, -201, -202].includes(code) && B.shield.links.fallBack(url);
+    if (plain) return run.go(plain);
     if (isWeb(url)) p.url = url;
     const cert = code <= -200 && code > -300;
     run.err = { title: cert ? 'This connection is not private' : "This page didn't open", text: cert ? `${hostOf(url)} can't prove it is the real site, so the page was not opened. Check that your PC's clock is right, or tell the site's owner.` : FAILED[code] || 'Something went wrong while opening it.', code: text };
@@ -91,16 +95,16 @@ function openView(B, p, { typed = false, webContents } = {}) {
 }
 
 /** Rules for anything that shows a website: where it may go, and what may open from it. */
-function guard(B, wc, run = { input: 0 }) {
+function guard(B, wc, run = { input: 0 }, secret = false) {
   wc.on('input-event', (e, i) => { if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) { run.input = Date.now(); if (/key/i.test(i.type)) run.wrote = true; if (i.type === 'mouseDown') B.emit('page-down', i.button === 'right'); } });
   wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (url && url !== 'about:blank' && !isWeb(url) && !url.startsWith('blob:')) return { action: 'deny' };
     if (Date.now() - run.input > 5000) { B.emit('say', `Blocked a pop-up from ${hostOf(wc.getURL())}`); return { action: 'deny' }; }
     // Sign-in and payment pop-ups ask for their own small window, and need to talk to the page that opened them.
-    if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences() } };
+    if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences(secret) } };
     return {
-      action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences() },
+      action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences(secret) },
       createWindow: (options) => {
         const p = B.add(isWeb(url) ? url : 'about:blank', B.find(idOf(B, wc))?.r);
         const r = openView(B, p, { webContents: options.webContents });
@@ -113,7 +117,8 @@ function guard(B, wc, run = { input: 0 }) {
   });
   wc.on('did-create-window', (win) => {
     win.setMenu(null);
-    guard(B, win.webContents);
+    guard(B, win.webContents, undefined, secret);
+    if (secret) B.windows.add(win);
     const name = () => win.setTitle(`${hostOf(win.webContents.getURL())} - ${win.webContents.getTitle()}`);
     win.on('page-title-updated', (e) => { e.preventDefault(); name(); });
     win.webContents.on('did-navigate', name);

@@ -24,7 +24,7 @@ class Store {
     this.timer = null;
     const tmp = `${this.file}.tmp`;
     try {
-      fs.writeFileSync(tmp, JSON.stringify(this.data));
+      fs.writeFileSync(tmp, JSON.stringify(this.data, (k, v) => (v?.secret ? { ...v, pages: [], panes: [], split: null, closed: [] } : v))); // a private room is saved without what is open in it
       fs.renameSync(tmp, this.file);
     } catch (e) {
       console.error('Could not save', this.file, e.message);

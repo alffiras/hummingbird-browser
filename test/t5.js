@@ -44,14 +44,14 @@ const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit')
   ok('the bar shows the new order', (await bar.evaluate(() => [...document.querySelectorAll('.tl [data-t]')].map((x) => x.dataset.t).join())) === o2);
 
   // 13, 9: rooms, sites, adding
-  await bar.click('[data-pop=room]'); await wait(300); ok('the rooms icon opens the whole window', await bar.evaluate(() => document.querySelectorAll('#pop [data-enter]').length === 2 && !!document.querySelector('#pop [data-add]') && document.querySelectorAll('#pop .pg').length === 4)); await bar.screenshot({ path: '/tmp/k-rooms.png' });
+  await bar.click('[data-pop=room]'); await wait(300); ok('the rooms icon opens the whole window', await bar.evaluate(() => document.querySelectorAll('#pop [data-enter]').length === 3 && !!document.querySelector('#pop [data-add]') && document.querySelectorAll('#pop .pg').length === 4)); await bar.screenshot({ path: '/tmp/k-rooms.png' });
   await bar.click('#pop [data-enter=uni]'); await wait(900); await bar.screenshot({ path: '/tmp/k-uni.png' }); ok('the bar takes the colour of the room', /color-mix|rgb/.test(await bar.evaluate(() => document.querySelector('#bar').style.getPropertyValue('--new'))) && await bar.evaluate(async () => { const c = document.querySelector('#bar').style.getPropertyValue('--new'); return c.includes('f7c62f'); }));
   await bar.click('#pop [data-add]'); await wait(150); await bar.click('#pop [data-cancel]'); await wait(250); ok('Cancel closes it all', await shut('#pop'));
   await bar.click('[data-pop=room]'); await wait(200); await bar.click('#pop [data-enter=uni]'); await wait(200); await bar.click('#pop [data-add]'); await wait(150); await bar.mouse.click(700, 500); await wait(250); ok('so does a press outside', await shut('#pop'));
   await main(({ B }) => { B.enter('home'); }); await wait(1200); ok('home is clear glass', (await bar.evaluate(() => document.querySelector('#bar').style.getPropertyValue('--new'))).includes('0 0 0'));
 
   // holding the rooms icon
-  const q = await box('[data-pop=room]'); await bar.mouse.move(q.x, q.y); await bar.mouse.down(); await wait(450); ok('holding it shows just the rooms', await bar.evaluate(() => document.querySelectorAll('#ring .rm').length === 2) && await shut('#pop'));
+  const q = await box('[data-pop=room]'); await bar.mouse.move(q.x, q.y); await bar.mouse.down(); await wait(450); ok('holding it shows just the rooms', await bar.evaluate(() => document.querySelectorAll('#ring .rm').length === 3) && await shut('#pop'));
   const u2 = await bar.evaluate(() => { const c = document.querySelectorAll('#ring .rm')[1].getBoundingClientRect(); return [c.x + 25, c.y + 25]; }); await bar.mouse.move(...u2, { steps: 4 }); await wait(100); ok('its name shows', /University/.test(await bar.textContent('#ring>b'))); await bar.mouse.up(); await wait(400); ok('letting go enters it', await main(({ B }) => B.S.cur === 'uni') && await shut('#pop'));
   // colour and glass
   await bar.click('[data-pop=room]', { button: 'right' }); await bar.click('#ctx >> text=Edit room'); await wait(300); ok('a panel has one way back', await bar.evaluate(() => document.querySelector('#flip').classList.contains('off')));

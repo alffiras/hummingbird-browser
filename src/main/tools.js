@@ -101,6 +101,7 @@ class Tools {
   zoom(step) {
     const run = this.run(), host = hostOf(this.B.page()?.url);
     if (!run) return;
+    if (this.B.room().secret) { run.wc.setZoomFactor(step === 0 ? 1 : Math.max(0.5, Math.min(3, Math.round((run.wc.getZoomFactor() + step) * 10) / 10))); return this.B.changed(); } // not kept
     const { zoom } = this.B.S, z = step === 0 ? 1 : Math.max(0.5, Math.min(3, Math.round(((zoom[host] || 1) + step) * 10) / 10));
     if (z === 1) delete zoom[host]; else zoom[host] = z;
     for (const [id, r] of this.B.live) if (hostOf(this.B.find(id)?.p.url) === host) r.wc.setZoomFactor(z);

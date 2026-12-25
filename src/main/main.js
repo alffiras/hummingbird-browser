@@ -1,6 +1,6 @@
 'use strict';
 const path = require('path');
-const { app, BrowserWindow, Menu, Tray, clipboard, ipcMain, nativeImage, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const { Store } = require('./store');
 const { Past } = require('./past');
 const { Browser, FRESH } = require('./browser');
@@ -11,7 +11,8 @@ const { setRules } = require('./rules');
 const { Shield } = require('./shield');
 const { Update } = require('./update');
 const { plainAgent } = require('./page');
-const { isWeb, hostOf, toAddress, searchFor } = require('./address');
+const { isWeb, hostOf, toAddress } = require('./address');
+const { engine, searchFor } = require('./engines');
 
 if (!app.isPackaged && process.env.FLOATING_BAR_DATA) app.setPath('userData', process.env.FLOATING_BAR_DATA);
 app.commandLine.appendSwitch('hide-scrollbars'); // pages still scroll; the circle shows how far
@@ -88,8 +89,8 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, fonts: undefined, version: undefined, win: undefined, clips: S.clips.map(({ thumb, ...c }) => c), zoom: S.zoom[hostOf(B.page()?.url)] || 1, live, open: see, full: !!B.window.full,
-      rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin,
+      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, version: undefined, win: undefined, clips: S.clips.map(({ thumb, ...c }) => c), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : S.zoom[hostOf(B.page()?.url)] || 1, live, open: see, full: !!B.window.full,
+      rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
   B.on('changed', () => send('state', picture()));
@@ -107,7 +108,21 @@ function start() {
   icons.tidy();
   setRules(B, { ask, toast, bar: over.webContents });
   over.webContents.once('did-finish-load', () => over.webContents.executeJavaScript('queryLocalFonts().then((l) => [...new Set(l.map((f) => f.family))])', true).then((l) => { S.fonts = l; shield.cover(l); B.save(); }).catch(() => {}));
-  B.on('icons', (id, urls) => { const at_ = B.find(id); if (at_) icons.fromPage(hostOf(at_.p.url), urls.map((href) => ({ href, size: 0 }))); });
+  /* ---------- the private room: a session that is only in memory, and wiped when the room is left ---------- */
+  const hidden = session.fromPartition('private');
+  shield.guard(hidden, {});
+  let wipeRules = () => {};
+  const secretRules = () => { wipeRules = setRules(B, { ask, toast, ses: hidden, secret: true }); };
+  secretRules();
+  B.on('forget', async (some) => {
+    for (const w of B.windows) if (!w.isDestroyed()) w.destroy();
+    B.windows.clear();
+    wipeRules(); shield.shut.clear();
+    if (some) send('say', 'The private room forgot everything');
+    await new Promise((r) => setTimeout(r, 200)); // the pages are gone by then and write nothing more
+    await Promise.all([hidden.clearStorageData(), hidden.clearCache(), hidden.clearAuthCache(), hidden.clearHostResolverCache(), hidden.closeAllConnections()]).catch(() => {});
+  });
+  B.on('icons', (id, urls) => { const at_ = B.find(id); if (at_) icons.fromPage(hostOf(at_.p.url), urls.map((href) => ({ href, size: 0 })), at_.r.secret ? hidden : undefined); });
   B.on('icon-new', (key, icon) => send('icon', key, icon));
   B.on('icon-wanted', (url) => icons.fromSite(url));
   B.on('alone', () => over.focus());
@@ -129,7 +144,7 @@ function start() {
   ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
   ipcMain.on('page:icons', (e, list) => {
     const f = from(e);
-    if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size) })));
+    if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size) })), B.secret(f.id) ? hidden : undefined);
   });
   B.on('menu', (id, d) => {
     const r = B.window.rects().find((x) => x.id === id), o = r && inBar(r);
@@ -167,7 +182,7 @@ function start() {
     ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons }; },
     icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
     visit: (url) => B.visit(url),
-    go: (text) => B.open(toAddress(text) || searchFor(text), { typed: !!toAddress(text) }),
+    go: (text) => B.open(toAddress(text) || searchFor(S.engine, text), { typed: !!toAddress(text) }),
     quiet: (url) => B.open(url, { quiet: true }),
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
     swap: () => B.swap(),
@@ -201,7 +216,7 @@ function start() {
     copy: (text) => clipboard.writeText(String(text)),
     edit: (what, word) => { const w = wc(); B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
     picture: (what, src, at_) => { if (what === 'copy') wc()?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc()?.downloadURL(src); },
-    trust: () => { const p = page(); if (p) { shield.trust(p.url); B.reload(); } },
+    trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),
     full: () => { const w = B.window.win; if (w && B.window.visible) B.window.toggleAll(); },
     lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text) }),

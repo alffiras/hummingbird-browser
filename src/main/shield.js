@@ -1,14 +1,16 @@
 'use strict';
-/* Keeps sites from following the person around: requests to known ad and tracking companies are not sent, companies
-   the person never visited can't leave cookies, and each page is told less about this PC (src/preload/veil.js). */
+/* Keeps sites from following the person around: requests to known ad and tracking companies are not sent, a company
+   inside another one's page has no cookies, links are cleaned (links.js), and each page is told less about this PC
+   (src/preload/veil.js). */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Worker } = require('worker_threads');
-const { app, ipcMain, session } = require('electron');
+const { app, ipcMain, session, webContents } = require('electron');
 const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { getDomain, getHostname } = require('tldts-experimental');
 const { isWeb } = require('./address');
+const { Links } = require('./links');
 
 const LISTS = [
   ['https://easylist.to/easylist/', 'https://raw.githubusercontent.com/easylist/easylist/gh-pages/'], // the second is the same lists, for when the first is down
@@ -19,6 +21,13 @@ const DAYS = 86400000;
 /* Sign-in pages and "are you human" checks look closely at a browser and turn away one that seems odd, so they see it as it is. */
 const PLAIN = /^(accounts\.(google\.com|youtube\.com)|login\.(microsoftonline|live|microsoft)\.com|(appleid|idmsa)\.apple\.com|challenges\.cloudflare\.com|(.+\.)?(hcaptcha\.com|recaptcha\.net|arkoselabs\.com|funcaptcha\.com))$/;
 const isPlain = (url) => PLAIN.test(getHostname(url) || '') || /^https:\/\/www\.google\.com\/recaptcha\//.test(url);
+/* Sites of one owner, which sign in to each other. To the person they are one site. */
+const FAMILIES = [
+  'google.com youtube.com gmail.com googleusercontent.com youtube-nocookie.com', 'microsoft.com live.com office.com office365.com microsoftonline.com outlook.com sharepoint.com onedrive.com bing.com msn.com skype.com cloud.microsoft',
+  'facebook.com messenger.com instagram.com threads.com threads.net', 'apple.com icloud.com', 'x.com twitter.com', 'adobe.com behance.net', 'atlassian.com atlassian.net trello.com bitbucket.org', 'zoom.us zoom.com', 'yahoo.com aol.com',
+].map((f) => f.split(' '));
+const familyOf = (site) => FAMILIES.find((f) => f.includes(site))?.[0] || (/^google\.(com?\.)?[a-z]{2}$/.test(site) ? 'google.com' : /^amazon\.(com?\.)?[a-z]{2,3}$/.test(site) ? 'amazon.com' : site);
+
 /* YouTube stops playing when it notices its own ads are blocked. */
 const isAlone = (site) => site === 'youtube.com';
 
@@ -35,17 +44,25 @@ class Shield {
     this.trusted = B.S.trusted ||= {}; // sites the person turned the protection off for
     this.file = path.join(app.getPath('userData'), 'block.bin');
     this.secret = crypto.randomBytes(16); // new at every start, so nothing made from it lasts
+    this.links = new Links();
+    this.shut = new Set(); // sites with the protection off in the private room, forgotten with it
     this.load();
     this.cover(B.S.fonts || []);
-    this.met = new Set();
+    this.met = new Set(); // sites the person has been on
     for (const x of [...B.past.list, ...B.S.pins, ...B.S.rooms.flatMap((r) => [...r.sites, ...r.pages])]) this.met.add(siteOf(x.url));
-    app.on('web-contents-created', (e, wc) => wc.on('did-navigate', (_, url) => this.met.add(siteOf(url))));
-    session.defaultSession.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '../preload/veil.js') });
-    this.watch(session.defaultSession);
+    B.S.passed ||= {}; // sites that only passed the person on to another
+    app.on('web-contents-created', (e, wc) => wc.on('did-navigate', (_, url) => { if (wc.session === session.defaultSession) this.met.add(siteOf(url)); }));
     this.sweep(session.defaultSession).catch(() => {});
+    this.guard(session.defaultSession);
     ipcMain.on('veil', (e, href) => { try { e.returnValue = this.veil(e, String(href)); } catch { e.returnValue = null; } });
     ipcMain.handle('veil:hide', (e, href, seen) => this.hide(e, String(href), seen));
     if (app.isPackaged) { setTimeout(() => this.renew(), 60000); setInterval(() => this.renew(), 6 * 3600000); }
+  }
+
+  /** Looks after everything opened in `ses`. */
+  guard(ses, own = this.B.S.parts ||= {}) {
+    ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '../preload/veil.js') });
+    this.watch(ses, own);
   }
 
   /* ---------- the lists ---------- */
@@ -71,9 +88,14 @@ class Shield {
   }
 
   /* ---------- which pages it looks after ---------- */
-  off(site) { return !!this.trusted[site]; }
+  off(site) { return !!this.trusted[site] || this.shut.has(site); }
   guards(url) { const s = siteOf(url); return !!s && !this.off(s); }
-  trust(url) { const s = siteOf(url); if (!s) return; if (this.off(s)) delete this.trusted[s]; else this.trusted[s] = true; this.B.save(); }
+  trust(url, secret) {
+    const s = siteOf(url);
+    if (!s) return;
+    if (this.off(s)) { this.shut.delete(s); if (!secret) delete this.trusted[s]; } else if (secret) this.shut.add(s); else this.trusted[s] = true;
+    this.B.save();
+  }
 
   /** Pages see only the fonts every Windows has. Each other one gets a stand-in that holds no letters, so a page moves on to
       its next choice, as on a PC without it. A font that a site brings itself still works. */
@@ -89,44 +111,81 @@ class Shield {
     return r;
   }
 
-  watch(ses) {
-    const all = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
-    ses.webRequest.onBeforeRequest(all, (d, done) => {
-      if (d.resourceType === 'mainFrame') return done({});
-      const page = topOf(d) || d.referrer, site = siteOf(page); // a site's background worker has no frame, only a referrer
-      if (!site || this.off(site) || isAlone(site)) return done({});
+  /** `own` remembers, for each company, the cookies that work on one site only, by name. */
+  watch(ses, own) {
+    const all = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, net = ses.webRequest;
+    net.onBeforeRequest(all, (d, done) => {
       let answer = {};
       try {
-        const own = d.resourceType === 'subFrame' ? page : urlOf(d.frame);
-        const { match, redirect } = this.engine.match(this.ask(d, isWeb(own) ? own : page));
-        if (redirect) answer = { redirectURL: redirect.dataUrl }; else if (match) answer = { cancel: true };
+        if (d.resourceType === 'mainFrame') { const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
+        else {
+          const page = topOf(d) || d.referrer, site = siteOf(page); // a site's background worker has no frame, only a referrer
+          if (site && !this.off(site) && !isAlone(site)) {
+            const from = d.resourceType === 'subFrame' ? page : urlOf(d.frame), { match, redirect } = this.engine.match(this.ask(d, isWeb(from) ? from : page));
+            if (redirect) answer = { redirectURL: redirect.dataUrl }; else if (match) answer = { cancel: true };
+          }
+        }
       } catch {}
       done(answer);
     });
-    ses.webRequest.onHeadersReceived(all, (d, done) => {
+
+    net.onBeforeSendHeaders(all, (d, done) => {
+      const requestHeaders = d.requestHeaders, page = topOf(d) || d.referrer;
+      if (this.off(siteOf(d.resourceType === 'mainFrame' ? d.url : page))) return done({});
+      requestHeaders['Sec-GPC'] = '1'; // "do not sell or share my data", which sites must follow in some countries
+      const key = Object.keys(requestHeaders).find((k) => k.toLowerCase() === 'cookie');
+      if (key && d.resourceType !== 'mainFrame' && this.outsider(d.url, page)) {
+        const names = own[siteOf(d.url)] || [], keep = requestHeaders[key].split(/;\s*/).filter((c) => names.includes(c.split('=')[0]));
+        if (keep.length) requestHeaders[key] = keep.join('; '); else delete requestHeaders[key];
+      }
+      done({ requestHeaders });
+    });
+
+    net.onHeadersReceived(all, (d, done) => {
+      if (d.resourceType === 'mainFrame') this.links.answered(d.url);
       if (d.resourceType === 'mainFrame' || !d.responseHeaders) return done({});
       const key = Object.keys(d.responseHeaders).find((k) => k.toLowerCase() === 'set-cookie');
-      if (!key || !this.stranger(d.url, topOf(d) || d.referrer)) return done({});
+      if (!key || !this.outsider(d.url, topOf(d) || d.referrer)) return done({});
       const responseHeaders = { ...d.responseHeaders }, keep = responseHeaders[key].filter((c) => /;\s*partitioned\s*(;|$)/i.test(c)); // these only work on the one site they were made on
-      if (keep.length) responseHeaders[key] = keep; else delete responseHeaders[key];
+      if (keep.length) {
+        responseHeaders[key] = keep;
+        const site = siteOf(d.url);
+        own[site] = [...new Set([...(own[site] || []), ...keep.map((c) => c.split('=')[0].trim())])].slice(-40);
+        if (ses === session.defaultSession) this.B.save();
+      } else delete responseHeaders[key];
       done({ responseHeaders });
+    });
+
+    net.onBeforeRedirect(all, (d) => {
+      const site = siteOf(d.url);
+      if (d.resourceType === 'mainFrame' && ses === session.defaultSession && site !== siteOf(d.redirectURL) && !this.met.has(site)) { this.B.S.passed[site] = 1; this.B.save(); }
     });
   }
 
-  /** Another company inside a page, whose own site the person has never opened. Sign-ins come from sites they did open. */
-  stranger(url, page) {
-    const site = siteOf(url), top = siteOf(page);
-    return !!site && !!top && site !== top && !this.met.has(site) && !this.off(top);
+  /** A page about to open: where to go instead, if anywhere. */
+  route(d) {
+    if (d.method !== 'GET' || this.off(siteOf(d.url))) return '';
+    const to = this.links.better(d.url, siteOf(d.referrer) === siteOf(d.url));
+    if (to === d.url) return '';
+    this.links.lifted(d.url, to, (plain) => { const wc = webContents.fromId(d.webContentsId); if (wc?.isLoadingMainFrame()) wc.loadURL(plain).catch(() => {}); });
+    return to;
   }
 
-  /** Cookies that such companies left before this version, removed once. */
+  /** Another company inside a page. Sign-in frames and "are you human" checks are let through, or nobody could sign in. */
+  outsider(url, page) {
+    const site = siteOf(url), top = siteOf(page);
+    return !!site && !!top && familyOf(site) !== familyOf(top) && !isPlain(url) && !this.off(top);
+  }
+
+  /** At every start: what was left by sites that only passed the person on. Once: what other companies left before version 1.5. */
   async sweep(ses) {
-    if (this.B.S.swept) return;
-    this.B.S.swept = true;
+    const { S } = this.B, passed = S.passed, all = !S.swept;
+    S.passed = {}; S.swept = true;
     this.B.save();
+    if (!all && !Object.keys(passed).length) return;
     for (const c of await ses.cookies.get({})) {
-      const host = c.domain.replace(/^\./, ''), url = `http${c.secure ? 's' : ''}://${host}${c.path}`;
-      if (!this.met.has(siteOf(url))) await ses.cookies.remove(url, c.name).catch(() => {});
+      const url = `http${c.secure ? 's' : ''}://${c.domain.replace(/^\./, '')}${c.path}`, site = siteOf(url);
+      if (!this.met.has(site) && (all || passed[site])) await ses.cookies.remove(url, c.name).catch(() => {});
     }
   }
 
@@ -137,7 +196,7 @@ class Shield {
     const plain = isPlain(own) || isPlain(top);
     return {
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
-      hide: !isAlone(site), mute: !!f?.parent && this.stranger(own, top), fonts: plain ? '' : this.fonts,
+      hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };
   }
 

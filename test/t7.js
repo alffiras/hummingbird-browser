@@ -1,6 +1,7 @@
 // Updating itself: a new version is found, fetched whole, offered once and put in place at the right moment.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { launch, fresh, ok, until, wait, done } = require('./kit');
+const { Links, clean } = require('../src/main/links');
 const { newer } = require('../src/main/version'), { choose } = require('../build/engine');
 const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(body).digest('hex');
 let release = { version: '99.0.0', digest: `sha256:${sum}` };
@@ -10,6 +11,12 @@ const server = http.createServer((q, r) => {
 });
 server.listen(0, '127.0.0.1', async () => {
   ok('versions compare as numbers', newer('1.10.0', '1.9.3') && !newer('1.9.3', '1.9.3') && !newer('1.6.0', '2.0.0'));
+  const L = new Links();
+  ok('links keep everything but the codes', clean('https://a.com/p?id=1&fbclid=x&b=a%20b#h') === 'https://a.com/p?id=1&b=a%20b#h' && clean('https://a.com/?gclid=1') === 'https://a.com/' && clean('https://a.com/p?utm_source=x') === 'https://a.com/p?utm_source=x');
+  ok('a detour is skipped', L.better('https://go.skimresources.com/?id=1&url=https%3A%2F%2Fshop.com%2Fx%3Fgclid%3D3') === 'https://shop.com/x');
+  ok('http becomes https, but not on this network', L.better('http://a.com/x') === 'https://a.com/x' && ['http://localhost:3/x', 'http://192.168.1.1/', 'http://a.com:8080/'].every((u) => L.better(u) === u));
+  L.lifted('http://old.edu/x', 'https://old.edu/x', () => {});
+  ok('an old site still opens', L.fallBack('https://old.edu/x') === 'http://old.edu/x' && L.better('http://old.edu/y') === 'http://old.edu/y' && L.fallBack('https://new.edu/') === null);
   const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
   ok('a new engine line waits three weeks', choose({ created: day(900), '45.0.0': day(80), '45.8.2': day(5), '45.9.0-beta.1': day(1), '46.0.0': day(9), '46.0.1': day(2) }, Date.now()) === '45.8.2');
   ok('then it is taken', choose({ '45.0.0': day(80), '45.8.2': day(5), '46.0.0': day(22), '46.1.0': day(1) }, Date.now()) === '46.1.0');

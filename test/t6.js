@@ -13,8 +13,10 @@ const a=new OfflineAudioContext(1,44100,44100),o=a.createOscillator(),k=a.create
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-')), file = (n) => path.join(dir, n);
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=test', '-keyout', file('k'), '-out', file('c')], { stdio: 'ignore' });
 const server = https.createServer({ key: fs.readFileSync(file('k')), cert: fs.readFileSync(file('c')) }, (q, r) => {
-  const host = q.headers.host.split(':')[0]; seen.push({ host, url: q.url, cookie: q.headers.cookie || '', ua: q.headers['user-agent'], hint: q.headers['sec-ch-ua'] });
-  if (q.url === '/fp') { r.setHeader('content-type', 'text/html'); return r.end(FP); }
+  const host = q.headers.host.split(':')[0]; seen.push({ host, url: q.url, cookie: q.headers.cookie || '', ua: q.headers['user-agent'], gpc: q.headers['sec-gpc'] });
+  if (q.url.startsWith('/fp')) { r.setHeader('content-type', 'text/html'); return r.end(FP); }
+  if (q.url === '/login') { r.setHeader('content-type', 'text/html'); r.setHeader('set-cookie', 'in=1; Max-Age=9999; Path=/; Secure'); return r.end('<title>secret</title>in'); }
+  if (q.url.startsWith('/go?to=')) { r.statusCode = 302; r.setHeader('set-cookie', 'trail=1; Max-Age=9999; Path=/; Secure'); r.setHeader('location', q.url.slice(7)); return r.end(); }
   if (q.url === '/set') { r.setHeader('set-cookie', ['who=1; Max-Age=9999; Path=/; SameSite=None; Secure', 'here=1; Max-Age=9999; Path=/; SameSite=None; Secure; Partitioned']); r.setHeader('access-control-allow-origin', '*'); return r.end(''); }
   if (q.url.startsWith('/in')) { r.setHeader('content-type', 'text/html'); return r.end('<script>document.cookie="js=1; SameSite=None; Secure";parent.postMessage({c:document.cookie,n:navigator.hardwareConcurrency},"*")</script>'); }
   r.setHeader('content-type', 'text/html');
@@ -42,7 +44,7 @@ server.listen(0, '127.0.0.1', async () => {
   const cookies = await L.app.evaluate(async ({ session }) => (await session.defaultSession.cookies.get({})).map((c) => c.domain));
   await w.evaluate(() => Promise.all(['widget', 'friend'].map((h) => fetch(`https://${h}.example:${location.port}/again`, { credentials: 'include', mode: 'no-cors' }).catch(() => {}))));
   const sent = (h) => to(h).find((x) => x.url === '/again').cookie;
-  ok('only a company that was visited can leave a cookie', sent('friend.example') === 'who=1; here=1' && sent('widget.example') === 'here=1', cookies); // a cookie that works on one site only may stay
+  ok('another company has no cookies, visited or not, but one for this site only may stay', sent('friend.example') === 'here=1' && sent('widget.example') === 'here=1', [sent('friend.example'), sent('widget.example')]); // a cookie that works on one site only may stay
   const told = await w.evaluate(() => window.told);
   ok('a frame from a stranger has no cookies', told.c === '' && told.n >= 6, told);
 
@@ -64,11 +66,34 @@ server.listen(0, '127.0.0.1', async () => {
   ok('but one that the site brings is', await d.evaluate(async (f) => { const s = document.createElement('style'); s.textContent = `@font-face{font-family:"${f}";src:local("FreeSerif")}`; document.head.append(s); await document.fonts.load(`72px "${f}"`); const e = document.querySelector('span'); e.style.fontFamily = `"${f}", monospace`; return e.offsetWidth; }, odd) !== W[1]);
   ok('pages can\'t list the fonts', await d.evaluate(() => queryLocalFonts().then((l) => l.length, () => 0)) === 0);
 
+  /* links */
+  const gone = (h) => L.app.windows().map((x) => x.url()).find((u) => u.includes(h));
+  await L.main((f, u) => f.does.go(u), `https://clean.example:${P}/fp?id=4&fbclid=abc&x=a%20b`);
+  ok('codes that follow a click are taken out of links', await until(() => gone('clean.example') === `https://clean.example:${P}/fp?id=4&x=a%20b`), gone('clean.example'));
+  await L.main((f, u) => f.does.go(u), `https://bounce.example:${P}/go?to=https://goal.example:${P}/fp`);
+  await until(() => gone('goal.example'));
+  ok('a site that only passes you on is noted', await L.main((f) => f.B.S.passed['bounce.example'] === 1 && !f.B.S.passed['goal.example']));
+  ok('the wish not to be sold is sent', to('goal.example').every((x) => x.gpc === '1') && await L.app.windows().find((x) => x.url().includes('goal.example')).evaluate(() => navigator.globalPrivacyControl));
+
+  /* the private room */
+  await L.main((f, u) => { f.does.enter('private'); f.does.go(u); }, `https://secret.example:${P}/login`);
+  let sw = await until(() => L.app.windows().find((x) => x.url().includes('secret.example')));
+  await wait(400);
+  ok('the private room signs in on its own', await sw.evaluate(() => document.cookie) === 'in=1');
+  await L.main((f) => f.store?.flush?.()); await wait(700);
+  const files = () => ['browser.json', 'history.json'].map((n) => { try { return fs.readFileSync(path.join(data, n), 'utf8'); } catch { return ''; } }).join();
+  ok('nothing of it is written down', files().length > 500 && !files().includes('secret.example'), files().match(/.{80}secret.example.{40}/)?.[0]);
+  const jar = (part) => L.app.evaluate(async ({ session }, x) => (await (x ? session.fromPartition(x) : session.defaultSession).cookies.get({})).filter((c) => c.name === 'in').length, part);
+  ok('the other rooms do not know of it', await jar('') === 0 && await jar('private') === 1);
+  await L.main((f) => f.does.enter('home')); await wait(600);
+  ok('leaving it forgets everything', await jar('private') === 0 && await L.main((f) => f.B.S.rooms.find((r) => r.secret).pages.length) === 0 && !gone('secret.example'));
+
   const yt = seen.length; w = await go(L, `https://www.youtube.com:${P}/`); await wait(800);
   ok('YouTube is left alone', seen.slice(yt).some((x) => x.host === 'trackersimulator.org'));
   await go(L, `https://news.example:${P}/`); await wait(300);
   const off = seen.length; await L.main((f) => f.does.trust()); await wait(1200);
   ok('protection can be turned off for one site', seen.slice(off).some((x) => x.host === 'eviltracker.net'));
+  await L.app.evaluate(({ session }) => session.defaultSession.cookies.set({ url: 'https://friend.example/', name: 'mine', value: '1', expirationDate: Date.now() / 1000 + 9999 }));
   await L.app.evaluate(({ session }, u) => session.defaultSession.cookies.set({ url: u, name: 'old', value: '1', expirationDate: Date.now() / 1000 + 9999 }), 'https://tracker.example/');
   ok('no errors', !L.errors.length, L.errors);
   await wait(600); await L.app.close();
@@ -76,7 +101,7 @@ server.listen(0, '127.0.0.1', async () => {
   L = await launch(data); await wait(800);
   await L.main((f) => { f.B.S.swept = false; return f.shield.sweep(process.mainModule.require('electron').session.defaultSession); });
   const left = await L.app.evaluate(async ({ session }) => (await session.defaultSession.cookies.get({})).map((c) => c.domain));
-  ok('old tracker cookies are swept, the rest stay', left.includes('friend.example') && !left.includes('tracker.example'), left);
+  ok('old tracker cookies are swept, the rest stay', left.includes('friend.example') && !left.includes('tracker.example') && !left.includes('bounce.example'), left);
   const text = `[Adblock Plus]\n||fresh.example^\n${'! filler line\n'.repeat(40000)}`;
   await L.main((f, t) => { const { session } = process.mainModule.require('electron'); session.fromPartition('lists').fetch = async () => new Response(t); return f.shield.renew(); }, text);
   ok('new lists are taken in while it runs', fs.existsSync(path.join(data, 'block.bin')) && await L.main((f) => !!f.shield.engine.match(f.shield.ask({ id: 1, url: 'https://fresh.example/x.js', resourceType: 'script' }, 'https://news.example/')).match));

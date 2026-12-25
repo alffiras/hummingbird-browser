@@ -22,12 +22,14 @@ function veil(seed, mute) {
     const setter = (on, name, fn) => { const d = on && desc(on, name); if (d?.set) defineProperty(on, name, { ...d, set: wrap(d.set, fn) }); };
     method(win.Function.prototype, 'toString', (call, self, args) => { const real = names.get(self); return real ? apply(names.get(win.Function.prototype.toString), real, args) : call(); });
 
-    if (mute) { // an outside company's frame, from a site the person never opened
+    if (mute) { // another company's frame
       getter(win.Document.prototype, 'cookie', (call) => { call(); return ''; });
       setter(win.Document.prototype, 'cookie', () => undefined);
-      method(win.CookieStore?.prototype, 'set', () => win.Promise.resolve());
+      for (const [n, v] of [['set'], ['delete'], ['get', null], ['getAll', []]]) method(win.CookieStore?.prototype, n, () => win.Promise.resolve(v));
     }
     if (!seed) return;
+
+    if (!('globalPrivacyControl' in win.navigator)) defineProperty(win.Navigator.prototype, 'globalPrivacyControl', { get: () => true, enumerable: true, configurable: true });
 
     /* ---------- the PC ---------- */
     getter(win.Navigator.prototype, 'hardwareConcurrency', (call) => { call(); return [6, 8, 10, 12, 14, 16, 20, 24][(seed >>> 7) % 8]; }); // another number on each site, so two sites can't compare

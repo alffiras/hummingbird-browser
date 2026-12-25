@@ -26,13 +26,13 @@ class Icons {
   }
 
   /** `list` holds {href, size} for every icon the page names. A big square one beats the usual tiny one. */
-  async fromPage(host, list) {
+  async fromPage(host, list, ses) {
     const rank = (x) => (/\.svg($|\?)|^data:image\/svg/.test(x.href) ? 180 : x.size || (/apple-touch/.test(x.href) ? 170 : 24));
     const best = [...list].sort((a, b) => Math.min(rank(b), 256) - Math.min(rank(a), 256)).slice(0, 4);
     const key = crypto.createHash('sha1').update(best.map((x) => x.href).join()).digest('hex').slice(0, 12);
     if (!best.length || !host || this.busy.has(host) || (this.B.S.hosts[host] === key && this.B.S.icons[key])) return;
     this.busy.add(host);
-    for (const x of best) { const data = await this.fetch(x.href); if (data) { this.asked.set(key, host); this.send('icon-raw', key, data); break; } }
+    for (const x of best) { const data = await this.fetch(x.href, ses); if (data) { this.asked.set(key, { host, secret: !!ses }); this.send('icon-raw', key, data); break; } }
     this.busy.delete(host);
   }
 
@@ -44,11 +44,11 @@ class Icons {
   }
 
   done(key, png, tint, kind) {
-    const host = this.asked.get(key), { icons } = this.B.S, fine = ['solid', 'clear', 'light'].includes(kind);
+    const { host, secret } = this.asked.get(key) || {}, { icons } = this.B.S, fine = ['solid', 'clear', 'light'].includes(kind);
     if (!host && icons[key] && !icons[key].kind && fine && /^data:image\/png;base64,/.test(png) && png.length < 60000) { icons[key] = { png, tint: icons[key].tint, kind }; this.B.emit('icon-new', key, icons[key]); return; } // one from before 1.2, drawn again
     if (!host || !fine || !/^data:image\/png;base64,/.test(png) || png.length > 60000 || !/^#[\da-f]{6}$/.test(tint)) return;
     this.asked.delete(key);
-    this.B.setIcon(host, key, { png, tint, kind });
+    this.B.setIcon(host, key, { png, tint, kind }, secret);
   }
 
   /** Forget icons nothing uses any more. */

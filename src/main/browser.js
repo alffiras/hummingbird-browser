@@ -18,6 +18,9 @@ const FRESH = {
 
 const body = (v) => (Number.isFinite(v) ? Math.max(30, Math.min(70, Math.round(v))) : undefined); // how solid a room's glass is; left out, it is the usual
 
+/** The room that remembers nothing. Its pages live in a session of their own that is only ever in memory. */
+const PRIVATE = { id: 'private', name: 'Private', icon: 'lock', color: '#8e6bf2', secret: true, sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] };
+
 /** Rooms, the pages open in each, and everything the bar can ask for. `S` is what is remembered between launches. */
 class Browser extends EventEmitter {
   constructor(store, past) {
@@ -27,10 +30,13 @@ class Browser extends EventEmitter {
     this.past = past; // visited pages, for search
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
     this.window = new PageWindow(this);
+    this.windows = new Set(); // sign-in windows opened from the private room
     this.walk = null;
     this.quitting = false;
     this.hostOf = hostOf;
     this.S.mode = 'rail'; // it always opens as just the bar
+    if (!this.S.rooms.some((r) => r.secret) && !this.S.noPrivate) this.S.rooms.push(structuredClone(PRIVATE));
+    if (this.S.rooms.find((r) => r.id === this.S.cur)?.secret) this.S.cur = this.S.rooms[0].id;
     for (const r of this.S.rooms) { // never trust a file blindly
       r.pages = r.pages.filter((p) => isWeb(p.url));
       r.panes = r.panes.filter((id) => r.pages.some((p) => p.id === id));
@@ -54,6 +60,7 @@ class Browser extends EventEmitter {
   page() { const r = this.room(); return r.pages.find((p) => p.id === r.panes[r.focus]) || null; }
   find(id) { for (const r of this.S.rooms) { const p = r.pages.find((q) => q.id === id); if (p) return { r, p }; } return null; }
   display() { return screen.getAllDisplays().find((d) => d.id === this.S.dock.d) || screen.getPrimaryDisplay(); }
+  secret(id) { return !!this.find(id)?.r.secret; }
   onScreen(id) { return this.window.visible && this.window.shown.includes(id); }
 
   /* ---------- pages ---------- */
@@ -91,7 +98,7 @@ class Browser extends EventEmitter {
     const at = this.find(id);
     if (!at) return;
     const { r } = at;
-    this.S.cur = r.id;
+    this.go(r.id);
     this.arrange(r, id);
     this.present();
   }
@@ -250,8 +257,23 @@ class Browser extends EventEmitter {
     if (!this.S.rooms.some((r) => r.id === id)) return;
     this.walk = null;
     if (this.window.visible) for (const v of this.window.shown) this.live.get(v)?.snap();
-    this.S.cur = id;
+    this.go(id);
     this.present(focus);
+  }
+
+  /** From one room to another. The private one is emptied the moment it is left. */
+  go(id) {
+    const was = this.room();
+    this.S.cur = id;
+    if (was.id === id) return;
+    if (was.secret) this.forget(was);
+    if (this.room().secret) this.emit('say', 'Nothing in here is remembered');
+  }
+
+  forget(r) {
+    const some = r.pages.length;
+    this.emptyRoom(r.id);
+    this.emit('forget', some);
   }
 
   makeRoom({ name, icon, color, clear, glass }) {
@@ -296,11 +318,12 @@ class Browser extends EventEmitter {
   }
 
   deleteRoom(id) {
-    if (this.S.rooms.length < 2) return;
-    this.emptyRoom(id);
+    const gone = this.S.rooms.find((r) => r.id === id);
+    if (this.S.rooms.length < 2 || !gone) return;
+    if (gone.secret) { this.S.noPrivate = true; this.forget(gone); } else this.emptyRoom(id);
     const here = this.S.cur === id;
     this.S.rooms = this.S.rooms.filter((r) => r.id !== id);
-    if (here) this.S.cur = this.S.rooms[0].id;
+    if (here) this.S.cur = this.S.rooms.find((r) => !r.secret)?.id || this.S.rooms[0].id;
     this.changed();
   }
 
@@ -308,6 +331,7 @@ class Browser extends EventEmitter {
     const at = this.find(id), to = this.S.rooms.find((r) => r.id === roomId);
     if (!at || !to || at.r === to) return;
     const { r, p } = at, k = r.pages.indexOf(p);
+    if (r.secret || to.secret) { const q = this.add(p.url, to); if (!to.panes.length) to.panes = [q.id]; return this.close(id); } // the two share no sign-ins, so it opens again there
     r.pages.splice(k, 1);
     this.leave(r, id, k);
     to.pages.push(p);
@@ -337,8 +361,13 @@ class Browser extends EventEmitter {
   }
 
   /** An icon belongs to every page and saved site of its host that has none, or an older one. */
-  setIcon(host, key, icon) {
+  setIcon(host, key, icon, secret) {
     const { S } = this, old = S.hosts[host];
+    if (secret) { // shown while the page is open, never kept
+      this.emit('icon-new', key, icon);
+      for (const p of S.rooms.filter((r) => r.secret).flatMap((r) => r.pages)) if (hostOf(p.url) === host && !p.icon) p.icon = key;
+      return this.changed();
+    }
     S.icons[key] = icon;
     S.hosts[host] = key;
     this.emit('icon-new', key, icon);

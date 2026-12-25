@@ -45,6 +45,4 @@ function toAddress(text) {
   } catch { return null; }
 }
 
-const searchFor = (text) => `https://www.google.com/search?q=${encodeURIComponent(String(text).trim())}`;
-
-module.exports = { isWeb, hostOf, siteName, tidy, toAddress, searchFor };
+module.exports = { isWeb, isLocal, hostOf, siteName, tidy, toAddress };
