@@ -82,10 +82,18 @@ class PageWindow {
     if (focus) { this.win.focus(); this.focusPage(); }
   }
 
+  /** Nothing is open any more: the window itself goes too, and is made again when it is needed. */
+  drop() {
+    if (!this.win || this.visible || this.win.isMinimized()) return;
+    clearTimeout(this.clearing);
+    this.win.destroy();
+  }
+
   hide() {
     if (!this.win?.isVisible()) return;
     const mine = this.win.isFocused();
     this.win.hide();
+    this.left = Date.now();
     if (mine) this.browser.emit('alone'); // or Windows would hand the keyboard to whichever app is behind
   }
 
@@ -182,7 +190,16 @@ class PageWindow {
     run.looking = false;
   }
 
-  lookAll() { for (const id of this.shown) this.look(id); }
+  /** A page that keeps its colour is asked less and less often, until something happens in it. */
+  lookAll() {
+    for (const id of this.shown) {
+      const run = this.browser.live.get(id), k = run && `${run.tone} ${run.scroll} ${run.input}`;
+      if (!run) continue;
+      if (k !== run.lookKey) { run.lookKey = k; run.calm = 0; }
+      if (run.calm < 4 || run.calm % 10 === 0) this.look(id);
+      run.calm++;
+    }
+  }
 
   /** The strip, the messages for pages that failed and the grip between two pages. */
   paint() {

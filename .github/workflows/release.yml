@@ -39,7 +39,7 @@ jobs:
         if: steps.next.outputs.go == 'yes'
         run: |
           node build/lists.js
-          for n in 1 2 4 5 6 7; do xvfb-run -a -s "-screen 0 1440x860x24" node test/t$n.js; done
+          for n in 1 2 4 5 6 7 8; do xvfb-run -a -s "-screen 0 1440x860x24" node test/t$n.js; done
           sh test/desk.sh test/t3.js
       - name: Installer
         if: steps.next.outputs.go == 'yes'

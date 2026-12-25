@@ -1,0 +1,92 @@
+'use strict';
+/* A page that is out of sight for a while is put to sleep: its process ends and its memory goes back to the PC. Where it was,
+   its history, what was filled in and how far a video had played are kept, and it comes back like that when it is shown. */
+const { isWeb } = require('./address');
+
+const LAST = 5 * 60000; // the page that was left most recently, which is likely wanted again
+const OTHERS = 90000;
+const CLOSED = 60000; // the empty window behind the bar
+
+class Naps {
+  constructor(B) {
+    this.B = B;
+    this.kept = new Map(); // page id -> what is needed to bring it back; only ever in memory
+    setInterval(() => this.round(), 10000);
+  }
+
+  round(now = Date.now()) {
+    const { B } = this;
+    for (const [id, r] of B.live) if (!r.seen || B.onScreen(id)) r.seen = now;
+    const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
+    away.forEach(([id, r], i) => { if (now - r.seen >= (i ? OTHERS : LAST)) this.sleep(id).catch(() => {}); });
+    if (!B.live.size && !B.window.visible && now - (B.window.left || now) >= CLOSED) B.window.drop();
+  }
+
+  shared(wc) { return wc.isBeingCaptured(); }
+
+  /** Something is going on in the page that would be lost, or that the person counts on. */
+  busy(run, url) {
+    const { wc } = run;
+    if (run.napping || run.loading || wc.isDestroyed() || !isWeb(url) || run.posted || run.kids > 0 || wc.isCurrentlyAudible() || this.shared(wc) || wc.isDevToolsOpened()) return true;
+    if (wc.opener && !wc.opener.isDestroyed?.()) return true;
+    const { origin } = new URL(url), may = this.B.secret(this.B.idOf(wc)) ? {} : this.B.S.allowed;
+    return ['notifications', 'camera', 'microphone'].some((w) => may[`${origin} ${w}`]); // it may be waiting for a message, or be in a call
+  }
+
+  async sleep(id) {
+    const { B } = this, run = B.live.get(id), p = B.find(id)?.p;
+    if (!run || !p || this.busy(run, p.url)) return false;
+    const { wc } = run, h = wc.navigationHistory, rest = { tone: run.tone, thumb: run.thumb, scroll: run.scroll };
+    if (!run.err) {
+      const looks = await Promise.all(wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(`(${look})(${!!run.wrote}, ${f === wc.mainFrame})`).catch(() => null)));
+      if (looks.some((x) => x?.typed)) return false;
+      rest.origin = looks[0]?.origin; rest.store = looks[0]?.store; rest.video = looks[0]?.video;
+    }
+    if (B.live.get(id) !== run || B.onScreen(id) || this.busy(run, p.url)) return false; // shown again meanwhile
+    rest.url = p.url; rest.index = h.getActiveIndex(); rest.entries = h.getAllEntries();
+    run.napping = true;
+    return new Promise((done) => {
+      const stay = () => { run.napping = false; run.seen = Date.now(); wc.removeListener('destroyed', gone); clearTimeout(late); done(false); }; // the page said it holds something unsaved
+      const late = setTimeout(stay, 5000);
+      const gone = () => {
+        clearTimeout(late);
+        if (B.live.get(id) === run) {
+          B.live.delete(id);
+          this.kept.set(id, rest);
+          B.window.win?.contentView.removeChildView(run.view);
+          if (B.window.visible && B.room().panes.includes(id)) B.present(false);
+          B.changed();
+        }
+        done(true);
+      };
+      run.stay = stay;
+      wc.once('destroyed', gone);
+      wc.close({ waitForBeforeUnload: true });
+    });
+  }
+
+  take(id) { const rest = this.kept.get(id); this.kept.delete(id); return rest; }
+}
+
+/** Runs inside the page. */
+function look(wrote, top) {
+  const all = (root, css, out = []) => { for (const e of root.querySelectorAll('*')) { if (e.matches(css)) out.push(e); if (e.shadowRoot) all(e.shadowRoot, css, out); } return out; };
+  const search = (e) => /^(search|hidden|submit|button|checkbox|radio|range|color|image|reset)$/.test(e.type) || e.closest('[role=search],search') || /search|query|بحث/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label')].join(' ')) || e.name === 'q';
+  const typed = wrote && all(document, 'input,textarea,[contenteditable]').some((e) => ('value' in e ? !search(e) && e.value.trim() : e.isContentEditable && e.textContent.trim()));
+  if (typed || !top) return { typed: !!typed };
+  let store = null;
+  try { if (sessionStorage.length) { store = JSON.stringify(Object.entries(sessionStorage)); if (store.length > 4e6) return { typed: true }; } } catch {}
+  const v = [...document.querySelectorAll('video')].filter((x) => x.currentTime > 5 && x.duration > 60 && x.duration < 1e6 && !x.ended).sort((a, b) => b.clientWidth - a.clientWidth)[0];
+  return { typed: false, origin: location.origin, store, video: v ? { t: v.currentTime, d: v.duration } : null };
+}
+
+/** Runs inside a page that woke up: its video goes on from where it was, once it is the same one. */
+function goOn(t, d) {
+  const end = Date.now() + 15000, id = setInterval(() => {
+    const v = [...document.querySelectorAll('video')].find((x) => x.readyState > 0 && Math.abs(x.duration - d) < 2);
+    if (v && v.currentTime < t - 3) v.currentTime = t;
+    if (v || Date.now() > end) clearInterval(id);
+  }, 250);
+}
+
+module.exports = { Naps, goOn };

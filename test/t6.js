@@ -66,6 +66,11 @@ server.listen(0, '127.0.0.1', async () => {
   ok('but one that the site brings is', await d.evaluate(async (f) => { const s = document.createElement('style'); s.textContent = `@font-face{font-family:"${f}";src:local("FreeSerif")}`; document.head.append(s); await document.fonts.load(`72px "${f}"`); const e = document.querySelector('span'); e.style.fontFamily = `"${f}", monospace`; return e.offsetWidth; }, odd) !== W[1]);
   ok('pages can\'t list the fonts', await d.evaluate(() => queryLocalFonts().then((l) => l.length, () => 0)) === 0);
 
+  const heardOf = () => d.evaluate(() => navigator.mediaDevices.enumerateDevices().then((l) => l.map((x) => [x.kind, x.label, x.deviceId, x instanceof MediaDeviceInfo, x.toJSON().kind].join())));
+  ok('a page hears only that there are cameras and microphones', (await heardOf()).join(';') === 'audioinput,,,true,audioinput;videoinput,,,true,videoinput;audiooutput,,,true,audiooutput' && !(await L.app.evaluate(({ app }) => app.getAppMetrics().some((m) => /capture/i.test(m.name || m.serviceName || '')))), await heardOf());
+  await L.main((f, o) => { f.B.S.allowed[`${o} camera`] = true; }, `https://two.example:${P}`);
+  ok('and which ones once it may use them', (await heardOf()).some((x) => x.startsWith('videoinput,') && !x.startsWith('videoinput,,')), await heardOf());
+
   /* Google's sign-in */
   const door = await go(L, `https://accounts.google.com:${P}/fp`), heard = await door.evaluate(() => [navigator.userAgent, navigator.appVersion, navigator.hardwareConcurrency]);
   ok('Google\'s sign-in hears the browser\'s own full name, from the page and the request', / Electron\/\d/.test(heard[0]) && heard[0] === `Mozilla/${heard[1]}` && to('accounts.google.com').every((x) => x.ua === heard[0]), [heard, to('accounts.google.com').map((x) => x.ua)]);

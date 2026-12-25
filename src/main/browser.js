@@ -3,7 +3,8 @@ const { EventEmitter } = require('events');
 const { screen } = require('electron');
 const { isWeb, hostOf, siteName, tidy } = require('./address');
 const { PageWindow } = require('./window');
-const { openView } = require('./page');
+const { openView, idOf } = require('./page');
+const { Naps } = require('./naps');
 
 const FRESH = {
   v: 1, next: 1, cur: 'home', night: false, hinted: false, win: null, mode: 'rail',
@@ -30,6 +31,7 @@ class Browser extends EventEmitter {
     this.past = past; // visited pages, for search
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
     this.window = new PageWindow(this);
+    this.naps = new Naps(this);
     this.windows = new Set(); // sign-in windows opened from the private room
     this.walk = null;
     this.quitting = false;
@@ -46,6 +48,8 @@ class Browser extends EventEmitter {
       r.clear ??= r.id === 'home' && r.color === '#ff8a3d'; // a room has no colour until one is chosen for it
     }
   }
+
+  idOf(wc) { return idOf(this, wc); }
 
   save() { this.store.save(); }
 
@@ -151,6 +155,7 @@ class Browser extends EventEmitter {
 
   /** Stop a page's view for good. */
   end(id) {
+    this.naps.take(id);
     const run = this.live.get(id);
     this.live.delete(id);
     if (!run) return;

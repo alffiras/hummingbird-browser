@@ -118,7 +118,7 @@ class Shield {
     net.onBeforeRequest(all, (d, done) => {
       let answer = {};
       try {
-        if (d.resourceType === 'mainFrame') { const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
+        if (d.resourceType === 'mainFrame') { const run = this.B.live.get(this.B.idOf(d.webContents)); if (run) run.posted = d.method === 'POST'; const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
         else {
           const page = topOf(d) || d.referrer, site = siteOf(page); // a site's background worker has no frame, only a referrer
           if (site && !this.off(site) && !isAlone(site)) {
@@ -195,11 +195,11 @@ class Shield {
   /* ---------- what each page is told ---------- */
   veil(e, href) {
     const f = e.senderFrame, top = f && f.parent ? urlOf(f.top) : href, site = siteOf(top), own = isWeb(href) ? href : top;
-    const agent = ownAgent(own);
-    if (!site || this.off(site)) return agent && { agent };
+    const agent = ownAgent(own), kept = !f?.parent && this.B.live.get(this.B.idOf(e.sender))?.store, store = kept && href.startsWith(`${kept.origin}/`) ? kept.data : undefined;
+    if (!site || this.off(site)) return { agent, store };
     const plain = isPlain(own) || isPlain(top);
     return {
-      agent,
+      agent, store,
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
       hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };

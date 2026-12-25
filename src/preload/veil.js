@@ -7,6 +7,7 @@ const told = /^(https?|about|blob|data):/.test(location.protocol) ? ipcRenderer.
 if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
+if (told?.store) { try { if (!sessionStorage.length) for (const [k, v] of JSON.parse(told.store)) sessionStorage.setItem(k, v); } catch {} } // the page was asleep
 
 /** Runs inside the page, so it can use nothing from outside itself. */
 function veil(seed, mute, agent) {
@@ -36,6 +37,14 @@ function veil(seed, mute, agent) {
     if (!('globalPrivacyControl' in win.navigator)) defineProperty(win.Navigator.prototype, 'globalPrivacyControl', { get: () => true, enumerable: true, configurable: true });
 
     /* ---------- the PC ---------- */
+    /* Cameras and microphones: a page that may not use them hears only that there are some, as in any browser. Looking for the
+       real ones would also start a process of its own for nothing. */
+    const may = (name) => win.navigator.permissions.query({ name }).then((s) => s.state === 'granted', () => false);
+    method(win.MediaDevices?.prototype, 'enumerateDevices', (call) => win.Promise.all([may('camera'), may('microphone')]).then((l) => (l.includes(true) ? call() : ['audioinput', 'videoinput', 'audiooutput'].map((kind) => {
+      const about = { deviceId: '', kind, label: '', groupId: '' }, d = win.Object.create((kind === 'audiooutput' ? win.MediaDeviceInfo : win.InputDeviceInfo).prototype);
+      for (const k in about) defineProperty(d, k, { value: about[k], enumerable: true });
+      return defineProperty(d, 'toJSON', { value: () => ({ ...about }) });
+    }))));
     getter(win.Navigator.prototype, 'hardwareConcurrency', (call) => { call(); return [6, 8, 10, 12, 14, 16, 20, 24][(seed >>> 7) % 8]; }); // another number on each site, so two sites can't compare
     getter(win.Navigator.prototype, 'deviceMemory', (call) => { call(); return 8; });
     const sizes = [[1920, 1080], [2560, 1440], [3840, 2160]];
