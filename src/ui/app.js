@@ -1,0 +1,1133 @@
+'use strict';
+/* The bar. The main process owns the rooms, pages and settings and sends a picture of them (S) whenever
+   something changes; this file draws that picture and sends back what the person does. */
+{
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ask = window.bar.ask;
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
+const MARK = '<img src="icon.png" alt="" draggable="false">';
+const TOOLS = { clip: 'Clip', colour: 'Colours', note: 'Notes', read: 'Reading view', find: 'Find on page', zoom: 'Text size', night: 'Night mode' };
+const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room' };
+const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
+
+const app = $('#app'), bar = $('#bar'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
+const tip = $('#tip'), flip = $('#flip'), cover = $('#cover'), lasso = $('#lasso'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
+const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards'), head = $('#head');
+
+let S = null, icons = {};
+const thumbs = new Map(), clipThumbs = new Map();
+/* what is open right now; none of this is remembered */
+let mini = false, tool = null, room = null, adding = false, err = '', sel = '', float = null, drag = null, picking = false;
+let ed = null, sure = false, mixing = false, q = '', cur = 0, palette = null, palettePage = 0;
+
+/* ---------- names, colours and icons ---------- */
+const room_ = () => S.rooms.find((o) => o.id === S.cur) || S.rooms[0];
+const pages = () => room_().pages;
+const last = () => { const r = room_(); return r.pages.find((p) => p.id === r.panes[r.focus]) || null; };
+const page = () => (S.open ? last() : null); // the page on screen, if there is one
+const live = (p) => S.live[p?.id] || {};
+const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
+const nameOf = (x) => x.name || x.title || hostOf(x.url) || 'New page';
+const front = (url) => { try { const u = new URL(url); return u.pathname === '/' && !u.search; } catch { return false; } };
+const tidy = (url) => { try { const u = new URL(url); if (!/^#[/!]/.test(u.hash)) u.hash = ''; return u.href.replace(/\/$/, ''); } catch { return url; } };
+const same = (a, b) => tidy(a.url) === tidy(b.url);
+/* a page being saved: a site's front page takes the site's own short name */
+const asSite = (p) => ({ url: p.url, name: front(p.url) ? '' : (p.title || '').slice(0, 40), icon: p.icon });
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toHex = (c) => `#${c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+const lum = (h) => { const c = rgb(h); return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; };
+const blend = (a, b, k) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v * k + y[i] * (1 - k))); };
+/* a colour as hue 0 to 359, and strength and brightness in percent */
+const hsv = (c) => { const [R_, G, B_] = rgb(c).map((v) => v / 255), hi = Math.max(R_, G, B_), d = hi - Math.min(R_, G, B_), h = !d ? 0 : hi === R_ ? ((G - B_) / d + 6) % 6 : hi === G ? (B_ - R_) / d + 2 : (R_ - G) / d + 4; return [Math.round(h * 60) % 360, Math.round(hi ? d / hi * 100 : 0), Math.round(hi * 100)]; };
+const fromHsv = (h, s, v) => toHex([5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return 255 * v / 100 * (1 - s / 100 * Math.max(0, Math.min(k, 4 - k, 1))); }));
+const ink = (c) => (lum(c) > 150 ? '#161616' : '#ffffff');
+const rv = (o) => (o.clear ? '--rc:#c9d0d2;--rk:#161616' : `--rc:${o.color};--rk:${ink(o.color)}`);
+const ri = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(RI[k] || RI.star)[1]}</svg>`;
+const chip = (o) => `<span class="rm ${o.clear ? 'glass' : ''}" style="${rv(o)}">${ri(o.icon)}</span>`;
+const tintOf = (x) => icons[x.icon]?.tint || RC[[...hostOf(x.url)].reduce((a, c) => a + c.codePointAt(0), 0) % 9];
+const letter = (x) => esc([...(x.name || hostOf(x.url) || '?')][0].toUpperCase());
+const pic = (x) => (icons[x.icon] ? `<img class="${icons[x.icon].kind || ''}" src="${icons[x.icon].png}" alt="" draggable="false">` : '');
+const face = (x) => { const c = tintOf(x); return icons[x.icon] ? `<i class="pict">${pic(x)}</i>` : `<i style="background:${c};color:${ink(c)}">${letter(x)}</i>`; };
+const face2 = (x) => (icons[x.icon] ? `<i class="pin pict">${pic(x)}</i>` : face(x).replace('<i ', '<i class="pin" '));
+const sheet = (x) => { const c = tintOf(x); return `<span class="sheet ${live(x).load ? 'busy' : ''}" style="--tn:${c};--tk:${ink(c)}">${pic(x) || `<b>${letter(x)}</b>`}</span>`; };
+const thumb = (p) => { const c = tintOf(p), t = thumbs.get(p.id); return `<div class="th" style="--tn:${c};--tk:${ink(c)}" aria-hidden="true">${t ? `<img src="${t}" alt="">` : `<span>${pic(p) || letter(p)}</span>`}</div>`; };
+
+/* Every icon a site offers is drawn onto one 96px square, and its strongest colour becomes the site's colour.
+   White paper around a logo is cut away, so a logo stands on the bar by itself. `kind` says how to show the result:
+   'solid' fills its tile, 'clear' has see-through surroundings, 'light' is the same but pale enough to need a dark ground. */
+const N = 96;
+const canvas = () => { const c = document.createElement('canvas'); c.width = c.height = N; return [c, c.getContext('2d', { willReadFrequently: true })]; };
+async function paintIcon(data) {
+  const img = new Image();
+  img.src = data;
+  try { await img.decode(); } catch { return null; }
+  const [c, g] = canvas(), w = img.naturalWidth || N, h = img.naturalHeight || N, k = Math.min(N / w, N / h);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
+  const whole = g.getImageData(0, 0, N, N), d = whole.data, before = new Uint8ClampedArray(d);
+  const clear = (i) => d[i * 4 + 3] < 60, white = (i) => d[i * 4 + 3] >= 60 && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 240;
+  /* everything `is` that can be reached from the edge without crossing the logo */
+  const flood = (is) => {
+    const out = new Uint8Array(N * N), todo = [];
+    const see = (i) => { if (!out[i] && is(i)) { out[i] = 1; todo.push(i); } };
+    for (let i = 0; i < N; i++) { see(i); see(N * (N - 1) + i); see(i * N); see(i * N + N - 1); }
+    while (todo.length) { const i = todo.pop(), x = i % N; if (x) see(i - 1); if (x < N - 1) see(i + 1); if (i >= N) see(i - N); if (i < N * (N - 1)) see(i + N); }
+    return out;
+  };
+  const shape = (out) => {
+    let a = N, b = N, e = -1, f = -1, n = 0;
+    for (let i = 0; i < N * N; i++) if (!out[i] && !clear(i)) { const x = i % N, y = (i - x) / N; n++; if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
+    const W = e - a + 1, H = f - b + 1;
+    return { a, b, W, H, n, full: n / (W * H || 1), tile: n > 0 && n / (W * H) > 0.82 && W / H > 0.86 && W / H < 1.16 };
+  };
+  let out = flood(clear), s = shape(out);
+  /* a white sheet of paper is cut away, whether it fills the square or is a tile with round corners; a white logo is not */
+  const paper = s.tile && [[0.5, 0.03], [0.5, 0.97], [0.03, 0.5], [0.97, 0.5]].every(([x, y]) => white(Math.round(s.b + y * (s.H - 1)) * N + Math.round(s.a + x * (s.W - 1))));
+  if (paper) {
+    const rest = flood((i) => clear(i) || white(i)), t = shape(rest);
+    if (t.n > N * N * 0.02) {
+      /* the soft edge between logo and paper keeps the logo's colour and loses the white */
+      for (let i = 0; i < N * N; i++) {
+        if (rest[i]) { d[i * 4 + 3] = 0; continue; }
+        const x = i % N, y = (i - x) / N;
+        if (![-2, -1, 0, 1, 2].some((q) => [-2, -1, 0, 1, 2].some((v) => { const X_ = x + q, Y = y + v; return X_ >= 0 && Y >= 0 && X_ < N && Y < N && rest[Y * N + X_]; }))) continue;
+        const o = i * 4, m = Math.min(before[o], before[o + 1], before[o + 2]), al = Math.min(1, (255 - m) / 150);
+        if (al < 1) { for (let q = 0; q < 3; q++) d[o + q] = al ? 255 - (255 - before[o + q]) / al : 255; d[o + 3] = before[o + 3] * al; }
+      }
+      out = rest; s = t;
+    }
+  }
+  /* the strongest colour, and whether the logo is nearly all black or all white */
+  const seen = new Map();
+  let dark = 0, pale = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 200) continue;
+    const p = [d[i], d[i + 1], d[i + 2]], hi = Math.max(...p), lo = Math.min(...p), key = p.map((v) => v >> 5).join(), o = seen.get(key) || { w: 0, n: 0, s: [0, 0, 0] };
+    n++; if (hi < 90 && hi - lo < 50) dark++; if (lo > 200) pale++;
+    o.w += 1 + (hi - lo) / 12; o.n++; p.forEach((v, j) => { o.s[j] += v; });
+    seen.set(key, o);
+  }
+  const top = [...seen.values()].sort((a, b) => b.w - a.w)[0], tint = top ? toHex(top.s.map((v) => v / top.n)) : '#5c5e68';
+  const kind = s.tile ? 'solid' : dark > n * 0.8 || pale > n * 0.8 ? 'light' : 'clear';
+  if (kind === 'light' && dark > n * 0.8) for (let i = 0; i < d.length; i += 4) for (let q = 0; q < 3; q++) d[i + q] = 255 - d[i + q]; // a black logo turns white, or it would be lost on the bar
+  if (!s.n) return null;
+  g.putImageData(whole, 0, 0);
+  const [c2, g2] = canvas(), room_for = kind === 'solid' ? N : N * 0.94, z = room_for / Math.max(s.W, s.H);
+  g2.imageSmoothingQuality = 'high';
+  if (kind === 'solid') { // its own round corners are filled in, so the tile's corners are the only ones
+    const at = (Math.round(s.b + s.H / 2) * N + s.a + 3) * 4;
+    g2.fillStyle = `rgb(${d[at]} ${d[at + 1]} ${d[at + 2]})`; g2.fillRect(0, 0, N, N);
+  }
+  g2.drawImage(c, s.a, s.b, s.W, s.H, (N - s.W * z) / 2, (N - s.H * z) / 2, s.W * z, s.H * z);
+  return { png: c2.toDataURL('image/png'), tint: kind === 'light' && lum(tint) > 200 ? '#4a4e5a' : tint, kind };
+}
+async function drawIcon(key, data) { const i = await paintIcon(data); if (i) ask('icon', key, i.png, i.tint, i.kind); }
+
+/* ---------- drawing the bar ---------- */
+/* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
+const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'run', 'copy', 'web']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
+function match(old, now) {
+  const known = new Map([...old.childNodes].map((n) => [mark(n), n]));
+  let at = old.firstChild;
+  for (const n of [...now.childNodes]) {
+    const k = mark(n);
+    let o = k ? known.get(k) : at;
+    while (!k && o && mark(o)) o = o.nextSibling;
+    known.delete(k);
+    if (o?.nodeName !== n.nodeName) { old.insertBefore(n, at); continue; }
+    if (o === at) at = at.nextSibling; else old.insertBefore(o, at);
+    if (n.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; continue; }
+    for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+    for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+    match(o, n);
+  }
+  while (at) { const next = at.nextSibling; at.remove(); at = next; }
+}
+function put(el, html, fresh) {
+  if (el.drawn_ === html) return;
+  el.drawn_ = html;
+  if (fresh) { el.innerHTML = html; return; }
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  match(el, t.content);
+}
+/* what is popped out: 'room' for the rooms, 'more' for tools that did not fit */
+const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools' } : room ? room_() : null);
+const state = () => (sel ? 'sel' : tool ? 'drill' : mini ? 'mini' : S.mode);
+const slot = `<span class="pslot">${ic('pin')}</span>`;
+const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
+const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
+const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && room_().panes.includes(p.id);
+const pageBtn = (p, i, l) => `<button style="--z:${l.length - i}" class="pgb ${isShown(p) ? 'vis' : ''} ${room_().split?.includes(p.id) ? 'duo' : ''}" data-show="${p.id}" aria-current="${isNow(p)}" aria-label="${esc(nameOf(p))}, open page">${sheet(p)}</button>`;
+const noteHost = () => hostOf(page()?.url);
+const has = (t) => (t === 'note' ? !!S.notes[noteHost()] : t === 'clip' ? S.clips.length > 0 : false);
+const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : false);
+
+/* Everything is made of the room's glass: the bar, and with more body the windows that hold text. A clear room is glass without
+   a colour. How much shows through is the room's own setting, and a new colour washes in from the circle. */
+const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for how much shows through it
+const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
+let glass = '';
+function paintGlass(o, st, live_) {
+  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), more = Math.round(o.clear ? 74 + a * 0.24 : 62 + a * 0.36), wide = Math.min(82, a + 24), hue = o.clear ? '' : o.color;
+  const dark = o.clear || ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#ffffff' : dark ? o.color : blend(o.color, '#000000', 0.55);
+  const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? `rgb(${S.night ? '226 229 230' : '252 253 253'}/${more / 100})` : `color-mix(in srgb,${o.color} ${more}%,transparent)`;
+  /* on thin glass what is behind decides, so the icons are white there with a dark edge */
+  const f = o.clear ? '#ffffff' : deep || a >= 45 ? df : '#ffffff', fill = !deep ? thin : o.clear ? `rgb(0 0 0/${wide / 100})` : full; // a clear bar is the same dark glass at every size, with a little more body behind text
+  for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff']]) app.style.setProperty(k, v);
+  app.classList.toggle('inky', f !== '#ffffff'); app.classList.toggle('dinky', dark); app.classList.toggle('thin', o.clear || (!deep && a < 45));
+  if (fill === glass) return;
+  const [cx, cy] = [puck.offsetLeft + 24, puck.offsetTop + 24];
+  bar.style.setProperty('--old', glass && !live_ ? glass : fill); bar.style.setProperty('--new', fill);
+  bar.style.setProperty('--px', `${bar.dataset.gx === 'r' ? bar.offsetWidth - inn.offsetWidth + cx : cx}px`); bar.style.setProperty('--py', `${bar.dataset.gy === 'b' ? bar.offsetHeight - inn.offsetHeight + cy : cy}px`);
+  if (glass && !live_ && hue !== paintGlass.hue) bar.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
+  paintGlass.hue = hue; glass = fill;
+}
+let was = '', drawnRoom = '', busy = false, late = false;
+function drawBar() {
+  if (busy) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
+  const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
+  paintGlass(tool === 'room' && ed ? ed : r, st);
+  app.style.display = S.full ? 'none' : '';
+  bar.classList.remove('mini', 'rail', 'menu', 'drill', 'sel', 'wide', 'seek');
+  bar.classList.add(st);
+  if (st === 'menu' || st === 'drill') bar.classList.add('wide');
+  if (tool === 'go') bar.classList.add('seek');
+  const face_ = $('i', puck);
+  face_.className = p ? '' : 'mark';
+  put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : MARK);
+  puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
+  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? 'Press and hold to pick a page or pinned site. ' : ''}Drag, or use arrow keys, to move it.`);
+  put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
+  const pgs = $('.pgs', track), keep = [track.scrollLeft, track.scrollTop], keepP = pgs && drawnRoom === S.cur ? [pgs.scrollLeft, pgs.scrollTop] : [0, 0];
+  drawnRoom = S.cur;
+  const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
+  put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
+    : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${S.pins.length ? '' : 'none'}" role="group" aria-label="Pinned sites">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${r.pages.length ? '<hr>' : ''}<div class="pgs" role="group" aria-label="Open pages in ${esc(r.name)}" ${r.pages.length ? '' : 'style="display:none"'}>${r.pages.map(pageBtn).join('')}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
+  track.scrollLeft = keep[0]; track.scrollTop = keep[1];
+  drawPanel(st);
+  drawCover();
+  const o = st !== 'rail', key = st + (tool || '');
+  flip.setAttribute('aria-label', o ? 'Fold the bar' : 'Open the bar with names');
+  if (key !== was) {
+    panel.classList.remove('enter');
+    void panel.offsetWidth;
+    if (was && (st === 'menu' || st === 'drill')) panel.classList.add('enter');
+    was = key;
+  }
+  place(keepP);
+  drawPop();
+}
+
+const SUB = {
+  go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(room_().name)}`),
+  clip: () => (!page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
+  note: () => (page() ? `On ${esc(noteHost())}` : 'From every site'), find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
+};
+
+const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span></button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
+const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to<kbd>Ctrl R</kbd></button>
+  ${roomGrid()}
+  <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}${S.pins.length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
+  <div class="sh"><span>Open in ${esc(room_().name)}</span></div><div class="ops">${pages().map(pageRow).join('')}${pages().length ? `<button class="mi" data-run="pages">${ic('pages')}See all pages</button>` : '<p class="nopin">Nothing open yet.</p>'}</div>
+  <div class="sh"><span>Saved in ${esc(room_().name)}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
+  ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="two">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}${ALL[t]}${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
+
+const strips = (a) => `<div class="strips">${a.map((c) => `<button data-copy="${c}" aria-label="Copy ${c}" style="background:${c};color:${ink(c)}"><span>${c}</span></button>`).join('')}</div>`;
+const PANEL = {
+  go: () => `<input type="text" id="goin" placeholder="Search, or type an address" aria-label="Search or type an address" autocomplete="off" spellcheck="false" value="${esc(q)}"><div class="list" id="golist">${goList()}</div>`,
+  room: () => { const [h, sat, v] = hsv(ed.color), own = !ed.clear && !RC.includes(ed.color); return `<div class="edit" style="${rv(ed)}"><div class="top">${chip(ed)}<input type="text" id="rname" maxlength="24" placeholder="Room name" aria-label="Room name" autocomplete="off" value="${esc(ed.name)}"></div>
+    ${mixing ? `<div class="mix" style="--hue:${h}"><div id="pad" tabindex="0" role="slider" aria-label="Shade" aria-valuetext="${ed.color}"><i style="left:${sat}%;top:${100 - v}%"></i></div><input type="range" id="hue" class="hue" min="0" max="359" value="${h}" aria-label="Colour"><div class="hex"><u></u><input type="text" id="rhex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Colour code" value="${ed.color}">${'EyeDropper' in window ? `<button data-eye="1" aria-label="Take a colour from the screen" title="Take a colour from the screen">${ic('colour')}</button>` : ''}</div></div>`
+    : `<div class="icons" role="group" aria-label="Icon">${Object.entries(RI).map(([k, x]) => `<button data-icon="${k}" aria-label="${x[0]}" aria-pressed="${ed.icon === k}">${ri(k)}</button>`).join('')}</div>`}
+    <div class="cols" role="group" aria-label="Colour"><button data-col="clear" aria-label="Clear, no colour" title="Clear" aria-pressed="${!!ed.clear}"><u class="none"></u></button>${RC.map((c) => `<button data-col="${c}" aria-label="Colour ${c}" aria-pressed="${!ed.clear && ed.color === c}"><u style="background:${c}"></u></button>`).join('')}<button data-mix="1" aria-label="Mix your own colour" title="Mix your own" aria-expanded="${mixing}" aria-pressed="${own}"><u class="any" style="--own:${own ? ed.color : 'transparent'}"></u></button></div>
+    <label class="see"><span>Transparency<b id="seen">${100 - bodyOf(ed)}%</b></span><input type="range" id="rsee" min="${100 - MOST}" max="${100 - LEAST}" value="${100 - bodyOf(ed)}"></label>
+    <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
+  pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
+  clip: () => (S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id) || ''}" alt="" style="object-fit:contain"></div><span>${esc(c.title || hostOf(c.url))}</span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it.</p>` : '<p>Draw a box around anything you want to keep. Clips wait here while you move between sites.</p>'),
+  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? '<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button></div>' : ''}`),
+  note: () => { const h = noteHost(), o = Object.keys(S.notes).filter((k) => k !== h); return `${h ? `<textarea id="notein" aria-label="Notes on ${esc(h)}" placeholder="They stay with this site and come back when you do">${esc(S.notes[h] || '')}</textarea>` : o.length ? '' : '<p>Open a page to write notes that stay with it.</p>'}${o.length ? `<div class="list">${o.map((k) => `<button class="li" data-visit="https://${esc(k)}/"><i>${ic('note')}</i><span><b>${esc(k)}</b><small>${esc(S.notes[k].slice(0, 60))}</small></span></button>`).join('')}</div>` : ''}`; },
+  find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
+  zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
+};
+let drawn = '';
+function drawPanel(st, again) {
+  if (st === 'menu') { const y = drawn === 'menu' ? panel.scrollTop : 0; put(panel, menu(), drawn !== 'menu'); panel.scrollTop = y; if (drawn.startsWith('find')) ask('findStop'); drawn = 'menu'; return; }
+  const k = st === 'drill' ? tool + (tool === 'note' ? noteHost() : '') : '';
+  if (drawn === 'find' && k !== 'find') ask('findStop');
+  if (!k) { put(panel, ''); drawn = ''; return; }
+  if (k === drawn && !again && /^(go|find|note|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } return; } // someone may be typing here
+  const y = drawn === k ? panel.scrollTop : 0;
+  panel.drawn_ = null;
+  put(panel, PANEL[tool](), drawn !== k);
+  panel.scrollTop = y;
+  if (tool === 'clip') for (const c of S.clips) if (!clipThumbs.has(c.id)) { clipThumbs.set(c.id, ''); ask('clipThumb', c.id).then((t) => { clipThumbs.set(c.id, t || ''); const i = $(`[data-clipimg="${c.id}"]`, panel); if (i && t) i.src = t; }); }
+  if (tool === 'colour' && page() && palettePage !== page().id + page().url) { palettePage = page().id + page().url; palette = null; ask('palette').then((a) => { palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); }
+  if (tool === 'pages') for (const p of pages()) freshThumb(p.id);
+  if (drawn !== k) { const i = $('#goin,#findin,#notein', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); if (tool === 'note') i.setSelectionRange(i.value.length, i.value.length); } }
+  drawn = k;
+}
+async function freshThumb(id) {
+  const t = await ask('thumb', id);
+  if (!t) return;
+  thumbs.set(id, t);
+  const p = pages().find((x) => x.id === id);
+  if (p) for (const box of [$(`.tile:has([data-show="${id}"]) .th`, panel), lookId === id && $('.th', look)]) if (box) box.outerHTML = thumb(p);
+}
+
+/* ---------- search ---------- */
+const NONE = { q: '', past: [], sites: [], address: null };
+let found = NONE, online = { q: '', sites: [], words: [] }, asking = 0, chosen = '';
+const listAgain = () => { const l = $('#golist'); if (l) { put(l, goList()); place(); } };
+async function lookUp() {
+  const t = q.trim();
+  clearTimeout(asking);
+  if (t) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { online = { q: t, ...r }; listAgain(); } }, 90);
+  const r = t ? await ask('lookUp', t) : NONE;
+  if (t !== q.trim()) return;
+  found = { ...r, q: t };
+  listAgain();
+}
+/* a site that is only being suggested borrows its icon until it is opened */
+const borrowed = new Set();
+function guess(x) {
+  const host = hostOf(x.url), key = icons[x.icon] ? x.icon : `~${host}`;
+  if (!icons[key] && !borrowed.has(host)) { borrowed.add(host); ask('siteIcon', host).then(async (d) => { const i = d && await paintIcon(d); if (i) { icons[key] = i; listAgain(); } }); }
+  return { k: 'visit', v: x.url, url: x.url, a: x.name, b: host, i: face({ ...x, icon: key }), exact: x.exact };
+}
+function goItems() {
+  const t = q.trim(), low = t.toLowerCase(), m = (s) => String(s).toLowerCase().includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => String(s).toLowerCase().startsWith(low));
+  const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: face(p) }));
+  const saved = [...room_().sites, ...S.pins, ...(t ? S.rooms.filter((o) => o.id !== S.cur).flatMap((o) => o.sites) : [])].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
+  /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
+  const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
+  const past = t ? found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: x.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80), i: face(x) }; }) : [];
+  const rooms = S.rooms.filter((o) => o.id !== S.cur).map((o) => ({ k: 'enter', v: o.id, a: o.name, b: `Room, ${plural(o.pages.length, 'page')} open`, i: `<i>${chip(o)}</i>` }));
+  const tools = t ? Object.entries(TOOLS).map(([k, l]) => ({ k: 'run', v: k, a: l, b: 'Tool', i: `<i>${toolIcon(k)}</i>` })) : [];
+  const seen = new Set(), all = [...open, ...saved, ...rooms, ...tools, ...past].filter((x) => { const k = x.url ? tidy(x.url) : x.k + x.v; if (seen.has(k) || (t && !m(x.a) && !m(x.b) && !past.includes(x))) return false; seen.add(k); return true; });
+  if (!t) return all.slice(0, 7);
+  const like = (s) => String(s).toLowerCase().includes(low), hosts = new Set(all.filter((x) => x.url && (x.k === 'show' || front(x.url))).map((x) => hostOf(x.url)));
+  const sites = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!like(x.name) && !like(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
+  const words = online.words.filter((w) => w.toLowerCase() !== low && (online.q === t || like(w))).map((w) => ({ k: 'web', v: w, a: w, b: 'Search Google', i: `<i>${ic('go')}</i>` }));
+  const typed = found.q === t && found.address ? { k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` } : { k: 'web', v: t, a: `Search the web for “${t}”`, b: 'Google', i: `<i>${ic('go')}</i>` };
+  if (found.q === t && found.address) return [typed, ...all.slice(0, 5), ...sites.slice(0, 2)];
+  const first = all.filter(starts), rest = all.filter((x) => !first.includes(x));
+  const sure_ = sites.filter((x) => x.exact), likely = sites.filter((x) => !x.exact);
+  /* what was used before and begins with these letters, then the search itself, then the likeliest sites and searches */
+  const top = [...sure_.slice(0, 1), ...first.slice(0, 3), typed, ...sure_.slice(1), ...likely.slice(0, 3)];
+  return [...top, ...words.slice(0, Math.max(2, 7 - top.length)), ...first.slice(3), ...rest].slice(0, 8);
+}
+const goList = () => { const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+/* Ctrl R: the bar becomes one search box, in the middle of the page or of the desktop */
+function seek(text = '') {
+  closeCtx();
+  if (tool === 'go' && !text) return dismiss();
+  if (drag) return;
+  hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
+  const a = area();
+  float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
+  if (drawn.startsWith('go')) drawn = '';
+  drawBar();
+  if (text) lookUp();
+}
+
+/* ---------- the pop-out of a room ---------- */
+let popped = '', poppedAs = '';
+const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span>${esc(x.name)}</span></button>`;
+function drawPop(keepForm = true) {
+  const o = theRoom();
+  if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; return; }
+  const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = room + S.cur + adding, N = Math.max(3, Math.min(4, o.sites.length + 1)), y0 = popped === k ? pop.scrollTop : 0;
+  if (popped === k && adding && keepForm) return;
+  pop.style.cssText = `${rv(o)};--rn:${Math.min(4, S.rooms.length + 1)}`;
+  pop.setAttribute('aria-label', o.name);
+  put(pop, room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
+    : `${adding ? '' : roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header>${adding
+      ? `<form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>`
+      : `<div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`}`, popped.endsWith('true') || adding);
+  const a = S.mode === 'menu' ? $('[data-addsite]', panel) : $(`[data-pop="${room === 'more' ? 'more' : 'room'}"]`, track);
+  if (!a) { room = null; pop.className = ''; return; }
+  const b = a.getBoundingClientRect(), n0 = inn.getBoundingClientRect(), W = app.clientWidth, H = app.clientHeight;
+  if (poppedAs !== room) pop.className = 'on fresh'; // it arrives once; after that only its contents change
+  poppedAs = room;
+  const w = pop.offsetWidth, h = pop.offsetHeight, cx = R.x + b.left - n0.left + b.width / 2, cy = R.y + b.top - n0.top + b.height / 2;
+  let x, y;
+  if (bar.dataset.o === 'h') { x = cx - w / 2; y = R.y - h - 12; if (y < 12) y = R.y + R.h + 12; } else { x = R.x + R.w + 16; if (x + w > W - 12) x = R.x - w - 16; y = cy - h / 2; }
+  x = clamp(x, 12, W - w - 12); y = clamp(y, 12, H - h - 12);
+  pop.style.left = `${x}px`; pop.style.top = `${y}px`; pop.scrollTop = y0;
+  pop.style.setProperty('--ox', `${clamp(cx - x, 0, w)}px`); pop.style.setProperty('--oy', `${clamp(cy - y, 0, h)}px`);
+  if (popped !== k && adding) { ask('focusBar'); $(here ? '[data-savehere]' : '#sname', pop)?.focus(); }
+  popped = k;
+}
+
+/* ---------- where things go ---------- */
+const clamp = (v, a, b) => Math.max(a, Math.min(v, Math.max(a, b)));
+let R = { x: 0, y: 0, w: 60, h: 60, side: 'left' };
+/* the pages on screen, or the whole desktop when there are none */
+function area() {
+  if (!S.open || !S.rects.length) return { x: 0, y: 0, w: app.clientWidth, h: app.clientHeight, none: true };
+  const x = Math.min(...S.rects.map((r) => r.x)), y = Math.min(...S.rects.map((r) => r.y));
+  return { x, y, w: Math.max(...S.rects.map((r) => r.x + r.w)) - x, h: Math.max(...S.rects.map((r) => r.y + r.h)) - y };
+}
+/* pages come first: when the bar runs out of room the sheets overlap, then pinned tools fold into one button, then the sheets scroll */
+function fitRail(most, keep) {
+  const g = $('.pgs', track);
+  if (!g || !bar.classList.contains('rail')) return;
+  const h = bar.dataset.o === 'h', D = h ? 'Width' : 'Height', T = $$('.tl>*', track), k = pages().length - 1;
+  const over = () => inn[`offset${D}`] - track[`client${D}`] + track[`scroll${D}`] - most;
+  let o = over();
+  if (o > 0 && k > 0) { g.style.setProperty('--g', `${6 - Math.min(h ? 14 : 18, Math.ceil(o / k))}px`); o = over(); }
+  if (o > 0 && T.length > 1) { bar.classList.add('snug'); o = over(); for (let i = T.length - 1; i >= 0 && o > 0; i--) { T[i].hidden = true; o = over(); } }
+  if (o > 0 && k >= 0) { const n = g[`offset${D}`]; g.style[h ? 'width' : 'height'] = `${Math.min(n, Math.max(h ? 118 : 104, n - o))}px`; }
+  g.scrollLeft = keep[0]; g.scrollTop = keep[1];
+  const c = $('[aria-current=true]', g);
+  if (c) { const a = c.getBoundingClientRect(), b = g.getBoundingClientRect(); if (a.top < b.top) g.scrollTop -= b.top - a.top + 6; if (a.bottom > b.bottom) g.scrollTop += a.bottom - b.bottom + 6; if (a.left < b.left) g.scrollLeft -= b.left - a.left + 6; if (a.right > b.right) g.scrollLeft += a.right - b.right + 6; }
+}
+/* how long the bar would be with nothing folded away */
+function natural() {
+  const g = $('.pgs', track);
+  bar.classList.remove('snug');
+  bar.style.setProperty('--mw', 'none'); bar.style.setProperty('--mh', 'none');
+  if (g) g.style.cssText = pages().length ? '' : 'display:none';
+  for (const x of $$('.tl>*', track)) x.hidden = false;
+  return bar.dataset.o === 'h' ? inn.offsetWidth : inn.offsetHeight;
+}
+/* The circle never moves. The bar grows out of it: to the right along the top and bottom, down or up along the sides.
+   `rev` is for growing the other way: up, or to the left when there is no room on the right. */
+const EDGE = 12, HALF = 30;
+const spot = ({ e, p }) => { const W = app.clientWidth, H = app.clientHeight, m = EDGE + HALF, x = clamp(p * W, m, W - m), y = clamp(p * H, m, H - m); return e === 'left' ? [m, y] : e === 'right' ? [W - m, y] : e === 'top' ? [x, m] : [x, H - m]; };
+const roomFor = (c, all, rev) => (rev ? c : all - c) + HALF - EDGE;
+const turned = (e, c, all, need) => (e === 'left' || e === 'right' ? c > all / 2 : roomFor(c, all) < Math.min(need, 480) && roomFor(c, all, true) > roomFor(c, all));
+function place(keep) {
+  const W = app.clientWidth, H = app.clientHeight, st = state(), wide = st === 'menu' || st === 'drill', m = EDGE;
+  if (!W) return;
+  const side = float ? ((float.sel ? float.y > 90 : float.y > H * 0.5) ? 'bottom' : 'top') : drag ? 'bottom' : S.dock.e, along = side === 'top' || side === 'bottom';
+  bar.dataset.side = side;
+  const O = bar.dataset.o = wide ? 'w' : st === 'sel' || along ? 'h' : 'v', free = !!(float || drag);
+  const g = $('.pgs', track);
+  if (g) keep ||= [g.scrollLeft, g.scrollTop];
+  const need = st === 'rail' ? natural() : 0, [cx, cy] = spot(S.dock), across = O === 'h', c = across ? cx : cy, all = across ? W : H;
+  let rev = false, most = all - 2 * m, gx = 'c', gy = side === 'bottom' ? 'b' : 't';
+  if (!free) {
+    rev = wide ? (along ? side === 'bottom' : cy > H / 2) : turned(side, c, all, need);
+    most = roomFor(c, all, rev);
+    gx = wide ? (side === 'right' || (along && cx - HALF + inn.offsetWidth > W - m) ? 'r' : 'l') : across && rev ? 'r' : 'l';
+    gy = !across && rev ? 'b' : 't';
+  } else if (drag) { gx = 'l'; gy = 't'; }
+  bar.dataset.rev = rev ? 1 : 0; bar.dataset.gx = gx; bar.dataset.gy = gy;
+  bar.style.setProperty('--mw', `${across ? most : W - 2 * m}px`); bar.style.setProperty('--mh', `${across ? H - 2 * m : most}px`);
+  fitRail(most, keep);
+  const w = inn.offsetWidth, h = inn.offsetHeight;
+  let x, y;
+  if (drag) { x = drag.x - w / 2; y = drag.y - h / 2; }
+  else if (float) { x = clamp(float.x - w / 2, m, W - w - m); y = clamp(side === 'bottom' ? float.y - h - 14 : (float.sel || float.y) + 14, m, H - h - m); }
+  else { x = gx === 'r' ? cx + HALF - w : cx - HALF; y = gy === 'b' ? cy + HALF - h : cy - HALF; }
+  R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
+  for (const [k, v] of [['left', x], ['top', y], ['width', w], ['height', h]]) bar.style[k] = `${v}px`;
+  /* the round arrow stands by the circle and points the way the bar opens or folds */
+  const under = across && !free, rt = gx === 'r' || (side === 'right' && !float), edge = wide && along && !free;
+  flip.classList.toggle('off', !!drag || st === 'mini' || st === 'sel' || st === 'drill');
+  flip.style.left = `${clamp(under ? cx - 16 : edge ? (rt ? x + w - 9 : x - 23) : rt ? x - 16 : x + w - 16, 2, W - 34)}px`;
+  flip.style.top = `${under ? (side === 'top' ? y + h - 16 : y - 16) : cy - 16}px`;
+  flip.firstElementChild.style.rotate = along && !free ? ((side === 'top') === (st === 'rail') ? '90deg' : '-90deg') : (st === 'rail') !== rt ? '0deg' : '180deg';
+  if (tip.classList.contains('on')) tipAt();
+  const a = area();
+  cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? H - cards.offsetHeight - 24 : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
+}
+let tt, tipY = null, tipX;
+function tipAt() {
+  const W = app.clientWidth, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = (tipX ?? R.x + R.w / 2) - w / 2, y = R.y - h - 10;
+  if (y < 8) y = R.y + R.h + 10;
+  if (R.side === 'left') { x = R.x + R.w + 10; y = tipY ?? R.y; }
+  if (R.side === 'right') { x = R.x - w - 10; y = tipY ?? R.y; }
+  tip.style.left = `${clamp(x, 12, W - w - 12)}px`; tip.style.top = `${clamp(y, 8, app.clientHeight - h - 8)}px`;
+}
+function say(t, ms = 1900, cx, cy) { clearTimeout(tt); tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
+/* the name of a button, just above it */
+function nameTip(b) {
+  const c = b.getBoundingClientRect();
+  say(b.getAttribute('aria-label'), 0);
+  tip.style.left = `${clamp(c.left + c.width / 2 - tip.offsetWidth / 2, 12, app.clientWidth - tip.offsetWidth - 12)}px`;
+  tip.style.top = `${c.top > 60 ? c.top - tip.offsetHeight - 6 : c.bottom + 6}px`;
+}
+const hush = () => { lookOff(); clearTimeout(tt); tip.classList.remove('on'); };
+const copy = (t, l) => { ask('copy', t); say(`${l || t} copied`); };
+const used = () => { if (!S.hinted) { S.hinted = true; ask('set', 'hinted', true); } };
+
+/* ---------- resting on a sheet shows the page ---------- */
+let ct, lt, lookId = 0;
+function lookOff(ms) { clearTimeout(lt); const f = () => { look.classList.remove('on'); lookId = 0; }; if (ms) lt = setTimeout(f, ms); else f(); }
+function lookAt(b) {
+  clearTimeout(lt);
+  const id = +b.dataset.show, p = pages().find((x) => x.id === id);
+  if (!p) return;
+  if (lookId !== id) {
+    lookId = id;
+    look.innerHTML = `${thumb(p)}<button class="go" data-show="${id}" tabindex="-1" aria-label="Show ${esc(nameOf(p))}"></button><div class="nm"><span>${esc(nameOf(p))}<small>${esc(hostOf(p.url))}</small></span><button class="cl" data-link="${esc(p.url)}" tabindex="-1" aria-label="Copy link to ${esc(nameOf(p))}" title="Copy link">${ic('link')}</button><button class="cl" data-close="${id}" title="Close" tabindex="-1" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
+    freshThumb(id);
+  }
+  const r = b.getBoundingClientRect(), w = look.offsetWidth, h = look.offsetHeight;
+  let x = r.left + r.width / 2 - w / 2, y = R.y - h - 10;
+  if (y < 8) y = R.y + R.h + 10;
+  if (R.side === 'left' || R.side === 'right') { x = R.side === 'left' ? R.x + R.w + 10 : R.x - w - 10; y = r.top + r.height / 2 - h / 2; }
+  if (state() === 'menu') { x = R.x + R.w + 22; if (x + w > app.clientWidth - 12) x = R.x - w - 22; y = r.top + r.height / 2 - h / 2; }
+  look.style.left = `${clamp(x, 12, app.clientWidth - w - 12)}px`; look.style.top = `${clamp(y, 12, app.clientHeight - h - 12)}px`;
+  look.classList.add('on');
+}
+look.addEventListener('pointerenter', () => clearTimeout(lt));
+look.addEventListener('pointerleave', () => lookOff(160));
+look.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || carried) return;
+  if (b.dataset.link) {
+    const o = $('small', look), before = o.textContent;
+    ask('copy', b.dataset.link);
+    b.innerHTML = ic('tick'); o.textContent = 'Link copied';
+    clearTimeout(ct); ct = setTimeout(() => { if (b.isConnected) { b.innerHTML = ic('link'); o.textContent = before; } }, 1600);
+    return;
+  }
+  if (b.dataset.close) { ask('close', +b.dataset.close); lookOff(); } else show(+b.dataset.show);
+});
+
+/* ---------- doing things ---------- */
+function shutAll() { room = null; adding = false; tool = null; float = null; sel = ''; picking = false; }
+function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
+function show(id) { shutAll(); hush(); used(); ask('show', id); drawBar(); }
+function visit(url) { shutAll(); hush(); used(); ask('visit', url); drawBar(); }
+function enter(id) { hush(); used(); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); ask('enter', id); drawBar(); }
+/* into a room; when nothing is open there, or it is the one you are in, the sites saved for it come up */
+function pickRoom(id) {
+  const o = S.rooms.find((x) => x.id === id), here = id === S.cur, sites = here || !o.pages.length;
+  hush(); used(); shutAll();
+  if (sites && !mini) room = 'room';
+  if (!here) { S.cur = id; ask('enter', id, !sites); }
+  drawBar();
+}
+function openPop(k, add) { hush(); used(); const off = room === k && adding === !!add; shutAll(); room = off ? null : k; adding = !off && !!add; err = ''; if (mini) { mini = false; home = true; } if (room) ask('focusBar'); drawBar(); }
+function editRoom(o) { hush(); used(); shutAll(); ed = o ? { ...o } : { id: '', name: '', icon: 'star', color: RC[(S.rooms.length * 3 + 4) % 9], sites: [] }; sure = mixing = false; tool = 'room'; drawn = ''; drawBar(); }
+function use(t) {
+  hush(); used(); room = null; sel = '';
+  if (t === 'night') { ask('night'); return drawBar(); }
+  if (!page() && ['read', 'find', 'zoom'].includes(t)) { drawBar(); return say('Open a page first'); }
+  if (t === 'read') { drawBar(); return ask('read').then((ok) => { if (!ok) say('There is no article to read on this page'); }); }
+  picking = false;
+  tool = tool === t ? null : t;
+  float = null;
+  drawBar();
+}
+function fold() { hush(); used(); room = null; if (tool) { tool = null; picking = false; float = null; } else { S.mode = S.mode === 'rail' ? 'menu' : 'rail'; ask('set', 'mode', S.mode); } drawBar(); }
+function setMini(v) { home = mini && !v; mini = v; shutAll(); if (v && S.mode === 'menu') { S.mode = 'rail'; ask('set', 'mode', 'rail'); } drawBar(); }
+/* A bar opened from the circle goes back to it once the pointer has left and something else is in use. One that was never shrunk stays. */
+let home = false, going = 0;
+function goHome(ms) {
+  clearTimeout(going);
+  if (!home) return;
+  going = setTimeout(() => {
+    if (mini) { home = false; return; }
+    if (solid || busy || room || tool || sel || picking || drag || linkDrag || ctxOn()) return goHome(1200);
+    hush(); setMini(true);
+  }, ms);
+}
+const isPinned = (x) => S.pins.some((o) => same(o, x));
+function pin(x, i) { const moved = isPinned(x); ask('keep', 'pins', x, i); say(moved ? 'Moved' : 'Pinned in every room'); }
+const step = (d) => { ask('zoom', d).then(() => setTimeout(() => page() && say(`Text size ${Math.round(S.zoom * 100)}%`), 60)); };
+
+/* every shortcut, whether it was pressed in a page or on the bar */
+function act(k) {
+  const n = /^room-(\d)$/.exec(k);
+  if (n) { const o = S.rooms[n[1] - 1]; if (o) { enter(o.id); say(o.name); } return; }
+  if (k === 'seek') return seek();
+  if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } return use('find'); }
+  if (k === 'flick' || k === 'flick-back') { shutAll(); drawBar(); return ask('flick', k === 'flick-back').then((id) => { if (!id) return say(pages().length ? 'Only one page is open here' : 'Nothing is open here'); setTimeout(() => { const b = $(`.pgb[data-show="${id}"]`, track); if (b?.offsetParent) lookAt(b); }, 40); }); }
+  if (k === 'settle') { ask('settle'); if (lookId && !look.matches(':hover')) lookOff(500); return; }
+  if (k === 'close') { if (page()) ask('close', page().id); return; }
+  if (k === 'reopen') return ask('reopen');
+  if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
+  if (k === 'esc') { if (ctx.classList.contains('on')) return closeCtx(); return dismiss(); }
+  if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
+}
+
+/* ---------- clicks ---------- */
+flip.addEventListener('click', () => { if (tool) S.mode = 'rail'; fold(); });
+$('#bk').addEventListener('click', () => { if (picking) { picking = false; return drawBar(); } tool = null; drawBar(); });
+track.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || carried) return;
+  const d = b.dataset;
+  if (d.pop) return openPop(d.pop);
+  if (d.url) return visit(d.url);
+  if (d.show) return show(+d.show);
+  if (d.t) return use(d.t);
+  const t = sel, p = page();
+  shutAll();
+  if (d.sel === 'copy') { copy(t, 'Text'); ask('focusPage'); return drawBar(); }
+  if (d.sel === 'note' && p) { const h = hostOf(p.url); S.notes[h] = `${S.notes[h] ? `${S.notes[h]}\n\n` : ''}“${t}”`; ask('note', h, S.notes[h]); tool = 'note'; drawn = ''; return drawBar(); }
+  if (d.sel === 'go') return seek(t.slice(0, 200));
+  if (d.sel === 'find') { tool = 'find'; drawBar(); $('#findin').value = t.slice(0, 80); return find(); }
+});
+let lens = 0;
+bar.addEventListener('pointermove', (e) => {
+  if (lens || !bar.classList.contains('rail') || drag) return;
+  lens = requestAnimationFrame(() => {
+    lens = 0;
+    const b = bar.getBoundingClientRect();
+    bar.style.setProperty('--lx', `${e.clientX - b.left}px`); bar.style.setProperty('--ly', `${e.clientY - b.top}px`);
+    bar.classList.add('lit');
+  });
+});
+bar.addEventListener('pointerleave', () => { cancelAnimationFrame(lens); lens = 0; bar.classList.remove('lit'); });
+track.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+track.addEventListener('auxclick', (e) => { const b = e.button === 1 && e.target.closest('.pgb'); if (b) { hush(); ask('close', +b.dataset.show); } });
+let hx = -1, hy = -1; // a redraw under a still pointer is not a hover
+for (const k of ['pointermove', 'pointerdown']) addEventListener(k, (e) => { hx = e.clientX; hy = e.clientY; }, true);
+track.addEventListener('pointerover', (e) => {
+  if ((e.clientX === hx && e.clientY === hy) || e.buttons) return;
+  const g = e.target.closest('.pgb');
+  if (g) { if (!room) { clearTimeout(tt); tip.classList.remove('on'); lookAt(g); } return; }
+  if (lookId) lookOff(120);
+  const b = e.target.closest('.t');
+  if (b && !room && !tool && b.closest('.rail')) { const r = b.getBoundingClientRect(); say(b.getAttribute('aria-label'), 0, r.left + 22, r.top + 3); }
+});
+track.addEventListener('pointerleave', () => { clearTimeout(tt); tip.classList.remove('on'); lookOff(220); });
+
+panel.addEventListener('pointerover', (e) => {
+  if ((e.clientX === hx && e.clientY === hy) || e.buttons || state() !== 'menu') return;
+  const g = e.target.closest('.ops .pg'), b = e.target.closest('.t[data-url]');
+  if (g) { clearTimeout(tt); tip.classList.remove('on'); return lookAt($('[data-show]', g)); }
+  if (lookId) lookOff(120);
+  if (b) nameTip(b); else { clearTimeout(tt); tip.classList.remove('on'); }
+});
+panel.addEventListener('pointerleave', () => { if (state() === 'menu') { clearTimeout(tt); tip.classList.remove('on'); lookOff(220); } });
+
+pop.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || carried) return;
+  const d = b.dataset;
+  if (d.t) use(d.t);
+  else if (d.url) visit(d.url);
+  else if (d.enter) pickRoom(d.enter);
+  else if (d.newroom) editRoom();
+  else if (d.show) show(+d.show);
+  else if (d.close) ask('close', +d.close);
+  else if (d.add) { adding = true; err = ''; drawBar(); }
+  else if (d.cancel) dismiss();
+  else if (d.savehere) { ask('keep', S.cur, asSite(page())); saved(); }
+});
+function saved() { shutAll(); err = ''; drawBar(); say(`Saved to ${room_().name}`); }
+pop.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nm = $('#sname').value.trim(), raw = $('#surl').value.trim();
+  if (await ask('saveTyped', S.cur, nm, raw)) return saved();
+  err = 'That address does not look right. Try something like uni.edu.';
+  popped = ''; pop.drawn_ = null;
+  drawPop(false);
+  $('#sname').value = nm; $('#surl').value = raw; $('#surl').focus();
+});
+
+const redo = () => { drawn = ''; drawBar(); };
+panel.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || carried) return;
+  const d = b.dataset;
+  if (d.enter) enter(d.enter);
+  else if (d.newroom) editRoom();
+  else if (d.addsite) openPop('room', true);
+  else if (d.visit) visit(d.visit);
+  else if (d.web !== undefined) { shutAll(); hush(); ask('go', d.web); drawBar(); }
+  else if (d.show) show(+d.show);
+  else if (d.icon || d.col) { if (d.icon) ed.icon = d.icon; else if (d.col === 'clear') ed.clear = true; else { ed.color = d.col; ed.clear = false; } if (ed.id) ask('editRoom', ed.id, d.icon ? { icon: ed.icon } : ed.clear ? { clear: true } : { color: ed.color }); redo(); $(d.icon ? `[data-icon="${d.icon}"]` : `[data-col="${d.col}"]`, panel)?.focus({ preventScroll: true }); }
+  else if (d.mix) { mixing = !mixing; if (mixing && ed.clear) recolour(ed.color); redo(); }
+  else if (d.eye) new EyeDropper().open().then((x) => { recolour(x.sRGBHex); redo(); }, () => {});
+  else if (d.roomdel) { if (!sure) { sure = true; redo(); $('[data-roomdel]', panel).focus({ preventScroll: true }); } else { ask('deleteRoom', ed.id); say(`${ed.name} deleted`); shutAll(); drawBar(); } }
+  else if (d.roomdone) { if (!ed.name.trim()) { say('Give the room a name first'); return $('#rname').focus(); } if (ed.id) ask('editRoom', ed.id, { name: ed.name }); else ask('makeRoom', ed); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); drawBar(); }
+  else if (d.run === 'go') seek();
+  else if (d.run) { if (d.run === 'pages') { tool = 'pages'; float = null; drawBar(); } else { tool = null; use(d.run); } }
+  else if (d.close) ask('close', +d.close);
+  else if (d.alone) ask('alone');
+  else if (d.copy) copy(d.copy);
+  else if (d.pick) { picking = d.pick === '1'; redo(); }
+  else if (d.clip) { shutAll(); ask('openClip', d.clip); drawBar(); }
+  else if (d.unclip) ask('dropClip', d.unclip);
+  else if (d.z) step(+d.z);
+  else if (d.next) find(true);
+  else if (d.url) visit(d.url);
+});
+panel.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'rname') { ed.name = t.value; if (ed.id && t.value.trim()) ask('editRoom', ed.id, { name: t.value }); }
+  if (t.id === 'hue') { const [, sat, v] = shade; shade = [+t.value, sat, v]; mixed(); }
+  if (t.id === 'rhex' && /^#?[0-9a-f]{6}$/i.test(t.value.trim())) { const c = `#${t.value.trim().replace('#', '').toLowerCase()}`; shade = hsv(c); recolour(c); }
+  if (t.id === 'rsee') { ed.glass = 100 - t.value; $('#seen').textContent = `${t.value}%`; paintGlass(ed, 'rail', true); preview(); keepRoom({ glass: ed.glass }); }
+  if (t.id === 'goin') { q = t.value; cur = 0; chosen = ''; listAgain(); lookUp(); }
+  if (t.id === 'notein') { const h = noteHost(); S.notes[h] = t.value; ask('note', h, t.value); }
+  if (t.id === 'findin') find();
+});
+panel.addEventListener('keydown', async (e) => {
+  if (e.target.id === 'rname' && e.key === 'Enter') $('[data-roomdone]', panel).click();
+  if (e.target.id === 'findin' && e.key === 'Enter') find(true);
+  if (e.target.id !== 'goin' || e.isComposing) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const it = goItems(), n = it.length || 1, to = it[(cur + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]; chosen = to ? to.k + to.v : ''; put($('#golist'), goList()); $('#golist .sel')?.scrollIntoView({ block: 'nearest' }); }
+  if (e.key === 'Enter') { if (q.trim() && found.q !== q.trim()) await lookUp(); $('#golist .sel')?.click(); }
+});
+/* mixing a colour: the pad is strength across and brightness down, and everything follows while the pointer moves */
+let shade = [0, 0, 0], keeping = 0, kept = {};
+const keepRoom = (o) => { if (!ed.id) return; kept = { ...kept, ...o }; const id = ed.id; keeping ||= setTimeout(() => { keeping = 0; ask('editRoom', id, kept); kept = {}; }, 120); };
+function recolour(c) {
+  ed.color = c; ed.clear = false;
+  const box = $('.edit', panel);
+  if (box) {
+    box.style.cssText = rv(ed); const m = $('.top .rm', box); m.style.cssText = rv(ed); m.classList.remove('glass');
+    const mix = $('.mix', box);
+    if (mix) { mix.style.setProperty('--hue', shade[0]); Object.assign($('#pad i', box).style, { left: `${shade[1]}%`, top: `${100 - shade[2]}%` }); if (document.activeElement?.id !== 'hue') $('#hue').value = shade[0]; if (document.activeElement?.id !== 'rhex') $('#rhex').value = c; }
+    const any = $('.cols .any', box); any.style.setProperty('--own', c); for (const b of $$('.cols button', box)) b.setAttribute('aria-pressed', b === any.parentElement || b.dataset.col === c);
+  }
+  paintGlass(ed, 'drill', true);
+  keepRoom({ color: c });
+}
+const mixed = () => recolour(fromHsv(...shade));
+/* while the glass is being set the panel itself thins out, so what is behind can be judged */
+let thinning = 0;
+function preview() { clearTimeout(thinning); thinning = setTimeout(() => { if (tool === 'room') paintGlass(ed, 'drill', true); }, 700); }
+panel.addEventListener('pointerdown', (e) => {
+  const pad = e.target.closest('#pad');
+  if (!pad || e.button) return;
+  const mv = (m) => { const c = pad.getBoundingClientRect(); shade = [shade[0], clamp((m.clientX - c.left) / c.width, 0, 1) * 100, 100 - clamp((m.clientY - c.top) / c.height, 0, 1) * 100]; mixed(); };
+  shade = [+$('#hue').value, 0, 0]; pad.setPointerCapture(e.pointerId); pad.focus({ preventScroll: true }); mv(e);
+  pad.addEventListener('pointermove', mv); pad.addEventListener('lostpointercapture', () => pad.removeEventListener('pointermove', mv), { once: true });
+});
+panel.addEventListener('focusin', (e) => { if (e.target.closest('.mix')) shade = [+$('#hue').value, parseFloat($('#pad i').style.left), 100 - parseFloat($('#pad i').style.top)]; });
+panel.addEventListener('keydown', (e) => {
+  const d = e.target.id === 'pad' && { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, 3], ArrowDown: [0, -3] }[e.key];
+  if (!d) return;
+  e.preventDefault(); shade = [shade[0], clamp(shade[1] + d[0], 0, 100), clamp(shade[2] + d[1], 0, 100)]; mixed();
+});
+function find(next) { const t = $('#findin')?.value || ''; if (!t) { ask('findStop'); $('#fcount').textContent = 'Type a word'; return; } ask('find', t, next); }
+
+/* ---------- the ring: hold the shrunk circle, move onto a page or a pinned site, let go ---------- */
+let ringOn = false, spots = [], hit = null, rim = 0, mid = [0, 0];
+/* places n things around a point, on as many rings as it takes, using only the angles that are on the screen */
+function around(cx, cy, n, r, gap, grow, way) { // `way` keeps them on one side: the direction to open in
+  const W = app.clientWidth, H = app.clientHeight, m = 32, out = [];
+  let far = r;
+  for (; n > 0 && r < Math.hypot(W, H); r += grow) {
+    const ok = [...Array(180)].map((_, i) => { const a = i * Math.PI / 90, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a); return x >= m && x <= W - m && y >= m && y <= H - m && (way === undefined || Math.cos(a - way) > 0.42); });
+    let from = 0, len = 0;
+    if (ok.every(Boolean)) { from = 135; len = 180; } else for (let i = 0; i < 180; i++) if (ok[i] && !ok[(i + 179) % 180]) { let l = 0; while (ok[(i + l) % 180]) l++; if (l > len) { len = l; from = i; } }
+    if (!len) continue;
+    const full = len === 180, arc = (full ? 360 : (len - 1) * 2) * Math.PI / 180, need = 2 * Math.asin(Math.min(1, gap / 2 / r)), k = Math.min(n, Math.floor(arc / need + 1e-6) + (full ? 0 : 1));
+    if (k < 1) continue;
+    const d = k < 2 ? 0 : Math.min(need * 1.16, full ? arc / k : arc / (k - 1)), mid = full ? -Math.PI / 2 : from * Math.PI / 90 + arc / 2;
+    const row = [...Array(k)].map((_, i) => { const a = mid + (i - (k - 1) / 2) * d; return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }; }), A = row[0], B = row[k - 1];
+    if (!full && (Math.abs(A.y - B.y) > Math.abs(A.x - B.x) ? A.y > B.y : A.x > B.x)) row.reverse();
+    out.push(...row); far = r; n -= k;
+  }
+  return { out, far };
+}
+function openRing() {
+  hush(); used(); ringOn = true; hit = null; place();
+  const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), P = around(cx, cy, L.length, 94, 50, 56), Q = around(cx, cy, S.pins.length, L.length ? P.far + 66 : 100, 56, 58);
+  spots = [...P.out.map((o, i) => ({ ...o, p: L[i], n: nameOf(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: S.pins[i], n: S.pins[i].name }))];
+  rim = S.pins.length ? Q.far + 38 : P.far + 34;
+  const disc = (v) => `<u style="left:${cx}px;top:${cy}px;width:${v * 2}px;height:${v * 2}px"></u>`;
+  ring.style.cssText = `--cx:${cx}px;--cy:${cy}px`;
+  ring.innerHTML = `${S.pins.length ? disc(Q.far + 38) : ''}${L.length ? disc(P.far + 34) : ''}${spots.map((o, i) => `<span style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? `<span class="pgb ${isShown(o.p) ? 'vis' : ''}" aria-current="${isNow(o.p)}">${sheet(o.p)}</span>` : face2(o.s)}</span>`).join('')}<b hidden></b>`;
+  ring.className = 'on';
+}
+function openRooms(b) {
+  hush(); used(); shutAll(); drawBar();
+  ringOn = true; hit = null;
+  const c = b.getBoundingClientRect(), [cx, cy] = mid = [c.left + c.width / 2, c.top + c.height / 2], way = { left: 0, right: Math.PI, top: Math.PI / 2, bottom: -Math.PI / 2 }[S.dock.e];
+  const P = around(cx, cy, S.rooms.length, Math.max(104, 31 * (Math.min(S.rooms.length, 7) - 1)), 66, 70, way);
+  spots = P.out.map((o, i) => ({ ...o, r: S.rooms[i], n: S.rooms[i].name })); rim = P.far + 36;
+  ring.style.cssText = `--cx:${cx}px;--cy:${cy}px`;
+  ring.innerHTML = `${spots.map((o, i) => `<span class="${o.r.id === S.cur ? 'now' : ''}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${chip(o.r)}</span>`).join('')}<b hidden></b>`;
+  ring.className = 'on';
+}
+function aim(x, y) {
+  const [cx, cy] = mid;
+  let best = null, d = 46;
+  if (Math.hypot(x - cx, y - cy) > 44) for (const o of spots) { const v = Math.hypot(o.x - x, o.y - y); if (v < d) { d = v; best = o; } }
+  if (best === hit) return;
+  hit = best;
+  $$(':scope>span', ring).forEach((e, i) => e.classList.toggle('hit', spots[i] === hit));
+  const b = $(':scope>b', ring);
+  b.hidden = !hit;
+  if (!hit) return;
+  b.textContent = hit.n.length > 44 ? `${hit.n.slice(0, 43)}…` : hit.n; // outside the ring, so it never covers another icon
+  const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
+  b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
+}
+function closeRing(pick) { const o = pick && hit; ringOn = false; hit = null; spots = []; place(); ring.className = ''; ring.innerHTML = ''; if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur) enter(o.r.id); } else if (o) visit(o.s.url); }
+
+track.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-pop=room]');
+  if (!b || e.button) return;
+  let at = e;
+  carried = false;
+  const hold = setTimeout(() => { carried = true; openRooms(b); aim(at.clientX, at.clientY); }, 260);
+  const mv = (m) => { at = m; if (ringOn) aim(m.clientX, m.clientY); };
+  const up = (u) => {
+    clearTimeout(hold);
+    for (const [k, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) removeEventListener(k, f, true);
+    if (!ringOn) return;
+    closeRing(u.type === 'pointerup');
+    setTimeout(() => { carried = false; }, 60);
+  };
+  b.setPointerCapture(e.pointerId);
+  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+});
+
+/* the round handle: click to shrink, drag to move, hold when shrunk for the ring */
+/* Shaking the circle lets go of every page. Four quick turns back and forth, each a good hand's width, never happen by accident. */
+const shaker = (x, y) => { const turns = []; let ax = [x, 0], ay = [y, 0]; return (X_, Y, t) => {
+  for (const [a, v] of [[ax, X_], [ay, Y]]) {
+    const way = Math.sign(v - a[0]);
+    if (a[1] === 0) { if (Math.abs(v - a[0]) > 8) { a[1] = way; a[2] = a[0]; a[0] = v; } } else if (way === a[1]) a[0] = v; else if (Math.abs(v - a[0]) > 45) { turns.push(t); a[2] = a[0]; a[0] = v; a[1] = way; }
+  }
+  while (turns.length && t - turns[0] > 1100) turns.shift();
+  return turns.length >= 4;
+}; };
+function spill(x, y) {
+  const L = pages();
+  if (!L.length) return say('No pages are open here');
+  if (!matchMedia('(prefers-reduced-motion:reduce)').matches) L.slice(0, 24).forEach((p, i) => {
+    const e = document.createElement('div'), dx = (Math.random() - 0.5) * 420, up = 60 + Math.random() * 130, down = app.clientHeight - y + 80, turn = (Math.random() - 0.5) * 540;
+    e.className = 'fall'; e.innerHTML = sheet(p); e.style.left = `${x}px`; e.style.top = `${y}px`;
+    app.append(e);
+    e.animate([{ translate: '-50% -50%', rotate: '0deg', scale: 0.6, easing: 'cubic-bezier(.2,.7,.5,1)' }, { offset: 0.3, translate: `calc(-50% + ${dx * 0.45}px) calc(-50% - ${up}px)`, rotate: `${turn * 0.35}deg`, scale: 1.25, easing: 'cubic-bezier(.5,0,.9,.6)' }, { translate: `calc(-50% + ${dx}px) ${down}px`, rotate: `${turn}deg`, scale: 1.1 }], { duration: 950, delay: i * 24, fill: 'backwards' }).finished.finally(() => e.remove());
+  });
+  ask('sweep');
+}
+let moved = false, carried = false;
+const near = (x, y) => { const W = app.clientWidth, H = app.clientHeight, a = [['left', x], ['right', W - x], ['top', y], ['bottom', H - y]].sort((m, n) => m[1] - n[1])[0][0]; return { e: a, p: clamp(a === 'left' || a === 'right' ? y / H : x / W, 0, 1) }; };
+head.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  moved = false;
+  const sx = e.clientX, sy = e.clientY, wasMini = mini, id = e.pointerId, shake = shaker(sx, sy);
+  let at = e, shook = false;
+  const hold = state() === 'mini' && setTimeout(() => { if (!moved) { moved = true; head.setPointerCapture(id); openRing(); aim(at.clientX, at.clientY); } }, 200);
+  if (hold) puck.classList.add('held');
+  const mv = (m) => {
+    at = m;
+    if (ringOn) return aim(m.clientX, m.clientY);
+    if (!moved && Math.hypot(m.clientX - sx, m.clientY - sy) < 6) return;
+    if (!moved) { moved = true; head.setPointerCapture(id); clearTimeout(hold); puck.classList.remove('held'); hush(); used(); shutAll(); mini = true; drag = { x: m.clientX, y: m.clientY }; bar.classList.add('drag'); const b = busy; busy = false; drawBar(); busy = b; ghost.style.display = 'block'; }
+    drag = { x: m.clientX, y: m.clientY };
+    place();
+    if (!shook && shake(m.clientX, m.clientY, m.timeStamp)) { shook = true; ghost.style.display = 'none'; spill(m.clientX, m.clientY); }
+    if (shook) return;
+    const d = near(drag.x, drag.y), [cx, cy] = spot(d), v = d.e === 'left' || d.e === 'right', c = v ? cy : cx, all = v ? app.clientHeight : app.clientWidth, rev = turned(d.e, c, all, 480), L = wasMini ? 60 : Math.min(480, roomFor(c, all, rev)), from = rev ? c + HALF - L : c - HALF;
+    Object.assign(ghost.style, v ? { width: '60px', height: `${L}px`, top: `${from}px`, left: `${cx - HALF}px` } : { height: '60px', width: `${L}px`, left: `${from}px`, top: `${cy - HALF}px` });
+  };
+  const up = (u) => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    clearTimeout(hold); puck.classList.remove('held');
+    if (moved) setTimeout(() => { moved = false; }, 50);
+    if (ringOn) return closeRing(u.type === 'pointerup');
+    if (!drag) return;
+    ghost.style.display = 'none';
+    const x = drag.x, y = drag.y, d = near(x, y);
+    drag = null; mini = wasMini;
+    bar.classList.remove('drag');
+    if (!shook) { S.dock = { ...S.dock, ...d }; ask('dock', d.e, d.p, x, y); } // after a shake it goes back to where it was
+    drawBar();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+puck.addEventListener('click', () => { if (moved) return; hush(); used(); setMini(!mini); });
+puck.addEventListener('keydown', (e) => { const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
+
+/* ---------- dragging a page or site: onto the pins to keep it, onto the page to place it ---------- */
+/* what a button stands for: an open page or a saved site */
+function itemOf(b) {
+  const d = b.dataset, p = d.show && pages().find((x) => x.id === +d.show);
+  if (p) return { id: p.id, x: asSite(p), p };
+  if (!d.url) return null;
+  const list = d.src === 'pins' ? S.pins : S.rooms.find((o) => o.id === d.src)?.sites, x = list?.find((o) => o.url === d.url);
+  return { x: x || { url: d.url, name: d.name || '', icon: '' }, where: x && d.src };
+}
+/* a press anywhere else puts the pop-out away */
+addEventListener('pointerdown', (e) => { if (room && !pop.contains(e.target) && !ctx.contains(e.target) && !e.target.closest('[data-pop],[data-addsite]')) { room = null; adding = false; err = ''; late = true; } }, true);
+app.addEventListener('dragstart', (e) => e.preventDefault());
+const pinsNow = () => $$('.pz', bar).find((e) => e.offsetParent); // the strip or the one in the menu, whichever is showing
+const within = (r, x, y, m) => x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m;
+for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-show],[data-url]');
+  if (!b || e.button || tool === 'go') return;
+  const it = itemOf(b);
+  if (!it) return;
+  carried = false;
+  const { x } = it, label = nameOf(it.p || x), sx = e.clientX, sy = e.clientY;
+  let on = false, back = false, z = null, at = 0, zone = null;
+  const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = small ? face(x) : thumb(it.p); };
+  const mv = (m) => {
+    if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 12) return;
+    const X_ = m.clientX, Y = m.clientY;
+    if (!on) { on = carried = true; hush(); dress(); carry.style.display = 'block'; if (mini) { back = true; mini = false; } bar.classList.add('lent'); pop.classList.add('lent'); zone = pinsNow(); place(); }
+    carry.style.left = `${X_}px`; carry.style.top = `${Y}px`;
+    if (zone && within(zone.getBoundingClientRect(), X_, Y, 12)) {
+      const way = getComputedStyle(zone).flexDirection, h = way.startsWith('row'), back_ = way.endsWith('reverse'), els = $$('.t', zone), sl = $('.pslot', zone);
+      at = els.findIndex((t) => { const c = t.getBoundingClientRect(); return back_ !== (h ? X_ < c.left + c.width / 2 : Y < c.top + c.height / 2); });
+      if (at < 0) at = els.length;
+      if (els[at] ? els[at].previousElementSibling !== sl : sl.nextElementSibling?.matches('.t')) zone.insertBefore(sl, els[at] || $('.nopin', zone));
+      if (z !== 'pin') { z = 'pin'; zone.classList.add('hot'); drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; }
+      const c = zone.getBoundingClientRect();
+      say(isPinned(x) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
+      return;
+    }
+    if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
+    if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
+    const a = area(), f = (X_ - a.x) / a.w, one = a.none || !pages().some((p) => p.id !== it.id);
+    z = one ? 2 : f < 0.36 ? 0 : f > 0.64 ? 1 : 2;
+    const g = 10, hw = a.w / 2;
+    drop.style.display = 'grid';
+    Object.assign(drop.style, { top: `${a.y + g}px`, height: `${a.h - 2 * g}px`, left: `${a.x + g + (z === 1 ? hw : 0)}px`, width: `${(z === 2 ? a.w : hw) - 2 * g}px` });
+    drop.firstElementChild.textContent = z === 2 ? (a.none ? `Open ${label}` : `Show only ${label}`) : `${label} on ${z ? 'the right' : 'the left'}`;
+  };
+  const end = () => {
+    for (const [k, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', end], ['keydown', key]]) removeEventListener(k, f, true);
+    carry.style.display = drop.style.display = 'none'; carry.style.scale = '';
+    bar.classList.remove('lent'); pop.classList.remove('lent'); zone?.classList.remove('hot');
+    if (on) { hush(); track.drawn_ = panel.drawn_ = null; if (back) mini = true; late = true; }
+    setTimeout(() => { carried = false; }, 60);
+  };
+  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); shutAll(); ask('put', it.id || x.url, Z); };
+  const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); } };
+  b.setPointerCapture?.(e.pointerId);
+  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true);
+});
+for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.tl [data-t],.two [data-run]');
+  if (!b || e.button) return;
+  const line = b.parentElement, sx = e.clientX, sy = e.clientY, row = () => [...line.children].filter((x) => !x.hidden);
+  const mid = (x) => { const c = x.getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; };
+  let on = false;
+  carried = false;
+  const mv = (m) => {
+    if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 8) return;
+    if (!on) { on = carried = true; hush(); b.classList.add('held'); }
+    b.style.translate = '';
+    const L = row(), far = (x) => { const [p, q] = mid(x); return Math.hypot(p - m.clientX, q - m.clientY); }, to = L.reduce((a, x) => (far(x) < far(a) ? x : a), b);
+    if (to !== b) line.insertBefore(b, L.indexOf(to) > L.indexOf(b) ? to.nextSibling : to);
+    const [p, q] = mid(b);
+    b.style.translate = `${m.clientX - p}px ${m.clientY - q}px`;
+  };
+  const end = () => {
+    for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) removeEventListener(k, f, true);
+    b.style.translate = ''; b.classList.remove('held');
+    if (!on) return;
+    S.tools = [...line.children].map((x) => x.dataset.t || x.dataset.run);
+    ask('set', 'tools', S.tools);
+    track.drawn_ = panel.drawn_ = null; late = true;
+    setTimeout(() => { carried = false; }, 60);
+  };
+  addEventListener('pointermove', mv, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+});
+app.addEventListener('click', (e) => { if (carried) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+/* a link dragged out of a page: the page says when it starts and ends, and the pointer's place comes from the main process */
+let linkDrag = null, linkTo = null;
+function linkOver(x, y) {
+  const z = pinsNow(), a = area(), f = (x - a.x) / a.w, inPage = !a.none && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
+  linkTo = z && within(z.getBoundingClientRect(), x, y, 12) ? 'pin' : within(bar.getBoundingClientRect(), x, y, 6) ? 'open' : inPage && f < 0.14 ? 0 : inPage && f > 0.86 ? 1 : null;
+  bar.classList.toggle('lent', linkTo === 'pin');
+  z?.classList.toggle('hot', linkTo === 'pin');
+  const side = linkTo === 0 || linkTo === 1;
+  drop.style.display = side ? 'grid' : 'none';
+  if (side) { Object.assign(drop.style, { top: `${a.y + 10}px`, height: `${a.h - 20}px`, left: `${a.x + 10 + (linkTo ? a.w / 2 : 0)}px`, width: `${a.w / 2 - 20}px` }); drop.firstElementChild.textContent = `Open the link on ${linkTo ? 'the right' : 'the left'}`; }
+}
+function linkEnd(x, y, taken) {
+  const d = linkDrag;
+  if (!d) return;
+  linkOver(x, y);
+  const to = linkTo;
+  linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); drop.style.display = 'none';
+  if (to === null || (taken && typeof to === 'number')) return;
+  if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in the bar'); } else ask('put', d.url, to);
+}
+/* a link dragged in from another program */
+const linkIn = (e) => !linkDrag && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
+bar.addEventListener('dragover', (e) => { if (!linkIn(e)) return; e.preventDefault(); linkOver(e.clientX, e.clientY); });
+bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); } });
+bar.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).split('\n')[0].trim();
+  if (linkDrag || !/^https?:\/\//.test(url)) return;
+  linkDrag = { url, name: '' };
+  linkEnd(e.clientX, e.clientY, false);
+});
+
+/* ---------- right-click: the menu fits whatever is under the pointer.
+   Nothing in it repeats what a click, a drag or the bar already does; a tool is either pinned in the bar or listed here. ---------- */
+let acts = [], ctxAt = [0, 0], shutOnly = false, blurred = 0; // shutOnly: this right-click closed a menu, so it opens none
+const ctxOn = () => ctx.classList.contains('on');
+function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; }
+const saveRows = (x) => [!isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], !room_().sites.some((o) => same(o, x)) && ['save', `Save to ${room_().name}`, () => { ask('keep', S.cur, x); say(`Saved to ${room_().name}`); }]];
+const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
+const toolRow = (t) => [t === 'night' ? 'dim' : t, ALL[t], () => { tool = null; use(t); }, t === 'night' || t === 'read' ? { on: isOn(t) } : undefined];
+const setTools = (l) => { S.tools = l; ask('set', 'tools', l); drawBar(); };
+const flag = (k, name, icon) => [icon, name, () => { S[k] = !S[k]; ask('set', k, S[k]); again(k); }, { on: S[k], id: k }];
+const again = (id, pin_) => { openCtx(CTX.tools(), ...ctxAt, true); $(`[data-row="${id}"]${pin_ ? '+.pb' : ''}`, ctx)?.focus({ preventScroll: true }); };
+const running = (t) => tool === t || isOn(t);
+async function toggle(t) {
+  if (!page() && ['read', 'find', 'zoom'].includes(t)) { again(t); return say('Open a page first'); }
+  if (t === 'night') { S.night = !S.night; ask('night'); return again(t); }
+  if (t === 'read') { if (!(await ask('read'))) say('There is no article to read on this page'); else S.live[page().id].read = !S.live[page().id].read; return again(t); }
+  if (tool === t) { tool = null; picking = false; float = null; drawBar(); return again(t); }
+  tool = null; use(t); // the others open beside the bar, so the menu makes way
+}
+const CTX = {
+  page: (d = {}) => { const p = page(), L = Object.keys(TOOLS).filter((t) => !S.tools.includes(t)); return [
+    ...(d.image ? [['clip', 'Keep this picture in Clips', () => ask('clipPicture', d.image).then((ok) => say(ok ? 'Kept in Clips' : 'That picture could not be kept'))], ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['down', 'Download picture', () => ask('picture', 'save', d.image)], '-'] : []),
+    ...(p ? saveRows(asSite(p)) : []), ['reload', 'Reload', () => ask('reload')], p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), '-', ['tools', 'Tools', () => swap(CTX.tools())]]; },
+  tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
+    ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
+    '-', flag('login', 'Start with Windows', 'sun'), ['shut', 'Quit Floating Bar', () => ask('quit')]],
+  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting in the bar'); }], ...saveRows(x), ['copy', 'Copy link', () => copy(d.link, 'Link')]]; },
+  field: (d) => [...d.fix.map((w) => ['tick', w, () => ask('edit', 'fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => ask('edit', 'cut')], d.can.canCopy && ['copy', 'Copy', () => ask('edit', 'copy')], ['note', 'Paste', () => ask('edit', 'paste')], ['read', 'Select all', () => ask('edit', 'selectAll')]],
+  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span>${esc(nameOf(p))}</span>` }, ...saveRows(asSite(p)), o.length && { to: o, label: 'Move to another room', id }, '-', pages().length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
+  saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
+  room: (o) => [{ who: `${chip(o)}<span>${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
+  tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
+  clip: (id) => [['copy', 'Copy picture', () => ask('copyClip', id).then((ok) => ok && say('Picture copied'))], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+};
+function openCtx(items, x, y, calm) {
+  items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
+  acts = [];
+  const act_ = (f) => acts.push(f) - 1;
+  ctxAt = [x, y];
+  closeCtx(); hush(); used();
+  acts = [];
+  ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}</div>`
+    : a.to ? `<div class="to">${a.label}<div>${a.to.map((o) => `<button role="menuitem" tabindex="-1" data-a="${act_(() => { ask('moveTo', a.id, o.id); say(`Moved to ${o.name}`); })}" aria-label="Move to ${esc(o.name)}" title="${esc(o.name)}">${chip(o)}</button>`).join('')}</div></div>`
+    : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
+    : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
+  ctx.className = calm ? 'on still' : 'on';
+  const w = ctx.offsetWidth, h = ctx.offsetHeight, W = app.clientWidth, H = app.clientHeight, L = clamp(x + w + 14 > W ? x - w - 2 : x + 2, 12, W - w - 12), T = clamp(y + h + 14 > H ? y - h - 2 : y + 2, 12, H - h - 12);
+  ctx.style.left = `${L}px`; ctx.style.top = `${T}px`; ctx.style.setProperty('--ox', `${x - L}px`); ctx.style.setProperty('--oy', `${y - T}px`);
+  ctx.scrollTop = 0;
+  ctx.focus({ preventScroll: true });
+}
+app.addEventListener('contextmenu', (e) => {
+  const t = e.target;
+  if (shutOnly) { shutOnly = false; return e.preventDefault(); }
+  if (t.closest('input,textarea')) return;
+  e.preventDefault();
+  if (ringOn || drag || carried || t.closest('#ctx')) return;
+  ask('focusBar');
+  const at = (i) => openCtx(i, e.clientX || R.x + 30, e.clientY || R.y + 30), get = (k) => t.closest(`[data-${k}]`)?.dataset[k];
+  const id = +(get('show') || t.closest('.tile,.pg')?.querySelector('[data-show]')?.dataset.show || 0);
+  if (id && pages().some((p) => p.id === id)) return at(CTX.open(id));
+  if (get('clip')) return at(CTX.clip(get('clip')));
+  const m = t.closest('[data-url]');
+  if (m) { const i = itemOf(m); return at(i.where ? CTX.saved(i.x, i.where) : [{ who: `${face(i.x)}<span>${esc(nameOf(i.x))}</span>` }, ...saveRows(i.x)]); }
+  if (get('enter')) return at(CTX.room(S.rooms.find((o) => o.id === get('enter'))));
+  if (t.closest('[data-pop=room]')) return at(CTX.room(room_()));
+  if (get('t') && S.tools.includes(get('t'))) return at(CTX.tool(get('t')));
+  if (get('run') && S.tools.includes(get('run'))) return at(CTX.tool(get('run')));
+  if (t.closest('#bar,#flip')) at(CTX.tools());
+});
+ctx.addEventListener('mousedown', (e) => e.preventDefault());
+ctx.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const f = acts[+b.dataset.a]; closeCtx(); f(); });
+ctx.addEventListener('keydown', (e) => {
+  const B = $$('button', ctx), i = B.indexOf(document.activeElement), k = e.key;
+  e.stopPropagation();
+  const j = k === 'ArrowDown' || k === 'ArrowRight' ? i + 1 : k === 'ArrowUp' || k === 'ArrowLeft' ? (i < 0 ? 0 : i) - 1 : k === 'Home' ? 0 : k === 'End' ? -1 : null;
+  if (j !== null) { e.preventDefault(); B.at(j % B.length)?.focus(); } else if (k === 'Escape' || k === 'Tab') { e.preventDefault(); closeCtx(); }
+});
+addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); if (shutOnly || !ctx.contains(e.target)) closeCtx(); }, true);
+
+/* ---------- drawing a box for a clip, and picking a colour ---------- */
+function drawCover() {
+  const on = !!page() && (tool === 'clip' || picking), a = area();
+  cover.classList.toggle('on', on);
+  if (on) Object.assign(cover.style, { inset: `${a.y}px auto auto ${a.x}px`, width: `${a.w}px`, height: `${a.h}px` });
+}
+cover.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  const P = S.rects.find((r) => e.clientX >= r.x && e.clientX < r.x + r.w && e.clientY >= r.y && e.clientY < r.y + r.h), a = area();
+  if (!P) return;
+  if (picking) { picking = false; cover.classList.remove('on'); ask('pick', P.id, e.clientX, e.clientY).then((c) => { redo(); say(c ? `${c} copied` : 'That colour could not be read'); }); return; }
+  const x0 = e.clientX, y0 = e.clientY;
+  let r = null;
+  cover.setPointerCapture(e.pointerId);
+  bar.style.visibility = flip.style.visibility = 'hidden';
+  const mv = (m) => { const x = clamp(m.clientX, P.x, P.x + P.w), y = clamp(m.clientY, P.y, P.y + P.h); r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; Object.assign(lasso.style, { display: 'block', left: `${r.x - a.x}px`, top: `${r.y - a.y}px`, width: `${r.w}px`, height: `${r.h}px` }); };
+  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = flip.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); ask('clip', P.id, r).then((ok) => say(ok ? 'Clipped' : 'That could not be clipped')); };
+  cover.addEventListener('pointermove', mv);
+  cover.addEventListener('lostpointercapture', up, { once: true });
+});
+
+/* ---------- cards: a site asking for something, or news about a download ---------- */
+function card({ id, text, buttons, stay }) {
+  const c = document.createElement('div'), p = document.createElement('p');
+  c.className = 'card'; p.textContent = text; c.append(p);
+  const done = (i) => { if (!c.isConnected) return; c.remove(); ask('answer', id, i); place(); };
+  if (buttons.length) { const row = document.createElement('div'); buttons.forEach((b, i) => { const n = document.createElement('button'); n.textContent = b; if (!i) n.className = 'hot'; n.addEventListener('click', () => done(i)); row.append(n); }); c.append(row); }
+  if (!stay) { for (const o of $$('.card:not(.stay)', cards)) o.remove(); setTimeout(() => done(-1), buttons.length ? 9000 : 3500); } else c.classList.add('stay');
+  cards.append(c);
+  place();
+}
+
+/* ---------- only the bar and what it opens catch the pointer; everywhere else it falls through to the desktop ---------- */
+let solid = false;
+function probe(x, y) {
+  const t = busy ? app.firstElementChild : document.elementFromPoint(x, y), on = !!t && t !== app && t !== document.body && t !== document.documentElement;
+  if (on === solid) return;
+  solid = on;
+  window.bar.solid(on);
+  if (on) clearTimeout(going); else goHome(document.hasFocus() ? 4000 : 700);
+  if (!on && !busy) { clearTimeout(tt); if (lookId) lookOff(160); }
+}
+addEventListener('mousemove', (e) => probe(e.clientX, e.clientY), true);
+addEventListener('pointerdown', () => { busy = true; }, true);
+addEventListener('click', () => { busy = false; }, true);
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { setTimeout(() => { busy = false; if (late) { late = false; drawBar(); } probe(e.clientX, e.clientY); }, 0); }, true);
+
+addEventListener('keydown', (e) => {
+  if (ringOn && e.key === 'Escape') { e.preventDefault(); return closeRing(false); }
+  if (drag) return;
+  const k = actionFor({ type: 'keyDown', key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift: e.shiftKey, isAutoRepeat: e.repeat });
+  if (k) { e.preventDefault(); return act(k); }
+  if (e.target.matches?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '/') { e.preventDefault(); seek(); } else if (/^[1-9]$/.test(e.key) && S.tools[e.key - 1]) { e.preventDefault(); use(S.tools[e.key - 1]); }
+});
+addEventListener('keyup', (e) => { if (e.key === 'Alt') { e.preventDefault(); act('settle'); } });
+
+/* ---------- news from the main process ---------- */
+const NEWS = {
+  state: (s) => { S = s; if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); },
+  'icon-raw': drawIcon,
+  icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
+  pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
+  'link-drag': (d) => { shutAll(); if (mini) { mini = false; home = true; } drawBar(); linkDrag = d; },
+  'link-drop': linkEnd,
+  key: act,
+  say: (t) => say(t, 2400),
+  scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
+  select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
+  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return; } if (d.field) return openCtx(CTX.field(d), d.x, d.y); if (d.link) return openCtx(CTX.link(d), d.x, d.y); if (d.text) { sel = d.text; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX.page(d), d.x, d.y); },
+  found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
+  'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
+  'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
+  'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
+  blur: () => { busy = false; if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || room) dismiss(); },
+  here: () => { mini = false; drawBar(); say('Here it is'); },
+  card,
+};
+window.bar.on((name, ...a) => { if (S || name === 'state') NEWS[name]?.(...a); });
+
+ask('ready').then((s) => {
+  icons = s.icons; S = s;
+  drawBar();
+  (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, i.png); })(); // kept from before icons were cut out
+  const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); };
+  document.fonts.ready.then(go);
+  new ResizeObserver(place).observe(inn);
+  addEventListener('resize', () => { closeCtx(); drawBar(); });
+  if (!S.hinted) setTimeout(() => { if (!S.hinted) say('Press Ctrl R to search or open a site. Drag the round handle to move the bar.', 12000); }, 700);
+});
+}

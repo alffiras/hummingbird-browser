@@ -1,0 +1,241 @@
+'use strict';
+const path = require('path');
+const { app, BrowserWindow, Menu, Tray, clipboard, ipcMain, nativeImage, screen, shell } = require('electron');
+const { Store } = require('./store');
+const { Past } = require('./past');
+const { Browser, FRESH } = require('./browser');
+const { Icons } = require('./icons');
+const { Tools } = require('./tools');
+const { Suggest } = require('./suggest');
+const { setRules } = require('./rules');
+const { Shield } = require('./shield');
+const { Update } = require('./update');
+const { plainAgent } = require('./page');
+const { isWeb, hostOf, toAddress, searchFor } = require('./address');
+
+if (!app.isPackaged && process.env.FLOATING_BAR_DATA) app.setPath('userData', process.env.FLOATING_BAR_DATA);
+app.commandLine.appendSwitch('hide-scrollbars'); // pages still scroll; the circle shows how far
+if (!app.requestSingleInstanceLock()) app.exit(0);
+else app.whenReady().then(start);
+plainAgent();
+app.setAppUserModelId('com.floatingbar.app');
+
+const PICTURE = path.join(__dirname, process.platform === 'win32' ? '../ui/icon.ico' : '../ui/icon.png'); // the .ico has its own cleaner drawing for each small size
+
+function start() {
+  const file = (n) => path.join(app.getPath('userData'), n);
+  const store = new Store(file('browser.json'), structuredClone(FRESH));
+  const pastStore = new Store(file('history.json'), { list: [] });
+  const past = new Past(pastStore);
+  const B = new Browser(store, past);
+  const { S } = B;
+  const shield = B.shield = new Shield(B);
+
+  /* ---------- the bar: a see-through window over the whole desktop that lets clicks fall through
+     everywhere except on the bar itself ---------- */
+  const over = new BrowserWindow({
+    ...room(), show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    skipTaskbar: true, hasShadow: false, thickFrame: false, type: 'toolbar', alwaysOnTop: true, title: 'Floating Bar', icon: PICTURE,
+    webPreferences: { preload: path.join(__dirname, '../preload/overlay.js'), sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false },
+  });
+  over.setMenu(null);
+  /* 'screen-saver' is the highest place a window can have. The lower ones are put just behind the taskbar, and Windows
+     then drops them under every app whenever the taskbar itself is not on top. */
+  over.setAlwaysOnTop(true, 'screen-saver');
+  if (process.platform === 'win32') over.setOpacity(1); // keeps one kind of window; switching kinds as the pointer comes and goes makes it blink
+  over.setIgnoreMouseEvents(true, { forward: true });
+  over.loadFile(path.join(__dirname, '../ui/index.html'));
+  over.webContents.on('will-navigate', (e) => e.preventDefault());
+  over.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  over.once('ready-to-show', () => { if (process.argv.includes('--quiet')) return over.showInactive(); over.show(); over.focus(); }); // focused, so Ctrl+R works straight away; after an update by itself it takes nothing over
+  over.on('close', () => { if (!B.quitting) app.quit(); });
+  over.on('blur', () => send('blur'));
+
+  const send = (...a) => { if (!over.isDestroyed()) over.webContents.send('bar', ...a); };
+
+  /** The desktop without the taskbar. One pixel short, so Windows never takes it for a full-screen app. */
+  function room() { const a = B.display().workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }
+  const refit = () => { over.setBounds(room()); B.window.stretch(); B.changed(); };
+  for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, refit);
+
+  let solid = false;
+  ipcMain.on('bar:solid', (e, on) => {
+    if (e.sender !== over.webContents || on === solid) return;
+    solid = !!on;
+    over.setIgnoreMouseEvents(!solid, { forward: true });
+  });
+  /* Windows forwards the pointer to a see-through window, but not over every other app, so its place is also checked here. */
+  let at = '';
+  setInterval(() => {
+    if (over.isDestroyed() || !over.isVisible()) return;
+    const c = screen.getCursorScreenPoint(), k = `${c.x},${c.y}`;
+    if (k === at) return;
+    at = k;
+    const o = over.getBounds();
+    send('pointer', c.x - o.x, c.y - o.y);
+  }, 33);
+
+  /* Another app can put itself on top later, or Windows can take the place away, so the bar asks for it again. moveTop alone
+     only moves it among the ordinary windows once that has happened. */
+  const lift = () => { if (!over.isDestroyed() && over.isVisible()) { over.setAlwaysOnTop(true, 'screen-saver'); over.moveTop(); } };
+  setInterval(lift, 1000);
+  B.on('window-focus', lift);
+
+  /* ---------- what the bar draws ---------- */
+  const inBar = (r) => { const w = B.window.win?.getContentBounds(), o = over.getBounds(); return w && { id: r.id, x: w.x - o.x + r.x, y: w.y - o.y + r.y, w: r.width, h: r.height }; };
+  function picture() {
+    const live = {};
+    for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
+    const see = B.window.visible;
+    return {
+      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, fonts: undefined, version: undefined, win: undefined, clips: S.clips.map(({ thumb, ...c }) => c), zoom: S.zoom[hostOf(B.page()?.url)] || 1, live, open: see, full: !!B.window.full,
+      rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin,
+    };
+  }
+  B.on('changed', () => send('state', picture()));
+  for (const e of ['key', 'say', 'found', 'page-down', 'page-left', 'page-gone']) B.on(e, (...a) => send(e, ...a));
+
+  /* ---------- small cards beside the bar: a question from a site, or news about a download ---------- */
+  const cards = new Map();
+  let card = 0;
+  const ask = (text, buttons) => new Promise((done) => { const id = ++card; cards.set(id, (i) => done({ yes: i === 0, dismissed: i < 0 })); send('card', { id, text, buttons, stay: true }); });
+  const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
+
+  const update = new Update(B, { toast });
+  const icons = new Icons(B, send);
+  const tools = new Tools(B), suggest = new Suggest(B, icons);
+  icons.tidy();
+  setRules(B, { ask, toast, bar: over.webContents });
+  over.webContents.once('did-finish-load', () => over.webContents.executeJavaScript('queryLocalFonts().then((l) => [...new Set(l.map((f) => f.family))])', true).then((l) => { S.fonts = l; shield.cover(l); B.save(); }).catch(() => {}));
+  B.on('icons', (id, urls) => { const at_ = B.find(id); if (at_) icons.fromPage(hostOf(at_.p.url), urls.map((href) => ({ href, size: 0 }))); });
+  B.on('icon-new', (key, icon) => send('icon', key, icon));
+  B.on('icon-wanted', (url) => icons.fromSite(url));
+  B.on('alone', () => over.focus());
+  B.on('opened', (run) => { if (S.night) tools.darken(run); });
+  B.on('key', (k) => { if (k === 'seek' || k === 'find') over.focus(); });
+
+  /* ---------- messages from web pages: every one is checked against the page it says it is from ---------- */
+  const from = (e) => { const hit = [...B.live].find(([, r]) => r.wc === e.sender); return hit && e.senderFrame === e.sender.mainFrame ? { id: hit[0], run: hit[1] } : null; };
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  ipcMain.on('page:select', (e, d) => {
+    const f = from(e);
+    const r = f && B.onScreen(f.id) && B.window.rects().find((x) => x.id === f.id);
+    if (!r || typeof d?.text !== 'string') return;
+    const z = f.run.wc.getZoomFactor(), o = inBar(r);
+    send('select', { text: d.text.slice(0, 5000), x: o.x + num(d.x) * z, y: o.y + num(d.y) * z, w: num(d.w) * z, h: num(d.h) * z });
+  });
+  ipcMain.on('page:drag', (e, d) => { if (from(e) && isWeb(d?.url)) send('link-drag', { url: String(d.url), name: String(d.name || '').slice(0, 60) }); });
+  ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
+  ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
+  ipcMain.on('page:icons', (e, list) => {
+    const f = from(e);
+    if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size) })));
+  });
+  B.on('menu', (id, d) => {
+    const r = B.window.rects().find((x) => x.id === id), o = r && inBar(r);
+    if (!o) return;
+    B.focusPane(id);
+    over.focus();
+    send('menu', {
+      x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: d.mediaType === 'image' && d.hasImageContents ? d.srcURL : '',
+      field: d.isEditable, can: d.editFlags, wrong: d.misspelledWord, fix: d.dictionarySuggestions.slice(0, 4),
+      at: { x: d.x, y: d.y }, guarded: shield.guards(B.find(id)?.p.url),
+    });
+  });
+
+  const mine = (e) => B.window.win && e.sender === B.window.win.webContents;
+  ipcMain.on('shell:ratio', (e, v) => { if (mine(e)) B.setRatio(num(v)); });
+  ipcMain.on('shell:retry', (e, id) => { if (mine(e)) { const p = B.find(id)?.p; B.live.get(id)?.go(p.url); } });
+  ipcMain.on('shell:do', (e, what, id) => { // the buttons in the strip above the pages
+    if (!mine(e)) return;
+    const W = B.window;
+    if (what === 'swap') return B.swap();
+    if (what === 'small') return W.win.minimize();
+    if (what === 'large') return W.toggleMax();
+    if (what === 'shut') return W.win.close();
+    if (!W.shown.includes(id)) return;
+    if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
+    if (what === 'close') B.close(id);
+  });
+  ipcMain.on('shell:focus', (e, id) => { if (mine(e)) B.focusPane(id); });
+
+  /* ---------- what the bar can ask for ---------- */
+  const page = () => B.page();
+  const wc = () => B.live.get(page()?.id)?.wc;
+  const toWindow = (id, x, y) => { const r = B.window.rects().find((q) => q.id === id), o = r && inBar(r); return o && { x: x - o.x, y: y - o.y }; };
+  const does = {
+    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons }; },
+    icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
+    visit: (url) => B.visit(url),
+    go: (text) => B.open(toAddress(text) || searchFor(text), { typed: !!toAddress(text) }),
+    quiet: (url) => B.open(url, { quiet: true }),
+    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
+    swap: () => B.swap(),
+    sweep: () => { const s = B.sweep(); if (s) toast(`${s.n === 1 ? 'The page is' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]); },
+    alone: () => { const p = page(); if (p) B.put(p.id, 2); },
+    back: () => B.history(-1), forward: () => B.history(1), reload: () => B.reload(), 'reload-hard': () => B.reload(true),
+    flick: (back) => B.flick(back), settle: () => B.settle(),
+    enter: (id, focus) => B.enter(id, focus), makeRoom: (o) => B.makeRoom(o), editRoom: (id, o) => B.editRoom(id, o), deleteRoom: (id) => B.deleteRoom(id), emptyRoom: (id) => B.emptyRoom(id),
+    keep: (where, x, i) => B.keep(where, x, i), drop: (where, url) => B.drop(where, url),
+    saveTyped: (where, name, text) => { const url = toAddress(text); if (!url) return false; B.keep(where, { url, name }); return true; },
+    set: (key, v) => {
+      if (key === 'tools' && Array.isArray(v)) S.tools = v.filter((t) => typeof t === 'string').slice(0, 12);
+      if (key === 'mode') S.mode = v === 'menu' ? 'menu' : 'rail';
+      if (key === 'hinted') S.hinted = true;
+      if (key === 'login' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v });
+      B.changed();
+    },
+    dock: (e, p, x, y) => { // x and y say which screen the bar was dropped on
+      if (Number.isFinite(x)) { const o = over.getBounds(), d = screen.getDisplayNearestPoint({ x: Math.round(o.x + x), y: Math.round(o.y + y) }); if (d.id !== B.display().id) { S.dock.d = d.id; const a = d.workArea, nx = o.x + x - a.x, ny = o.y + y - a.y; [e, p] = edge(nx, ny, a.width, a.height); over.setBounds(room()); } else S.dock.d = d.id; }
+      if (['left', 'right', 'top', 'bottom'].includes(e)) S.dock = { ...S.dock, e, p: Math.max(0, Math.min(1, num(p))) };
+      B.changed();
+    },
+    note: (host, text) => { if (String(text).trim()) S.notes[host] = String(text).slice(0, 50000); else delete S.notes[host]; B.save(); },
+    find: (text, next) => { if (text) wc()?.findInPage(String(text), { findNext: !next }); }, findStop: () => wc()?.stopFindInPage('clearSelection'),
+    zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
+    clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? tools.clip(id, { ...o, width: r.w, height: r.h }) : false; },
+    clipPicture: (src) => tools.clipPicture(src), openClip: (id) => tools.openClip(id), copyClip: (id) => tools.copyClip(id), dropClip: (id) => tools.dropClip(id),
+    saveClip: (id) => { const to = tools.saveClip(id); toast(`${path.basename(to)} is in Downloads`, ['Show it', () => shell.showItemInFolder(to)]); },
+    palette: () => tools.palette(), pick: (id, x, y) => { const o = toWindow(id, x, y); return o ? tools.pick(id, o.x, o.y) : null; },
+    thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : run.thumb) : ''; },
+    copy: (text) => clipboard.writeText(String(text)),
+    edit: (what, word) => { const w = wc(); B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
+    picture: (what, src, at_) => { if (what === 'copy') wc()?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc()?.downloadURL(src); },
+    trust: () => { const p = page(); if (p) { shield.trust(p.url); B.reload(); } },
+    print: () => wc()?.print({}, () => {}),
+    full: () => { const w = B.window.win; if (w && B.window.visible) B.window.toggleAll(); },
+    lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text) }),
+    suggest: (text) => suggest.ask(String(text).trim()), siteIcon: (host) => suggest.icon(String(host)),
+    clipThumb: (id) => S.clips.find((c) => c.id === id)?.thumb,
+    answer: (id, i) => { const f = cards.get(id); cards.delete(id); f?.(i); },
+    focusPage: () => { if (B.window.visible) { B.window.win.focus(); B.window.focusPage(); } },
+    focusBar: () => over.focus(),
+    quit: () => app.quit(),
+  };
+  ipcMain.handle('bar', async (e, name, args) => {
+    if (e.sender !== over.webContents || !Object.hasOwn(does, name)) throw new Error('Not allowed');
+    const out = await does[name](...args);
+    return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
+  });
+
+  /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
+  const tray = new Tray(process.platform === 'win32' ? PICTURE : nativeImage.createFromPath(PICTURE).resize({ width: 32, height: 32, quality: 'best' }));
+  const findBar = () => { S.dock.d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id; refit(); over.show(); over.moveTop(); over.focus(); send('here'); };
+  tray.setToolTip('Floating Bar');
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
+  tray.on('click', findBar);
+
+  const fromArgs = (argv) => argv.slice(1).find((a) => isWeb(a));
+  app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
+  if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); });
+
+  if (!app.isPackaged) global.floatingBar = { B, over, tools, does, tray, shield, update }; // for the tests
+}
+
+/** The nearest edge to a point, and how far along it. */
+function edge(x, y, w, h) {
+  const [e] = [['left', x], ['right', w - x], ['top', y], ['bottom', h - y]].sort((a, b) => a[1] - b[1])[0];
+  return [e, e === 'left' || e === 'right' ? y / h : x / w];
+}

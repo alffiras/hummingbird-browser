@@ -1,0 +1,31 @@
+@font-face{font-family:Onest;src:url(../ui/fonts/onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#f3f3f6;--ink:#161616;--soft:#5c5e68;--line:#d9dae0;--paper:#fff}
+:root.night{--bg:#141414;--ink:#f4f4f6;--soft:#aeb0ba;--line:#3a3c45;--paper:#141414}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(--ink);font:14px/1.45 Onest,"Segoe UI",system-ui,sans-serif;user-select:none;cursor:default}
+#under{position:absolute;inset:0;background:var(--back,transparent)}.full #under{background:#000}
+#under,#strip{border-radius:var(--round)}#strip{overflow:hidden}
+#strip{position:absolute;left:0;top:0;right:0;height:calc(var(--strip) + 17px);border-bottom-left-radius:0;border-bottom-right-radius:0;-webkit-app-region:drag}
+/* a page has round corners of its own; the strip reaches under the upper two, so none of them show there */
+.name{position:absolute;top:0;height:calc(var(--strip) + 17px);padding:0 4px 17px;display:flex;align-items:center;white-space:nowrap;transition:background .3s}
+.two .name.end{padding-left:24px}.name.end{padding-right:112px!important}
+#strip button{flex:none;width:32px;height:22px;padding:0;border:0;border-radius:7px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer;-webkit-app-region:no-drag;transition:background .15s}
+#strip button:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)}#strip button:disabled{opacity:.42;cursor:default}
+#strip button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+#strip svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#strip .shut:hover{background:#d93a3f!important;color:#fff}
+.own{position:absolute;right:6px;top:0;height:var(--strip);display:flex;align-items:center;gap:2px}
+.tag{flex:1;display:none;align-items:center;justify-content:center;gap:4px;font-size:12px}.two .tag{display:flex}
+.tag b{font-weight:500;overflow:hidden;text-overflow:ellipsis}#strip .close{width:22px}#strip .close svg{width:12px;height:12px;stroke-width:2.4}
+#strip .swap{position:absolute;top:3px;translate:-50% 0;display:none;width:36px;background:#fff;color:#161616;box-shadow:0 0 0 1px rgb(0 0 0/.12)}.two #strip .swap{display:grid}#strip .swap:hover{background:#e9e9e9!important}
+.pane{position:absolute;border-radius:var(--round);background:var(--paper);display:grid;place-items:center;overflow:auto}
+.pane>div{max-width:440px;padding:32px}
+.pane h1{font-size:26px;font-weight:600;line-height:1.2;margin:0 0 10px;letter-spacing:-.01em}
+.pane p{margin:0 0 6px;font-size:16px;color:var(--ink)}
+.pane small{color:var(--soft);font-size:13px;user-select:text}
+.pane button{display:block;margin-top:22px;height:44px;padding:0 22px;border:0;border-radius:22px;background:var(--ink);color:var(--paper);font:600 15px Onest,sans-serif;cursor:pointer}
+.pane button:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
+#grip{position:absolute;display:none;width:8px;cursor:col-resize;touch-action:none}
+#grip::after{content:"";position:absolute;left:2px;top:calc(50% - 22px);width:4px;height:44px;border-radius:2px;background:var(--ink);opacity:.45;transition:height .2s,top .2s}
+#grip:hover::after,#grip.on::after{opacity:1;height:72px;top:calc(50% - 36px)}
+.full #grip,.full #strip{display:none!important}

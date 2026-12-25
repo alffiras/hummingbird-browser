@@ -1,0 +1,54 @@
+// Updating itself: a new version is found, fetched whole, offered once and put in place at the right moment.
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { launch, fresh, ok, until, wait, done } = require('./kit');
+const { newer } = require('../src/main/version'), { choose } = require('../build/engine');
+const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(body).digest('hex');
+let release = { version: '99.0.0', digest: `sha256:${sum}` };
+const server = http.createServer((q, r) => {
+  if (q.url.endsWith('.exe')) return r.end(body);
+  r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Floating-Bar-Setup-${release.version}.exe`, digest: release.digest, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
+});
+server.listen(0, '127.0.0.1', async () => {
+  ok('versions compare as numbers', newer('1.10.0', '1.9.3') && !newer('1.9.3', '1.9.3') && !newer('1.6.0', '2.0.0'));
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  ok('a new engine line waits three weeks', choose({ created: day(900), '45.0.0': day(80), '45.8.2': day(5), '45.9.0-beta.1': day(1), '46.0.0': day(9), '46.0.1': day(2) }, Date.now()) === '45.8.2');
+  ok('then it is taken', choose({ '45.0.0': day(80), '45.8.2': day(5), '46.0.0': day(22), '46.1.0': day(1) }, Date.now()) === '46.1.0');
+
+  process.env.FLOATING_BAR_UPDATES = `http://127.0.0.1:${server.address().port}/latest`;
+  const data = fresh();
+  fs.writeFileSync(path.join(data, 'browser.json'), JSON.stringify({ version: '0.9.0' }));
+  const { bar, main, app, errors } = await launch(data);
+  const says = (t) => until(() => bar.evaluate((x) => document.body.innerText.includes(x), t));
+  await main((f) => { f.runs = []; f.update.run = (file, args) => f.runs.push([file, args]); });
+  await main(() => process.mainModule.require('electron').app.emit('browser-window-focus'));
+  ok('it says that it was updated', await says('Updated to '));
+
+  release.digest = `sha256:${'0'.repeat(64)}`;
+  await main((f) => f.update.look());
+  ok('a download that is not whole is thrown away', !(await main((f) => f.update.ready)) && !fs.readdirSync(path.join(data, 'updates')).length);
+  release.digest = undefined;
+  await main((f) => f.update.look());
+  ok('one that can not be checked is not taken', !(await main((f) => f.update.ready)));
+  release = { version: '0.0.1', digest: `sha256:${sum}` };
+  await main((f) => f.update.look());
+  ok('an older one is not taken', !(await main((f) => f.update.ready)));
+  release.version = '99.0.0';
+  await main((f) => f.update.look());
+  const ready = await main((f) => f.update.ready);
+  ok('a newer one is fetched', ready?.version === '99.0.0' && fs.readFileSync(ready.file).equals(body), ready);
+  await main(() => process.mainModule.require('electron').app.emit('browser-window-focus'));
+  ok('and offered', await says('Version 99.0.0 is ready'));
+
+  const free = (idle, change) => main((f, [i, c]) => { const { powerMonitor } = process.mainModule.require('electron'); powerMonitor.getSystemIdleTime = () => i; if (c) (0, eval)(c)(f); return f.update.free(); }, [idle, change]);
+  ok('it does not close while someone is here', !(await free(30)));
+  ok('it may when nobody is', await free(3600));
+  await main((f) => f.does.go('http://127.0.0.1:1/'));
+  ok('not when something was typed in a page', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = true; }')));
+  ok('nor during a download', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = false; f.B.loads = 1; }')));
+  await bar.getByText('Restart now').click();
+  const runs = await until(async () => { const r = await main((f) => f.runs); return r.length && r; });
+  ok('Restart now runs the installer and opens the bar again', runs?.length === 1 && runs[0][1].join() === '/S,/RUN', runs);
+  ok('only once', (await main((f) => { f.update.install(false); return f.runs.length; })) === 1);
+  ok('no errors', !errors.length, errors);
+  await wait(100); await app.close(); server.close(); done();
+});

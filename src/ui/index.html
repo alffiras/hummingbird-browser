@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<title>Floating Bar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="cover"><div id="lasso"></div></div>
+  <div id="ghost"></div>
+  <div id="drop"><span></span></div>
+  <div id="carry"></div>
+  <div id="bar" class="still" data-side="left" role="toolbar" aria-label="Browser bar"><div id="inn"><div id="head"><button id="puck"><i></i></button><button id="bk" aria-label="Back to the bar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 5.500 8 12l6.500 6.500"/></svg></button><div id="ttl"></div></div><div id="track"></div><div id="panel"></div></div></div>
+  <button id="flip" class="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 8 8-8 8"/></svg></button>
+  <div id="pop" role="dialog" aria-label="Room"></div>
+  <div id="look" role="group" aria-label="Page preview"></div>
+  <div id="ring" aria-hidden="true"></div>
+  <div id="ctx" role="menu" tabindex="-1" aria-label="Menu"></div>
+  <div id="cards" role="alert"></div>
+  <div id="tip" role="status"></div>
+</div>
+<script src="../main/keys.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

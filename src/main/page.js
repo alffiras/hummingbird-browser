@@ -1,0 +1,131 @@
+'use strict';
+const path = require('path');
+const { WebContentsView, app, dialog } = require('electron');
+const { isWeb, hostOf } = require('./address');
+const { actionFor } = require('./keys');
+
+const FAILED = {
+  '-105': "That address doesn't exist, or your connection can't find it. Check the spelling.",
+  '-106': 'You look to be offline. Check your connection, then try again.',
+  '-109': "The site can't be reached right now.",
+  '-102': "The site refused to connect.",
+  '-118': 'The site took too long to answer.',
+  '-7': 'The site took too long to answer.',
+  '-310': 'The site keeps sending the page in circles. Clearing it from another tab or signing in again may help.',
+};
+
+const webPreferences = () => ({ preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
+
+/** Gives page `p` a running view and returns the handle the browser keeps for it. */
+function openView(B, p, { typed = false, webContents } = {}) {
+  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: webPreferences() });
+  const wc = view.webContents;
+  view.setBackgroundColor(B.S.night ? '#141414' : '#ffffff');
+  const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */ };
+
+  run.go = (url) => { run.err = null; wc.loadURL(url).catch(() => {}); };
+  run.snap = async () => {
+    try {
+      const img = await wc.capturePage();
+      if (!img.isEmpty()) run.thumb = `data:image/jpeg;base64,${img.resize({ width: 480 }).toJPEG(72).toString('base64')}`;
+    } catch {}
+    return run.thumb;
+  };
+
+  guard(B, wc, run);
+
+  wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); B.past.name(p.url, p.title); B.window.paint(); B.changed(); });
+  wc.on('did-start-loading', () => { run.loading = true; B.window.paint(); B.changed(); });
+  wc.on('did-stop-loading', () => { run.loading = false; B.window.paint(); B.window.look(p.id); B.changed(); });
+  wc.on('dom-ready', () => setTimeout(() => B.window.look(p.id), 250));
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.window.layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
+  const arrived = (url) => {
+    if (!isWeb(url)) return;
+    if (hostOf(url) !== hostOf(p.url)) p.icon = B.S.hosts[hostOf(url)] || '';
+    p.url = url;
+    const h = wc.navigationHistory;
+    const all = h.getAllEntries().filter((x) => isWeb(x.url)).map((x) => ({ url: x.url, title: x.title }));
+    const from = Math.max(0, h.getActiveIndex() - 15);
+    p.trail = { index: h.getActiveIndex() - from, entries: all.slice(from, from + 20) };
+    if (p.trail.index >= p.trail.entries.length) p.trail.index = p.trail.entries.length - 1;
+    B.past.visit(url, wc.getTitle());
+    B.window.paint();
+    B.changed();
+  };
+  wc.on('did-navigate', (e, url) => { arrived(url); run.typed = run.wrote = false; wc.setZoomFactor(B.S.zoom[hostOf(url)] || 1); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate-in-page', (e, url, main) => { if (main) arrived(url); });
+  wc.on('did-fail-load', (e, code, text, url, main) => {
+    if (!main || code === -3) return; // -3: the load was replaced by another one
+    // An address typed without "https" may belong to an old site that only speaks http, as other browsers assume.
+    if (run.typed && url.startsWith('https:') && [-100, -101, -102, -107, -109, -118].includes(code)) { run.typed = false; run.go(url.replace(/^https/, 'http')); return; }
+    if (isWeb(url)) p.url = url;
+    const cert = code <= -200 && code > -300;
+    run.err = { title: cert ? 'This connection is not private' : "This page didn't open", text: cert ? `${hostOf(url)} can't prove it is the real site, so the page was not opened. Check that your PC's clock is right, or tell the site's owner.` : FAILED[code] || 'Something went wrong while opening it.', code: text };
+    B.window.layout();
+    B.changed();
+  });
+  wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; run.err = { title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }; B.window.layout(); B.changed(); });
+  wc.on('focus', () => B.focusPane(p.id));
+  wc.on('found-in-page', (e, r) => { if (r.finalUpdate) B.emit('found', { n: r.matches, i: r.activeMatchOrdinal }); });
+  wc.on('enter-html-full-screen', () => B.fullScreen(p.id, true));
+  wc.on('leave-html-full-screen', () => B.fullScreen(p.id, false));
+  wc.on('context-menu', (e, d) => B.emit('menu', p.id, d));
+  wc.on('page-favicon-updated', (e, urls) => B.emit('icons', p.id, urls));
+  wc.on('before-input-event', (e, i) => {
+    const act = actionFor(i);
+    if (!act) return;
+    if (act !== 'esc' && act !== 'settle') e.preventDefault();
+    B.emit('key', act);
+  });
+  wc.on('will-prevent-unload', (e) => {
+    const stay = dialog.showMessageBoxSync(B.window.win, { type: 'question', message: `Leave ${hostOf(p.url)}?`, detail: 'Changes you made there may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true });
+    if (stay === 0) e.preventDefault();
+  });
+
+  B.emit('opened', run);
+  if (!webContents) {
+    if (p.trail?.entries?.length > 1) wc.navigationHistory.restore(p.trail).catch(() => {});
+    else run.go(p.url);
+  }
+  return run;
+}
+
+/** Rules for anything that shows a website: where it may go, and what may open from it. */
+function guard(B, wc, run = { input: 0 }) {
+  wc.on('input-event', (e, i) => { if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) { run.input = Date.now(); if (/key/i.test(i.type)) run.wrote = true; if (i.type === 'mouseDown') B.emit('page-down', i.button === 'right'); } });
+  wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
+  wc.setWindowOpenHandler(({ url, disposition }) => {
+    if (url && url !== 'about:blank' && !isWeb(url) && !url.startsWith('blob:')) return { action: 'deny' };
+    if (Date.now() - run.input > 5000) { B.emit('say', `Blocked a pop-up from ${hostOf(wc.getURL())}`); return { action: 'deny' }; }
+    // Sign-in and payment pop-ups ask for their own small window, and need to talk to the page that opened them.
+    if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences() } };
+    return {
+      action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences() },
+      createWindow: (options) => {
+        const p = B.add(isWeb(url) ? url : 'about:blank', B.find(idOf(B, wc))?.r);
+        const r = openView(B, p, { webContents: options.webContents });
+        B.live.set(p.id, r);
+        if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in the bar'); } else B.show(p.id);
+        r.wc.once('close', () => B.close(p.id));
+        return r.wc;
+      },
+    };
+  });
+  wc.on('did-create-window', (win) => {
+    win.setMenu(null);
+    guard(B, win.webContents);
+    const name = () => win.setTitle(`${hostOf(win.webContents.getURL())} - ${win.webContents.getTitle()}`);
+    win.on('page-title-updated', (e) => { e.preventDefault(); name(); });
+    win.webContents.on('did-navigate', name);
+  });
+}
+
+const idOf = (B, wc) => [...B.live].find(([, r]) => r.wc === wc)?.[0];
+
+/** Sites that see "Electron" in the browser's name often turn it away, so it goes by the engine it runs on. Like Chrome, it
+    gives only the main version: the whole number is so rare that it would point at this one browser. */
+function plainAgent() {
+  app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|floating-bar|FloatingBar|Floating Bar)\/\S+/gi, '').replace(/(Chrome\/\d+)[\d.]*/, '$1.0.0.0');
+}
+
+module.exports = { openView, idOf, plainAgent };

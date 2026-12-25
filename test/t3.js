@@ -1,0 +1,30 @@
+// The real pointer on a real desktop: does everything outside the bar fall through to what is behind it?
+const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { execFileSync } = require('child_process');
+const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), shot = (f) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1440x860', '-i', process.env.DISPLAY, '-frames:v', '1', f]);
+(async () => {
+  const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
+  const { app, bar, errors, main } = await launch(fresh());
+  await wait(500); shot('/tmp/d1.png');
+  await main(({ B }, y) => { B.open(y); }, u('uni')); await until(() => main(({ B }) => B.page()?.title === 'University')); await wait(1200); shot('/tmp/d2.png');
+  const uni = app.windows().find((w) => w.url() === u('uni')), pos = await main(({ B }) => B.window.win.getContentBounds());
+  await uni.evaluate(() => { window.hits = 0; addEventListener('mousedown', () => { window.hits++; }); });
+  x('mousemove', 900, 500); await wait(200); x('click', 1); await wait(200);
+  ok('a real click goes through to the page', (await uni.evaluate(() => window.hits)) === 1, pos);
+  const box = async (s) => { const o = await main(({ over }) => over.getBounds()), b = await (await bar.$(s)).boundingBox(); return [Math.round(o.x + b.x + b.width / 2), Math.round(o.y + b.y + b.height / 2)]; };
+  x('mousemove', ...(await box('.pgb'))); await wait(700); ok('a real pointer on a sheet shows its preview', await bar.evaluate(() => document.querySelector('#look').classList.contains('on'))); shot('/tmp/d3.png');
+  x('mousemove', 900, 600); await wait(500); ok('and leaving hides it', !(await bar.evaluate(() => document.querySelector('#look').classList.contains('on'))));
+  x('mousemove', ...(await box('[data-pop=room]'))); await wait(200); x('click', 1); await wait(500); ok('a real click on the bar works', await bar.evaluate(() => document.querySelector('#pop').classList.contains('on'))); ok('and stays off the page', (await uni.evaluate(() => window.hits)) === 1); shot('/tmp/d4.png');
+  x('mousemove', 900, 600); await wait(200); x('click', 1); await wait(300); ok('clicking elsewhere closes the pop-out', !(await bar.evaluate(() => document.querySelector('#pop').classList.contains('on'))));
+  x('key', 'ctrl+r'); await wait(500); x('type', 'lms.localhost:' + port); await wait(300); shot('/tmp/d5.png'); x('key', 'Return'); ok('typing with a real keyboard opens a page', await until(() => main(({ B }) => B.page().title === 'LMS')));
+  await wait(400); x('mousemove', 700, 700); await wait(150); x('click', 3); await wait(500); ok('right-click menu over the page', await bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'))); shot('/tmp/d6.png'); x('key', 'Escape');
+  await main(({ B }) => { B.put(B.room().pages[0].id, 0); }); await wait(700); shot('/tmp/d7.png');
+  // the handle between the pages, dragged with the real pointer
+  const g = await main(({ B }) => { const w = B.window.win.getContentBounds(), r = B.window.rects(); return [w.x + r[0].width + 4, w.y + 400]; }); x('mousemove', ...g); x('mousedown', 1); await wait(100); x('mousemove', g[0] + 100, g[1]); await wait(100); x('mousemove', g[0] + 220, g[1]); await wait(200); x('mouseup', 1); await wait(300);
+  const ratio = await main(({ B }) => B.room().ratio); ok('the two pages can be resized', ratio > 60 && ratio < 72, ratio);
+  // drag a link from a page onto the pins
+  await main(({ B }) => B.put(B.page().id, 2)); await wait(500); const a = await app.windows().find((w) => w.url() === await0(u('uni'))).locator('#a').boundingBox(); const w = await main(({ B }) => B.window.win.getContentBounds());
+  x('mousemove', Math.round(w.x + a.x + 20), Math.round(w.y + 28 + a.y + 8)); x('mousedown', 1); await wait(100); const z = await box('.pz'); for (let i = 1; i <= 12; i++) { x('mousemove', Math.round(w.x + a.x + 20 + (z[0] - w.x - a.x - 20) * i / 12), Math.round(w.y + 36 + a.y + (z[1] - w.y - 36 - a.y) * i / 12)); await wait(60); } await wait(300); shot('/tmp/d8.png'); x('mouseup', 1); await wait(500);
+  ok('a link dragged from a page onto the pins is pinned', await main(({ B }) => B.S.pins.some((p) => /two/.test(p.url))));
+  ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
+})().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });
+function await0(v) { return v; }

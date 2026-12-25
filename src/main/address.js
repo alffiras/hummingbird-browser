@@ -1,0 +1,50 @@
+'use strict';
+
+const NAMES = {
+  'mail.google.com': 'Gmail', 'docs.google.com': 'Google Docs', 'drive.google.com': 'Google Drive', 'calendar.google.com': 'Google Calendar',
+  'meet.google.com': 'Google Meet', 'classroom.google.com': 'Google Classroom', 'maps.google.com': 'Google Maps', 'music.youtube.com': 'YouTube Music',
+  youtube: 'YouTube', github: 'GitHub', linkedin: 'LinkedIn', chatgpt: 'ChatGPT', whatsapp: 'WhatsApp', tiktok: 'TikTok', icloud: 'iCloud', ebay: 'eBay', x: 'X', bbc: 'BBC',
+};
+
+const isWeb = (url) => { try { return /^https?:$/.test(new URL(url).protocol); } catch { return false; } };
+const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
+
+/** A short name for a site, from its address: "youtube.com" is YouTube, "lms.uni.edu" is LMS. */
+function siteName(url) {
+  const host = hostOf(url);
+  if (!host) return 'New page';
+  if (NAMES[host]) return NAMES[host];
+  if (/^[\d.:[\]]+$/.test(host) || host.startsWith('localhost')) return host;
+  const word = host.split('.')[0];
+  if (NAMES[word]) return NAMES[word];
+  return word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1);
+}
+
+/** Two addresses count as the same page when only a trailing slash or the hash differs. */
+function tidy(url) {
+  try {
+    const u = new URL(url);
+    if (!u.hash.startsWith('#/') && !u.hash.startsWith('#!')) u.hash = '';
+    return u.href.replace(/\/$/, '');
+  } catch { return url; }
+}
+
+const isLocal = (host) => host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
+
+/** What was typed, as a web address, or null when it reads as something to search for. */
+function toAddress(text) {
+  const t = String(text).trim();
+  if (!t || /\s/.test(t)) return null;
+  const typed = /^https?:\/\//i.test(t);
+  if (!typed && !/^[^/?#@]+\.[^/?#@.\d][^/?#@.]*(:\d+)?([/?#]|$)/.test(t) && !/^(localhost|[\w-]+\.localhost|\d+\.\d+\.\d+\.\d+|\[[\da-f:]+\])(:\d+)?([/?#]|$)/i.test(t)) return null;
+  try {
+    const u = new URL(typed ? t : `https://${t}`);
+    if (u.username || u.password) return null;
+    if (!typed && isLocal(u.hostname)) u.protocol = 'http:';
+    return u.href;
+  } catch { return null; }
+}
+
+const searchFor = (text) => `https://www.google.com/search?q=${encodeURIComponent(String(text).trim())}`;
+
+module.exports = { isWeb, hostOf, siteName, tidy, toAddress, searchFor };

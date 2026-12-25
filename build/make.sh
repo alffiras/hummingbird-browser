@@ -1,0 +1,16 @@
+#!/bin/sh
+# Builds the Windows app and its installer on any computer: npm ci, then sh build/make.sh
+set -e
+cd "$(dirname "$0")/.."
+node build/lists.js
+VERSION=$(node -p "require('./package.json').version")
+rm -rf dist
+npx electron-builder --win dir --x64 --publish never
+if command -v makensis >/dev/null; then MAKE=makensis; else
+  NSIS=$(ls -d "$HOME"/.cache/electron-builder/nsis-3*/nsis-3* | head -1)
+  MAKE="$NSIS/linux/makensis"; [ "$(uname)" = Darwin ] && MAKE="$NSIS/mac/makensis"
+  chmod +x "$MAKE"
+  export NSISDIR="$NSIS"
+fi
+"$MAKE" -V2 -DVERSION="$VERSION" -DFROM="$PWD/dist/win-unpacked" -DOUT="$PWD/dist/Floating-Bar-Setup-$VERSION.exe" build/installer.nsi
+ls -la dist

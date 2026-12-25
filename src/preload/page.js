@@ -1,0 +1,46 @@
+'use strict';
+/* Runs beside every website. It tells the browser what was selected, how far the page is scrolled
+   and which icons the site names. Nothing is handed to the site itself. */
+const { ipcRenderer } = require('electron');
+
+if (self === top) start(); // frames inside a page have nothing to tell
+
+function start() {
+  const typing = (el) => !!el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.localName));
+
+  addEventListener('mouseup', (e) => {
+    if (!e.isTrusted || e.button) return;
+    setTimeout(() => {
+      const g = getSelection(), text = g ? g.toString().trim() : '';
+      if (!text || !g.rangeCount || typing(document.activeElement)) return;
+      const r = g.getRangeAt(0).getBoundingClientRect();
+      if (r.width) ipcRenderer.send('page:select', { text: text.slice(0, 5000), x: r.x, y: r.y, w: r.width, h: r.height });
+    }, 10);
+  }, true);
+
+  /* a link dragged out of the page can be let go on the bar or at one side of the window */
+  addEventListener('dragstart', (e) => {
+    if (!e.isTrusted) return;
+    const a = e.composedPath().find((n) => n.localName === 'a' && n.href);
+    if (a) ipcRenderer.send('page:drag', { url: a.href, name: (a.textContent || '').trim().slice(0, 60) });
+  }, true);
+  addEventListener('dragend', (e) => { if (e.isTrusted) ipcRenderer.send('page:drop', e.dataTransfer.dropEffect !== 'none'); }, true);
+
+  let waiting = false;
+  addEventListener('scroll', () => {
+    if (waiting) return;
+    waiting = true;
+    setTimeout(() => {
+      waiting = false;
+      const d = document.documentElement, most = d.scrollHeight - innerHeight;
+      ipcRenderer.send('page:scroll', most > 0 ? Math.min(100, Math.round(scrollY / most * 100)) : 0);
+    }, 120);
+  }, { passive: true });
+
+  addEventListener('DOMContentLoaded', () => {
+    if (!/^https?:$/.test(location.protocol)) return;
+    const icons = [...document.querySelectorAll('link[rel~="icon" i],link[rel~="apple-touch-icon" i],link[rel="apple-touch-icon-precomposed" i]')].slice(0, 20)
+      .map((l) => ({ href: l.href, size: Math.max(0, ...(l.getAttribute('sizes') || '').split(/\s+/).map((s) => parseInt(s, 10) || 0)) || (/apple/i.test(l.rel) ? 170 : 0) }));
+    ipcRenderer.send('page:icons', icons.length ? icons : [{ href: `${location.origin}/favicon.ico`, size: 0 }]);
+  });
+}

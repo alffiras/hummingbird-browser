@@ -1,0 +1,81 @@
+const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { handle } = require('./kit');
+(async () => {
+  const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`, data = fresh();
+  const { app, bar, errors, main } = await launch(data);
+  ok('opens with only the bar', await main(({ B, over }) => over.isVisible() && !B.window.visible && !B.window.win));
+  ok('no page buttons yet', await bar.evaluate(() => document.querySelectorAll('.pgb').length === 0 && !document.querySelector('[data-h]')));
+  await bar.screenshot({ path: '/tmp/s1.png', omitBackground: true });
+  await bar.keyboard.press('Control+r'); await bar.waitForSelector('#goin');
+  await bar.keyboard.type(`uni.localhost:${port}`); await wait(200);
+  ok('address is recognised', /Go to/.test(await bar.textContent('#golist .sel')));
+  await bar.screenshot({ path: '/tmp/s2.png' });
+  await bar.keyboard.press('Enter');
+  ok('page window appears', await until(() => main(({ B }) => B.window.visible && B.page()?.title === 'University')));
+  await until(() => bar.evaluate(() => document.querySelector('.pgb img')));
+  ok('real icon and sheet in the bar', await bar.evaluate(() => !!document.querySelector('.pgb[aria-current=true] img')));
+  await wait(600); await bar.screenshot({ path: '/tmp/s3.png' });
+  await main(({ B }, x) => { B.keep('home', { url: x }); B.keep('pins', { url: x }); }, u('lms'));
+  await until(() => bar.$(`#track [data-url="${u('lms')}"]`));
+  await bar.click(`#track [data-url="${u('lms')}"]`);
+  ok('a pin opens its site', await until(() => main(({ B }) => B.page().title === 'LMS' && B.room().pages.length === 2)));
+  await wait(300); await bar.click(`#track [data-url="${u('lms')}"]`); await wait(300);
+  ok('a pin goes to its open page', await main(({ B }) => B.room().pages.length === 2));
+  await bar.hover('.pgb >> nth=0'); await wait(500);
+  ok('preview shows a picture', await bar.evaluate(() => document.querySelector('#look').classList.contains('on') && !!document.querySelector('#look .th>img')));
+  await bar.screenshot({ path: '/tmp/s4.png' });
+  await bar.click('#look [data-link]'); await wait(100);
+  ok('copy link', (await app.evaluate(({ clipboard }) => clipboard.readText())) === u('uni'));
+  // drag the first page to the right side
+  const g = await (await bar.$('.pgb >> nth=0')).boundingBox(), size = await bar.evaluate(() => [innerWidth, innerHeight]);
+  await bar.mouse.move(g.x + 16, g.y + 18); await bar.mouse.down(); await bar.mouse.move(400, 300, { steps: 5 }); await bar.mouse.move(size[0] - 120, 400, { steps: 5 }); await wait(150);
+  ok('drop place says where', /University on the right/.test(await bar.textContent('#drop')), await bar.textContent('#drop'));
+  await bar.screenshot({ path: '/tmp/s5.png' }); await bar.mouse.up(); await wait(500);
+  ok('two pages side by side', await main(({ B }) => { const r = B.room(), k = B.window.win.contentView.children.length; return r.panes.length === 2 && r.pages.find((p) => p.id === r.panes[1]).title === 'University' && k === 2; }));
+  // drag it to the pins
+  await bar.mouse.move(g.x + 16, g.y + 18); await bar.mouse.down(); await bar.mouse.move(g.x + 60, g.y); const z = await (await bar.$('.pz')).boundingBox(); await bar.mouse.move(z.x + 20, z.y + 20, { steps: 6 }); await bar.mouse.up(); await wait(300);
+  ok('dragging onto the pins pins it', await main(({ B }) => B.S.pins.some((x) => x.url.includes('uni.localhost') && x.name === 'UNI')), await main(({ B }) => B.S.pins));
+  // shortcuts from the page
+  const page = app.windows().find((w) => w.url().includes('uni.localhost'));
+  await main(({ B }) => { const p = B.room().pages.find((q) => q.title === 'University'); B.put(p.id, 2); });
+  await wait(200); await page.click('#a'); await until(() => main(({ B }) => B.page().url.endsWith('/two')));
+  await until(async () => handle(app, main, await main(({ B }) => B.page().id), 'back'));
+  ok('back button', await until(() => main(({ B }) => !B.page().url.endsWith('/two'))));
+  const key = (keyCode, modifiers = []) => main(({ B }, [k, m]) => { const w = B.live.get(B.page().id).wc; for (const type of ['keyDown', 'keyUp']) w.sendInputEvent({ type, keyCode: k, modifiers: m }); }, [keyCode, modifiers]);
+  await key('Right', ['alt']); ok('Alt+Right goes forward', await until(() => main(({ B }) => B.page().url.endsWith('/two'))));
+  await key('q', ['alt']); await wait(200); ok('Alt+Q flips', await main(({ B }) => B.page().title === 'LMS')); await main(({ B }) => B.settle());
+  await key('r', ['control']); ok('Ctrl+R in a page opens search', await until(() => bar.$('#goin'))); await bar.keyboard.press('Escape'); await wait(200);
+  ok('Escape closes it', !(await bar.$('#goin')));
+  // rooms
+  await bar.click('[data-pop=room]'); await wait(400); await bar.screenshot({ path: '/tmp/s6.png' });
+  await bar.click('#pop [data-enter=uni]'); await wait(300);
+  ok('a room with nothing open leaves only the bar', await main(({ B }) => !B.window.visible && B.S.cur === 'uni'));
+  ok('its pop-out stays for picking a site', await bar.evaluate(() => document.querySelector('#pop').classList.contains('on')));
+  await bar.click('#pop [data-add]'); await bar.fill('#sname', 'Course page'); await bar.fill('#surl', 'not an address'); await bar.click('#addsite .hot >> nth=-1'); await wait(200);
+  ok('a wrong address is explained', /does not look right/.test(await bar.textContent('#pop')));
+  await bar.fill('#surl', `article.localhost:${port}/`); await bar.click('#addsite button.hot >> nth=-1'); await wait(300);
+  ok('site saved to the room', await main(({ B }) => B.room().sites[0]?.name === 'Course page'));
+  ok('the pop-out closes after saving', await bar.evaluate(() => !document.querySelector('#pop').classList.contains('on')));
+  await bar.click('[data-pop=room]'); await wait(300); await bar.click('#pop [data-enter=uni]'); await wait(300);
+  await bar.click('#pop .app[data-url]'); ok('and opens', await until(() => main(({ B }) => B.window.visible && /sea/.test(B.page().title))));
+  await bar.keyboard.press('Alt+1'); await wait(300); ok('Alt+1 goes back with pages as left', await main(({ B }) => B.S.cur === 'home' && B.window.visible && B.page().title === 'LMS'));
+  // ring
+  await bar.click('#puck'); await wait(500); const c = await (await bar.$('#puck')).boundingBox(); await bar.mouse.move(c.x + 24, c.y + 24); await bar.mouse.down(); await wait(500);
+  ok('holding opens the ring', await bar.evaluate(() => document.querySelectorAll('#ring>span').length) === 6, await bar.evaluate(() => document.querySelectorAll('#ring>span').length));
+  const t = await bar.evaluate(() => { const r = document.querySelector('#ring .pgb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await bar.mouse.move(...t, { steps: 4 }); await wait(150); await bar.screenshot({ path: '/tmp/s7.png' }); await bar.mouse.up();
+  ok('letting go opens that page', await until(() => main(({ B }) => B.page().url.includes('uni.'))));
+  await bar.click('#puck'); await wait(300);
+  // closing the window keeps the pages
+  await main(({ B }) => B.window.win.close()); await wait(300);
+  ok('closing the window leaves the bar and the pages', await main(({ B, over }) => !B.window.visible && over.isVisible() && B.room().pages.length === 2));
+  await bar.screenshot({ path: '/tmp/s8.png' });
+  ok('no errors', !errors.length, errors);
+  await main(({ B }) => { B.store.flush(); }); await app.close();
+  // second launch
+  const two = await launch(data);
+  ok('next launch: only the bar, pages remembered', await two.main(({ B }) => !B.window.win && B.room().pages.length === 2 && B.live.size === 0) && await two.bar.evaluate(() => document.querySelectorAll('.pgb img').length === 2));
+  await two.bar.click('.pgb >> nth=0'); ok('a remembered page opens with its history', await until(() => two.main(({ B }) => B.window.visible && B.live.get(B.page().id).wc.navigationHistory.canGoBack())));
+  await two.bar.click('.pgb >> nth=0', { button: 'middle' }); await wait(200); ok('middle click closes', await two.main(({ B }) => B.room().pages.length === 1));
+  await two.bar.click('.pgb >> nth=0', { button: 'middle' }); await wait(300); ok('last page closed: only the bar', await two.main(({ B }) => !B.window.visible && B.room().pages.length === 0));
+  ok('no errors after relaunch', !two.errors.length, two.errors);
+  await two.app.close(); sites.stop(); done();
+})().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });

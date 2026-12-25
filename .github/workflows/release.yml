@@ -1,0 +1,56 @@
+# Looks for a newer engine every day, and makes a release when there is one or when the version was raised by hand.
+# Nothing is released unless every test passes. The browser finds the new release by itself.
+name: Release
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Newest engine
+        run: node build/engine.js
+      - name: Is this version out already?
+        id: next
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Tools for the tests and the installer
+        if: steps.next.outputs.go == 'yes'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy xvfb openbox picom xdotool imagemagick nsis fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+      - name: Tests
+        if: steps.next.outputs.go == 'yes'
+        run: |
+          node build/lists.js
+          for n in 1 2 4 5 6 7; do xvfb-run -a -s "-screen 0 1440x860x24" node test/t$n.js; done
+          sh test/desk.sh test/t3.js
+      - name: Installer
+        if: steps.next.outputs.go == 'yes'
+        run: sh build/make.sh
+      - name: Release
+        if: steps.next.outputs.go == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git diff --cached --quiet || git commit -m "Version ${{ steps.next.outputs.version }}: newest engine"
+          git push
+          v="v${{ steps.next.outputs.version }}"
+          gh release create "$v" "dist/Floating-Bar-Setup-${v#v}.exe" --target "$(git rev-parse HEAD)" --title "Floating Bar ${v#v}" --notes "The browser installs this by itself."
