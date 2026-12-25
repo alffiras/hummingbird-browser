@@ -34,7 +34,7 @@ jobs:
         if: steps.next.outputs.go == 'yes'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy xvfb openbox picom xdotool imagemagick nsis fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+          sudo apt-get install -qy xvfb openbox picom xdotool ffmpeg imagemagick nsis fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
       - name: Tests
         if: steps.next.outputs.go == 'yes'
         run: |
