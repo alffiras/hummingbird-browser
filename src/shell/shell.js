@@ -11,7 +11,7 @@ function button(what, label, id = 0) {
   return b;
 }
 const own = make('div', 'own'), large = button('large', 'Maximise'), swap = button('swap', 'Swap the two pages');
-own.append(button('small', 'Minimise'), large, button('shut', 'Close the window'));
+own.append(button('small', 'Minimise'), large, button('shut', 'Close all pages in this room'));
 strip.append(own, swap);
 
 /* What stands above one page. It is kept from one drawing to the next, so a press is never lost halfway. */

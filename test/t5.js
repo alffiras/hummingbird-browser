@@ -95,6 +95,10 @@ const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit')
   ok('with a way back', /Undo/.test(await bar.textContent('#tip') + await bar.evaluate(() => document.querySelector('#app')?.textContent || document.body.textContent)));
   await bar.click('text=Undo'); ok('Undo brings them back', await until(async () => (await R()).n === n0));
   await wait(1200); const c2 = await box('#puck'); await bar.mouse.move(c2.x, c2.y); await bar.mouse.down(); await bar.mouse.move(c2.x - 300, c2.y + 40, { steps: 12 }); await bar.mouse.move(c2.x - 250, c2.y + 90, { steps: 12 }); await bar.mouse.up(); await wait(400); ok('an ordinary drag closes nothing', (await R()).n === n0);
+  await main(({ B }) => B.makeRoom({ name: 'Empty', icon: 'star', color: '#2f9e6b' })); await wait(1200); const all = () => main(({ B }) => B.S.rooms.reduce((n, r) => n + r.pages.length, 0)), n1 = await all(), c3 = await box('#puck');
+  await bar.mouse.move(c3.x, c3.y); await bar.mouse.down(); for (let i = 0; i < 7; i++) await bar.mouse.move(c3.x - 200 + (i % 2 ? -70 : 70), c3.y, { steps: 3 }); await wait(200); const falling = await bar.evaluate(() => document.querySelectorAll('.fall').length); await bar.mouse.up(); await wait(300);
+  ok('shaken in an empty room it closes the pages of the others, and they are seen to fall', n1 >= n0 && falling >= n0 && await all() === 0, [n1, falling, await all()]);
+  await bar.click('text=Undo'); ok('and Undo brings those back too', await until(async () => await all() === n1)); await main(({ B }) => { const { id } = B.room(); B.enter('home'); B.deleteRoom(id); }); await wait(600);
 
   // 14: icons
   const src = require('fs').readFileSync(require('path').join(__dirname, '../src/ui/app.js'), 'utf8'), pick = (a, b) => { const i = src.indexOf(a); return src.slice(i, src.indexOf(b, i)); };

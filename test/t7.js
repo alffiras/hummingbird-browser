@@ -60,7 +60,7 @@ server.listen(0, '127.0.0.1', async () => {
   ok('it may when nobody is', await free(3600));
   await main((f) => f.does.go('http://127.0.0.1:1/'));
   ok('not when something was typed in a page', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = true; }')));
-  ok('nor during a download', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = false; f.B.loads = 1; }')));
+  ok('nor during a download', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = false; f.B.loads.add({ getURLChain: () => [] }); }')));
   await bar.getByText('Restart now').click();
   const runs = await until(async () => { const r = await main((f) => f.runs); return r.length && r; });
   ok('Restart now runs the installer and opens the bar again', runs?.length === 1 && runs[0][1].join() === '/S,/RUN', runs);

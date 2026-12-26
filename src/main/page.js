@@ -30,7 +30,7 @@ function openView(B, p, { typed = false, webContents } = {}) {
   const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: { ...webPreferences(B.secret(p.id)), ...(rest && { autoplayPolicy: 'document-user-activation-required' }) } });
   const wc = view.webContents;
   view.setBackgroundColor(rest?.tone || (B.S.night ? '#141414' : '#ffffff'));
-  const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
+  const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
 
   run.go = (url) => { run.err = null; wc.loadURL(url).catch(() => {}); };
   run.snap = async () => {
@@ -47,7 +47,7 @@ function openView(B, p, { typed = false, webContents } = {}) {
 
   wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.window.paint(); B.changed(); });
   wc.on('did-start-loading', () => { run.loading = true; B.window.paint(); B.changed(); });
-  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; B.window.paint(); B.window.look(p.id); B.changed(); });
+  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; if (B.naps.stale) B.naps.gone(); B.window.paint(); B.window.look(p.id); B.changed(); });
   wc.on('dom-ready', () => setTimeout(() => B.window.look(p.id), 250));
   wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.window.layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
   const arrived = (url) => {
@@ -106,7 +106,7 @@ function openView(B, p, { typed = false, webContents } = {}) {
 }
 
 /** Rules for anything that shows a website: where it may go, and what may open from it. */
-function guard(B, wc, run = { input: 0, kids: 0 }, secret = false) {
+function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = false) {
   wc.on('input-event', (e, i) => { if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) { run.input = Date.now(); if (/key/i.test(i.type)) run.wrote = true; if (i.type === 'mouseDown') B.emit('page-down', i.button === 'right'); } });
   wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url, disposition }) => {
@@ -129,9 +129,8 @@ function guard(B, wc, run = { input: 0, kids: 0 }, secret = false) {
   });
   wc.on('did-create-window', (win) => {
     win.setMenu(null);
-    guard(B, win.webContents, undefined, secret);
-    run.kids++; win.once('closed', () => run.kids--);
-    if (secret) B.windows.add(win);
+    guard(B, win.webContents, { input: 0, kids: 0, own: run.own }, secret); // what it opens in turn belongs to the same page
+    run.own.add(win); win.once('closed', () => run.own.delete(win));
     const name = () => win.setTitle(`${hostOf(win.webContents.getURL())} - ${win.webContents.getTitle()}`);
     win.on('page-title-updated', (e) => { e.preventDefault(); name(); });
     win.webContents.on('did-navigate', name);

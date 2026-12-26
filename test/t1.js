@@ -64,12 +64,16 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   const t = await bar.evaluate(() => { const r = document.querySelector('#ring .pgb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await bar.mouse.move(...t, { steps: 4 }); await wait(150); await bar.screenshot({ path: '/tmp/s7.png' }); await bar.mouse.up();
   ok('letting go opens that page', await until(() => main(({ B }) => B.page().url.includes('uni.'))));
   await bar.click('#puck'); await wait(300);
-  // closing the window keeps the pages
-  await main(({ B }) => B.window.win.close()); await wait(300);
-  ok('closing the window leaves the bar and the pages', await main(({ B, over }) => !B.window.visible && over.isVisible() && B.room().pages.length === 2));
+  // closing the window closes the room's pages, with a way back
+  await main(({ B }) => B.window.win.close());
+  ok('closing the window closes the pages of the room and leaves the bar', await until(() => main(({ B, over }) => !B.window.visible && over.isVisible() && B.room().pages.length === 0)));
+  ok('the other room keeps its page', await main(({ B }) => B.S.rooms.find((r) => r.id === 'uni').pages.length === 1));
+  await bar.click('.card >> text=Undo'); ok('Undo brings them back', await until(() => main(({ B }) => B.window.visible && B.room().pages.length === 2)));
   await bar.screenshot({ path: '/tmp/s8.png' });
   ok('no errors', !errors.length, errors);
-  await main(({ B }) => { B.store.flush(); }); await app.close();
+  // the setup asks every window to close at once: that is quitting, and the pages stay for next time
+  const gone = new Promise((r) => app.process().once('exit', r));
+  await main(({ B, over }) => { setTimeout(() => { B.window.win.close(); over.close(); }, 50); }); await gone;
   // second launch
   const two = await launch(data);
   ok('next launch: only the bar, pages remembered', await two.main(({ B }) => !B.window.win && B.room().pages.length === 2 && B.live.size === 0) && await two.bar.evaluate(() => document.querySelectorAll('.pgb img').length === 2));

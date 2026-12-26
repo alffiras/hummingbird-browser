@@ -66,10 +66,39 @@ server.listen(0, async () => {
   ok('a background worker stays while its site is open', await workers() === 1);
   await main((f) => { for (const x of [...f.B.room().pages]) f.B.close(x.id); });
   ok('and stops soon after the last page went', await until(async () => await workers() === 0, 4000));
-  await open('/last'); await main((f) => f.B.setAside()); await wait(200); await pass(6); await pass(6);
+  await open('/last'); await main((f) => f.B.window.hide()); await wait(200); await pass(6); await pass(6);
   ok('with only the bar on screen the window goes too', await main((f) => !f.B.window.win && f.B.live.size === 0) && !view('/last'));
   await main((f, i) => f.does.show(i), await id('/last'));
   ok('and both come back', !!(await until(() => view('/last'))) && await main((f) => f.B.window.visible));
+
+  // closing: nothing of a page stays behind
+  const left = () => app.evaluate(({ webContents, session, BrowserWindow }) => [webContents.getAllWebContents().length, BrowserWindow.getAllWindows().length, Object.keys(session.defaultSession.serviceWorkers.getAllRunning()).length].join());
+  const counts = () => main((f) => f.B.S.rooms.map((r) => r.pages.length).join()), enter = (r) => main((f, i) => f.does.enter(i), r), nothing = '1,1,0', card = () => L.bar.evaluate(() => document.querySelector('.card')?.textContent || '');
+  await main((f) => { for (const x of [...f.B.room().pages]) f.B.close(x.id); });
+  ok('after the last page only the bar is left, at once', await until(async () => await left() === nothing, 1000), await left());
+  const o = await open('/o'); await o.evaluate(() => scrollTo(0, 1e6)); await o.click('#pop'); await until(() => view('/child')); await open('/k');
+  await main((f, i) => f.B.close(i), await id('/o')); ok('a page takes the small windows it opened with it', await until(() => !view('/child'), 1000) && await awake('/k'));
+  await open('/s1'); await open('/s2'); await pass(20); ok('(some are asleep)', await main((f) => f.B.naps.kept.size) >= 1);
+  await open('/works'); await until(workers); const h = await open('/guard'); await h.click('#t'); await h.keyboard.type('x'); await enter('uni'); await open('/u1'); await open('/u2');
+  const was = await counts(), kept = await main((f) => JSON.stringify([f.B.S.pins, f.B.S.rooms.map((r) => [r.name, r.sites])]));
+  await main((f) => f.does.sweep());
+  ok('shaking closes the pages of every room', was === '5,2,0' && await counts() === '0,0,0', [was, await counts()]);
+  ok('and nothing of them is left, asleep or at work', await until(async () => await left() === nothing, 1000) && await main((f) => !f.B.live.size && !f.B.naps.kept.size && !f.B.window.win), await left());
+  ok('rooms, saved sites and pins stay', kept === await main((f) => JSON.stringify([f.B.S.pins, f.B.S.rooms.map((r) => [r.name, r.sites])])));
+  ok('it says how many', /^All 7 pages are closed/.test(await card()), await card());
+  await L.bar.click('.card >> text=Undo'); await until(() => view('/u2'));
+  ok('Undo brings every room back', await counts() === was && await main((f) => f.B.window.visible && f.B.S.cur === 'uni'));
+  ok('and only the page that is looked at runs', await main((f) => f.B.live.size) === 1);
+  await enter('home'); await until(() => view('/guard')); await main((f) => f.B.shut());
+  ok('the window\'s x closes this room and no other', await counts() === '0,2,0' && await main((f) => !f.B.window.visible && f.B.live.size) === 1, await counts());
+  ok('and says so', await until(async () => /^All 5 pages in Home are closed/.test(await card()), 1000), await card());
+  await main((f) => f.does.reopen()); ok('the shortcut opens the last one again', !!(await until(() => view('/guard'))));
+  await L.bar.evaluate(() => document.querySelector('.card')?.remove()); await main((f) => f.B.shut()); await wait(200); ok('one page closes without a word', await counts() === '0,2,0' && !(await card()));
+  await enter('private'); const has = (w) => w.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), w1 = await open('/works'); await until(() => app.evaluate(({ session }) => Object.keys(session.fromPartition('private').serviceWorkers.getAllRunning()).length)); ok('(it has one)', await has(w1) === 1); await main((f) => f.B.close(f.B.page().id)); await wait(300);
+  ok('in the private room a background worker goes with its last page', await has(await open('/v')) === 0); // the test holds on to these workers, so it can't watch them stop
+  await open('/v2'); await main((f) => f.does.sweep()); await enter('home'); await L.bar.click('.card >> text=Undo'); await wait(300);
+  ok('Undo doesn\'t bring back a private room that was left', await counts() === '0,2,0', await counts());
+  await main((f) => f.does.sweep()); ok('and at the end only the bar is left', await until(async () => await left() === nothing, 1000), await left());
   ok('no errors', !L.errors.length, L.errors);
   await app.close(); done();
 });

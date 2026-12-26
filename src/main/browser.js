@@ -36,7 +36,7 @@ class Browser extends EventEmitter {
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
     this.window = new PageWindow(this);
     this.naps = new Naps(this);
-    this.windows = new Set(); // sign-in windows opened from the private room
+    this.loads = new Set(); // downloads under way
     this.walk = null;
     this.quitting = false;
     this.hostOf = hostOf;
@@ -151,7 +151,7 @@ class Browser extends EventEmitter {
     r.pages.splice(k, 1);
     this.leave(r, id, k);
     const seen = this.window.visible;
-    if (r === this.room()) { if (seen) this.present(); else this.changed(); }
+    if (r === this.room() && (seen || !r.panes.length)) this.present();
     this.end(id);
     this.changed();
   }
@@ -163,17 +163,21 @@ class Browser extends EventEmitter {
     if (seen) this.arrange(r, other ?? r.pages[Math.max(0, k - 1)]?.id);
   }
 
-  /** Stop a page's view for good. */
+  /** Stop a page for good, with all it was running: the small windows it opened, its site's background worker, and the window
+      behind it when it was the last one. */
   end(id) {
     this.naps.take(id);
     const run = this.live.get(id);
     this.live.delete(id);
+    this.emit('page-gone', id);
+    setImmediate(() => this.window.drop());
     if (!run) return;
     if (this.window.full === id) this.fullScreen(id, false);
     this.window.layout();
     this.window.win?.contentView.removeChildView(run.view);
+    for (const w of run.own) w.destroy();
+    run.wc.once('destroyed', () => this.naps.sweep().catch(() => {}));
     if (!run.wc.isDestroyed()) run.wc.close();
-    this.emit('page-gone', id);
   }
 
   closeOthers(id) { const at = this.find(id); if (at) { for (const q of [...at.r.pages]) if (q.id !== id) this.close(q.id); this.show(id); } }
@@ -252,19 +256,18 @@ class Browser extends EventEmitter {
     this.changed();
   }
 
-  /** The window's own close button: pages stay in the bar, and anything playing is paused. */
-  setAside() {
-    for (const { wc } of this.live.values()) if (wc.isCurrentlyAudible()) wc.executeJavaScript("document.querySelectorAll('video,audio').forEach((m)=>m.pause())").catch(() => {});
-    if (this.window.full) this.fullScreen(this.window.full, false);
-    this.snapHidden(true);
-    this.window.hide();
-    this.changed();
+  /** The window's own close button: every page of the room closes. Minimising is what keeps them. */
+  shut() {
+    const r = this.room(), t = Date.now(), closed = [...r.closed, ...r.pages.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15), s = this.sweep([r]);
+    if (!s) return;
+    r.closed = closed;
+    if (s.n > 1) this.emit('shut', s, r.name); // one page closes like any other, without a word
   }
 
   /** Keep a small picture of pages about to leave the screen, for the previews. */
-  snapHidden(all) {
+  snapHidden() {
     if (!this.window.visible) return;
-    for (const id of this.window.shown) if (all || !this.room().panes.includes(id)) this.live.get(id)?.snap();
+    for (const id of this.window.shown) if (!this.room().panes.includes(id)) this.live.get(id)?.snap();
   }
 
   /* ---------- rooms ---------- */
@@ -322,16 +325,15 @@ class Browser extends EventEmitter {
     this.changed();
   }
 
-  /** Close everything in the room, and hand back a way to undo it. */
-  sweep() {
-    const r = this.room(), was = { pages: r.pages, panes: r.panes, split: r.split, focus: r.focus, closed: r.closed }, seen = this.window.visible;
-    if (!r.pages.length) return null;
-    this.emptyRoom(r.id);
-    return { n: was.pages.length, undo: () => {
-      if (!this.S.rooms.includes(r)) return;
-      const since = r.pages;
-      Object.assign(r, was, { pages: [...was.pages, ...since] });
-      if (r === this.room() && (seen || this.window.visible)) this.present(); else this.changed();
+  /** Close every page of these rooms, and hand back a way to undo it. Only their addresses are kept for that; nothing goes on running. */
+  sweep(rooms = this.S.rooms) {
+    const seen = this.window.visible, full = rooms.filter((r) => r.pages.length).map((r) => [r, { pages: r.pages, panes: r.panes, split: r.split, focus: r.focus, closed: r.closed }]);
+    if (!full.length) return null;
+    for (const [r] of full) this.emptyRoom(r.id);
+    return { n: full.reduce((n, [, was]) => n + was.pages.length, 0), undo: () => {
+      const back = full.filter(([r]) => this.S.rooms.includes(r) && (!r.secret || r === this.room())); // a private room that was left stays forgotten
+      for (const [r, was] of back) Object.assign(r, was, { pages: [...was.pages, ...r.pages] });
+      if (back.some(([r]) => r === this.room()) && (seen || this.window.visible)) this.present(); else this.changed();
     } };
   }
 

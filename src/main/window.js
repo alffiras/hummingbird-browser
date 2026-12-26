@@ -8,8 +8,8 @@ const ROUND = 16; // the corners of a page; Windows itself would only give the w
 const BAR = 84; // room left beside the window for the bar, the first time it opens
 
 /**
- * The window that pages live in. It only exists on screen while there is a page to show;
- * closing it leaves the bar on its own and the pages waiting in it.
+ * The window that pages live in. It only exists while there is a page to show;
+ * closing it closes the pages of the room, minimising it leaves them waiting in the bar.
  */
 class PageWindow {
   constructor(browser) {
@@ -41,7 +41,9 @@ class PageWindow {
     for (const e of ['resize', 'move', 'restore', 'minimize', 'show', 'hide']) win.on(e, moved);
     win.on('moved', () => this.dropped());
     win.on('focus', () => { this.browser.emit('window-focus'); this.focusPage(); });
-    win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); this.browser.setAside(); } });
+    /* The setup and Task Manager close every window of the browser at once. That is quitting, and the pages are kept for the
+       next start, so it waits a moment to see if the bar was closed too. */
+    win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(); }, 150); } });
     const tones = setInterval(() => { if (this.visible) this.lookAll(); }, 1500);
     win.on('closed', () => { clearInterval(tones); this.win = null; });
     win.on('app-command', (e, cmd) => { // the side buttons of a mouse
@@ -83,9 +85,9 @@ class PageWindow {
     if (focus) { this.win.focus(); this.focusPage(); }
   }
 
-  /** Nothing is open any more: the window itself goes too, and is made again when it is needed. */
+  /** No page is running any more: the window itself goes too, and is made again when it is needed. Minimised it stays for pages that sleep. */
   drop() {
-    if (!this.win || this.visible || this.win.isMinimized()) return;
+    if (!this.win || this.visible || this.browser.live.size || (this.win.isMinimized() && this.browser.room().panes.length)) return;
     clearTimeout(this.clearing);
     this.win.destroy();
   }
@@ -94,7 +96,6 @@ class PageWindow {
     if (!this.win?.isVisible()) return;
     const mine = this.win.isFocused();
     this.win.hide();
-    this.left = Date.now();
     if (mine) this.browser.emit('alone'); // or Windows would hand the keyboard to whichever app is behind
   }
 

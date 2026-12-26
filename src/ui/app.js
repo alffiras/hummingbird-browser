@@ -789,7 +789,7 @@ track.addEventListener('pointerdown', (e) => {
 });
 
 /* the round handle: click to shrink, drag to move, hold when shrunk for the ring */
-/* Shaking the circle lets go of every page. Four quick turns back and forth, each a good hand's width, never happen by accident. */
+/* Shaking the circle lets go of every page in every room. Four quick turns back and forth, each a good hand's width, never happen by accident. */
 const shaker = (x, y) => { const turns = []; let ax = [x, 0], ay = [y, 0]; return (X_, Y, t) => {
   for (const [a, v] of [[ax, X_], [ay, Y]]) {
     const way = Math.sign(v - a[0]);
@@ -799,8 +799,8 @@ const shaker = (x, y) => { const turns = []; let ax = [x, 0], ay = [y, 0]; retur
   return turns.length >= 4;
 }; };
 function spill(x, y) {
-  const L = pages();
-  if (!L.length) return say('No pages are open here');
+  const L = S.rooms.flatMap((r) => r.pages);
+  if (!L.length) return say('No pages are open');
   if (!matchMedia('(prefers-reduced-motion:reduce)').matches) L.slice(0, 24).forEach((p, i) => {
     const e = document.createElement('div'), dx = (Math.random() - 0.5) * 420, up = 60 + Math.random() * 130, down = app.clientHeight - y + 80, turn = (Math.random() - 0.5) * 540;
     e.className = 'fall'; e.innerHTML = sheet(p); e.style.left = `${x}px`; e.style.top = `${y}px`;

@@ -25,6 +25,13 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await main(({ B }) => B.put(B.page().id, 2)); await wait(500); const a = await app.windows().find((w) => w.url() === await0(u('uni'))).locator('#a').boundingBox(); const w = await main(({ B }) => B.window.win.getContentBounds());
   x('mousemove', Math.round(w.x + a.x + 20), Math.round(w.y + 28 + a.y + 8)); x('mousedown', 1); await wait(100); const z = await box('.pz'); for (let i = 1; i <= 12; i++) { x('mousemove', Math.round(w.x + a.x + 20 + (z[0] - w.x - a.x - 20) * i / 12), Math.round(w.y + 36 + a.y + (z[1] - w.y - 36 - a.y) * i / 12)); await wait(60); } await wait(300); shot('/tmp/d8.png'); x('mouseup', 1); await wait(500);
   ok('a link dragged from a page onto the pins is pinned', await main(({ B }) => B.S.pins.some((p) => /two/.test(p.url))));
+  // minimised pages wait; the x in the corner closes them all
+  const open = () => main(({ B }) => B.room().pages.length), n = await open(), press = async (what) => { const b = await app.windows().find((v) => v.url().endsWith('shell/index.html')).locator(`.own [data-do=${what}]`).boundingBox(), o = await main(({ B }) => B.window.win.getContentBounds()); x('mousemove', Math.round(o.x + b.x + b.width / 2), Math.round(o.y + b.y + b.height / 2)); await wait(200); x('click', 1); await wait(500); };
+  await press('small'); ok('minimising keeps the pages', n > 1 && await open() === n && await main(({ B }) => B.window.win.isMinimized() && B.live.size > 0));
+  await main(({ B }) => B.show(B.page().id)); await wait(600); await press('shut'); shot('/tmp/d9.png');
+  ok('the x closes them, and the window with them', await open() === 0 && await main(({ B }) => !B.live.size && !B.window.win));
+  x('mousemove', ...(await box('.card button'))); await wait(200); x('click', 1); ok('Undo brings them back', await until(async () => await open() === n && main(({ B }) => B.window.visible))); await wait(500);
+  await press('small'); await main(({ B }) => { for (const p of [...B.room().pages]) B.close(p.id); }); ok('closed while minimised, no empty window stays in the taskbar', await until(() => main(({ B }) => !B.window.win), 1000));
   ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });
 function await0(v) { return v; }

@@ -63,7 +63,7 @@ class Update {
 
   /** Nobody is here, and nothing playing, downloading or half written would be lost. */
   free() {
-    if (powerMonitor.getSystemIdleTime() < AWAY || this.B.loads) return false;
+    if (powerMonitor.getSystemIdleTime() < AWAY || this.B.loads.size) return false;
     return ![...this.B.live.values()].some((r) => r.wrote || r.wc.isDestroyed() || r.wc.isCurrentlyAudible() || r.wc.isBeingCaptured());
   }
 

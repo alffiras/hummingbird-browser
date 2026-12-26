@@ -1,12 +1,12 @@
 'use strict';
 /* A page that is out of sight for a while is put to sleep: its process ends and its memory goes back to the PC. Where it was,
    its history, what was filled in and how far a video had played are kept, and it comes back like that when it is shown. */
+const { session } = require('electron');
 const { isWeb, hostOf } = require('./address');
 
 /* Parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
 const AWAY = 0.4; // the same page when the whole window is minimised or put away
 const OTHERS = 0.3;
-const CLOSED = 60000; // the empty window behind the bar
 
 class Naps {
   constructor(B) {
@@ -20,14 +20,21 @@ class Naps {
   }
 
   /** A site's background worker lives on after its last page and holds the whole process, 220 MB for YouTube. It is stopped
-      shortly after; the browser starts it again whenever the site needs it, for a message too. */
+      as soon as the page is closed, and once more shortly after, in case the page woke it with its last words; the browser
+      starts it again whenever the site needs it, for a message too. */
   gone() { this.stale = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.sweep().catch(() => {}), 1500); }
 
   async sweep() {
-    const { B, bar } = this, open = [...B.live.values()].map((r) => r.wc).concat([...B.windows].map((w) => w.webContents)).filter((wc) => !wc.isDestroyed());
-    if (!bar || bar.isDestroyed() || bar.debugger.isAttached() || B.loads || open.some((wc) => wc.isLoading())) return; // a worker may be at work for these; the next round tries again
+    const { B, bar } = this, open = [...B.live.values()].flatMap((r) => [r.wc, ...[...r.own].map((w) => w.webContents)]).filter((wc) => !wc.isDestroyed());
+    if (!bar || bar.isDestroyed() || bar.debugger.isAttached() || open.some((wc) => wc.isLoading())) return; // a worker may be at work for these; it tries again once they are there
     this.stale = false;
-    const used = new Set(open.flatMap((wc) => wc.mainFrame.framesInSubtree.map((f) => f.origin))), idle = Object.entries(bar.session.serviceWorkers.getAllRunning()).filter(([, w]) => !used.has(new URL(w.scriptUrl).origin));
+    const loads = [...B.loads].flatMap((x) => x.getURLChain()).map((u) => new URL(u).origin); // a worker can also be what hands over a download
+    const unused = (ses) => {
+      const used = new Set([...open.filter((wc) => wc.session === ses).flatMap((wc) => wc.mainFrame.framesInSubtree.map((f) => f.origin)), ...loads]);
+      return Object.entries(ses.serviceWorkers.getAllRunning()).map(([id, w]) => [id, new URL(w.scriptUrl).origin]).filter(([, origin]) => !used.has(origin));
+    };
+    const hidden = session.fromPartition('private'), idle = unused(bar.session);
+    for (const [, origin] of unused(hidden)) hidden.clearStorageData({ origin, storages: ['serviceworkers'] }).catch(() => {}); // the bar can't reach these to stop them; the site sets its worker up again on the next visit
     if (!idle.length) return;
     bar.debugger.attach();
     try {
@@ -42,7 +49,7 @@ class Naps {
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
     const last = B.S.nap * 60000; // 0 is never
     if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.window.visible ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
-    if (!B.live.size && !B.window.visible && now - (B.window.left || now) >= CLOSED) B.window.drop();
+    B.window.drop();
   }
 
   /** The person wants this site awake always. */
@@ -58,7 +65,7 @@ class Naps {
     if (run.loading) return 'It is still loading';
     if (wc.isCurrentlyAudible()) return 'Something is playing in it';
     if (this.shared(wc)) return 'It is being recorded or shared';
-    if (!isWeb(url) || run.posted || run.kids > 0 || wc.isDevToolsOpened() || (wc.opener && !wc.opener.isDestroyed?.())) return 'It is in the middle of something';
+    if (!isWeb(url) || run.posted || run.kids > 0 || run.own.size || wc.isDevToolsOpened() || (wc.opener && !wc.opener.isDestroyed?.())) return 'It is in the middle of something';
     if (asked) return '';
     const { origin } = new URL(url), may = this.B.secret(this.B.idOf(wc)) ? {} : this.B.S.allowed;
     return ['notifications', 'camera', 'microphone'].some((w) => may[`${origin} ${w}`]) ? 'It may be waiting for a message' : ''; // it may be waiting for a message, or be in a call

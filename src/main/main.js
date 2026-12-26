@@ -112,6 +112,9 @@ function start() {
   const ask = (text, buttons) => new Promise((done) => { const id = ++card; cards.set(id, (i) => done({ yes: i === 0, dismissed: i < 0 })); send('card', { id, text, buttons, stay: true }); });
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
+  const closed = (s, where = '') => toast(`${s.n === 1 ? 'The page' : s.n === 2 ? 'Both pages' : `All ${s.n} pages`}${where} ${s.n === 1 ? 'is' : 'are'} closed`, ['Undo', s.undo]);
+  B.on('shut', (s, name) => closed(s, ` in ${name}`));
+
   const update = new Update(B, { toast });
   const icons = new Icons(B, send);
   const tools = new Tools(B), suggest = new Suggest(B, icons);
@@ -127,8 +130,6 @@ function start() {
   const secretRules = () => { wipeRules = setRules(B, { ask, toast, ses: hidden, secret: true }); };
   secretRules();
   B.on('forget', async (some) => {
-    for (const w of B.windows) if (!w.isDestroyed()) w.destroy();
-    B.windows.clear();
     wipeRules(); shield.shut.clear();
     if (some) send('say', 'The private room forgot everything');
     await new Promise((r) => setTimeout(r, 200)); // the pages are gone by then and write nothing more
@@ -179,7 +180,7 @@ function start() {
     if (what === 'swap') return B.swap();
     if (what === 'small') return W.win.minimize();
     if (what === 'large') return W.toggleMax();
-    if (what === 'shut') return W.win.close();
+    if (what === 'shut') return B.shut();
     if (!W.shown.includes(id)) return;
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
     if (what === 'close') B.close(id);
@@ -199,7 +200,7 @@ function start() {
     quiet: (url) => B.open(url, { quiet: true }),
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
     swap: () => B.swap(),
-    sweep: () => { const s = B.sweep(); if (s) toast(`${s.n === 1 ? 'The page is' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]); },
+    sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
     back: () => B.history(-1), forward: () => B.history(1), reload: () => B.reload(), 'reload-hard': () => B.reload(true),
     flick: (back) => B.flick(back), settle: () => B.settle(),

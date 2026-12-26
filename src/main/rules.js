@@ -64,9 +64,9 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
     try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = app.getPath('downloads'); } // a drive that is not there today
     let file = freeName(dir, item.getFilename() || 'download'), name = path.basename(file);
     if (B.S.ask) item.setSaveDialogOptions({ title: 'Save', defaultPath: file }); else { item.setSavePath(file); toast(`Downloading ${name}`); }
-    B.loads = (B.loads || 0) + 1;
+    B.loads.add(item);
     item.once('done', (_, state) => {
-      B.loads--;
+      B.loads.delete(item);
       if (item.getSavePath()) { file = item.getSavePath(); name = path.basename(file); }
       if (state === 'completed') toast(`${name} is in ${path.basename(path.dirname(file)) || 'your folder'}`, ['Show it', () => shell.showItemInFolder(file)]);
       else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);
