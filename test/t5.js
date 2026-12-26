@@ -35,7 +35,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   ok('the switch turns a tool on', await main(({ B }) => B.S.night) && (await bar.getAttribute('#ctx [data-row=night]', 'aria-checked')) === 'true' && await bar.evaluate(() => !document.querySelector('.sw') && /On/.test(document.querySelector('#ctx .tr.lit').textContent))); ok('without pinning it', await main(({ B }) => !B.S.tools.includes('night')));
   await bar.click('#ctx [data-row=night]'); await wait(150); ok('and off', await main(({ B }) => !B.S.night));
   await bar.click('#ctx [data-row=note]+.pb'); await wait(150); ok('the pin takes a tool off the bar', await main(({ B }) => !B.S.tools.includes('note'))); await bar.click('#ctx [data-row=note]+.pb'); await wait(150);
-  await bar.click('#ctx [data-row=note]'); await wait(300); ok('switching on a panel opens it', await shut('#ctx') && !!(await bar.$('#panel textarea'))); await bar.screenshot({ path: '/tmp/k-note.png' }); await bar.keyboard.press('Escape'); await wait(300);
+  await bar.click('#ctx [data-row=note]'); await wait(300); ok('switching on a panel opens it', await shut('#ctx') && await until(() => bar.$('#notes'), 4000)); await bar.screenshot({ path: '/tmp/k-note.png' }); await bar.keyboard.press('Escape'); await wait(300);
 
   // 11: order of tools
   const order = () => main(({ B }) => B.S.tools.join()); const o1 = await order(), T = await bar.$$('.tl [data-t]'), a = await T[0].boundingBox(), z = await T.at(-1).boundingBox();

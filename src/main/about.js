@@ -1,0 +1,102 @@
+'use strict';
+/* What Notes asks of a page. Each of these runs in the page, in a world of its own. */
+
+/** What a page is: its name, picture and kind as it tells them itself, and its text when it has an article. */
+function about(withText) {
+  const meta = (...n) => { for (const k of n) { const e = document.querySelector(`meta[property="${k}"],meta[name="${k}"]`); if (e?.content?.trim()) return e.content.trim(); } return ''; };
+  const ld = [], name = (v) => (Array.isArray(v) ? v.map(name).filter(Boolean).slice(0, 3).join(', ') : typeof v === 'string' ? v : v?.name || '');
+  const flat = (o, deep = 0) => { if (Array.isArray(o)) o.forEach((x) => flat(x, deep)); else if (o && typeof o === 'object' && deep < 3) { ld.push(o); flat(o['@graph'], deep + 1); flat(o.mainEntity, deep + 1); } };
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) try { flat(JSON.parse(s.textContent)); } catch {}
+  const is = (...t) => ld.find((o) => [].concat(o['@type'] || []).some((x) => t.includes(x))), front = location.pathname === '/' && !location.search;
+  const og = meta('og:type'), film = /^(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|vimeo\.com\/\d|dailymotion\.com\/video|ted\.com\/talks)/.test(location.host + location.pathname) || /^video/.test(og);
+  const recipe = is('Recipe'), thing = is('Product', 'ProductGroup') || /product/.test(og), book = is('Book') || /^books?\b/.test(og), video = is('VideoObject');
+  const kind = film ? 'video' : recipe ? 'recipe' : thing ? 'thing' : book ? 'book' : 'page', main = { video, recipe, thing, book }[kind];
+  const pick = (v) => (Array.isArray(v) ? pick(v[0]) : typeof v === 'string' ? v : v?.url || v?.contentUrl || '');
+  let image = meta('og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src') || pick(main?.image || main?.thumbnailUrl);
+  const offer = [].concat(thing?.offers || [])[0], cost = offer?.price ?? offer?.lowPrice ?? (kind === 'thing' ? meta('product:price:amount', 'og:price:amount') : ''), coin = offer?.priceCurrency || meta('product:price:currency', 'og:price:currency');
+  let price = '';
+  if (kind === 'thing' && cost) try { price = coin ? new Intl.NumberFormat(undefined, { style: 'currency', currency: coin }).format(cost) : String(cost); } catch { price = String(cost); }
+  const long = (iso) => { const m = /^P(?:\d+D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso || ''); return m ? (+m[1] || 0) * 60 + (+m[2] || 0) + (+m[3] >= 30 ? 1 : 0) : 0; };
+  let text = '', min = 0;
+  if (withText && kind !== 'video' && !front) {
+    const art = new Readability(document.cloneNode(true), { charThreshold: 300 }).parse(); // eslint-disable-line no-undef
+    if (art?.content && art.length > 300) {
+      const d = new DOMParser().parseFromString(art.content, 'text/html');
+      text = [...d.querySelectorAll('p,li,h2,h3,h4,blockquote,pre')].filter((e) => !e.parentElement.closest('li,blockquote,pre')).map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n').slice(0, 20000);
+      image ||= d.querySelector('img[src]')?.src || '';
+    }
+  }
+  if (kind === 'video') min = long(video?.duration) || Math.round((document.querySelector('video')?.duration || 0) / 60);
+  if (kind === 'recipe') { min = long(recipe.totalTime) || long(recipe.cookTime); const l = [].concat(recipe.recipeIngredient || []).filter((x) => typeof x === 'string'); if (withText && l.length) text = `${l.join('\n')}\n\n${text}`.slice(0, 20000); }
+  if (kind === 'page' && text) min = Math.max(1, Math.round(text.split(/\s+/).length / 220));
+  if (!image) { const big = [...document.images].filter((i) => i.naturalWidth >= 300 && i.naturalHeight >= 180 && i.getBoundingClientRect().width > 200)[0]; image = big?.currentSrc || ''; }
+  try { image = image && new URL(image, document.baseURI).href; } catch { image = ''; }
+  const tags = meta('article:tag', 'keywords').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 3);
+  return { kind, image, title: meta('og:title') || document.title, text, by: name(main?.author) || (kind === 'video' ? meta('author') : ''), price: String(price), min: min && min < 1440 ? (kind === 'page' ? `${min} min read` : `${min} min`) : '', tags };
+}
+
+/** Where the selected words are, or the picture with this address: in the page (`box`), and as seen now (`see`). */
+function chosen(src) {
+  const i = src && [...document.images].filter((e) => e.currentSrc === src || e.src === src).map((e) => [e, e.getBoundingClientRect()]).find(([, r]) => r.width > 4 && r.bottom > 0 && r.top < innerHeight), g = getSelection(), r = src ? i?.[1] : g?.rangeCount ? g.getRangeAt(0).getBoundingClientRect() : null;
+  if (!r || r.width < 1) return null;
+  const x = Math.max(0, r.left), y = Math.max(0, r.top);
+  return { alt: i ? (i[0].alt || i[0].title || i[0].closest('figure')?.querySelector('figcaption')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '', y: Math.max(0, Math.round(r.top + scrollY - 80)), see: [x, y, Math.min(innerWidth, r.right) - x, Math.min(innerHeight, r.bottom) - y], box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, W: document.documentElement.clientWidth } };
+}
+
+async function fetched(src) { const b = new Uint8Array(await (await fetch(src)).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); }
+
+/** Goes to the place a card was taken from and lights it up. The words in it are looked for first, because a page is laid out anew
+    every time: another width, a new banner. Without any, the place is the one it had. */
+function spot({ y = 0, box, hold, src }) {
+  const root = document.documentElement, t0 = performance.now(), flat = (s) => s.toLowerCase().replace(/\s+/g, ''), want = flat(hold?.t || '');
+  const near = box && Math.abs(root.clientWidth - box.W) <= box.W * 0.03; // the same width, so most likely the same place
+  /* the words as one long text without gaps, and for each letter where it is */
+  const look = () => {
+    const w = document.createTreeWalker(document.body || root, NodeFilter.SHOW_TEXT, (n) => (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.parentNode.nodeName) ? 2 : 1)), at = [];
+    let all = '', n;
+    while ((n = w.nextNode()) && all.length < 1.5e6) { const s = flat(n.data); if (s) { at.push([all.length, n]); all += s; } }
+    const letter = (i) => { let a = 0, b = at.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (at[m][0] <= i) a = m; else b = m - 1; } const [from, node] = at[a]; let k = i - from; for (let j = 0; j < node.data.length; j++) if (!/\s/.test(node.data[j]) && k-- === 0) return [node, j]; return [node, 0]; };
+    let best = null, far = Infinity;
+    for (let i = all.indexOf(want), c = 0; i >= 0 && c < 200; i = all.indexOf(want, i + 1), c++) {
+      const g = document.createRange(), a = letter(i), b = letter(i + want.length - 1);
+      g.setStart(...a); g.setEnd(b[0], b[1] + 1);
+      const r = g.getBoundingClientRect(), d = Math.abs(r.top + scrollY - (box ? box.y + hold.dy : 0));
+      if (r.width && a[0].parentElement.checkVisibility() && d < far) { far = d; best = g; }
+    }
+    return best;
+  };
+  const find = () => {
+    const i = src && [...document.images].filter((e) => e.currentSrc === src || e.src === src).sort((a, b) => b.clientWidth - a.clientWidth)[0];
+    if (i?.clientWidth > 4) return { e: i, rect: () => i.getBoundingClientRect() };
+    const g = want.length > 2 && look();
+    if (!g) return null;
+    const own = !hold.dx && !hold.dy;
+    return { e: g.startContainer.parentElement, rect: () => { const r = g.getBoundingClientRect(); return own || !box ? r : { left: r.left - hold.dx, top: r.top - hold.dy, width: Math.min(box.w, root.clientWidth), height: box.h }; } };
+  };
+  scrollTo({ top: Math.max(0, box ? box.y - Math.max(40, (innerHeight - box.h) / 2) : y), behavior: 'instant' });
+  const show = (o) => {
+    o.e?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (o.e) { const r = o.rect(), off = r.top - Math.max(20, (innerHeight - r.height) / 2); if (Math.abs(off) > 4 && r.height < innerHeight) scrollBy({ top: off, behavior: 'instant' }); }
+    document.getElementById('hummingbird-spot')?.remove();
+    const host = document.createElement('div'), s = document.createElement('div'), start = performance.now(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    host.id = 'hummingbird-spot'; host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden';
+    s.style.cssText = 'position:absolute;border-radius:6px;box-shadow:0 0 0 4px #ffcf4d,0 0 0 6px #1c1613,0 0 0 9999px rgb(0 0 0/.45);opacity:0';
+    host.attachShadow({ mode: 'closed' }).append(s);
+    root.append(host);
+    s.animate([{ opacity: 0, scale: calm ? 1 : 1.12 }, { opacity: 1, scale: 1, offset: 0.14 }, { opacity: 1, scale: 1, offset: 0.72 }, { opacity: 0, scale: 1 }], { duration: 2600, easing: 'ease-out' });
+    const go = () => {
+      if (performance.now() - start > 2600 || !host.isConnected) return host.remove();
+      const r = o.rect(), m = 4;
+      Object.assign(s.style, { left: `${r.left - m}px`, top: `${r.top - m}px`, width: `${r.width + 2 * m}px`, height: `${r.height + 2 * m}px` });
+      requestAnimationFrame(go);
+    };
+    go();
+    setTimeout(() => host.remove(), 3200); // a page out of sight draws nothing
+  };
+  const plain = () => { if (near) show({ rect: () => ({ left: box.x - scrollX, top: box.y - scrollY, width: box.w, height: box.h }) }); };
+  if (!want && !src) return void setTimeout(plain, 300);
+  const go = () => { const o = find(); if (o) setTimeout(() => show(find() || o), document.readyState === 'complete' ? 60 : 400); else if (performance.now() - t0 < 4500) setTimeout(go, 300); else plain(); };
+  go();
+}
+
+module.exports = { about, chosen, fetched, spot };

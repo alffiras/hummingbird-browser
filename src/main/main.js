@@ -8,6 +8,7 @@ const { Browser, FRESH } = require('./browser');
 const { Icons } = require('./icons');
 const { Tools } = require('./tools');
 const { Clips } = require('./clips');
+const { Notes } = require('./notes');
 const { Suggest } = require('./suggest');
 const { setRules } = require('./rules');
 const { Settings } = require('./settings');
@@ -105,7 +106,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -123,7 +124,7 @@ function start() {
 
   const update = new Update(B, { toast });
   const icons = new Icons(B, send);
-  const tools = new Tools(B), clips = new Clips(B), suggest = new Suggest(B, icons);
+  const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
   B.naps.bar = over.webContents;
   setRules(B, { ask, toast, bar: over.webContents });
@@ -159,7 +160,7 @@ function start() {
     const z = f.run.wc.getZoomFactor();
     send('select', { text: d.text.slice(0, 5000), x: o.x + num(d.x) * z, y: o.y + num(d.y) * z, w: num(d.w) * z, h: num(d.h) * z });
   });
-  ipcMain.on('page:drag', (e, d) => { if (from(e) && isWeb(d?.url)) send('link-drag', { url: String(d.url), name: String(d.name || '').slice(0, 60) }); });
+  ipcMain.on('page:drag', (e, d) => { const f = from(e), url = isWeb(d?.url) ? String(d.url) : '', image = typeof d?.image === 'string' && /^(https?|data|blob):/.test(d.image) ? d.image : ''; if (f && (url || image)) send('link-drag', { url, name: String(d.name || '').slice(0, 60), image, id: f.id }); });
   ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
   ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
   ipcMain.on('page:icons', (e, list) => {
@@ -243,7 +244,6 @@ function start() {
       if (['left', 'right', 'top', 'bottom'].includes(e)) S.dock = { ...S.dock, e, p: Math.max(0, Math.min(1, num(p))) };
       B.changed();
     },
-    note: (host, text) => { if (String(text).trim()) S.notes[host] = String(text).slice(0, 50000); else delete S.notes[host]; B.save(); },
     find: (text, next) => { if (text) wc()?.findInPage(String(text), { findNext: !next }); }, findStop: () => wc()?.stopFindInPage('clearSelection'),
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
@@ -271,6 +271,7 @@ function start() {
     if (e.sender !== over.webContents) throw new Error('Not allowed');
     if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
+    if (Object.hasOwn(notes.does, name)) return notes.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
     return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
@@ -308,9 +309,19 @@ function start() {
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
   if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); });
+  app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, does, settings, tray, shield, update, moving }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving }; // for the tests
+}
+
+/** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */
+async function redrawn(src) {
+  const i = new Image();
+  i.src = src;
+  await i.decode();
+  const W = i.naturalWidth || 800, H = i.naturalHeight || 600, k = Math.min(1, 1200 / W), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(W * k)), height: Math.max(1, Math.round(H * k)) }), g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height);
+  return { jpg: c.toDataURL('image/jpeg', 0.85), w: W, h: H };
 }
 
 /** The nearest edge to a point, and how far along it. */

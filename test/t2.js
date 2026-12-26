@@ -15,9 +15,8 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   await wait(500); const at = await (await bar.$('#bar')).boundingBox(), r = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y + 34]; });
   ok('next to the words', Math.abs(at.y - (r[1] + 180)) < 160, [at, r]);
   await bar.screenshot({ path: '/tmp/s1.png' }); await bar.click('[data-sel=note]'); await wait(200);
-  ok('adds to notes', (await bar.inputValue('#notein')) === '“University”' && await main(({ B }) => Object.keys(B.S.notes).length === 1)); await bar.keyboard.type(' hello');
-  await uni.click('#p'); ok('clicking the page closes the panel', await until(async () => !(await bar.$('#notein'))));
-  ok('note kept', await main(({ B }) => Object.values(B.S.notes)[0] === '“University” hello'));
+  ok('adds to notes', await until(() => main(({ B, notes }) => notes.data.cards.length === 1 && notes.data.cards[0].x === 'University' && Object.keys(B.S.noted).length === 1)) && await until(() => bar.$('#kept')));
+  await bar.click('#track [data-t=note]'); await bar.locator('#notes #col .card').waitFor(); await uni.click('#p'); ok('clicking the page closes the notes', await until(async () => !(await bar.$('#notes'))));
   // find
   const key = (keyCode, modifiers = []) => main(({ B }, [k, m]) => { const w = B.live.get(B.page().id).wc; for (const type of ['keyDown', 'keyUp']) w.sendInputEvent({ type, keyCode: k, modifiers: m }); }, [keyCode, modifiers]);
   await key('f', ['control']); await bar.waitForSelector('#findin'); await bar.fill('#findin', 'University'); ok('find counts', await until(async () => /1 of 2/.test(await text('#fcount'))), await text('#fcount')); await bar.keyboard.press('Enter'); ok('find next', await until(async () => /2 of 2/.test(await text('#fcount')))); await bar.keyboard.press('Escape');

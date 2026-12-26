@@ -21,18 +21,7 @@ class Tools {
   /* colours */
   async palette() {
     const img = await this.run()?.wc.capturePage().catch(() => null);
-    if (!img || img.isEmpty()) return [];
-    const b = img.resize({ width: 72, height: 48, quality: 'good' }).toBitmap(), seen = new Map();
-    for (let i = 0; i < b.length; i += 4) {
-      const c = [b[i + 2], b[i + 1], b[i]], k = c.map((v) => v >> 5).join();
-      const o = seen.get(k) || { n: 0, sum: [0, 0, 0] };
-      o.n++; c.forEach((v, j) => { o.sum[j] += v; });
-      seen.set(k, o);
-    }
-    const all = [...seen.values()].map(({ n, sum }) => { const c = sum.map((v) => v / n); return { c, w: Math.sqrt(n) * (1 + (Math.max(...c) - Math.min(...c)) / 60) }; }).sort((x, y) => y.w - x.w);
-    const out = [];
-    for (const { c } of all) if (out.length < 6 && out.every((o) => Math.hypot(...o.map((v, j) => v - c[j])) > 42)) out.push(c);
-    return out.map(toHex);
+    return !img || img.isEmpty() ? [] : colours(img, 6);
   }
 
   async pick(id, x, y) {
@@ -119,6 +108,21 @@ function reader(night) {
   return true;
 }
 
+/** The colours a picture is made of, the ones that stand out first. */
+function colours(img, most) {
+  const b = img.resize({ width: 72, height: 48, quality: 'good' }).toBitmap(), seen = new Map();
+  for (let i = 0; i < b.length; i += 4) {
+    const c = [b[i + 2], b[i + 1], b[i]], k = c.map((v) => v >> 5).join();
+    const o = seen.get(k) || { n: 0, sum: [0, 0, 0] };
+    o.n++; c.forEach((v, j) => { o.sum[j] += v; });
+    seen.set(k, o);
+  }
+  const all = [...seen.values()].map(({ n, sum }) => { const c = sum.map((v) => v / n); return { c, w: Math.sqrt(n) * (1 + (Math.max(...c) - Math.min(...c)) / 60) }; }).sort((x, y) => y.w - x.w);
+  const out = [];
+  for (const { c } of all) if (out.length < most && out.every((o) => Math.hypot(...o.map((v, j) => v - c[j])) > 42)) out.push(c);
+  return out.map(toHex);
+}
+
 const toHex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 
-module.exports = { Tools };
+module.exports = { Tools, colours, ARTICLE: READABILITY };

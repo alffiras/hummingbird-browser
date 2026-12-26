@@ -1,0 +1,528 @@
+'use strict';
+/* Notes. First a column beside the bar: a blank sheet and what was kept from the site on screen. From there Everything opens, over the
+   whole screen: rooms and collections on the left, a line to search and filter with, and all the cards. It is drawn in a tree of its own
+   (a shadow root), so its styles and the bar's leave each other alone, and it is taken away when it closes.
+   The main process has the cards (src/main/notes.js); what is changed here is changed in both places. `D` is what it needs of the bar (app.js). */
+window.Notes = {
+  /** A tree of its own, with the styles in it. */
+  async root(D, id, html) {
+    const host = Object.assign(document.createElement('div'), { id, tabIndex: -1 }), root = host.attachShadow({ mode: 'open' }), css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'notes/notes.css' });
+    host.style.colorScheme = D.night() ? 'dark' : 'light';
+    root.append(css);
+    root.append(document.createRange().createContextualFragment(html));
+    root.lastElementChild.style.visibility = 'hidden';
+    const ready = new Promise((done) => { css.onload = css.onerror = done; });
+    D.app.append(host);
+    await ready;
+    root.lastElementChild.style.visibility = '';
+    return [host, root];
+  },
+
+  /** The tags of a card, to take off and to add. */
+  tags(box, c, D, changed) {
+    const { esc } = D, draw = (again) => {
+      box.innerHTML = c.tags.map((t) => `<button class="tag" title="Take this off">${esc(t)}</button>`).join('') + '<input class="addt" aria-label="Add a tag" placeholder="Add a tag" maxlength="28">';
+      if (again) box.querySelector('.addt').focus();
+    };
+    const set = (again) => { D.ask('noteEdit', c.id, { tags: c.tags }); changed?.(); draw(again); };
+    box.onclick = (e) => { const i = [...box.querySelectorAll('.tag')].indexOf(e.target); if (i >= 0) { c.tags.splice(i, 1); set(); } };
+    box.onkeydown = (e) => { const v = e.target.value?.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); set(true); };
+    draw();
+  },
+
+  /** What was just kept shows a moment beside the bar, with its tags. */
+  async kept(D, c) {
+    document.getElementById('kept')?.remove();
+    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = { shot: 'Shot', words: 'Words', page: 'Page', picture: 'Picture', colour: 'Colours', video: 'Video', recipe: 'Recipe', book: 'Book' }[c.k] || 'Card';
+    const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><div class="tags"></div></div>`);
+    const box = root.querySelector('#saved'), n = D.icon(), { W, H, side } = D.bar(), w = box.offsetWidth, h = box.offsetHeight, fit = (v, most) => Math.max(12, Math.min(v, most - 12));
+    this.tags(root.querySelector('.tags'), c, D);
+    box.style.left = `${fit(side === 'left' ? n.right + 18 : side === 'right' ? n.left - w - 18 : n.left + n.width / 2 - w / 2, W - w)}px`;
+    box.style.top = `${fit(side === 'top' ? n.bottom + 18 : side === 'bottom' ? n.top - h - 18 : n.top + n.height / 2 - h / 2, H - h)}px`;
+    const wait = () => { host.wait = setTimeout(() => (box.matches(':hover') || root.activeElement ? wait() : (host.remove(), D.done())), 4200); };
+    wait();
+  },
+
+  async open(D) {
+    const { app, ask, ic, esc, chip } = D, [data, [host, root]] = await Promise.all([ask('notes'), this.root(D, 'notes', `<div id="in"><div id="veil"></div>
+<div id="all"><nav id="side" aria-label="Your notes"></nav><div id="main"><div id="top"><div id="find"><input id="q" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search your notes"><button id="look" aria-label="Look back at old notes" title="Look back at old notes"><img src="birds/${D.tint()}.png" alt="" draggable="false"></button><div id="ways" hidden></div></div><div id="facets" role="group" aria-label="Filters"></div></div>
+<div id="drop" hidden></div><div id="shelf"></div><div id="grid"></div><p id="none" hidden></p><p id="fine"></p></div></div>
+<div id="picked" class="pill" hidden></div><div id="box" hidden></div><div id="col" hidden></div><div id="open" hidden></div><div id="back" hidden></div><div id="ren" class="pill" hidden></div><div id="say" class="pill" role="status" hidden></div></div>`)]);
+    const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)], box = $('#in');
+    D.dir = data.dir; D.faces = data.faces;
+    const L = window.NoteLook(D), { KIND, HUE, TIME, FACET, cap, names, match, parse, same, nameOf, bg, web, paper, thumb, guess } = L;
+    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, byTime = (a, b) => b.at - a.at;
+    for (const c of data.cards) c.tags ||= [];
+    let C = data.cards.filter((c) => !c.gone), GONE = data.cards.filter((c) => c.gone).sort((a, b) => b.gone - a.gone), COLS = data.cols, draft = data.draft || '';
+    /* place: where you stand (everything, a room, a collection, let go); f: the filters on top of it */
+    const S = { place: { t: 'all' }, f: [], all: false, open: null, by: 'new', pick: new Set() };
+    const get = (id) => C.find((c) => c.id === id), col_ = (id) => COLS.find((k) => k.id === id);
+    const rooms = () => D.rooms().filter((r) => !r.secret), room_ = (c) => rooms().find((r) => r.id === c.r);
+    const change = (c, ...keys) => { L.forget(c); ask('noteEdit', c.id, Object.fromEntries(keys.map((k) => [k, c[k]]))); }, saveCols = () => ask('noteCols', COLS);
+    const host_ = () => { const p = D.page(); return p ? D.hostOf(p.url) : ''; }, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+    /* ---------- the sheet to write on ---------- */
+    const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.tags ||= []; C.push(c); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
+    async function keep(g) {
+      const { say: _, ...o } = g, at = S.all && S.place.t === 'room' ? S.place.id : undefined, c = took(await ask('noteKeep', at === undefined ? o : { ...o, r: at }));
+      if (S.all && S.place.t === 'col') { col_(S.place.id)?.ids.push(c.id); saveCols(); }
+      return c;
+    }
+    function sheet(site) {
+      const e = document.createElement('div'), p = site && D.page(), had = p && C.some((c) => D.same(c, p) && c.k !== 'note' && !c.box && c.k !== 'picture' && c.k !== 'words' && c.k !== 'colour');
+      e.className = 'sheet';
+      e.innerHTML = `<textarea dir="auto" aria-label="Write a note" placeholder="${site ? `A note about ${esc(site)}` : 'Write something'}"></textarea><div><span aria-live="polite"></span><button class="go"></button></div>`;
+      const t = $('textarea', e), s = $('span', e), b = $('button', e);
+      const look = () => { const g = guess(t.value); b.hidden = !g && (!p || had); b.textContent = g ? 'Keep' : 'Save this page'; b.classList.toggle('calm', !g); s.textContent = g ? g.say : ''; if (S.all) place(); };
+      const done = async () => {
+        const g = guess(t.value);
+        if (!g && (!p || had)) return;
+        b.disabled = true; t.value = draft = ''; ask('noteDraft', '');
+        const c = g ? await keep(site && !g.url ? { ...g, url: `https://${site}/` } : g) : await ask('notePage', p.id);
+        b.disabled = false; D.bump();
+        if (!g && c) took(c);
+        if (S.all) { S.f = []; q.value = ''; draw(); fresh(c); } else column(true);
+      };
+      t.value = draft;
+      t.oninput = () => { draft = t.value; ask('noteDraft', draft); look(); };
+      t.onkeydown = (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); done(); } };
+      b.onclick = done;
+      look();
+      return e;
+    }
+    /** News at the bottom, with one thing to do about it. */
+    function say(t, b, f) {
+      const s = $('#say');
+      clearTimeout(say.t); s.hidden = false; s.innerHTML = `<span></span>${b ? `<button>${b}</button>` : ''}`; $('span', s).textContent = t;
+      if (b) $('button', s).onclick = () => { s.hidden = true; f(); };
+      say.t = setTimeout(() => { s.hidden = true; }, b ? 6000 : 2600);
+    }
+
+    /* ---------- beside the bar: what belongs to this site ---------- */
+    const col = $('#col');
+    function column(on) {
+      col.replaceChildren(); col.hidden = !on;
+      if (!on) return;
+      const site = host_(), sh = sheet(site), mine = site ? C.filter((c) => c.site === site).sort(byTime).slice(0, 8) : [], m = document.createElement('button');
+      m.className = 'more'; m.textContent = C.length ? `See all ${C.length}` : 'Open Notes'; m.onclick = () => everything();
+      col.append(sh, m, ...mine.map(paper));
+      seat();
+      const n = D.icon();
+      [...col.children].forEach((e, i) => { const r = e.getBoundingClientRect(); e.style.animationDelay = `${i * 35}ms`; e.style.setProperty('--dx', `${n.left - r.left}px`); e.style.setProperty('--dy', `${n.top - r.top}px`); });
+      $('textarea', sh).focus({ preventScroll: true });
+    }
+    /* the column stands where the bar leaves room for it */
+    function seat() {
+      const { R, side, W, H } = D.bar(), n = D.icon(), w = col.offsetWidth, st = col.style, fit = (v, a, b) => Math.max(a, Math.min(v, b));
+      col.classList.toggle('up', side === 'bottom');
+      if (side === 'left' || side === 'right') {
+        st.left = `${side === 'left' ? R.x + R.w - 12 : R.x - w + 12}px`; st.maxHeight = `${H}px`;
+        st.top = `${fit(n.top - 40, 0, Math.max(0, H - Math.max(col.scrollHeight, 260)))}px`; st.bottom = '';
+      } else {
+        st.left = `${fit(n.left + n.width / 2 - w / 2, 8, W - w - 8)}px`; st.maxHeight = `${(side === 'top' ? H - R.y - R.h : R.y) - 4}px`;
+        st.top = side === 'top' ? `${R.y + R.h + 4}px` : 'auto'; st.bottom = side === 'bottom' ? `${H - R.y + 4}px` : '';
+      }
+      const P = { left: 0, right: 0, top: 0, bottom: 0 };
+      P[side] = side === 'left' ? R.x + R.w : side === 'right' ? W - R.x : side === 'top' ? R.y + R.h : H - R.y;
+      for (const k of Object.keys(P)) box.style.setProperty(`--p${k[0]}`, `${P[k]}px`);
+    }
+
+    /* ---------- everything ---------- */
+    const grid = $('#grid'), page_ = $('#all'), els = new Map(), heads = new Map(), MORE = 90;
+    let blank = null, most = MORE; // how many cards are drawn; more come while scrolling
+    function everything() {
+      const n = D.icon();
+      S.all = true; column(false); seat();
+      blank = sheet(''); grid.append(blank);
+      box.classList.add('there'); draw(); page_.scrollTop = 0;
+      const g = grid.getBoundingClientRect(), L_ = [...grid.children].slice(0, 40);
+      if (!calm) for (const e of L_) { e.style.transition = 'none'; e.dataset.to = e.style.transform; e.style.transform = `translate(${n.left - g.left}px,${n.top - g.top}px) scale(.12)`; e.style.transformOrigin = '0 0'; e.style.opacity = 0; }
+      void grid.offsetWidth;
+      box.classList.add('all');
+      if (!calm) L_.forEach((e, i) => { e.style.transition = ''; e.style.transitionDelay = `${Math.min(i * 16, 380)}ms`; e.style.opacity = ''; e.style.transform = e.dataset.to; });
+      setTimeout(() => { for (const e of grid.children) e.style.transitionDelay = ''; }, 900);
+      host.focus({ preventScroll: true });
+      D.changed();
+    }
+    page_.addEventListener('scroll', () => { if (page_.scrollTop + page_.clientHeight * 2.5 > page_.scrollHeight && order.length > most) { most += MORE; draw(); } });
+    const inCol = (c, k) => !k.not.includes(c.id) && (k.ids.includes(c.id) || (k.F.length > 0 && match(c, k.F)));
+    const inPlace = (c) => (S.place.t === 'room' ? c.r === S.place.id : S.place.t === 'col' ? inCol(c, col_(S.place.id)) : true);
+    const pool = () => (S.place.t === 'gone' ? GONE : C.filter(inPlace)), terms = () => [...S.f, ...parse(q.value)];
+    const hits = () => { const t = terms(), l = pool().filter((c) => match(c, t)); return S.place.t === 'gone' ? l : l.sort(byTime); };
+    function go(to) { S.place = to; S.pick.clear(); pull(''); most = MORE; draw(); page_.scrollTo({ top: 0 }); }
+
+    /* the side: where cards live. A card let go on a line is put there. */
+    let naming = null, moved = false;
+    function side() {
+      const row = (t, id, i, name, n) => `<button class="row" data-go="${t}:${id}" ${t === 'all' ? '' : `data-drop="${t}:${id}"`} aria-current="${S.place.t === t && (S.place.id || '') === id}">${i}<span dir="auto">${esc(name)}</span><b>${n}</b></button>`;
+      const dot = (c, i) => `<i style="background:${c}">${ic(i)}</i>`, n = {};
+      for (const c of C) n[c.r] = (n[c.r] || 0) + 1;
+      const y = $('#side').scrollTop;
+      $('#side').innerHTML = `${row('all', '', dot('#fff', 'all'), 'Everything', C.length)}<h3>Rooms</h3>${rooms().map((r) => row('room', r.id, chip(r), r.name, n[r.id] || 0)).join('')}
+        <h3>Collections</h3>${COLS.map((k) => row('col', k.id, dot(k.c, 'stack'), k.t, C.filter((c) => inCol(c, k)).length)).join('')}
+        ${naming ? `<label class="row"><i style="background:#fff">${ic('stack')}</i><input id="cname" maxlength="28" dir="auto" placeholder="Its name" aria-label="Name of the collection"></label>` : `<button class="row" id="cnew" data-drop="new:"><i>${ic('plus')}</i><span>New collection</span></button>`}
+        <h3></h3>${GONE.length || S.place.t === 'gone' ? row('gone', '', `<i>${ic('bin')}</i>`, 'Let go', GONE.length) : `<span class="row" data-drop="gone:"><i>${ic('bin')}</i><span>Let go</span></span>`}`;
+      $('#side').scrollTop = y;
+      const i = $('#cname');
+      if (!i) return;
+      i.focus();
+      const end = () => { if (!naming) return; const v = i.value.trim(); if (v) made(v); else { naming = null; side(); } };
+      i.onkeydown = (e) => { if (e.key === 'Enter') end(); else if (e.key === 'Escape') { e.stopPropagation(); naming = null; side(); } };
+      i.onblur = end;
+    }
+    /* a new collection starts from the filters that are on, so it fills itself from then on */
+    function made(t) {
+      const { ids, F } = naming, k = { id: `k${Date.now().toString(36)}`, t, c: ['#b9a4f5', '#9fe0c0', '#ffc46b', '#f3a6b5', '#8fc4ff'][COLS.length % 5], F: ids.length ? [] : F, ids, not: [] };
+      naming = null; COLS.push(k); saveCols(); S.f = []; q.value = '';
+      go({ t: 'col', id: k.id });
+      say(k.F.length ? `${t} fills itself from now on` : ids.length ? `${t} has ${plural(ids.length, 'card')}` : 'Drag cards onto it');
+    }
+    $('#side').onclick = (e) => { const b = e.target.closest('[data-go]'); if (e.target.closest('#cnew')) { naming = { F: [], ids: [] }; return side(); } if (b && !moved) { const [t, id] = b.dataset.go.split(':'); go({ t, id }); } };
+
+    /* the filter line: what can be picked, with how many cards each would leave */
+    const BY = { new: 'Newest first', day: 'By day', kind: 'By kind', site: 'By site', room: 'By room', colour: 'By colour' };
+    let pulled = '';
+    function pull(k) { pulled = k; facets(); }
+    function facets() {
+      const line = $('#facets'), P = pool(), T = terms();
+      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('stack')}Make a collection</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
+      const d = $('#drop'), y = d.scrollTop;
+      d.hidden = !pulled;
+      if (!pulled) return;
+      if (pulled === 'by') d.innerHTML = Object.entries(BY).map(([k, t]) => `<button data-by="${k}" aria-pressed="${S.by === k}"><span>${t}</span></button>`).join('');
+      else {
+        const f = FACET[pulled], n = {};
+        for (const c of P) if (match(c, T, pulled)) for (const v of new Set(f.of(c))) n[v] = (n[v] || 0) + 1;
+        for (const x of T) if (x.f === pulled && !x.not) n[x.v] ??= 0;
+        const ks = pulled === 'day' ? Object.keys(TIME).filter((k) => n[k] != null) : Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+        d.innerHTML = ks.map((v) => `<button data-v="${esc(v)}" aria-pressed="${T.some((x) => x.f === pulled && x.v === v)}">${f.ic(v)}<span dir="auto">${esc(f.say(v))}</span><b>${n[v]}</b></button>`).join('') || '<p>Nothing to pick here</p>';
+      }
+      const a = $(`[data-f="${pulled}"]`, line).getBoundingClientRect(), m = $('#main').getBoundingClientRect();
+      d.style.top = `${a.bottom - m.top + 8}px`; d.style.left = `${Math.max(0, Math.min(a.left - m.left, m.width - d.offsetWidth))}px`; d.scrollTop = y;
+    }
+    $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) { naming = { F: terms(), ids: [] }; side(); $('#cname')?.scrollIntoView({ block: 'nearest' }); } };
+    $('#drop').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.by) { S.by = b.dataset.by; pull(''); return draw(); }
+      const x = { f: pulled, v: b.dataset.v }, i = S.f.findIndex((y) => same(x, y));
+      if (i < 0) S.f.push(x); else S.f.splice(i, 1);
+      most = MORE; draw();
+    };
+
+    function draw() {
+      if (!S.all) return;
+      if (S.place.t === 'col' && !col_(S.place.id)) S.place = { t: 'all' };
+      const r = S.place.t === 'room' && rooms().find((o) => o.id === S.place.id), tone = r ? (r.clear ? '#cfd8da' : r.color) : S.place.t === 'col' ? col_(S.place.id).c : S.place.t === 'gone' ? '#cfc6bd' : '';
+      box.style.setProperty('--room', tone || '#a5d3ec'); box.style.setProperty('--deep', tone ? `color-mix(in oklab,${tone} 20%,#1a120d)` : '#0e2f36');
+      side();
+      for (const e of $$('#find .f')) e.remove();
+      S.f.forEach((x, i) => { const b = document.createElement('button'), f = FACET[x.f]; b.className = `f${x.not ? ' not' : ''}`; b.setAttribute('aria-label', `Remove ${x.not ? 'not ' : ''}${f.say(x.v)}`); b.innerHTML = `${f.ic(x.v)}<span dir="auto">${x.not ? 'not ' : ''}${esc(f.say(x.v))}</span>${ic('shut')}`; b.onclick = () => { S.f.splice(i, 1); draw(); }; q.before(b); });
+      q.placeholder = S.f.length ? 'and…' : 'Search a word, a colour, a day';
+      $('#look').hidden = !C.some((c) => L.days(c) > 14);
+      const T = terms(), busy = T.length > 0, gone = S.place.t === 'gone', pins = busy || gone ? [] : pool().filter((c) => c.pin).sort(byTime);
+      shelf(pins);
+      const h = hits().filter((c) => !pins.includes(c)), shown = groups(h).flatMap(([, l]) => l).slice(0, most), show = new Set(shown.map((c) => c.id));
+      for (const [id, e] of els) if (!show.has(id) && (e.classList.contains('off') || !(get(id) || GONE.some((c) => c.id === id)))) { e.remove(); els.delete(id); }
+      for (const c of shown) if (!els.has(c.id)) { const e = paper(c); els.set(c.id, e); grid.append(e); }
+      for (const [id, e] of els) { e.classList.toggle('off', !show.has(id)); e.classList.toggle('picked', S.pick.has(id)); e.tabIndex = show.has(id) ? 0 : -1; }
+      const words = T.filter((t) => t.f === 'text' && !t.not).map((t) => t.v);
+      for (const c of shown) { // found by words that the card itself doesn't show
+        const e = els.get(c.id), near = `${nameOf(c)} ${c.site || ''} ${c.tags.join(' ')}`.toLowerCase(), inPic = words.find((x) => c.words?.toLowerCase().includes(x) && !near.includes(x)), inText = !inPic && ['page', 'recipe', 'book', 'video', 'thing'].includes(c.k) && words.find((x) => c.x?.toLowerCase().includes(x) && !near.includes(x));
+        let f = $('.found', e);
+        if (!inPic && !inText) { f?.remove(); continue; }
+        if (!f) { f = document.createElement('small'); f.className = 'found'; e.append(f); }
+        f.textContent = `Found “${inPic || inText}” in the ${inText ? 'text' : c.k === 'shot' ? 'shot' : 'picture'}`;
+      }
+      blank.classList.toggle('off', busy || gone || !['new', 'day'].includes(S.by));
+      const none = $('#none');
+      none.hidden = h.length + pins.length > 0 || (!busy && !gone && S.place.t === 'all');
+      none.innerHTML = busy ? 'Nothing like that here<small>Take a filter off, or press Esc to see everything.</small>' : gone ? 'Nothing let go<small>Cards you let go wait here for 30 days.</small>' : S.place.t === 'col' ? 'Nothing in here yet<small>Drag cards onto its name on the left.</small>' : 'Nothing here yet';
+      $('#fine').textContent = gone && h.length ? 'Click a card to take it back. After 30 days they are gone for good.' : '';
+      facets(); chosen(); place(h);
+    }
+
+    /* cards in columns, in groups when asked for */
+    let order = [];
+    const GROUP = {
+      day: (c) => { const d = L.days(c), t = new Date(c.at); return d < 1 ? 'Today' : d < 7 ? 'This week' : d < 31 ? 'This month' : t.toLocaleDateString('en', { month: 'long', year: 'numeric' }); },
+      kind: (c) => KIND[c.k][0], site: (c) => c.site || 'Written by you', room: (c) => room_(c)?.name || 'No room', colour: (c) => { const n = names(c).find((x) => HUE[x] && x !== 'white'); return n ? cap(n) : 'No colour'; },
+    };
+    const HUES = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'Black', 'No colour'];
+    function groups(h) {
+      const by = GROUP[S.place.t === 'gone' ? '' : S.by], G = new Map();
+      for (const c of h) { const k = by ? by(c) : ''; if (G.has(k)) G.get(k).push(c); else G.set(k, [c]); }
+      const l = [...G];
+      if (by && S.by === 'colour') l.sort((a, b) => HUES.indexOf(a[0]) - HUES.indexOf(b[0])); else if (by && S.by !== 'day') l.sort((a, b) => b[1].length - a[1].length);
+      return l.length ? l : [['', []]];
+    }
+    function place(h = order) {
+      if (!blank) return;
+      order = h;
+      const W = grid.clientWidth, g = 18, n = Math.max(1, Math.floor((W + g) / (222 + g))), w = (W - g * (n - 1)) / n, G = groups(h).map(([k, l]) => [k, l.length, l.filter((c) => els.has(c.id) && !els.get(c.id).classList.contains('off'))]).filter(([, , l], i) => l.length || !i);
+      for (const e of grid.children) if (!e.matches('h2')) e.style.width = `${w}px`;
+      for (const [k, e] of heads) if (!G.some((x) => x[0] === k)) { e.remove(); heads.delete(k); }
+      let top = 0;
+      G.forEach(([k, all, l], i) => {
+        if (k) {
+          let e = heads.get(k);
+          if (!e) { e = document.createElement('h2'); heads.set(k, e); grid.append(e); e.style.transition = 'none'; }
+          e.innerHTML = `${esc(k)}<b>${all}</b>`; e.style.transform = `translate(0px,${top}px)`; top += 46;
+        }
+        const y = Array(n).fill(top), E = [...(i || blank.classList.contains('off') ? [] : [blank]), ...l.map((c) => els.get(c.id))], H = E.map((e) => e.offsetHeight);
+        E.forEach((e, j) => { const m = y.indexOf(Math.min(...y)); e.style.transform = `translate(${m * (w + g)}px,${y[m]}px)`; y[m] += H[j] + g; });
+        top = Math.max(...y) + (k ? 16 : 0);
+      });
+      grid.style.height = `${top}px`;
+    }
+    const sized = new ResizeObserver(() => { if (S.all) place(); });
+    sized.observe(grid);
+    function fresh(c) { const e = c && els.get(c.id); if (!e || calm) return; const to = e.style.transform; e.style.transition = 'none'; e.style.transform = `${to} scale(.6)`; e.style.opacity = 0; void e.offsetWidth; e.style.transition = ''; e.style.transform = to; e.style.opacity = ''; }
+    const redo = (c) => { els.get(c.id)?.remove(); els.delete(c.id); };
+    function shelf(pins) {
+      const s = $('#shelf');
+      s.innerHTML = '';
+      for (const c of pins) { const b = document.createElement('button'); b.className = 'mini'; b.dataset.id = c.id; b.innerHTML = `<span class="th">${thumb(c)}</span><span dir="auto">${esc(nameOf(c))}</span>`; s.append(b); }
+      if (box.classList.contains('lifting')) { const p = document.createElement('span'); p.className = 'say'; p.textContent = 'Drop here to keep it on top'; s.append(p); }
+    }
+
+    /* several at once: Ctrl and click, or draw a box over them */
+    function chosen() {
+      const n = S.pick.size, p = $('#picked'), them = () => [...S.pick].map(get).filter(Boolean);
+      p.hidden = !n;
+      if (!n) return;
+      p.innerHTML = `<span>${n} chosen</span><input class="addt" aria-label="Add a tag to them" placeholder="Add a tag" maxlength="28"><button>${ic('bin')}Let go</button>`;
+      $('input', p).onkeydown = (e) => { const v = e.target.value.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; for (const c of them()) if (!c.tags.includes(v)) { c.tags.push(v); change(c, 'tags'); } say(`${v} added to ${n}`); S.pick.clear(); draw(); };
+      $('button', p).onclick = () => { const a = them(); S.pick.clear(); letGo(...a); draw(); };
+    }
+
+    /* the search */
+    const q = $('#q'), wy = $('#ways');
+    let at = -1;
+    function ways(on) {
+      const v = q.value.toLowerCase().trim().split(/\s+/).pop();
+      wy.hidden = true;
+      if (!on || !v || v.length < 2) return;
+      const s = [], P = pool();
+      for (const f of ['tag', 'site', 'kind', 'colour', 'day']) for (const x of new Set(P.flatMap(FACET[f].of))) if (FACET[f].say(x).toLowerCase().split(/[\s.]/).some((w) => w.startsWith(v)) && !S.f.some((y) => y.f === f && y.v === x)) s.push([f, x, P.filter((c) => match(c, [...S.f, { f, v: x }])).length]);
+      const l = s.filter((x) => x[2]).sort((a, b) => b[2] - a[2]).slice(0, 5);
+      wy.hidden = !l.length; at = -1;
+      wy.innerHTML = l.map(([f, x, n]) => `<button data-f="${f}" data-v="${esc(x)}">${FACET[f].ic(x)}<span dir="auto">${esc(FACET[f].say(x))}</span><small>${FACET[f].t}</small><b>${n}</b></button>`).join('');
+    }
+    const take = (b) => { S.f.push({ f: b.dataset.f, v: b.dataset.v }); q.value = q.value.trim().split(/\s+/).slice(0, -1).join(' '); ways(false); draw(); q.focus(); };
+    q.oninput = () => { pulled = ''; most = MORE; draw(); ways(true); };
+    q.onkeydown = (e) => {
+      const l = $$('button', wy);
+      if (!wy.hidden && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length; l.forEach((b, i) => b.classList.toggle('at', i === at)); } else if (e.key === 'Enter') {
+        if (at >= 0 && !wy.hidden) take(l[at]);
+        else if (q.value.trim()) { for (const x of parse(q.value)) if (!S.f.some((y) => same(x, y))) S.f.push(x); q.value = ''; ways(false); draw(); }
+      } else if (e.key === 'Backspace' && !q.value && S.f.length) { S.f.pop(); draw(); }
+    };
+    wy.onpointerdown = (e) => e.preventDefault();
+    wy.onclick = (e) => { const b = e.target.closest('button'); if (b) take(b); };
+
+    /* ---------- the pointer ---------- */
+    root.addEventListener('pointerdown', (e) => { const t = e.target; if (!t.closest('#find')) ways(false); if (pulled && !t.closest('#facets,#drop')) pull(''); if (!t.closest('#ren')) $('#ren').hidden = true; });
+    page_.addEventListener('click', (e) => { if (moved || e.target.closest('button,textarea,input,label,.sheet,#find,#drop,.row')) return; if (S.pick.size) { S.pick.clear(); return draw(); } D.close(true); });
+    /* a card is dragged up to keep it on top, or onto a room or collection to put it there. On empty ground a box chooses several. */
+    page_.addEventListener('pointerdown', (e) => {
+      moved = false;
+      if (e.button) return;
+      const el = e.target.closest('#grid .card,.mini'), x = e.clientX, y = e.clientY, listen = (mv, up) => { const off = () => { for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) removeEventListener(k, f, true); }, end = () => { off(); up(); }; for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) addEventListener(k, f, true); };
+      if (S.place.t === 'gone') return;
+      if (!el) {
+        if (e.target.closest('button,input,textarea,label,.sheet,#find,#drop,#side') || x > page_.clientWidth) return;
+        const b = $('#box'), before = new Set(e.ctrlKey ? S.pick : []);
+        return listen((v) => {
+          if (!moved && Math.hypot(v.clientX - x, v.clientY - y) < 8) return;
+          moved = true;
+          const r = { l: Math.min(x, v.clientX), t: Math.min(y, v.clientY), r: Math.max(x, v.clientX), b: Math.max(y, v.clientY) };
+          b.hidden = false; b.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.r - r.l}px;height:${r.b - r.t}px`;
+          for (const [id, c] of els) { if (c.classList.contains('off')) continue; const k = c.getBoundingClientRect(), on = before.has(id) || (k.left < r.r && k.right > r.l && k.top < r.b && k.bottom > r.t); c.classList.toggle('picked', on); if (on) S.pick.add(id); else S.pick.delete(id); }
+        }, () => { b.hidden = true; chosen(); setTimeout(() => { moved = false; }); });
+      }
+      const c = get(el.dataset.id), pinned = el.matches('.mini');
+      let on = false, to = null;
+      listen((v) => {
+        const dx = v.clientX - x, dy = v.clientY - y;
+        if (!on) {
+          if (Math.hypot(dx, dy) < 7) return;
+          on = moved = true; el.classList.add('lift'); box.classList.add('lifting');
+          if (S.pick.has(c.id) && S.pick.size > 1) el.dataset.n = S.pick.size;
+          if (!pinned) shelf(terms().length ? [] : pool().filter((o) => o.pin).sort(byTime));
+        }
+        el.style.translate = `${dx}px ${dy}px`; el.style.rotate = `${Math.max(-5, Math.min(5, dx / 50))}deg`;
+        const r = $('#shelf').getBoundingClientRect(), t = root.elementsFromPoint(v.clientX, v.clientY).map((n) => n.closest?.('[data-drop],#shelf')).find(Boolean);
+        to = t || (v.clientY < r.bottom && v.clientX > r.left ? $('#shelf') : null);
+        for (const n of $$('.over')) n.classList.remove('over');
+        if (to && !(pinned && to.id === 'shelf')) to.classList.add('over');
+        el.classList.toggle('small', !!to?.dataset.drop);
+      }, () => {
+        if (!on) return;
+        box.classList.remove('lifting'); el.classList.remove('lift', 'small'); delete el.dataset.n; el.style.translate = el.style.rotate = '';
+        const cs = S.pick.has(c.id) ? [...S.pick].map(get).filter(Boolean) : [c];
+        if (to?.id === 'shelf') { if (!pinned) for (const o of cs) { o.pin = 1; change(o, 'pin'); } } else if (to?.dataset.drop) {
+          const [t, id] = to.dataset.drop.split(':');
+          S.pick.clear();
+          if (t === 'room') { for (const o of cs) { o.r = id; change(o, 'r'); } say(`Moved to ${rooms().find((r) => r.id === id).name}`); }
+          if (t === 'col') { const k = col_(id); for (const o of cs) { k.not = k.not.filter((v) => v !== o.id); if (!k.ids.includes(o.id)) k.ids.push(o.id); } saveCols(); say(`Put in ${k.t}`); }
+          if (t === 'new') naming = { F: [], ids: cs.map((o) => o.id) };
+          if (t === 'gone') letGo(...cs);
+        } else if (pinned) { c.pin = 0; change(c, 'pin'); }
+        draw(); setTimeout(() => { moved = false; });
+      });
+    });
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('#grid .card,#col .card,.mini,.with button');
+      if (!b || moved) return;
+      const { id } = b.dataset, c = get(id);
+      if (!c) { const g = GONE.find((x) => x.id === id); if (g) { takeBack(g); say('It is back'); } return; }
+      if ((e.ctrlKey || e.metaKey) && b.closest('#grid')) { if (S.pick.has(id)) S.pick.delete(id); else S.pick.add(id); return draw(); }
+      const k = e.target.closest('[data-tick]');
+      if (k && c.items) { const i = c.items[k.dataset.tick]; i[1] = i[1] ? 0 : 1; change(c, 'items'); $('ul', b).outerHTML = L.items(c, 6); return; }
+      if (web(c) && !b.closest('.with')) { D.close(); return ask('noteVisit', id); }
+      openCard(c, b);
+    });
+
+    /* ---------- one card, opened ---------- */
+    const op = $('#open');
+    function openCard(c, from) {
+      S.open = c.id; ways(false); op.hidden = false;
+      const text = (t) => `<div class="read">${c.k === 'page' || c.k === 'recipe' ? `<h2 dir="auto">${esc(nameOf(c))}</h2>` : ''}${t.split(/\n\n+/).map((p) => `<p dir="auto">${esc(p)}</p>`).join('')}</div>`;
+      const left = {
+        note: () => `<textarea id="body" dir="auto" aria-label="Note">${esc(c.x || '')}</textarea>`, todo: () => '<ul></ul>', quote: () => `<div><p dir="auto">${esc(c.x)}</p>${c.by ? `<small>${esc(c.by)}</small>` : ''}</div>`, words: () => `<div class="read"><p dir="auto"><mark>${esc(c.x)}</mark></p></div>`,
+        colour: () => `<div class="pal">${c.cols.map((h) => `<button data-hex="${h}" style="background:${h};color:${L.ink(h)}">${h}</button>`).join('')}</div>`,
+      }[c.k] || (() => (c.x ? `${c.small && c.k !== 'page' ? L.art(c, true) : ''}${text(c.x)}` : c.small ? L.art(c, true) : `<div class="read"><h2 dir="auto">${esc(nameOf(c))}</h2><p>Only the address of this page was kept. Open it and save it again to keep its text too.</p></div>`));
+      const near = C.filter((x) => x !== c).map((x) => [x, x.tags.filter((t) => c.tags.includes(t)).length * 3 + names(x).filter((n) => names(c).includes(n) && !['white', 'grey', 'black'].includes(n)).length + (x.site && x.site === c.site ? 1 : 0)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0]);
+      const where = [room_(c)?.name, ...COLS.filter((k) => inCol(c, k)).map((k) => k.t)].filter(Boolean).join(', '), cols = L.colsOf(c);
+      op.innerHTML = `<div class="big" role="dialog" aria-modal="true" aria-label="${esc(nameOf(c))}" tabindex="-1"><div class="lft ${c.k}" style="${bg(c)}">${left()}</div><div class="rgt"><div>${['quote', 'words'].includes(c.k) ? `<h2 dir="auto">${esc(c.by || KIND[c.k][0])}</h2>` : `<input id="name" dir="auto" aria-label="Its name" placeholder="Give it a name" value="${esc(c.t || '')}">`}<p class="meta">${L.ago(c)}${c.site ? `, from ${esc(c.site)}` : ''}${c.min ? `, ${esc(c.min)}` : ''}${c.price ? `, ${esc(c.price)}` : ''}</p>${where ? `<p class="meta">In ${esc(where)}</p>` : ''}</div>
+<div class="tags"></div>${cols.length && c.k !== 'colour' && c.k !== 'quote' ? `<div><h4>Colours, click to copy</h4><div class="dots">${cols.map((h) => `<button data-hex="${h}" aria-label="Copy ${h}" title="${h}" style="background:${h}"></button>`).join('')}</div></div>` : ''}
+<textarea id="mine" dir="auto" aria-label="Your words" placeholder="Why did you keep this?">${esc(c.mine || '')}</textarea>${near.length ? `<div><h4>Goes well with</h4><div class="with">${near.map((x) => `<button data-id="${x.id}" aria-label="${esc(nameOf(x))}">${x.small || x.cols ? `<span class="th">${thumb(x)}</span>` : `<span class="tx" style="${x.k === 'quote' ? `${bg(x)};color:#1c1613` : ''}"><i dir="auto">${esc(nameOf(x))}</i></span>`}</button>`).join('')}</div></div>` : ''}</div></div>`;
+      const big = $('.big', op), touch = () => { op.touched = true; };
+      window.Notes.tags($('.tags', op), c, D, () => { L.forget(c); touch(); });
+      $('#mine').oninput = (e) => { c.mine = e.target.value; change(c, 'mine'); };
+      if ($('#name')) $('#name').oninput = (e) => { c.t = e.target.value; change(c, 't'); touch(); };
+      if ($('#body')) $('#body').oninput = (e) => { c.x = e.target.value; change(c, 'x'); touch(); };
+      if (c.k === 'todo') list(c, touch);
+      op.onclick = (e) => { const h = e.target.closest('[data-hex]'); if (h) { ask('copy', h.dataset.hex); return say(`${h.dataset.hex} copied`); } if (e.target === op) shut(); };
+      if (from && !calm) { const a = from.getBoundingClientRect(), b = big.getBoundingClientRect(); big.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${Math.min(1, a.height / b.height)})`, transformOrigin: '0 0', opacity: 0.4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,1.05,.3,1)' }); }
+      ($('#body') || big).focus({ preventScroll: true });
+    }
+    function list(c, touch) {
+      const u = $('.lft ul', op), save = () => { change(c, 'items'); touch(); list(c, touch); };
+      u.innerHTML = `${c.items.map((i, n) => `<li class="${i[1] ? 'done' : ''}"><button data-n="${n}" aria-pressed="${!!i[1]}"><span class="ck">${ic('tick')}</span><span dir="auto">${esc(i[0])}</span></button><button class="x" data-x="${n}" aria-label="Remove ${esc(i[0])}">${ic('shut')}</button></li>`).join('')}<li><input id="add" dir="auto" aria-label="Add a line" placeholder="Add a line"></li>`;
+      u.onclick = (e) => { const b = e.target.closest('[data-n]'), x = e.target.closest('[data-x]'); if (x) c.items.splice(+x.dataset.x, 1); else if (b) { const i = c.items[b.dataset.n]; i[1] = i[1] ? 0 : 1; } else return; save(); };
+      $('#add').onkeydown = (e) => { const v = e.target.value.trim(); if (e.key !== 'Enter' || !v) return; c.items.push([v, 0]); save(); $('#add').focus(); };
+    }
+    function shut() {
+      const c = get(S.open);
+      S.open = null; op.hidden = true; op.innerHTML = '';
+      if (op.touched && c) redo(c);
+      op.touched = false;
+      if (S.all) { draw(); host.focus({ preventScroll: true }); } else column(true);
+    }
+
+    /* ---------- letting go ---------- */
+    function letGo(...cs) {
+      C = C.filter((c) => !cs.includes(c)); for (const c of cs) c.gone = Date.now(); GONE.unshift(...cs);
+      ask('noteGo', cs.map((c) => c.id));
+      say(cs.length > 1 ? `${cs.length} cards let go. They wait 30 days` : 'Let go. It waits 30 days', 'Undo', () => takeBack(...cs));
+    }
+    function takeBack(...cs) { GONE = GONE.filter((c) => !cs.includes(c)); for (const c of cs) { delete c.gone; C.push(c); } ask('noteBack', cs.map((c) => c.id)); if (S.all && !past) draw(); else if (!S.all) column(true); }
+
+    /* ---------- looking back at what was kept a while ago ---------- */
+    const bk = $('#back');
+    let past = null;
+    $('#look').onclick = () => {
+      const old = C.filter((c) => L.days(c) > 14).sort(() => Math.random() - 0.5).slice(0, 8);
+      let n = 0;
+      ways(false); bk.hidden = false;
+      bk.innerHTML = '<h2 aria-live="polite"></h2><div id="pile"></div><div class="duo"><button data-way="-1">Let go</button><button data-way="1">Keep</button></div>';
+      const pile = $('#pile');
+      for (const c of [...old].reverse()) { const p = paper(c); p.tabIndex = -1; pile.append(p); }
+      const title = () => { const c = old[n]; $('h2', bk).textContent = c ? `You kept this ${L.ago(c).toLowerCase()}` : 'That was all for today'; if (!c) $('.duo', bk).innerHTML = '<button data-way="0">Back to everything</button>'; };
+      const end = () => { bk.hidden = true; bk.innerHTML = ''; past = null; draw(); };
+      const step = (d) => { if (!d || n >= old.length) return end(); const c = old[n++], p = pile.lastElementChild; p.style.transform = `translate(${d * 120}vw,-40px) rotate(${d * 24}deg)`; p.style.opacity = 0; p.style.pointerEvents = 'none'; setTimeout(() => p.remove(), calm ? 0 : 260); if (d < 0) letGo(c); title(); };
+      past = { step, end };
+      $('.duo', bk).onclick = (e) => { const b = e.target.closest('[data-way]'); if (b) step(+b.dataset.way); };
+      pile.onpointerdown = (e) => {
+        const p = pile.lastElementChild, x = e.clientX;
+        let dx = 0;
+        if (e.button || !p?.contains(e.target)) return;
+        p.style.transition = 'none'; p.setPointerCapture(e.pointerId);
+        p.onpointermove = (v) => { dx = v.clientX - x; p.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; };
+        p.onlostpointercapture = () => { p.onpointermove = p.onlostpointercapture = null; p.style.transition = ''; void p.offsetWidth; if (Math.abs(dx) > 90) step(Math.sign(dx)); else p.style.transform = ''; };
+      };
+      title();
+    };
+
+    /* ---------- right-click: only what has no other way ---------- */
+    function rename(x, y, v, f) {
+      const r = $('#ren');
+      r.innerHTML = '<input dir="auto" aria-label="New name" maxlength="28">'; r.hidden = false;
+      r.style.left = `${Math.min(x, box.clientWidth - r.offsetWidth - 10)}px`; r.style.top = `${Math.min(y, box.clientHeight - r.offsetHeight - 10)}px`;
+      const i = r.firstChild;
+      i.value = v; i.focus(); i.select();
+      i.onkeydown = (e) => { const t = i.value.trim(); if (e.key === 'Escape') { e.stopPropagation(); r.hidden = true; } if (e.key === 'Enter' && t) { r.hidden = true; f(t); draw(); } };
+    }
+    function copy(c) {
+      if (c.small && !['page', 'recipe', 'book', 'video', 'thing'].includes(c.k)) return ask('noteCopy', c.id).then((ok) => say(ok ? 'Copied, ready to paste' : 'That could not be copied'));
+      ask('copy', ['page', 'recipe', 'book', 'video', 'thing'].includes(c.k) ? c.url : [c.t, c.x, ...(c.cols || []), ...(c.items || []).map((i) => i[0])].filter(Boolean).join('\n')); say('Copied');
+    }
+    root.addEventListener('contextmenu', (e) => {
+      const t = e.target, el = t.closest('#grid .card,#col .card,.mini'), tag = pulled === 'tag' && t.closest('#drop [data-v]')?.dataset.v, kl = t.closest('[data-go^="col:"]'), [x, y] = [e.clientX, e.clientY];
+      if (t.closest('input,textarea')) return;
+      e.preventDefault(); e.stopPropagation();
+      if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([['bin', 'Empty now', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }]], x, y);
+      if (tag) {
+        const all = (n) => { for (const c of C) if (c.tags.includes(tag)) { c.tags = [...new Set(c.tags.flatMap((v) => (v !== tag ? [v] : n ? [n] : [])))]; change(c, 'tags'); } for (const k of COLS) k.F = k.F.flatMap((f) => (f.f !== 'tag' || f.v !== tag ? [f] : n ? [{ ...f, v: n }] : [])); saveCols(); S.f = S.f.filter((f) => f.f !== 'tag' || f.v !== tag); };
+        return D.menu([['tag', 'Rename tag', () => rename(x, y, tag, (n) => all(n.toLowerCase()))], ['shut', 'Take off every card', () => { all(); draw(); }]], x, y);
+      }
+      if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([['stack', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
+      const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);
+      if (!c) return;
+      D.menu([web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['stack', `Take out of ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }], !S.all && ['bin', 'Let go', () => { letGo(c); column(true); }]], x, y);
+    });
+
+    /* ---------- keys, and pictures that are pasted or dropped ---------- */
+    const press = (e) => {
+      const t = e.composedPath()[0], typing = t.matches?.('input,textarea'), plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+        if (past) past.end(); else if (S.open) shut(); else if (pulled) pull(''); else if (!wy.hidden) ways(false); else if (S.pick.size) { S.pick.clear(); draw(); } else if (S.all && terms().length) { S.f = []; q.value = ''; draw(); } else D.close(true);
+        return;
+      }
+      if (S.all && !S.open && !past && e.code === 'KeyF' && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); e.stopPropagation(); q.focus(); return q.select(); }
+      if (!plain) return;
+      e.stopPropagation(); // the bar has a tool on every number
+      if (past) { if (e.key === 'ArrowLeft') past.step(-1); if (e.key === 'ArrowRight') past.step(1); return; }
+      if (typing) return;
+      if (S.open) { const h = S.all ? hits() : C.filter((c) => c.site === host_()).sort(byTime), i = h.findIndex((c) => c.id === S.open), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key], c = d && i >= 0 && h[(i + d + h.length) % h.length]; if (c && c.id !== S.open) { shut(); openCard(c); } return; }
+      if (S.all && e.key === 'Delete' && S.pick.size) { const a = [...S.pick].map(get).filter(Boolean); S.pick.clear(); letGo(...a); return draw(); }
+      if (S.all && e.key.length === 1 && e.key !== ' ') q.focus();
+    };
+    const stray = (e) => { if (document.activeElement === document.body) press(e); }; // what had the keyboard was drawn anew
+    host.addEventListener('keydown', press); addEventListener('keydown', stray, true);
+    async function files(l) {
+      const c = [];
+      for (const f of l) if (/^image\//.test(f.type)) {
+        const where = D.pathOf(f), src = where || await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(''); r.readAsDataURL(f); });
+        const n = src && await ask('noteFile', src, f.name); if (n) c.push(took(n));
+      }
+      if (!c.length) return say('That picture could not be opened');
+      if (S.all) { S.f = []; q.value = ''; draw(); c.forEach(fresh); } else D.kept(c[0]);
+      D.bump();
+    }
+    host.addEventListener('paste', (e) => { const l = [...e.clipboardData.files]; if (l.length) { e.preventDefault(); files(l); } });
+    host.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+    host.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) files([...e.dataTransfer.files]); });
+
+    column(true);
+    return {
+      get all() { return S.all; },
+      /** The bar was drawn anew: it may have moved, or the page is another one. */
+      news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all) return seat(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else seat(); this.at = k; },
+      off() { removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); host.remove(); ask('notesShut'); },
+    };
+  },
+};

@@ -17,5 +17,5 @@
 #draw .kit button:not(.ok):hover{scale:1.1}#draw .kit [data-tool][aria-pressed=true]{background:var(--f);color:var(--k)}#draw .kit button:disabled{opacity:.35;cursor:default;scale:1}
 #draw .hues button{min-width:34px}#draw .hues u{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0/.18),0 0 0 1px rgb(255 255 255/.4);transition:scale .16s}
 #draw .hues [aria-pressed=true] u{outline:2.5px solid var(--f);outline-offset:3px}#draw .kit.plain .hues{opacity:.35;pointer-events:none}
-#draw .kit .ok{padding:0 20px;background:var(--f);color:var(--k);font-weight:600;font-size:15px}#draw .kit .end{gap:6px}#draw .kit [data-do=save]{background:color-mix(in srgb,var(--f) 18%,transparent);color:inherit}#draw .kit .ok:hover{scale:1.05}
+#draw .kit .ok{padding:0 20px;background:var(--f);color:var(--k);font-weight:600;font-size:15px}#draw .kit .end{gap:6px}#draw .kit :is([data-do=save],[data-do=note]){background:color-mix(in srgb,var(--f) 18%,transparent);color:inherit}#draw .kit .ok:hover{scale:1.05}
 #draw .say{position:absolute;left:0;right:0;text-align:center;color:#fff;font-size:15px;font-weight:500;text-shadow:0 1px 4px rgb(0 0 0/.7);pointer-events:none}

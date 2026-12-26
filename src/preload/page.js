@@ -18,11 +18,11 @@ function start() {
     }, 10);
   }, true);
 
-  /* a link dragged out of the page can be let go on the bar or at one side of the window */
+  /* a link dragged out of the page can be let go on the bar or at one side of the window, a picture on Notes */
   addEventListener('dragstart', (e) => {
     if (!e.isTrusted) return;
-    const a = e.composedPath().find((n) => n.localName === 'a' && n.href);
-    if (a) ipcRenderer.send('page:drag', { url: a.href, name: (a.textContent || '').trim().slice(0, 60) });
+    const l = e.composedPath(), a = l.find((n) => n.localName === 'a' && n.href), i = l.find((n) => n.localName === 'img') || (a?.querySelectorAll('img').length === 1 && a.querySelector('img')), image = i ? i.currentSrc || i.src : '';
+    if (a || image) setTimeout(() => { if (!e.defaultPrevented) ipcRenderer.send('page:drag', { url: a ? a.href : '', name: ((a || i).textContent || i?.alt || '').trim().slice(0, 60), image: image.length < 8e6 ? image : '' }); }); // some pages do their own dragging
   }, true);
   addEventListener('dragend', (e) => { if (e.isTrusted) ipcRenderer.send('page:drop', e.dataTransfer.dropEffect !== 'none'); }, true);
 

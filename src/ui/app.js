@@ -171,9 +171,8 @@ const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
 const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && [room_(), ...room_().behind].some((v) => v.panes.includes(p.id));
-const noteHost = () => hostOf(page()?.url);
-const has = (t) => (t === 'note' ? !!S.notes[noteHost()] : t === 'clip' ? S.clips.length > 0 : false);
-const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : false);
+const has = (t) => (t === 'note' ? !!S.noted?.[hostOf(page()?.url)] : t === 'clip' ? S.clips.length > 0 : false);
+const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : t === 'note' && !!notes);
 
 /* Everything is made of the room's glass: the bar, and with more body the windows that hold text. A clear room is glass without
    a colour. How much shows through is the room's own setting, and a new colour washes in from the circle. */
@@ -237,13 +236,13 @@ function drawBar() {
   }
   place();
   drawPop();
-  mover?.news();
+  mover?.news(); notes?.news();
 }
 
 const SUB = {
   go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(room_().name)}`),
   clip: () => (staying ? 'How long they wait to be pasted' : !page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
-  note: () => (page() ? `On ${esc(noteHost())}` : 'From every site'), find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
+  find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
 const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span>${heard(p) ? SND : ''}</button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
@@ -268,18 +267,17 @@ const PANEL = {
     <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
   clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false" style="object-fit:contain"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
-  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? '<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button></div>' : ''}`),
-  note: () => { const h = noteHost(), o = Object.keys(S.notes).filter((k) => k !== h); return `${h ? `<textarea id="notein" aria-label="Notes on ${esc(h)}" placeholder="They stay with this site and come back when you do">${esc(S.notes[h] || '')}</textarea>` : o.length ? '' : '<p>Open a page to write notes that stay with it.</p>'}${o.length ? `<div class="list">${o.map((k) => `<button class="li" data-visit="https://${esc(k)}/"><i>${ic('note')}</i><span><b>${esc(k)}</b><small>${esc(S.notes[k].slice(0, 60))}</small></span></button>`).join('')}</div>` : ''}`; },
+  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? `<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button>${palette?.length ? '<button class="b" data-keepcols="1">Save to Notes</button>' : ''}</div>` : ''}`),
   find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
   zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
 };
 let drawn = '';
 function drawPanel(st, again) {
   if (st === 'menu') { const y = drawn === 'menu' ? panel.scrollTop : 0; put(panel, menu(), drawn !== 'menu'); panel.scrollTop = y; if (drawn.startsWith('find')) ask('findStop'); drawn = 'menu'; return; }
-  const k = st === 'drill' ? tool + (tool === 'note' ? noteHost() : staying ? ' stay' : '') : '';
+  const k = st === 'drill' ? tool + (staying ? ' stay' : '') : '';
   if (drawn === 'find' && k !== 'find') ask('findStop');
   if (!k) { put(panel, ''); drawn = ''; return; }
-  if (k === drawn && !again && /^(go|find|note|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } return; } // someone may be typing here
+  if (k === drawn && !again && /^(go|find|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } return; } // someone may be typing here
   const y = drawn === k ? panel.scrollTop : 0;
   panel.drawn_ = null;
   put(panel, PANEL[tool](), drawn !== k);
@@ -287,7 +285,7 @@ function drawPanel(st, again) {
   if (tool === 'clip') for (const c of S.clips) if (!clipThumbs.has(c.id + c.rev)) { clipThumbs.set(c.id + c.rev, ''); ask('clipThumb', c.id).then((t) => { clipThumbs.set(c.id + c.rev, t || ''); const i = $(`[data-clipimg="${c.id}"]`, panel); if (i && t) i.src = t; }); }
   if (tool === 'colour' && page() && palettePage !== page().id + page().url) { palettePage = page().id + page().url; palette = null; ask('palette').then((a) => { palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); }
   if (tool === 'pages') for (const p of pages()) freshThumb(p.id);
-  if (drawn !== k) { const i = $('#goin,#findin,#notein', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); if (tool === 'note') i.setSelectionRange(i.value.length, i.value.length); } }
+  if (drawn !== k) { const i = $('#goin,#findin', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); } }
   drawn = k;
 }
 async function freshThumb(id) {
@@ -351,7 +349,7 @@ function seek(text = '') {
   closeCtx();
   if (tool === 'go' && !text) return unseek();
   if (drag) return;
-  mover?.end(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
+  mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
   const a = area();
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
   if (drawn.startsWith('go')) drawn = '';
@@ -543,8 +541,8 @@ look.addEventListener('click', (e) => {
 });
 
 /* ---------- doing things ---------- */
-function shutAll() { mover?.end(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; }
-function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
+function shutAll() { mover?.end(); notesOff(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; }
+function dismiss() { if (notes || room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 /* from the rooms window under the pointer, a page or site opens behind it and the window stays */
 const fromRoom = () => room === 'room' && !!been;
 function show(id, stay) { if (!stay) shutAll(); hush(); used(); ask('show', id); drawBar(); }
@@ -560,6 +558,8 @@ function openPop(k, add) { hush(); used(); const off = room === k && adding === 
 function editRoom(o) { hush(); used(); shutAll(); ed = o ? { ...o } : { id: '', name: '', icon: 'star', color: RC[(S.rooms.length * 3 + 4) % 9], sites: [] }; sure = mixing = false; tool = 'room'; drawn = ''; drawBar(); }
 function use(t) {
   hush(); used(); room = null; sel = '';
+  if (t === 'note') return notesOn();
+  notesOff();
   if (t === 'night') { ask('night'); return drawBar(); }
   if (!page() && ['read', 'find', 'zoom'].includes(t)) { drawBar(); return say('Open a page first'); }
   if (t === 'read') { drawBar(); return ask('read').then((ok) => { if (!ok) say('There is no article to read on this page'); }); }
@@ -576,7 +576,7 @@ function goHome(ms) {
   if (!home && S.rest !== 'circle') return;
   going = setTimeout(() => {
     if (mini) { home = false; return; }
-    if (solid || busy || room || tool || sel || picking || drag || linkDrag || ctxOn()) return goHome(1200);
+    if (solid || busy || room || tool || notes || sel || picking || drag || linkDrag || ctxOn()) return goHome(1200);
     hush(); setMini(true);
   }, ms);
 }
@@ -613,7 +613,7 @@ track.addEventListener('click', (e) => {
   const t = sel, p = page();
   shutAll();
   if (d.sel === 'copy') { copy(t, 'Text'); ask('focusPage'); return drawBar(); }
-  if (d.sel === 'note' && p) { const h = hostOf(p.url); S.notes[h] = `${S.notes[h] ? `${S.notes[h]}\n\n` : ''}“${t}”`; ask('note', h, S.notes[h]); tool = 'note'; drawn = ''; return drawBar(); }
+  if (d.sel === 'note' && p) { drawBar(); return keepNote(ask('noteWords', t), 'Those words could not be kept'); }
   if (d.sel === 'go') return seek(t.slice(0, 200));
   if (d.sel === 'find') { tool = 'find'; drawBar(); $('#findin').value = t.slice(0, 80); return find(); }
 });
@@ -695,6 +695,7 @@ panel.addEventListener('click', (e) => {
   else if (d.close) ask('close', +d.close);
   else if (d.alone) ask('alone');
   else if (d.copy) copy(d.copy);
+  else if (d.keepcols) { shutAll(); drawBar(); keepNote(ask('noteColours', palette), 'Those colours could not be kept'); }
   else if (d.pick) { picking = d.pick === '1'; redo(); }
   else if (d.clip) { shutAll(); ask('openClip', d.clip); drawBar(); }
   else if (d.unclip) ask('dropClip', d.unclip);
@@ -711,7 +712,6 @@ panel.addEventListener('input', (e) => {
   if (t.id === 'rhex' && /^#?[0-9a-f]{6}$/i.test(t.value.trim())) { const c = `#${t.value.trim().replace('#', '').toLowerCase()}`; shade = hsv(c); recolour(c); }
   if (t.id === 'rsee') { ed.glass = 100 - t.value; $('#seen').textContent = `${t.value}%`; paintGlass(ed, 'rail', true); preview(); keepRoom({ glass: ed.glass }); }
   if (t.id === 'goin') { q = t.value; cur = 0; chosen = ''; listAgain(); lookUp(); }
-  if (t.id === 'notein') { const h = noteHost(); S.notes[h] = t.value; ask('note', h, t.value); }
   if (t.id === 'findin') find();
 });
 panel.addEventListener('keydown', async (e) => {
@@ -954,6 +954,10 @@ function take(it, sx, sy) {
       say(isPinned(x) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
       return;
     }
+    const nb = noteBtn(), N = nb?.getBoundingClientRect(), into = !!N && within(N, X_, Y, 6);
+    nb?.classList.toggle('want', into);
+    if (into) { if (z === 'pin') zone.classList.remove('hot'); z = 'note'; drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; say('Save it to Notes', 0, N.left + N.width / 2, N.top); return; }
+    if (z === 'note') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
     if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
     const a = area(), f = (X_ - a.x) / a.w, one = a.none || !beside().some((p) => p.id !== it.id);
@@ -966,11 +970,11 @@ function take(it, sx, sy) {
   const end = () => {
     for (const [k, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', end], ['keydown', key]]) removeEventListener(k, f, true);
     carry.style.display = drop.style.display = 'none'; carry.style.scale = '';
-    bar.classList.remove('lent'); pop.classList.remove('lent'); zone?.classList.remove('hot');
+    bar.classList.remove('lent'); pop.classList.remove('lent'); zone?.classList.remove('hot'); noteBtn()?.classList.remove('want');
     if (on) { hush(); track.drawn_ = panel.drawn_ = null; if (back) mini = true; late = true; }
     setTimeout(() => { carried = false; }, 60);
   };
-  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); shutAll(); ask('put', it.id || x.url, Z); };
+  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteKeep', { k: 'page', url: x.url, t: nameOf(x) }), 'That page could not be kept'); shutAll(); ask('put', it.id || x.url, Z); };
   const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); } };
   addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true);
   return { mv, up, end };
@@ -1007,9 +1011,10 @@ app.addEventListener('click', (e) => { if (carried) { e.stopImmediatePropagation
 let linkDrag = null, linkTo = null;
 function linkOver(x, y) {
   const z = pinsNow(), a = area(), f = (x - a.x) / a.w, inPage = !a.none && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
-  linkTo = z && within(z.getBoundingClientRect(), x, y, 12) ? 'pin' : within(bar.getBoundingClientRect(), x, y, 6) ? 'open' : inPage && f < 0.14 ? 0 : inPage && f > 0.86 ? 1 : null;
+  const n = noteBtn(), N = n?.getBoundingClientRect();
+  linkTo = N && within(N, x, y, 14) ? 'note' : !linkDrag.url ? null : z && within(z.getBoundingClientRect(), x, y, 12) ? 'pin' : within(bar.getBoundingClientRect(), x, y, 6) ? 'open' : inPage && f < 0.14 ? 0 : inPage && f > 0.86 ? 1 : null;
   bar.classList.toggle('lent', linkTo === 'pin');
-  z?.classList.toggle('hot', linkTo === 'pin');
+  z?.classList.toggle('hot', linkTo === 'pin'); n?.classList.toggle('want', linkTo === 'note');
   const side = linkTo === 0 || linkTo === 1;
   drop.style.display = side ? 'grid' : 'none';
   if (side) { Object.assign(drop.style, { top: `${a.y + 10}px`, height: `${a.h - 20}px`, left: `${a.x + 10 + (linkTo ? a.w / 2 : 0)}px`, width: `${a.w / 2 - 20}px` }); drop.firstElementChild.textContent = `Open the link on ${linkTo ? 'the right' : 'the left'}`; }
@@ -1019,7 +1024,8 @@ function linkEnd(x, y, taken) {
   if (!d) return;
   linkOver(x, y);
   const to = linkTo;
-  linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); drop.style.display = 'none';
+  linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); drop.style.display = 'none';
+  if (to === 'note') return d.image ? keepNote(ask('notePicture', d.id, d.image), 'That picture could not be kept') : keepNote(ask('noteKeep', { k: 'page', url: d.url, t: d.name || hostOf(d.url) }), 'That link could not be kept');
   if (to === null || (taken && typeof to === 'number')) return;
   if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in a new page'); } else ask('put', d.url, to);
 }
@@ -1030,7 +1036,7 @@ bar.addEventListener('dragover', (e) => { if (fileIn(e)) return e.preventDefault
 bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); } });
 bar.addEventListener('drop', (e) => {
   e.preventDefault();
-  if (fileIn(e)) return dropped(window.bar.pathOf(e.dataTransfer.files[0]));
+  if (fileIn(e)) { const f = e.dataTransfer.files[0], at = window.bar.pathOf(f); return /^image\//.test(f?.type) ? keepNote(ask('noteFile', at, f.name), 'That picture could not be opened') : dropped(at); } // a picture is kept in Notes
   const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).split('\n')[0].trim();
   if (linkDrag || !/^https?:\/\//.test(url)) return;
   linkDrag = { url, name: '' };
@@ -1052,6 +1058,7 @@ async function toggle(t) {
   if (!page() && ['read', 'find', 'zoom'].includes(t)) { again(t); return say('Open a page first'); }
   if (t === 'night') { S.night = !S.night; ask('night'); return again(t); }
   if (t === 'read') { if (!(await ask('read'))) say('There is no article to read on this page'); else S.live[page().id].read = !S.live[page().id].read; return again(t); }
+  if (t === 'note' && notes) { notesOff(true); drawBar(); return again(t); }
   if (tool === t) { tool = null; picking = false; float = null; drawBar(); return again(t); }
   tool = null; use(t); // the others open beside the bar, so the menu makes way
 }
@@ -1070,7 +1077,7 @@ const CTX = {
   saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
   room: (o) => [{ who: `${chip(o)}<span>${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
-  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Save to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
 function openCtx(items, x, y, calm) {
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
@@ -1230,18 +1237,24 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   Object.assign(b.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px` }); pc.style.height = `${to.height}px`;
   if (r && !calm) pc.animate([{ transform: `translate(${r.x - to.left}px,${r.y - to.top}px) scale(${r.w / to.width},${r.h / to.height})` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.4,.1,.2,1)' });
   $('em', b).animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 650 });
-  const me = snapped = { id: c.id, b, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
+  const n = document.createElement('button'), e = S.dock.e;
+  n.id = 'snapnote'; n.title = 'Save to Notes'; n.setAttribute('aria-label', 'Save this clip to Notes'); n.innerHTML = ic('note');
+  Object.assign(n.style, { left: `${e === 'right' ? to.left - 54 : to.left + to.width + 10}px`, top: `${to.top + to.height / 2 - 22}px` });
+  app.append(n);
+  const me = snapped = { id: c.id, b, n, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
   me.rest();
   b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
   b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });
+  n.addEventListener('pointerenter', () => clearTimeout(me.wait)); n.addEventListener('pointerleave', () => me.rest(2500));
+  n.addEventListener('click', () => { n.remove(); clipNote(c.id, img); me.rest(2500); });
   b.addEventListener('focus', () => clearTimeout(me.wait)); b.addEventListener('blur', () => me.rest(2500));
   b.addEventListener('click', () => draw(c.id, img.src, img.getBoundingClientRect()));
 }
 /* it goes into the circle, or is just gone */
 function unsnap(soft) {
   if (!snapped) return;
-  const { b, wait } = snapped;
-  snapped = null;
+  const { b, n, wait } = snapped;
+  snapped = null; n.remove();
   clearTimeout(wait);
   if (!soft || matchMedia('(prefers-reduced-motion:reduce)').matches) return b.remove();
   b.style.pointerEvents = 'none';
@@ -1272,13 +1285,56 @@ async function draw(id, thumb_, from) {
   let shape = 1.5;
   const e = c && new window.Draw({
     app,
-    home: (v) => { shape = v; return snapAt(Math.max(0.5, Math.min(3, v))); },
+    home: (v, how) => { shape = v; if (how === 'note') return forNotes.icon(); return snapAt(Math.max(0.5, Math.min(3, v))); },
     save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
-    closed(now, how) { drawing = null; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how !== 'save') snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
+    closed(now, how) { drawing = null; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how !== 'save') snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
   }, c, from);
   if (e && await e.open()) { drawing = e; return; }
   drawing = null; ask('clipDone', id, null);
   say('That clip could not be opened');
+}
+
+/* ---------- notes: a column beside the bar and everything over the whole screen (notes/), loaded when they are first used ---------- */
+let notes = null, noting = false; // while they are open; while they are being fetched
+const noteBtn = () => [$('[data-t=note]', track), $('[data-run=note]', panel)].find((b) => b?.offsetParent && !b.hidden);
+const forNotes = {
+  app, ask, ic, esc, chip, hostOf, menu: openCtx, faces: {},
+  rooms: () => S.rooms, page, night: () => S.night, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
+  face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
+  icon: () => (noteBtn() || (puck.offsetParent ? puck : bar)).getBoundingClientRect(), // what they come out of
+  bar: () => ({ R, side: S.dock.e, W: app.clientWidth, H: app.clientHeight }),
+  bump: () => noteBtn()?.animate([{ scale: 1 }, { scale: 1.4 }, { scale: 0.9 }, { scale: 1 }], { duration: 500 }),
+  kept: (c) => window.Notes.kept(forNotes, c), close: (back) => { notesOff(back); drawBar(); }, changed: () => drawBar(), done: () => { if (!notes) ask('notesShut'); },
+};
+async function readyNotes() { if (!window.Notes) await Promise.all(['notes/look.js', 'notes/notes.js'].map(load)); forNotes.dir ??= await ask('noteDir'); }
+async function notesOn() {
+  if (notes) return forNotes.close(true);
+  if (noting || desk || drawing) return;
+  shutAll(); noting = true; drawBar(); ask('focusBar');
+  await readyNotes();
+  const n = await window.Notes.open(forNotes);
+  if (!noting) return n.off(); // something else was opened meanwhile
+  noting = false; notes = n; drawBar();
+}
+function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('focusPage'); }
+/* something was sent to Notes from outside them: it shows a moment beside the icon, where it can be given tags */
+async function keepNote(card_, fail) {
+  const [c] = await Promise.all([card_.catch(() => null), readyNotes()]);
+  if (!c) return say(fail);
+  forNotes.bump();
+  if (notes) { notesOff(); drawBar(); }
+  forNotes.kept(c);
+}
+/* a clip goes to Notes: its picture flies into the icon, and the clip itself stays what it was, waiting to be pasted */
+function clipNote(id, from) {
+  const r = from?.getBoundingClientRect();
+  if (r && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+    const i = from.cloneNode(), n = forNotes.icon();
+    i.removeAttribute('id'); i.style.cssText = `position:absolute;z-index:23;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;object-fit:cover;border-radius:14px`;
+    app.append(i);
+    i.animate([{ transform: 'none' }, { transform: `translate(${n.left + n.width / 2 - r.left - r.width / 2}px,${n.top + n.height / 2 - r.top - r.height / 2}px) scale(.08)`, opacity: 0.5 }], { duration: 360, easing: 'cubic-bezier(.5,0,.8,.6)' }).finished.finally(() => i.remove());
+  }
+  return keepNote(ask('noteClip', id), 'That clip could not be saved');
 }
 
 /* ---------- cards: a site asking for something, or news about a download ---------- */
@@ -1358,7 +1414,7 @@ const NEWS = {
   'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); left(); if (!solid) goHome(300); },
   'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; drawing?.close?.(); left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
   'clip-gone': (id, pasted) => {
