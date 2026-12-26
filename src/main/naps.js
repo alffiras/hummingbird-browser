@@ -10,6 +10,7 @@ const OTHERS = 0.3;
 const MANY = 100; // drawings of the bar and the strip
 const EXTRA = 30; // MB the graphics process may keep from pages that are gone
 const STILL = 15000; // nothing moved in the pages for this long: they are being read or watched
+const TIDY = 3 * 60000; // between two times that a page is tidied
 const REST = 10 * 60000; // between two new graphics processes; the engine takes several in a few minutes for a fault
 
 class Naps {
@@ -19,13 +20,14 @@ class Naps {
     this.bar = null; // the bar's own page, through which background workers are reached
     this.stale = false; // a page went, and may have left its worker behind
     this.touched = false; // the pointer is on the bar
+    this.used = Date.now(); // when a page or the bar was last used
     this.stirred = 0; // when a page or the bar was last used, unless what that left behind was let go since
     this.drawn = 0; // how often the bar drew itself since what that left behind was cleared away
     B.on('changed', () => { this.drawn++; });
     B.on('page-gone', () => { this.gone(); if (this.gpu) this.gpu.used = true; });
     B.on('page-left', () => this.gone());
     for (const e of ['page-arrived', 'page-gone']) B.on(e, () => this.stir());
-    setInterval(() => { this.round(); this.renew(); this.relieve().catch(() => {}); if (this.stale || this.drawn > MANY) this.gone(); }, 10000);
+    setInterval(() => { this.round(); this.renew(); this.relieve().catch(() => {}); this.gather().catch(() => {}); if (this.stale || this.drawn > MANY) this.gone(); }, 10000);
   }
 
   /** A site's background worker lives on after its last page and holds the whole process, 220 MB for YouTube. It is stopped
@@ -36,7 +38,7 @@ class Naps {
   /** The settings were drawn in the bar, and leave some 100 MB behind when they close. */
   clear() { this.drawn = MANY + 1; this.stir(); this.gone(); }
 
-  stir() { this.stirred = Date.now(); }
+  stir() { this.stirred = this.used = Date.now(); }
 
   /** Pictures stay unpacked long after they were scrolled past, 170 MB for 40 photos, and the engine only lets go of them when
       the whole PC runs short of memory. So it is told that this is so, for a moment, whenever the pages come to rest. What is
@@ -74,6 +76,20 @@ class Naps {
       await bar.debugger.sendCommand('ServiceWorker.enable');
       for (const [versionId] of idle) await bar.debugger.sendCommand('ServiceWorker.stopWorker', { versionId });
     } finally { bar.debugger.detach(); }
+  }
+
+  /** What a page's scripts have dropped is only cleared away when they need room, so a page that is watched or read holds on to
+      it: 30 to 40 MB for YouTube beside Pinterest. While nothing is being done it is cleared away; the page stops for some 70 ms,
+      a video plays on. */
+  async gather(now = Date.now()) {
+    if (now - this.used < STILL) return;
+    for (const run of this.B.live.values()) {
+      const { wc } = run;
+      run.tidied ??= now;
+      if (now - run.tidied < TIDY || run.loading || run.napping || wc.isDestroyed() || wc.isDevToolsOpened() || wc.debugger.isAttached()) continue;
+      run.tidied = now;
+      try { wc.debugger.attach(); await wc.debugger.sendCommand('HeapProfiler.collectGarbage'); } catch {} finally { if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach(); } // it may close meanwhile
+    }
   }
 
   round(now = Date.now()) {
