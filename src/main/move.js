@@ -14,4 +14,8 @@ function moved(old, now) {
   } catch { return old; }
 }
 
-module.exports = { moved };
+/** A test version can start like a first install, so that moving in can be tried again: "fresh" in package.json names it. It gets
+    a folder of its own, and what the browser knew stays untouched in the usual one, for every other version to go on with. */
+const own = (usual, version, fresh) => { const [, n] = /-test\.(\d+)$/.exec(version) || []; return n && fresh === version ? `${usual} (test ${n})` : usual; };
+
+module.exports = { moved, own };

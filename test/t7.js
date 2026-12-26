@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { launch, fresh, ok, until, wait, done } = require('./kit');
 const { Links, clean } = require('../src/main/links');
-const { moved } = require('../src/main/move');
+const { moved, own } = require('../src/main/move');
 const { newer } = require('../src/main/version'), { choose } = require('../build/engine');
 const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(body).digest('hex');
 let release = { version: '99.0.0', digest: `sha256:${sum}` };
@@ -29,6 +29,8 @@ server.listen(0, '127.0.0.1', async () => {
   ok('what the browser knew under its first name comes along', moved(old, now) === now && fs.readFileSync(path.join(now, 'browser.json'), 'utf8') === '1' && !fs.existsSync(old));
   fs.mkdirSync(old); fs.writeFileSync(path.join(old, 'browser.json'), '2');
   ok('and is never written over', moved(old, now) === now && fs.readFileSync(path.join(now, 'browser.json'), 'utf8') === '1');
+  ok('a test that starts fresh has a folder of its own', own(now, '1.11.0-test.5', '1.11.0-test.5') === `${now} (test 5)`);
+  ok('and no other version does', own(now, '1.11.0-test.6', '1.11.0-test.5') === now && own(now, '1.11.0', '1.11.0-test.5') === now && own(now, '1.11.0', '1.11.0') === now && own(now, '1.11.0-test.5') === now);
 
   process.env.HUMMINGBIRD_UPDATES = `http://127.0.0.1:${server.address().port}/latest`;
   const data = fresh();

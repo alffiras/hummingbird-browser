@@ -18,12 +18,12 @@ const { Shield } = require('./shield');
 const { News } = require('./news');
 const { Update } = require('./update');
 const { plainAgent } = require('./agent');
-const { moved } = require('./move');
+const { moved, own } = require('./move');
 const { isWeb, hostOf, shortName, toAddress } = require('./address');
 const { engine, searchFor } = require('./engines');
 
 if (!app.isPackaged && process.env.HUMMINGBIRD_DATA) app.setPath('userData', process.env.HUMMINGBIRD_DATA);
-if (app.isPackaged) app.setPath('userData', moved(path.join(app.getPath('appData'), 'Floating Bar'), app.getPath('userData')));
+if (app.isPackaged) app.setPath('userData', own(moved(path.join(app.getPath('appData'), 'Floating Bar'), app.getPath('userData')), app.getVersion(), require('../../package.json').fresh));
 /* A page's script memory grows by a third at a time instead of up to fourfold. In a page that makes and drops objects without
    pause this kept 100 to 140 MB instead of 270, for about a sixth more time spent tidying; ordinary scripts ran as fast. */
 if (!app.commandLine.hasSwitch('js-flags')) app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=30 --max-semi-space-size=8');
