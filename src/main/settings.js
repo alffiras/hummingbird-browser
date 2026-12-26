@@ -236,7 +236,7 @@ class Settings {
     return {
       about: () => this.about(), pref: (k, v) => this.set(k, v), addWord: (w, s) => this.addWord(w, s), forget: (w) => this.forget(w), unallow: (s) => this.unallow(String(s)), memory: () => this.memory(), napPage: (id) => this.nap(id), keepAwake: (id) => this.keepAwake(id),
       pickFolder: () => this.pickFolder(), saveSetup: () => this.save(), bringSetup: () => this.bring(), checkNew: async () => { const said = await this.update.look(); return this.update.ready ? 'ready' : said; }, restartNew: () => { if (this.update.ready) this.update.install(true); }, makeMain: () => offer().catch(() => false), isMain,
-      settled: () => this.trim(),
+      settled: () => { this.trim(); this.B.naps.clear(); },
     };
   }
 }

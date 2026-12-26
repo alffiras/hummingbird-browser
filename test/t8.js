@@ -100,6 +100,7 @@ server.listen(0, async () => {
   ok('Undo doesn\'t bring back a private room that was left', await counts() === '0,2,0', await counts());
   const heap = () => L.bar.evaluate(() => performance.memory.usedJSHeapSize / 1e6), full = await main(async (f) => { f.cleaned = 0; const d = f.over.webContents.debugger, s = d.sendCommand.bind(d); d.sendCommand = (c, ...a) => { if (c === 'HeapProfiler.collectGarbage') f.cleaned++; return s(c, ...a); }; for (let i = 0; i < 150; i++) { f.B.changed(); await new Promise((r) => setTimeout(r, 4)); } return f.B.naps.drawn; });
   ok('the bar clears away what it drew before', full > 100 && await until(() => main((f) => f.cleaned > 0 && f.B.naps.drawn < 100), 14000), [full, await heap()]);
+  await main((f) => { f.cleaned = 0; f.B.naps.drawn = 0; f.settings.does.settled(); }); ok('and what the settings drew, soon after they close', await until(() => main((f) => f.cleaned > 0), 4000));
   await main((f) => f.does.sweep()); ok('and at the end only the bar is left', await until(async () => await left() === nothing, 1000), await left());
   const pid = () => main((f) => f.B.naps.graphics()?.pid), pid0 = await pid(), renew = (mb, late) => main((f, [m, l]) => { const real = f.B.naps.graphics(); f.B.naps.graphics = () => real && { ...real, mb: m }; f.B.naps.renew(Date.now() + l); delete f.B.naps.graphics; }, [mb, late]);
   await renew(500, 0); await wait(300); ok('the graphics process is not ended at once', await pid() === pid0);

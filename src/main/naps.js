@@ -30,6 +30,9 @@ class Naps {
       starts it again whenever the site needs it, for a message too. */
   gone() { this.stale = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.sweep().catch(() => {}), 1500); }
 
+  /** The settings were drawn in the bar, and leave some 100 MB behind when they close. */
+  clear() { this.drawn = MANY + 1; this.gone(); }
+
   async sweep() {
     const { B, bar } = this, open = [...B.live.values()].flatMap((r) => [r.wc, ...[...r.own].map((w) => w.webContents)]).filter((wc) => !wc.isDestroyed());
     if (!bar || bar.isDestroyed() || bar.debugger.isAttached() || open.some((wc) => wc.isLoading())) return; // a worker may be at work for these; it tries again once they are there
