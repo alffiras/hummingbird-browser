@@ -13,14 +13,14 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   const go = async (s) => { const b = await box(s); x('mousemove', b.x, b.y); await wait(150); return b; }, press = async (s) => { const b = await go(s); x('click', 1); await wait(500); return b; };
   const room = (id) => `#pop [data-enter=${id}]`, ICON = '#track [data-pop=room]', away = [1200, 500];
 
-  await press(ICON); ok('a click on the icon opens it, and the pages stay in the strip', await on() && await rows() === 0 && await strip() === 2);
+  await press(ICON); ok('a click on the icon opens it, with the pages that are open, as in the strip', await on() && await rows() === 2 && await strip() === 2);
   x('mousemove', 300, 830); await wait(900); ok('it waits for a pointer that has not been in it yet', await on());
   let a = await go(room('uni')); x('click', 1); await wait(700); shot('/tmp/r1.png');
   ok('it stays after a room is chosen', await on() && await main(({ B }) => B.S.cur === 'uni' && B.window.visible));
-  ok("and shows that room's pages", await strip() === 4 && /University/.test(await bar.textContent('#pop header')));
+  ok("and shows that room's pages", await strip() === 4 && await rows() === 4 && /University/.test(await bar.textContent('#pop header')));
   ok('the bar keeps the keyboard meanwhile', await main(({ over }) => over.isFocused()));
   let b = await box(room('uni')); ok('the rooms stay under the pointer', b.x === a.x && b.y === a.y, [a, b]);
-  a = await press(room('home')); b = await box(room('home')); ok('another room can be tried', await on() && await strip() === 2 && b.x === a.x && b.y === a.y);
+  a = await press(room('home')); b = await box(room('home')); ok('another room can be tried', await on() && await strip() === 2 && await rows() === 2 && b.x === a.x && b.y === a.y);
   await press(room('uni'));
 
   const w = await box('#pop'), away2 = [w.r + 60, w.y];
@@ -32,7 +32,12 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   ok('and the page has the keyboard', await until(() => main(({ B }) => B.window.win.isFocused() && B.live.get(B.page().id).wc.isFocused())) && await main(({ B }) => B.S.cur === 'uni'));
 
   await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500);
-  await press(ICON); ok('with no window on screen it lists the pages', await rows() === 4, await rows()); await press('#pop .pg [data-show]'); ok('a page chosen in it opens', !(await on()) && await main(({ B }) => B.page().id === B.room().pages[0].id));
+  await press(ICON); ok('with no window on screen it lists the pages', await rows() === 4, await rows()); await press('#pop .pg [data-show]'); ok('a page chosen in it opens, and it stays', await on() && await main(({ B }) => B.window.visible && B.page().id === B.room().pages[0].id));
+  await main(({ B }, y) => B.keep('uni', { url: y, name: 'Maps', icon: '' }), u('maps')); await wait(300); a = await box(room('uni'));
+  await press('#pop .app[data-url]'); await until(async () => (await rows()) === 5); await wait(500); shot('/tmp/r3.png'); b = await box(room('uni'));
+  ok('so does a saved site', await on() && await main(({ B }, y) => B.page().url === y && B.window.visible, u('maps'))); ok('and its page joins the list, marked', await rows() === 5 && /Other/.test(await bar.textContent('#pop .pg [aria-current=true]')), await bar.textContent('#pop')); ok('while the rooms keep their place', a.x === b.x && a.y === b.y, [a, b]);
+  await press('#pop .app[data-url]'); ok('again it goes to the same page', await on() && await rows() === 5);
+  x('mousemove', ...away); await wait(1000); ok('then it goes with the pointer', !(await on())); ok('and typing reaches the page', await main(({ B }) => B.window.win.isFocused() && B.live.get(B.page().id).wc.isFocused())); await main(({ B }) => B.close(B.page().id)); await wait(400);
   await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500);
   await press(ICON); const n = await box('#pop .pg:last-child [data-close]'); x('mousemove', n.x, n.y); await wait(150); x('click', 1); await until(async () => (await rows()) === 3); await wait(200); x('mousemove', n.x + 1, n.y); await wait(900);
   ok('closing a page makes it smaller, not closed', await on() && await rows() === 3 && n.b > (await box('#pop')).b - 12, [await on(), n, await box('#pop')]);

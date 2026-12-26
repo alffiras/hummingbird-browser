@@ -354,13 +354,14 @@ function seek(text = '') {
 /* ---------- the pop-out of a room ---------- */
 let popped = '', poppedAs = '', held = null; // held: the place and size the rooms window opened with
 const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span>${esc(x.name)}</span></button>`;
-const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length && !S.open ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
-/* the width and height that fit every room, so the rooms stay where they are while going from one to another */
+const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
+/* the width and height that fit every room, so the rooms stay where they are while going from one to another
+   and while one more page is opened */
 function largest() {
   const m = pop.cloneNode();
   m.className = 'on'; m.style.visibility = 'hidden';
   pop.after(m);
-  const l = S.rooms.map((o) => { m.innerHTML = inside(o); return [m.offsetWidth, m.offsetHeight]; });
+  const l = S.rooms.map((o) => { m.innerHTML = inside({ ...o, pages: [...o.pages, { id: 0, url: '', title: '' }] }); return [m.offsetWidth, m.offsetHeight]; });
   m.remove();
   return [Math.max(...l.map((v) => v[0])), Math.max(...l.map((v) => v[1]))];
 }
@@ -536,8 +537,10 @@ look.addEventListener('click', (e) => {
 /* ---------- doing things ---------- */
 function shutAll() { mover?.end(); room = null; adding = false; tool = null; staying = false; float = null; sel = ''; picking = false; }
 function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
-function show(id) { shutAll(); hush(); used(); ask('show', id); drawBar(); }
-function visit(url) { shutAll(); hush(); used(); ask('visit', url); drawBar(); }
+/* from the rooms window under the pointer, a page or site opens behind it and the window stays */
+const staying = () => room === 'room' && !!been;
+function show(id, stay) { if (!stay) shutAll(); hush(); used(); ask('show', id); drawBar(); }
+function visit(url, stay) { if (!stay) shutAll(); hush(); used(); ask('visit', url); drawBar(); }
 function enter(id) { hush(); used(); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); ask('enter', id); drawBar(); }
 /* into a room; the window stays and shows its sites and pages, and keeps the keyboard, so nothing takes the window away */
 function pickRoom(id) {
@@ -641,10 +644,10 @@ pop.addEventListener('click', (e) => {
   if (!b || carried) return;
   const d = b.dataset;
   if (d.t) use(d.t);
-  else if (d.url) visit(d.url);
+  else if (d.url) visit(d.url, staying());
   else if (d.enter) pickRoom(d.enter);
   else if (d.newroom) editRoom();
-  else if (d.show) show(+d.show);
+  else if (d.show) show(+d.show, staying());
   else if (d.close) ask('close', +d.close);
   else if (d.add) { adding = true; err = ''; drawBar(); }
   else if (d.cancel) dismiss();
