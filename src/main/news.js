@@ -24,6 +24,7 @@ const MORE = [
   { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },
   { in: '1.11.0-test.1', icon: 'tools', text: 'Two clicks on the circle open the bar with names' },
   { in: '1.11.0-test.3', icon: 'down', text: 'Each room can save its downloads in a folder you choose' },
+  { in: '1.11.0-test.5', icon: 'pages', text: '{seek} also shows your open pages. Hold it and press the letter again to go through them, let go to open one' },
   { in: '1.11.0-test.5', icon: 'tools', text: 'The settings have more room, with everything in line' },
   { in: '1.11.0-test.1', icon: 'shut', text: 'The cross closes a window with its pages. Minimise keeps them' },
 ];
@@ -44,9 +45,9 @@ class News {
   /** What to show: all that came since the last time, or, when asked for from the settings, all of the newest version that has any. */
   get(again) {
     const had = [...NEWS, ...MORE].filter((x) => !newer(x.in, this.now)), last = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0').split('.').slice(0, 2).join('.'), key = (n) => keyFor(n, this.B.S.keys).replace(/ /g, ' + ');
-    const from = again ? `${last}.0-test.0` : this.from, words = (t) => t.replace(/\{(\w+)\}/g, (_, n) => key(n) || 'The Clip icon');
+    const from = again ? `${last}.0-test.0` : this.from, words = (t) => t.replace(/\{(\w+)\}/g, (_, n) => key(n) || (n === 'seek' ? 'The search button' : 'The Clip icon'));
     const items = this.since(from, NEWS).slice(0, MOST).map((x) => ({ ...x, text: x.id === 'search' && !key('seek') ? 'Give it a shortcut in Settings, Keys. It works in every app.' : words(x.text) }));
-    return { version: again ? last : this.now.replace(/-test\.\d+$/, '').replace(/\.0$/, ''), items, more: this.since(from, MORE), keys: { seek: keyFor('seek', this.B.S.keys), clip: keyFor('clip', this.B.S.keys) } };
+    return { version: again ? last : this.now.replace(/-test\.\d+$/, '').replace(/\.0$/, ''), items, more: this.since(from, MORE).map((x) => ({ ...x, text: words(x.text) })), keys: { seek: keyFor('seek', this.B.S.keys), clip: keyFor('clip', this.B.S.keys) } };
   }
 
   told() { this.waiting = false; if (this.B.S.told !== this.now) { this.B.S.told = this.now; this.B.save(); } }

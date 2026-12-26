@@ -47,7 +47,6 @@ class Browser extends EventEmitter {
     this.naps = new Naps(this);
     this.peeks = new Peeks(this);
     this.loads = new Set(); // downloads under way
-    this.walk = null;
     this.quitting = false;
     this.hostOf = hostOf;
     this.S.mode = 'rail'; // it always opens as just the bar
@@ -114,7 +113,6 @@ class Browser extends EventEmitter {
   toFront(w) {
     const r = this.room();
     if (r.w === w || !this.viewOf(r, w)) return;
-    this.walk = null;
     this.front(r, w);
     this.page().t = Date.now();
     this.changed();
@@ -258,7 +256,7 @@ class Browser extends EventEmitter {
     const r = this.room(), all = [...this.windows.values()];
     if (!r.panes.length) { for (const W of all) W.hide(); return this.changed(); }
     this.snapHidden();
-    if (!this.walk) this.page().t = Date.now();
+    this.page().t = Date.now();
     for (const v of r.behind) { const W = this.windowAt(v.w); if (!W.win?.isMinimized() || W.away) this.fill(W, false); } // one the person minimised stays so
     this.fill(this.window, focus);
     this.clear(focus);
@@ -395,24 +393,6 @@ class Browser extends EventEmitter {
     if (run.err) run.go(p.url); else if (hard) run.wc.reloadIgnoringCache(); else run.wc.reload();
   }
 
-  /** Alt+Q: to the page before this one, further back while Alt stays down. */
-  flick(back) {
-    const r = this.room(), pages = this.pagesIn(r);
-    if (pages.length < 2) return null;
-    if (!this.walk) {
-      const now = this.page()?.id;
-      this.walk = { ids: pages.sort((a, b) => (b.id === now) - (a.id === now) || b.t - a.t).map((p) => p.id), i: this.window.visible ? 0 : -1 };
-    }
-    const w = this.walk, n = w.ids.length;
-    w.i = (w.i + (back ? n - 1 : 1)) % n;
-    const id = w.ids[w.i];
-    this.arrange(r, id);
-    this.present();
-    return id;
-  }
-
-  settle() { if (this.walk) { this.walk = null; const p = this.page(); if (p) p.t = Date.now(); this.changed(); } }
-
   fullScreen(id, on) {
     const W = this.windowOf(id);
     if (!W.win || (on ? W.full : W.full !== id)) return;
@@ -457,7 +437,6 @@ class Browser extends EventEmitter {
   /* ---------- rooms ---------- */
   enter(id, focus = true) {
     if (!this.S.rooms.some((r) => r.id === id)) return;
-    this.walk = null;
     for (const W of this.windows.values()) if (W.visible) for (const v of W.shown) this.live.get(v)?.snap();
     this.go(id);
     this.present(focus);

@@ -185,7 +185,7 @@ function paintGlass(o, st, live_) {
   const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? `rgb(${S.night ? '226 229 230' : '252 253 253'}/${more / 100})` : `color-mix(in srgb,${o.color} ${more}%,transparent)`;
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */
   const f = o.clear ? '#ffffff' : deep || a >= 45 ? df : '#ffffff', fill = !deep ? thin : o.clear ? `rgb(0 0 0/${wide / 100})` : full; // a clear bar is the same dark glass at every size, with a little more body behind text
-  for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff']]) app.style.setProperty(k, v);
+  for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--solid', o.clear ? '#1c1e1f' : o.color], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff']]) app.style.setProperty(k, v);
   app.classList.toggle('inky', f !== '#ffffff'); app.classList.toggle('dinky', dark); app.classList.toggle('thin', o.clear || (!deep && a < 45));
   if (fill === glass) return;
   const [cx, cy] = [puck.offsetLeft + 24, puck.offsetTop + 24];
@@ -209,10 +209,11 @@ function drawBar() {
   const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
   paintGlass(tool === 'room' && ed ? ed : r, st);
   app.style.display = S.full ? 'none' : '';
-  bar.classList.remove('mini', 'rail', 'menu', 'drill', 'sel', 'wide', 'seek');
+  bar.classList.remove('mini', 'rail', 'menu', 'drill', 'sel', 'wide', 'seek', 'decked');
   bar.classList.add(st);
   if (st === 'menu' || st === 'drill') bar.classList.add('wide');
-  if (tool === 'go') bar.classList.add('seek');
+  if (tool === 'go') { bar.classList.add('seek'); bar.classList.toggle('decked', deck.length > 0); bar.style.setProperty('--cols', deck.length === 4 || deck.length > 6 ? 4 : 3); }
+  if (seeking !== (tool === 'go')) { seeking = !seeking; if (!seeking) turning = false; ask('seeking', seeking); }
   const face_ = $('i', puck);
   face_.className = p ? '' : 'mark';
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
@@ -301,7 +302,7 @@ async function freshThumb(id) {
   if (!t) return;
   thumbs.set(id, t);
   const p = pages().find((x) => x.id === id);
-  if (p) for (const box of [$(`.tile:has([data-show="${id}"]) .th`, panel), lookId === id && $('.th', look)]) if (box) box.outerHTML = thumb(p);
+  if (p) for (const box of [$(`.tile:has([data-show="${id}"]) .th,.deck [data-show="${id}"] .th`, panel), lookId === id && $('.th', look)]) if (box) box.outerHTML = thumb(p);
 }
 
 /* ---------- search ---------- */
@@ -349,19 +350,34 @@ function goItems() {
   const top = [...sure_.slice(0, 1), ...first.slice(0, 3), typed, ...sure_.slice(1), ...likely.slice(0, 3)];
   return [...top, ...words.slice(0, Math.max(2, 7 - top.length)), ...first.slice(3), ...rest].slice(0, 8);
 }
-const goList = () => { const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+/* Before anything is typed the open pages stand under the search bar, the one used last in front. Holding Ctrl and pressing S
+   again goes through them, as Alt and Tab do through windows, and letting go of Ctrl opens the one it stopped at. */
+let deck = [], at_ = -1, begin = 0, turning = false, seeking = false; // page ids, the chosen one, where to begin, and whether the keys that opened search are still held
+const decked = () => deck.map((id) => pages().find((p) => p.id === id)).filter(Boolean);
+const deckList = (L) => `<div class="deck" role="group" aria-label="Open pages">${L.map((p, i) => `<button class="cd ${i === at_ ? 'sel' : ''}" data-show="${p.id}" ${isShown(p) ? 'aria-current="true"' : ''}>${thumb(p)}<span class="nm">${face(p)}<b dir="auto">${esc(brief(p))}</b></span></button>`).join('')}</div>`;
+function turn(d) {
+  const L = decked(), n = L.length;
+  if (!n) return;
+  if (q) { q = $('#goin').value = ''; found = NONE; at_ = -1; }
+  at_ = at_ < 0 ? (d > 0 ? begin % n : n - 1) : (at_ + d + n) % n;
+  listAgain();
+  $('#golist .sel')?.scrollIntoView({ block: 'nearest' });
+}
+const goList = () => { if (!q.trim() && decked().length) return deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
 /* search was left without going anywhere: the keyboard goes back to the page or the app it came from */
 const unseek = () => { dismiss(); ask('leave'); };
 /* Ctrl S: the bar becomes one search box, in the middle of the page or of the desktop */
-function seek(text = '') {
+function seek(text = '', outside = false) {
   closeCtx();
-  if (tool === 'go' && !text) return unseek();
+  if (tool === 'go' && !text) { if (!decked().length) return unseek(); turning = true; return turn(1); }
   if (drag) return;
   mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
-  const a = area();
+  const a = area(), now = page()?.id;
+  deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; begin = now && !outside ? 1 : 0; turning = false;
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
   if (drawn.startsWith('go')) drawn = '';
   drawBar();
+  for (const id of deck) freshThumb(id);
   if (text) lookUp();
 }
 
@@ -598,8 +614,6 @@ function act(k) {
   if (n) { const o = S.rooms[n[1] - 1]; if (o) { enter(o.id); say(o.name); } return; }
   if (k === 'seek') return seek();
   if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } return use('find'); }
-  if (k === 'flick' || k === 'flick-back') { shutAll(); drawBar(); return ask('flick', k === 'flick-back').then((id) => { if (!id) say(beside().length ? 'Only one page is open here' : 'Nothing is open here'); }); }
-  if (k === 'settle') { ask('settle'); if (lookId && !look.matches(':hover')) lookOff(500); return; }
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
   if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
@@ -719,13 +733,18 @@ panel.addEventListener('input', (e) => {
   if (t.id === 'hue') { const [, sat, v] = shade; shade = [+t.value, sat, v]; mixed(); }
   if (t.id === 'rhex' && /^#?[0-9a-f]{6}$/i.test(t.value.trim())) { const c = `#${t.value.trim().replace('#', '').toLowerCase()}`; shade = hsv(c); recolour(c); }
   if (t.id === 'rsee') { ed.glass = 100 - t.value; $('#seen').textContent = `${t.value}%`; paintGlass(ed, 'rail', true); preview(); keepRoom({ glass: ed.glass }); }
-  if (t.id === 'goin') { q = t.value; cur = 0; chosen = ''; listAgain(); lookUp(); }
+  if (t.id === 'goin') { q = t.value; cur = 0; chosen = ''; at_ = -1; turning = false; listAgain(); lookUp(); }
   if (t.id === 'findin') find();
 });
 panel.addEventListener('keydown', async (e) => {
   if (e.target.id === 'rname' && e.key === 'Enter') $('[data-roomdone]', panel).click();
   if (e.target.id === 'findin' && e.key === 'Enter') find(true);
   if (e.target.id !== 'goin' || e.isComposing) return;
+  if (/^Arrow/.test(e.key) && $('.deck', panel)) {
+    e.preventDefault();
+    const c = +bar.style.getPropertyValue('--cols'), d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key], to = at_ + d;
+    return (at_ < 0 || Math.abs(d) === 1 || (to >= 0 && to < decked().length)) && turn(d);
+  }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const it = goItems(), n = it.length || 1, to = it[(cur + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]; chosen = to ? to.k + to.v : ''; put($('#golist'), goList()); $('#golist .sel')?.scrollIntoView({ block: 'nearest' }); }
   if (e.key === 'Enter') { if (q.trim() && found.q !== q.trim()) await lookUp(); $('#golist .sel')?.click(); }
 });
@@ -1411,12 +1430,13 @@ for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { set
 addEventListener('keydown', (e) => {
   if (ringOn && e.key === 'Escape') { e.preventDefault(); return closeRing(false); }
   if (drag || drawing) return;
-  const k = actionFor({ type: 'keyDown', key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift: e.shiftKey, isAutoRepeat: e.repeat }, S.keys);
+  const does = (shift) => actionFor({ type: 'keyDown', key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift, isAutoRepeat: e.repeat }, S.keys), k = does(e.shiftKey);
+  if (tool === 'go' && e.shiftKey && does(false) === 'seek' && decked().length) { e.preventDefault(); turning = true; return turn(-1); } // with Shift it goes back
   if (k) { e.preventDefault(); return act(k); }
   if (e.target.matches?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '/') { e.preventDefault(); seek(); } else if (/^[1-9]$/.test(e.key) && S.tools[e.key - 1]) { e.preventDefault(); use(S.tools[e.key - 1]); }
 });
-addEventListener('keyup', (e) => { if (actionFor({ type: 'keyUp', key: e.key }, S.keys)) { e.preventDefault(); act('settle'); } });
+addEventListener('keyup', (e) => { if (!turning || !/^(Control|Alt|Meta)$/.test(e.key)) return; e.preventDefault(); turning = false; $('.deck .sel', panel)?.click(); });
 
 /* ---------- the open pages in the strip above the window: their preview, their menu, and one that is pulled out ---------- */
 let lifted = null;
@@ -1449,7 +1469,7 @@ const NEWS = {
   tab: fromStrip,
   key: act,
   /* Windows takes these keys before anything here sees them, so what else they mean is said here: new keys in the settings, saving a drawing */
-  search: () => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek(); },
+  search: (outside) => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek('', outside); },
   say: (t) => say(t, 2400),
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },

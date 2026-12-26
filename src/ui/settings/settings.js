@@ -26,7 +26,7 @@ window.Settings = (() => {
   const ON = [[true, 'On'], [false, 'Off']];
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.', MOST = 40; // circles at once
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
-  const KEYS = { seek: 'Search, in any app', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text' };
+  const KEYS = { seek: 'Search, in any app', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text' };
   const SLIDE = { size: { a: 44, z: 84, step: 2, w: (v) => v }, text: { a: 80, z: 150, step: 5, w: () => 46 } };
   const caps = (s) => s.split(' ').map((k) => `<i>${esc({ Left: '←', Right: '→', Up: '↑', Down: '↓', Plus: '+', Minus: '−' }[k] || k)}</i>`).join('');
   const line = (label, control, note = '', id = '') => `<div class="ln" data-row="${label}"><span>${label}${note || id ? `<small${id ? ` id="${id}"` : ''}>${note}</small>` : ''}</span>${control}</div>`;

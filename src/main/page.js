@@ -125,7 +125,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   wc.on('before-input-event', (e, i) => {
     const act = actionFor(i, B.S.keys);
     if (!act) return;
-    if (act !== 'esc' && act !== 'settle') e.preventDefault();
+    if (act !== 'esc') e.preventDefault();
     B.emit('key', act);
   });
   wc.on('will-prevent-unload', (e) => {

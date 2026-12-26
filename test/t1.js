@@ -42,9 +42,9 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   ok('back button', await until(() => main(({ B }) => !B.page().url.endsWith('/two'))));
   const key = (keyCode, modifiers = []) => main(({ B }, [k, m]) => { const w = B.live.get(B.page().id).wc; for (const type of ['keyDown', 'keyUp']) w.sendInputEvent({ type, keyCode: k, modifiers: m }); }, [keyCode, modifiers]);
   await key('Right', ['alt']); ok('Alt+Right goes forward', await until(() => main(({ B }) => B.page().url.endsWith('/two'))));
-  await key('q', ['alt']); await wait(200); ok('Alt+Q flips', await main(({ B }) => B.page().title === 'LMS')); await main(({ B }) => B.settle());
   await key('s', ['control']); ok('Ctrl+S in a page opens search', await until(() => bar.$('#goin'))); await bar.keyboard.press('Escape'); await wait(200);
   ok('Escape closes it', !(await bar.$('#goin')));
+  await main(({ B }) => B.show(B.room().pages.find((p) => p.title === 'LMS').id)); await wait(200);
   // rooms
   await bar.click('[data-pop=room]'); await wait(400); await bar.screenshot({ path: '/tmp/s6.png' });
   await bar.click('#pop [data-enter=uni]'); await wait(300);

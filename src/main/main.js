@@ -235,7 +235,6 @@ function start() {
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
     back: () => B.history(-1), forward: () => B.history(1), reload: () => B.reload(), 'reload-hard': () => B.reload(true),
-    flick: (back) => B.flick(back), settle: () => B.settle(),
     enter: (id, focus) => B.enter(id, focus), makeRoom: (o) => B.makeRoom(o), editRoom: (id, o) => B.editRoom(id, o), deleteRoom: (id) => B.deleteRoom(id), emptyRoom: (id) => B.emptyRoom(id),
     keep: (where, x, i) => B.keep(where, x, i), drop: (where, url) => B.drop(where, url),
     saveTyped: (where, name, text) => { const url = toAddress(text); if (!url) return false; B.keep(where, { url, name }); return true; },
@@ -281,7 +280,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
@@ -297,7 +296,7 @@ function start() {
       if (!over.isVisible()) over.show();
       over.moveTop(); over.focus();
     }
-    send('search');
+    send('search', outside);
   };
   over.on('blur', () => { outside = false; });
   /** Search was left without going anywhere: the keyboard goes back to where it was. */
@@ -309,6 +308,9 @@ function start() {
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', findBar);
   const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, search });
+  let seeking = false; // search is open
+  does.seeking = (on) => { seeking = !!on; settings.lend(seeking && over.isFocused()); };
+  over.on('focus', () => settings.lend(seeking)); over.on('blur', () => settings.lend(false));
   const moving = new MoveIn(B, { icons, settings, fresh });
   app.on('will-quit', () => globalShortcut.unregisterAll());
 

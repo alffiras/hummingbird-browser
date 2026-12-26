@@ -89,12 +89,15 @@ class Settings {
     this.dialled = '';
     if (!chord) return true;
     const keys = chord.split(' ').map((k) => ({ Backquote: '`', Plus: 'Plus', Minus: '-' }[k] || k)).join('+');
-    try { if (globalShortcut.register(keys, this.search)) { this.dialled = keys; return true; } } catch {}
+    try { if (globalShortcut.register(keys, () => { if (!this.lent) this.search(); })) { this.dialled = keys; return true; } } catch {}
     return false;
   }
 
+  /** While search is open the bar has the keyboard and hears these keys itself, also how long they are held. */
+  lend(on) { if (on === !!this.lent) return; this.lent = on; this.dial(on ? '' : keyFor('seek', this.B.S.keys)); }
+
   /** The keys for search that another app holds, or an empty text. Each time it is asked it tries to get them again. */
-  held() { const chord = keyFor('seek', this.B.S.keys); return !chord || this.dialled || this.dial(chord) ? '' : chord; }
+  held() { const chord = keyFor('seek', this.B.S.keys); return !chord || this.dialled || this.lent || this.dial(chord) ? '' : chord; }
 
   /* ---------- night mode by itself. Switching it by hand holds until the next sunrise, sunset or change in Windows. ---------- */
   night() {

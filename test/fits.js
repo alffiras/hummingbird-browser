@@ -67,7 +67,7 @@ const { launch, fresh, ok, wait, done } = require('./kit');
   await tab('files'); await page('Downloads'); await bar.click('[data-set=byroom][data-to=true]'); await wait(400); await page('Downloads, a folder for each room');
   await put((s) => { const r = s.S.rooms[0], f = s.about.folders[0]; s.S.rooms = Array.from({ length: 9 }, (_, i) => ({ ...r, id: `r${i}`, name: ['Home', 'University', 'سفر', 'A room with quite a long name'][i % 4] })); s.about.folders = s.S.rooms.map((x, i) => ({ ...f, id: x.id, name: ['Home', 'Uni work', 'سفر', 'A folder with a really long name in it'][i % 4], own: i % 2 === 1 })); s.about.folderName = 'A folder with a really long name in it'; }); await page('Downloads, nine rooms');
   await tab('keys'); await page('Keys'); await bar.click('[data-hear=clip]'); await wait(200); await page('Keys, waiting for new ones'); await bar.keyboard.press('Escape');
-  await put((s) => { s.S.keys = { seek: 'Ctrl Alt Shift F12', flick: '', find: '', close: 'Ctrl Alt Shift Backquote' }; s.about.held = 'Ctrl Alt Shift F12'; }); await page('Keys, two without');
+  await put((s) => { s.S.keys = { seek: 'Ctrl Alt Shift F12', find: '', close: 'Ctrl Alt Shift Backquote' }; s.about.held = 'Ctrl Alt Shift F12'; }); await page('Keys, two without');
   await tab('pc'); await page('This PC'); await put((s) => { s.about.ready = '1.11.0, test 5'; s.about.main = true; }); await page('This PC, an update ready');
   ok('the rows stand equally far apart on every page', gaps.size === 1, [...gaps]);
   ok('nothing went wrong', !L.errors.length, L.errors);

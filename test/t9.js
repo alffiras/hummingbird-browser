@@ -3,10 +3,10 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const { launch, fresh, ok, until, wait, done } = require('./kit');
 const server = http.createServer((q, r) => { if (q.url.startsWith('/file')) { r.setHeader('content-disposition', 'attachment; filename="plan.txt"'); return r.end('x'); } r.setHeader('content-type', 'text/html'); r.end(`<title>${q.url.slice(1) || 'front'}</title><p>${'words '.repeat(300)}</p><a id=f href="/file">f</a>`); });
 server.listen(0, async () => {
-  const data = fresh(); fs.writeFileSync(path.join(data, 'browser.json'), JSON.stringify({ keys: { call: 'Ctrl O', seek: 'Ctrl O', clip: 'Ctrl S', flick: 'Alt W' } })); // as a test version may have left them
+  const data = fresh(); fs.writeFileSync(path.join(data, 'browser.json'), JSON.stringify({ keys: { call: 'Ctrl O', seek: 'Ctrl O', clip: 'Ctrl S', reopen: 'Alt W' } })); // as a test version may have left them
   const L = await launch(data), { main, bar, app } = L, base = `http://localhost:${server.address().port}`, S = (k) => main((f, x) => f.B.S[x], k);
   bar.setDefaultTimeout(5000);
-  ok('search starts with the usual keys, the other shortcuts stay', JSON.stringify(await S('keys')) === '{"flick":"Alt W"}' && await main((f) => f.settings.dialled) === 'Ctrl+S', await S('keys'));
+  ok('search starts with the usual keys, the other shortcuts stay', JSON.stringify(await S('keys')) === '{"reopen":"Alt W"}' && await main((f) => f.settings.dialled) === 'Ctrl+S', await S('keys'));
   const shot = (n) => bar.screenshot({ path: `/tmp/st-${n}.png` });
   const open = async () => { await bar.click('#puck', { button: 'right' }); await bar.waitForSelector('#ctx.on'); if (!(await bar.$('#ctx [data-row]'))) await bar.click('#ctx >> text=Tools'); await wait(120); await bar.click('#ctx >> text=Settings'); await bar.waitForSelector('#st.on'); await wait(1100); };
   const tab = async (k) => { await bar.click(`#st [data-tab=${k}]`); await bar.waitForSelector(`.leaf.in .r-${k}`); await wait(450); };
