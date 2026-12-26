@@ -1,5 +1,5 @@
 'use strict';
-/* Around the pages: a slim strip above each with its arrows and the window's buttons, messages for pages that failed, and the grip between two pages. */
+/* Around the pages: a slim strip above each with its arrows, the open pages and the window's buttons, messages for pages that failed, and the grip between two pages. */
 const strip = document.getElementById('strip'), panes = document.getElementById('panes'), grip = document.getElementById('grip');
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
@@ -7,26 +7,147 @@ const draw = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DRAW
 function button(what, label, id = 0) {
   const b = make('button', what);
   b.innerHTML = draw(what); b.title = label; b.dataset.do = what; b.setAttribute('aria-label', label);
-  b.addEventListener('click', () => window.shell.act(what, id));
+  b.addEventListener('click', () => window.shell.act(what, typeof id === 'function' ? id() : id));
   return b;
 }
 const own = make('div', 'own'), large = button('large', 'Maximise'), swap = button('swap', 'Swap the two pages');
 own.append(button('small', 'Minimise'), large, button('shut', 'Close all pages in this room'));
 strip.append(own, swap);
 
-/* What stands above one page. It is kept from one drawing to the next, so a press is never lost halfway. */
-const heads = new Map();
-function headOf(id) {
-  if (heads.has(id)) return heads.get(id);
-  const el = make('div', 'name'), title = make('b'), back = button('back', 'Back', id), fwd = button('forward', 'Forward', id), tag = make('div', 'tag');
-  el.dataset.id = id;
-  tag.append(title, button('close', 'Close this page', id));
-  el.append(back, fwd, tag);
-  strip.prepend(el);
-  const h = { el, title, back, fwd };
-  heads.set(id, h);
+/* What stands above one page: its arrows and, beside them, the open pages. Two pages side by side have one each: the right page
+   stands above itself, all others above the left one. */
+const heads = [];
+function headOf(i) {
+  if (heads[i]) return heads[i];
+  const el = make('div', 'name'), h = heads[i] = { el, tabs: make('div', 'tabs'), id: 0 };
+  h.back = button('back', 'Back', () => h.id); h.fwd = button('forward', 'Forward', () => h.id);
+  h.tabs.setAttribute('role', 'tablist'); h.tabs.setAttribute('aria-label', 'Open pages');
+  h.tabs.addEventListener('wheel', (e) => { h.tabs.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
+  el.append(h.back, h.fwd, h.tabs);
+  strip.insertBefore(el, own);
   return h;
 }
+
+/* ---------- the open pages: one press shows a page ---------- */
+const SLIM = 30, SHORT = 76, LONG = 190, OWN = 420, NAMED = 56, GAP = 2; // how wide a page may be: only its icon, a short name, a long name, the one on screen; with less than NAMED the name goes
+const tabs = new Map(), pics = {}, gauge = document.createElement('canvas').getContext('2d');
+let last = null, press = null;
+const wide = (t) => { gauge.font = `600 12.5px Onest, "Segoe UI", sans-serif`; return Math.ceil(gauge.measureText(t).width); };
+function tabOf(id) {
+  if (tabs.has(id)) return tabs.get(id);
+  const el = make('div', 'tab'), face = make('i'), name = make('b'), x = button('close', 'Close this page', id), t = { id, el, face, name, x, key: null };
+  el.dataset.id = id; el.tabIndex = 0; el.setAttribute('role', 'tab'); name.dir = 'auto'; el.style.width = '0px';
+  el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); window.shell.act('show', id); } });
+  el.append(face, name, x);
+  tabs.set(id, t);
+  return t;
+}
+function dress(t, p, s) {
+  const on = s.panes.some((q) => q.id === t.id), pic = pics[p.icon], letter = p.letter, key = pic ? p.icon : `~${letter}`;
+  t.el.classList.toggle('on', on); t.el.classList.toggle('now', t.id === s.now); t.el.classList.toggle('busy', p.load); t.el.classList.toggle('duo', p.duo);
+  t.el.setAttribute('aria-selected', t.id === s.now); t.el.setAttribute('aria-label', p.name);
+  if (t.name.textContent !== p.name) { t.name.textContent = p.name; t.wide = 0; }
+  t.wide ||= wide(p.name);
+  t.need = Math.max(SHORT, 38 + t.wide + (on ? 18 : 0)); t.on = on;
+  if (t.key === key) return;
+  t.key = key;
+  if (!pic) { t.face.className = ''; t.face.textContent = letter; return; }
+  const img = make('img'); img.src = pic.png; img.alt = ''; img.draggable = false;
+  t.face.className = pic.kind || ''; t.face.replaceChildren(img);
+}
+/** The page on screen has its whole name. The others share what is left: long names are shortened first, and at last only icons stay. */
+function fit(h, L) {
+  const own = L.filter((t) => t.on), rest = L.filter((t) => !t.on), all = h.tabs.clientWidth - GAP * (L.length - 1);
+  let left = all;
+  for (const t of own) { t.w = Math.min(t.need, OWN, rest.length ? Math.max(160, all * 0.36) : Math.max(SHORT, all)); left -= t.w; }
+  let most = LONG, n = rest.length, some = left;
+  for (const w of rest.map((t) => Math.min(t.need, LONG)).sort((a, b) => a - b)) { if (w * n > some) { most = Math.max(SLIM, Math.floor(some / n)); break; } some -= w; n--; }
+  for (const t of rest) t.w = Math.min(t.need, most);
+  for (const t of L) { t.el.style.width = `${t.w}px`; t.el.classList.toggle('slim', t.w < NAMED); t.el.classList.toggle('cut', t.w < t.need); }
+  const sum = L.reduce((a, t) => a + t.w + GAP, -GAP), [me] = own;
+  h.tabs.classList.toggle('more', sum > h.tabs.clientWidth + 1);
+  if (!me || h.seen === me.id) return;
+  h.seen = me.id;
+  const from = L.slice(0, L.indexOf(me)).reduce((a, t) => a + t.w + GAP, 0);
+  const bring = () => h.seen === me.id && h.tabs.scrollTo({ left: Math.max(0, Math.min(Math.max(h.tabs.scrollLeft, from + me.w + 24 - h.tabs.clientWidth), from - 24)), behavior: 'smooth' });
+  bring(); setTimeout(bring, 230); // and again once the widths have settled, as it can only go as far as they reach
+}
+/** Puts every page in its place. Only what differs is touched, so names glide from one width to the next. */
+function arrange(s) {
+  const right = s.panes[1]?.id, here = new Set(s.tabs.map((p) => p.id));
+  for (const [id, t] of tabs) if (!here.has(id)) { tabs.delete(id); if (last?.room !== s.room) t.el.remove(); else { t.el.classList.add('gone'); t.el.style.width = '0px'; setTimeout(() => t.el.remove(), 200); } }
+  s.panes.forEach((p, i) => {
+    const h = heads[i], L = s.tabs.filter((q) => (right === undefined || (q.id === right) === (i === 1))).map((q) => { const t = tabOf(q.id); dress(t, q, s); return t; });
+    let at = h.tabs.firstElementChild;
+    for (const t of L) {
+      while (at?.classList.contains('gone')) at = at.nextElementSibling;
+      if (at === t.el) at = at.nextElementSibling; else h.tabs.insertBefore(t.el, at);
+    }
+    void h.tabs.offsetWidth; // a new page grows from nothing
+    fit(h, L);
+  });
+}
+document.fonts.ready.then(() => { for (const t of tabs.values()) t.wide = 0; if (last) arrange(last); });
+
+/* Resting on a page shows a picture of it, and the next one at once. */
+let over = 0, resting = 0, warm = 0;
+const rest = (now) => { clearTimeout(resting); if (warm > 0) { window.shell.tab('leave', over, 0, 0, now); warm = -performance.now(); } over = 0; };
+strip.addEventListener('pointerover', (e) => {
+  const el = e.target.closest('.tab'), id = el ? +el.dataset.id : 0;
+  if (id === over || press) return;
+  const soon = warm > 0 || performance.now() + warm < 400;
+  if (!id) return rest();
+  clearTimeout(resting); over = id;
+  resting = setTimeout(() => { warm = 1; const r = el.getBoundingClientRect(); window.shell.tab('hover', id, r.left + r.width / 2, r.bottom, el.classList.contains('slim')); }, soon ? 0 : 450);
+});
+strip.addEventListener('pointerleave', () => { if (!press) rest(); });
+
+/* Dragged along the strip a page changes places; pulled out of it, the bar carries it on: to its pins, or to a side of the window. */
+const tell = (what, e) => window.shell.tab(what, press.id, e.clientX, e.clientY);
+const inside = (e) => e.clientY > -10 && e.clientY < strip.clientHeight + 8 && e.clientX > -20 && e.clientX < innerWidth + 20;
+function slide(e) {
+  const { el } = press, box = el.parentElement, x = e.clientX - box.getBoundingClientRect().left + box.scrollLeft, mid = (n) => n.offsetLeft + n.offsetWidth / 2;
+  const hop = (n, before) => { const a = n.offsetLeft; box.insertBefore(el, before); n.animate([{ translate: `${a - n.offsetLeft}px 0` }, { translate: '0 0' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 160, easing: 'ease-out' }); };
+  for (let n; (n = el.previousElementSibling) && x < mid(n);) hop(n, n);
+  for (let n; (n = el.nextElementSibling) && x > mid(n);) hop(n, n.nextElementSibling);
+  el.style.translate = `${x - press.grab - el.offsetLeft}px 0`;
+}
+function letGo() {
+  const { el } = press, from = el.style.translate;
+  el.classList.remove('held', 'away'); el.style.translate = '';
+  if (from) el.animate([{ translate: from }, { translate: '0 0' }], { duration: 120, easing: 'ease-out' });
+  press = null; rest();
+}
+strip.addEventListener('pointerdown', (e) => {
+  window.shell.tab('down', 0, 0, 0, e.button === 2);
+  const el = e.target.closest('.tab');
+  rest(true);
+  if (!el || press) return;
+  if (e.button === 1) e.preventDefault();
+  if (e.button || e.target.closest('button')) return;
+  press = { id: +el.dataset.id, el, x: e.clientX, y: e.clientY, grab: e.clientX - el.getBoundingClientRect().left, way: '' };
+  strip.setPointerCapture(e.pointerId);
+});
+strip.addEventListener('pointermove', (e) => {
+  if (!press) return;
+  if (!press.way) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 7) return; press.way = 'slide'; press.el.classList.add('held'); }
+  if (press.way === 'slide') { if (inside(e)) return slide(e); press.way = 'out'; press.el.style.translate = ''; press.el.classList.add('away'); arrange(last); tell('lift', e); }
+  if (inside(e)) { tell('land', e); press.way = 'slide'; press.el.classList.remove('away'); return slide(e); }
+  tell('move', e);
+});
+strip.addEventListener('pointerup', (e) => {
+  if (!press) return;
+  const { id, el, way } = press;
+  if (way === 'out') tell('drop', e);
+  if (way === 'slide') window.shell.tab('sort', id, +el.nextElementSibling?.dataset.id || 0);
+  letGo();
+  if (!way) window.shell.act('show', id);
+});
+const drop = () => { if (!press) return; if (press.way === 'out') window.shell.tab('land', press.id, 0, 0); letGo(); arrange(last); };
+strip.addEventListener('pointercancel', drop);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') drop(); });
+strip.addEventListener('auxclick', (e) => { const el = e.button === 1 && e.target.closest('.tab'); if (el) window.shell.act('close', +el.dataset.id); });
+strip.addEventListener('contextmenu', (e) => { const el = e.target.closest('.tab'); e.preventDefault(); if (el) window.shell.tab('menu', +el.dataset.id, e.clientX, e.clientY); });
 
 window.shell.onPaint((s) => {
   const root = document.documentElement, end = s.panes.at(-1);
@@ -35,16 +156,25 @@ window.shell.onPaint((s) => {
   root.style.setProperty('--strip', `${s.strip}px`);
   if (end) { root.style.setProperty('--back', s.two ? (s.night ? '#2b2b2b' : '#d9d9d9') : end.tone); own.style.color = end.ink; }
   large.innerHTML = draw(s.max ? 'less' : 'large'); large.title = s.max ? 'Make it smaller' : 'Maximise'; large.setAttribute('aria-label', large.title);
-  for (const [id, h] of heads) if (!s.panes.some((p) => p.id === id)) { h.el.remove(); heads.delete(id); }
-  for (const p of s.panes) {
-    const h = headOf(p.id);
+  if (last?.room !== s.room) for (const k of Object.keys(pics)) delete pics[k];
+  Object.assign(pics, s.pics);
+  const calm = last?.room !== s.room || String(last.panes.map((p) => p.width)) !== String(s.panes.map((p) => p.width)); // another room, or the window changes size: nothing glides
+  strip.classList.toggle('still', calm);
+  if (calm) for (const h of heads) h.seen = 0;
+  for (const h of heads.splice(s.panes.length)) h.el.remove();
+  s.panes.forEach((p, i) => {
+    const h = headOf(i);
+    h.id = p.id; h.el.dataset.id = p.id;
     h.el.classList.toggle('end', p === end);
-    Object.assign(h.el.style, { left: `${p.x}px`, width: `${p.width}px`, background: p.tone, color: p.ink });
-    h.title.textContent = p.title || p.host;
+    Object.assign(h.el.style, { left: `${p.x}px`, width: `${p.width}px`, background: p.tone, color: p.ink }); h.el.classList.toggle('pale', p.ink !== '#ffffff');
     h.back.disabled = !p.back; h.fwd.disabled = !p.fwd;
-  }
+  });
+  if (!press && !s.full) arrange(s);
+  if (calm) void strip.offsetWidth;
+  last = s;
   if (s.two) swap.style.left = `${s.panes[0].x + s.panes[0].width + 4}px`;
-  panes.replaceChildren(...s.panes.flatMap((p) => {
+  const wrong = JSON.stringify(s.panes.map((p) => p.err && [p.id, p.x, p.y, p.width, p.height, p.host, p.err])); // drawn again only when it differs, so a press on Try again is never lost
+  if (panes.drawn !== wrong) panes.replaceChildren(...s.panes.flatMap((p) => {
     const out = [];
     if (p.err) {
       const e = make('section', 'pane'), box = make('div'), b = make('button', '', 'Try again');
@@ -57,6 +187,7 @@ window.shell.onPaint((s) => {
     }
     return out;
   }));
+  panes.drawn = wrong;
   const [a] = s.panes;
   grip.style.display = s.two && a ? 'block' : 'none';
   if (a) Object.assign(grip.style, { left: `${a.x + a.width}px`, top: `${s.strip}px`, height: `${a.height}px` });

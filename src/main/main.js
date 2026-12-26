@@ -16,7 +16,7 @@ const { Shield } = require('./shield');
 const { Update } = require('./update');
 const { plainAgent } = require('./agent');
 const { moved } = require('./move');
-const { isWeb, hostOf, toAddress } = require('./address');
+const { isWeb, hostOf, shortName, toAddress } = require('./address');
 const { engine, searchFor } = require('./engines');
 
 if (!app.isPackaged && process.env.HUMMINGBIRD_DATA) app.setPath('userData', process.env.HUMMINGBIRD_DATA);
@@ -102,7 +102,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, ...c }) => c), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -184,9 +184,22 @@ function start() {
     if (what === 'small') return W.win.minimize();
     if (what === 'large') return W.toggleMax();
     if (what === 'shut') return B.shut();
+    if (!B.room().pages.some((p) => p.id === id)) return;
+    if (what === 'show') return B.show(id);
+    if (what === 'close') return B.close(id);
     if (!W.shown.includes(id)) return;
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
-    if (what === 'close') B.close(id);
+  });
+  /* The pages in the strip: a press there puts away what the bar has open, and the bar's window, which lies over everything,
+     draws their previews and menu and carries one that is dragged out. */
+  ipcMain.on('shell:tab', (e, what, id, x, y, more) => {
+    if (!mine(e)) return;
+    if (what === 'down') return send('page-down', !!more);
+    if (what !== 'leave' && !B.room().pages.some((p) => p.id === id)) return;
+    if (what === 'sort') return B.sort(id, x);
+    if (what === 'menu') over.focus();
+    const at_ = inBar({ x: num(x), y: num(y) });
+    send('tab', what, id, at_.x, at_.y, !!more);
   });
   ipcMain.on('shell:focus', (e, id) => { if (mine(e)) B.focusPane(id); });
 

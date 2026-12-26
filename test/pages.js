@@ -1,0 +1,63 @@
+// The open pages in the strip: their names, widths and order, their menu and preview, and the circle's names.
+const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('./kit'), { shortName } = require('../src/main/address');
+(async () => {
+  for (const [title, url, to] of [
+    ['How bees fly - YouTube', 'https://www.youtube.com/watch?v=1', 'How bees fly'], ['Hummingbird - Wikipedia', 'https://en.wikipedia.org/wiki/Hummingbird', 'Hummingbird'],
+    ['GitHub - a/b: A thing', 'https://github.com/a/b', 'a/b: A thing'], ['Pull requests · a/b · GitHub', 'https://github.com/a/b', 'Pull requests · a/b'], ['Inbox (12) - me@x.com - Gmail', 'https://mail.google.com/', 'Inbox (12) - me@x.com'],
+    ['Plan - Google Docs', 'https://docs.google.com/d/1', 'Plan'], ['Rain again | BBC News', 'https://www.bbc.co.uk/news', 'Rain again'], ['Well-made chairs - Comfort first', 'https://shop.com.au/', 'Well-made chairs - Comfort first'],
+    ['YouTube', 'https://www.youtube.com/', 'YouTube'], ['', 'https://www.youtube.com/', 'YouTube'], ['LMS', 'https://lms.uni.edu/', 'LMS']]) ok(`“${title}” is called “${to}”`, shortName(title, url) === to, shortName(title, url));
+
+  const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
+  const { app, bar, errors, main } = await launch(fresh());
+  const open = async (x) => { await main(({ B }, y) => { B.open(y); }, x); await until(() => main(({ B }, y) => B.page().url === y && !B.live.get(B.page().id).loading, x)); };
+  const on = (s) => bar.evaluate((q) => document.querySelector(q).classList.contains('on'), s), titles = () => main(({ B }) => B.room().pages.map((p) => p.title).join());
+  await open(u('uni')); await open(u('lms')); await open(u('video'));
+  const top = topOf(app), tabs = () => top.evaluate(() => [...document.querySelectorAll('.tab:not(.gone)')].map((e) => ({ name: e.querySelector('b').textContent, w: e.offsetWidth, now: e.classList.contains('now'), slim: e.classList.contains('slim'), cut: e.classList.contains('cut'), pic: !!e.querySelector('i img') })));
+  await until(async () => (await tabs()).every((t) => t.pic)); await wait(400); let t = await tabs();
+  ok('every open page is there with its icon and name', t.map((x) => x.name).join() === 'University,LMS,Video' && t.every((x) => x.pic && !x.cut), t);
+  ok('the one on screen is marked', t.map((x) => +x.now).join('') === '001', t); ok('the bar has none of them', !(await bar.$('#track [data-show]')));
+  await top.mouse.click(...await tabAt(app, 0)); ok('one click shows a page', await until(() => main(({ B }) => B.page().title === 'University' && B.window.shown.join() === `${B.page().id}`))); await wait(300);
+
+  // preview: rests on a page, follows to the next, and stays while the pointer is in it
+  await top.mouse.move(...await tabAt(app, 1)); await wait(150); ok('passing over shows nothing', !(await on('#look'))); await wait(700); ok('resting shows the page', await on('#look') && /LMS/.test(await bar.textContent('#look')));
+  await top.mouse.move(...await tabAt(app, 2)); await wait(150); ok('and the next one at once', /Video/.test(await bar.textContent('#look'))); ok('with one button to close it, not two', !(await bar.$('#look [data-close]')) && !!(await bar.$('#look [data-link]')));
+  await top.mouse.move(400, 400); await wait(600); ok('it goes when the pointer leaves', !(await on('#look')));
+
+  // menu
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); ok('right-click has the menu of that page', await until(() => on('#ctx')) && /LMS.*Save to Home.*Close the others/.test(await bar.textContent('#ctx')), await bar.textContent('#ctx'));
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await wait(250); ok('again closes it', !(await on('#ctx')));
+
+  // order
+  const [x0, y0] = await tabAt(app, 0), [x2] = await tabAt(app, 2);
+  await top.mouse.move(x0, y0); await top.mouse.down(); await top.mouse.move(x2 + 20, y0, { steps: 8 }); await top.mouse.up(); ok('dragged along, a page changes places', await until(async () => (await titles()) === 'LMS,Video,University'), await titles()); await wait(300);
+  ok('and does not open or close anything', await main(({ B }) => B.page().title === 'University' && B.room().panes.length === 1)); ok('the strip shows it', (await tabs()).map((x) => x.name).join() === 'LMS,Video,University');
+  await top.mouse.move(...await tabAt(app, 0)); await top.mouse.down(); await top.mouse.move(100, 300, { steps: 5 }); await wait(150); ok('pulled out, it can go to a side', /LMS on the left/.test(await bar.textContent('#drop')) && await bar.evaluate(() => document.querySelector('#carry').style.display === 'block'));
+  await top.keyboard.press('Escape'); await wait(200); ok('Escape puts it back', await bar.evaluate(() => document.querySelector('#carry').style.display === 'none') && await main(({ B }) => B.room().panes.length === 1) && !(await top.$('.tab.away,.tab.held'))); await top.mouse.up();
+  await top.mouse.move(...await tabAt(app, 0)); await top.mouse.down(); await top.mouse.move(100, 300, { steps: 5 }); await top.mouse.up(); ok('let go there, two pages stand side by side', await until(() => main(({ B }) => B.room().panes.map((id) => B.find(id).p.title).join() === 'LMS,University')));
+  await wait(300); ok('the right page is above itself, the others on the left', await top.evaluate(() => [...document.querySelectorAll('.name')].map((n) => [...n.querySelectorAll('.tab')].map((e) => e.textContent).join('+')).join('|')) === 'LMS+Video|University');
+  await main(({ B }) => B.put(B.page().id, 2));
+
+  // many pages: names shorten, then only icons stay, and the one on screen keeps its name
+  await main(({ B }, l) => { for (const x of l) B.open(x, { quiet: true }); }, [...Array(9)].map((_, i) => u('article', `/${i}`))); await until(async () => (await tabs()).length === 12 && (await tabs()).at(-1).name.length > 20); await wait(500); t = await tabs();
+  ok('long names are shortened first', t.filter((x) => x.cut).length === 9 && !t.some((x) => /LMS|Video|University/.test(x.name) && x.cut), t);
+  await main(({ B }) => B.window.win.setSize(560, 600)); await wait(500); t = await tabs();
+  ok('with little room only icons stay', t.filter((x) => x.slim).length === 11 && t.every((x) => x.w >= 30) && !t.find((x) => x.now).cut, t);
+  await top.mouse.move(...await tabAt(app, 0)); await wait(800); ok('there the preview can close the page', !!(await bar.$('#look [data-close]'))); await top.mouse.move(300, 400);
+  await main(({ B }) => B.show(B.room().pages.at(-1).id)); await wait(700); ok('the page on screen is never out of sight', await top.evaluate(() => { const a = document.querySelector('.tab.now').getBoundingClientRect(), b = document.querySelector('.tabs').getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1; }));
+  await main(({ B }) => { B.window.win.setSize(1200, 700); for (const p of B.room().pages.slice(3)) B.close(p.id); }); await wait(500); ok('closed pages leave the strip', (await tabs()).length === 3 && !(await top.$('.tab.gone')));
+
+  // the x on a page
+  await top.hover('.tab >> nth=0'); await top.click('.tab >> nth=0 >> .close'); ok('its x closes it', await until(async () => (await titles()) === 'Video,University')); await wait(400);
+
+  // the private room's icons are shown there and saved nowhere
+  await main(({ B }) => B.enter('private')); await open(u('maps')); ok('a private page has its icon', await until(async () => { const l = await tabs(); return l.length === 1 && l[0].pic; })); ok('kept only in memory', await main(({ B }) => B.faces.size > 0));
+  await main(({ B }) => B.enter('home')); await wait(500); ok('and forgotten with the room', await main(({ B }) => B.faces.size === 0)); ok('each room has its own pages in the strip', (await tabs()).map((x) => x.name).join() === 'Video,University', await tabs());
+
+  // without a window: hold the circle of the open bar
+  await main(({ B }) => { B.window.hide(); B.changed(); }); await wait(500); const c = await (await bar.$('#puck')).boundingBox(); await bar.mouse.move(c.x + 24, c.y + 24); await bar.mouse.down(); await wait(700);
+  const r = await bar.evaluate(() => [...document.querySelectorAll('#ring .page')].map((e) => { const b = e.getBoundingClientRect(); return [e.querySelector('em').textContent, b.left, b.right, b.top, b.bottom]; }));
+  ok('the circle shows them with their names', r.map((x) => x[0]).join() === 'Video,University' && r[0][4] <= r[1][3] + 1, r);
+  await bar.mouse.move(r[1][2] - 8, (r[1][3] + r[1][4]) / 2, { steps: 4 }); ok('a name can be aimed at, not only its icon', await bar.evaluate(() => document.querySelector('#ring .hit em')?.textContent === 'University')); await bar.mouse.up(); ok('letting go opens it', await until(() => main(({ B }) => B.window.visible && B.page().title === 'University')));
+  await wait(500); ok('and the bar is as it was', await bar.evaluate(() => document.querySelector('#bar').classList.contains('rail')));
+  ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
+})().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });

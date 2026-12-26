@@ -34,6 +34,7 @@ class Browser extends EventEmitter {
     this.S = store.data;
     this.past = past; // visited pages, for search
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
+    this.faces = new Map(); // icons of sites in the private room, which are never saved
     this.window = new PageWindow(this);
     this.naps = new Naps(this);
     this.loads = new Set(); // downloads under way
@@ -200,6 +201,16 @@ class Browser extends EventEmitter {
     this.present();
   }
 
+  /** Page `id` moves in front of page `next`, or to the end. */
+  sort(id, next) {
+    const { pages } = this.room(), p = pages.find((q) => q.id === id);
+    if (!p || id === next) return;
+    pages.splice(pages.indexOf(p), 1);
+    const k = pages.findIndex((q) => q.id === next);
+    pages.splice(k < 0 ? pages.length : k, 0, p);
+    this.changed();
+  }
+
   /** The two pages change places, each keeping its width. */
   swap() {
     const r = this.room();
@@ -293,6 +304,7 @@ class Browser extends EventEmitter {
   forget(r) {
     const some = r.pages.length;
     this.emptyRoom(r.id);
+    this.faces.clear();
     this.emit('forget', some);
   }
 
@@ -386,6 +398,7 @@ class Browser extends EventEmitter {
   setIcon(host, key, icon, secret) {
     const { S } = this, old = S.hosts[host];
     if (secret) { // shown while the page is open, never kept
+      this.faces.set(key, icon);
       this.emit('icon-new', key, icon);
       for (const p of S.rooms.filter((r) => r.secret).flatMap((r) => r.pages)) if (hostOf(p.url) === host && !p.icon) p.icon = key;
       return this.changed();

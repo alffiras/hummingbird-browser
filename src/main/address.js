@@ -20,6 +20,17 @@ function siteName(url) {
   return word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1);
 }
 
+/** What a page is called where there is little room: its title without the site's own name, which its icon already tells. */
+function shortName(title, url) {
+  const flat = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), host = hostOf(url).replace(/:\d+$/, ''), site = flat(siteName(url));
+  const words = host.split('.').slice(0, -1).filter((w) => w.length > 2 && !/^(com|net|org|edu|gov|www)$/.test(w)).map(flat);
+  const parts = String(title || '').trim().split(/(\s+[-–—|·•:]\s+)/); // the pieces, with what stands between them
+  const last = flat(parts.at(-1)), first = flat(parts[0]);
+  if (parts.length > 2 && last && last.length <= 30 && (last === site || words.some((w) => last.startsWith(w)))) parts.splice(-2);
+  else if (parts.length > 2 && (first === site || words.includes(first))) parts.splice(0, 2);
+  return parts.join('') || siteName(url);
+}
+
 /** Two addresses count as the same page when only a trailing slash or the hash differs. */
 function tidy(url) {
   try {
@@ -45,4 +56,4 @@ function toAddress(text) {
   } catch { return null; }
 }
 
-module.exports = { isWeb, isLocal, hostOf, siteName, tidy, toAddress };
+module.exports = { isWeb, isLocal, hostOf, siteName, shortName, tidy, toAddress };

@@ -1,5 +1,5 @@
 // The page pair, the way back to the circle, tools, colours, pop-outs and icons.
-const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit');
+const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('./kit');
 (async () => {
   const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
   const { app, bar, errors, main } = await launch(fresh());
@@ -12,17 +12,17 @@ const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit')
   // 2, 3: two pages side by side
   await main(({ B }) => { const [a, b] = B.room().pages; B.show(a.id); B.put(b.id, 1); }); await wait(500);
   let r = await R(); ok('two pages side by side', r.panes.join() === 'University,LMS', r);
-  const shell = app.windows().find((w) => w.url().endsWith('shell/index.html'));
-  const strip = () => shell.evaluate(() => ({ heads: document.querySelectorAll('.name').length, seen: [...document.querySelectorAll('#strip button')].filter((b) => b.offsetWidth && getComputedStyle(b).visibility === 'visible').map((b) => b.dataset.do).sort().join(), back: getComputedStyle(document.querySelector('#under')).backgroundColor, tone: [...document.querySelectorAll('.name')].map((n) => n.style.background) }));
+  const shell = topOf(app);
+  const strip = () => shell.evaluate(() => ({ heads: document.querySelectorAll('.name').length, seen: [...document.querySelectorAll('#strip button')].filter((b) => b.offsetWidth && getComputedStyle(b).visibility === 'visible' && getComputedStyle(b).opacity !== '0').map((b) => b.dataset.do).sort().join(), back: getComputedStyle(document.querySelector('#under')).backgroundColor, tone: [...document.querySelectorAll('.name')].map((n) => n.style.background) }));
   let st = await strip(); ok('arrows and window buttons always show', st.heads === 2 && st.seen === 'back,back,close,close,forward,forward,large,shut,small,swap', st);
   ok('the gap between two pages is solid', /^rgb\(/.test(st.back), st.back);
   await wait(1700); st = await strip(); ok("the strip has the page's own colour", st.tone.every((t) => t && !/255, 255, 255/.test(t)), st.tone);
   ok('pages have round corners under a slim strip', await main(({ B }) => B.window.corner === 16 && B.window.rects().every((r) => r.y === 28)));
-  await bar.screenshot({ path: '/tmp/k-pair.png' }); ok('the pair is marked in the bar', await bar.evaluate(() => document.querySelectorAll('.pgb.duo').length === 2));
-  await open(u('article')); r = await R(); ok('a new page opens on its own', r.panes.join() === 'Why the sea keeps time' && r.n === 4, r);
-  await bar.click('.pgb.duo >> nth=0'); await wait(400); r = await R(); ok('the pair comes back together', r.panes.join() === 'University,LMS', r);
+  ok('each page of the pair has its name above it', await shell.evaluate(() => [...document.querySelectorAll('.name')].map((n) => n.querySelector('.tab.on b').textContent).join() === 'University,LMS'));
+  await open(u('article')); r = await R(); ok('a new page opens on its own', r.panes.join() === 'Why the sea keeps time' && r.n === 4, r); ok('the pair is marked in the strip', await shell.evaluate(() => document.querySelectorAll('.tab.duo').length === 2));
+  await shell.click('.tab.duo >> nth=0'); await wait(400); r = await R(); ok('the pair comes back together', r.panes.join() === 'University,LMS', r);
   await bar.keyboard.press('Control+R'); await bar.waitForSelector('#goin'); await bar.fill('#goin', u('uni', '/two')); await bar.keyboard.press('Enter'); await until(async () => (await R()).n === 5); await wait(300); r = await R(); ok('so does a search', r.n === 5 && r.panes.length === 1 && r.split?.length === 2, r);
-  await bar.click('.pgb.duo >> nth=0'); await wait(500);
+  await shell.click('.tab.duo >> nth=0'); await wait(500);
   await handle(app, main, 0, 'swap'); await wait(400); r = await R(); ok('the arrows between them swap the pages', r.panes.join() === 'LMS,University' && r.focus === 'University', r);
   await handle(app, main, await main(({ B }) => B.room().panes[0]), 'close'); await wait(500);
   r = await R(); ok('x closes one, the other stays', r.panes.length === 1 && r.n === 4 && (await strip()).heads === 1, r);
@@ -44,7 +44,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit')
   ok('the bar shows the new order', (await bar.evaluate(() => [...document.querySelectorAll('.tl [data-t]')].map((x) => x.dataset.t).join())) === o2);
 
   // 13, 9: rooms, sites, adding
-  await bar.click('[data-pop=room]'); await wait(300); ok('the rooms icon opens the whole window', await bar.evaluate(() => document.querySelectorAll('#pop [data-enter]').length === 3 && !!document.querySelector('#pop [data-add]') && document.querySelectorAll('#pop .pg').length === 4)); await bar.screenshot({ path: '/tmp/k-rooms.png' });
+  await bar.click('[data-pop=room]'); await wait(300); ok('the rooms icon opens the whole window', await bar.evaluate(() => document.querySelectorAll('#pop [data-enter]').length === 3 && !!document.querySelector('#pop [data-add]') && !document.querySelector('#pop .pg'))); await bar.screenshot({ path: '/tmp/k-rooms.png' });
   await bar.click('#pop [data-enter=uni]'); await wait(900); await bar.screenshot({ path: '/tmp/k-uni.png' }); ok('the bar takes the colour of the room', /color-mix|rgb/.test(await bar.evaluate(() => document.querySelector('#bar').style.getPropertyValue('--new'))) && await bar.evaluate(async () => { const c = document.querySelector('#bar').style.getPropertyValue('--new'); return c.includes('f7c62f'); }));
   await bar.click('#pop [data-add]'); await wait(150); await bar.click('#pop [data-cancel]'); await wait(250); ok('Cancel closes it all', await shut('#pop'));
   await bar.click('[data-pop=room]'); await wait(200); await bar.click('#pop [data-enter=uni]'); await wait(200); await bar.click('#pop [data-add]'); await wait(150); await bar.mouse.click(700, 500); await wait(250); ok('so does a press outside', await shut('#pop'));
@@ -76,9 +76,10 @@ const { launch, fresh, ok, wait, until, sites, done, handle } = require('./kit')
   for (const [e, p] of [['bottom', 0.4], ['right', 0.4]]) {
     await main(({ does }, [x, y]) => does.dock(x, y), [e, p]); await wait(500); await bar.click('#flip'); await wait(500);
     const s = await bar.$('#panel .t[data-url]'); await s.hover(); await wait(500); ok(`${e}: a pinned site says its name`, !(await shut('#tip')) && /YouTube|Gmail/.test(await bar.textContent('#tip'))); await bar.screenshot({ path: `/tmp/k-wide-${e}.png` });
-    await (await bar.$('#panel .ops .pg')).hover(); await wait(700); ok('a page shows its preview', !(await shut('#look'))); await bar.screenshot({ path: `/tmp/k-look-${e}.png` });
+    ok('its open pages are only in the strip', !(await bar.$('#panel .ops')));
+    await main(({ B }) => { B.window.hide(); B.changed(); }); await wait(400); await (await bar.$('#panel .ops .pg')).hover(); ok('without a window the bar lists them, with a preview', await until(async () => !(await shut('#look')), 1000)); await bar.screenshot({ path: `/tmp/k-look-${e}.png` });
     const f = await box('#flip'), c = await box('#puck'); if (e === 'bottom') ok('the arrow is by the circle', Math.hypot(f.x - c.x, f.y - c.y) < 60, [f, c]);
-    await bar.click('#flip'); await wait(500);
+    await main(({ B }) => B.present()); await bar.click('#flip'); await wait(500);
   }
 
   // 4: back to the circle

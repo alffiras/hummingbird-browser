@@ -30,6 +30,7 @@ const page = () => (S.open ? last() : null); // the page on screen, if there is 
 const live = (p) => S.live[p?.id] || {};
 const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
 const nameOf = (x) => x.name || x.title || hostOf(x.url) || 'New page';
+const brief = (p) => S.names[p.id] || nameOf(p); // without the site's own name
 const front = (url) => { try { const u = new URL(url); return u.pathname === '/' && !u.search; } catch { return false; } };
 const tidy = (url) => { try { const u = new URL(url); if (!/^#[/!]/.test(u.hash)) u.hash = ''; return u.href.replace(/\/$/, ''); } catch { return url; } };
 const same = (a, b) => tidy(a.url) === tidy(b.url);
@@ -163,7 +164,6 @@ const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
 const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && room_().panes.includes(p.id);
-const pageBtn = (p, i, l) => `<button style="--z:${l.length - i}" class="pgb ${isShown(p) ? 'vis' : ''} ${room_().split?.includes(p.id) ? 'duo' : ''}" data-show="${p.id}" aria-current="${isNow(p)}" aria-label="${esc(nameOf(p))}, open page">${sheet(p)}</button>`;
 const noteHost = () => hostOf(page()?.url);
 const has = (t) => (t === 'note' ? !!S.notes[noteHost()] : t === 'clip' ? S.clips.length > 0 : false);
 const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : false);
@@ -196,7 +196,7 @@ function drawDots() {
   for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
   L.slice(0, n).forEach((e, i) => { e.style.rotate = `${i * 360 / n}deg`; });
 }
-let was = '', drawnRoom = '', busy = false, late = false;
+let was = '', busy = false, late = false;
 function drawBar() {
   if (busy) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
   const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
@@ -210,13 +210,12 @@ function drawBar() {
   face_.className = p ? '' : 'mark';
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
   puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
-  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}${mini ? 'Press and hold to pick a page or pinned site. ' : ''}Drag, or use arrow keys, to move it.`);
+  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
   put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
-  const pgs = $('.pgs', track), keep = [track.scrollLeft, track.scrollTop], keepP = pgs && drawnRoom === S.cur ? [pgs.scrollLeft, pgs.scrollTop] : [0, 0];
-  drawnRoom = S.cur;
+  const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
   put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
-    : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${S.pins.length ? '' : 'none'}" role="group" aria-label="Pinned sites">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${r.pages.length ? '<hr>' : ''}<div class="pgs" role="group" aria-label="Open pages in ${esc(r.name)}" ${r.pages.length ? '' : 'style="display:none"'}>${r.pages.map(pageBtn).join('')}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
+    : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${S.pins.length ? '' : 'none'}" role="group" aria-label="Pinned sites">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
   track.scrollLeft = keep[0]; track.scrollTop = keep[1];
   drawPanel(st);
   drawCover();
@@ -229,7 +228,7 @@ function drawBar() {
     if (was && (st === 'menu' || st === 'drill')) panel.classList.add('enter');
     was = key;
   }
-  place(keepP);
+  place();
   drawPop();
 }
 
@@ -240,10 +239,11 @@ const SUB = {
 };
 
 const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span></button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
+/* while a page window shows, the strip in it has the open pages; the bar lists them only when there is none */
 const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to<kbd>${esc(keyFor('seek', S.keys))}</kbd></button>
   ${roomGrid()}
   <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}${S.pins.length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
-  <div class="sh"><span>Open in ${esc(room_().name)}</span></div><div class="ops">${pages().map(pageRow).join('')}${pages().length ? `<button class="mi" data-run="pages">${ic('pages')}See all pages</button>` : '<p class="nopin">Nothing open yet.</p>'}</div>
+  ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(room_().name)}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
   <div class="sh"><span>Saved in ${esc(room_().name)}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
   ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="two">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}${ALL[t]}${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
 
@@ -350,7 +350,7 @@ function seek(text = '') {
 /* ---------- the pop-out of a room ---------- */
 let popped = '', poppedAs = '', held = null; // held: the place and size the rooms window opened with
 const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span>${esc(x.name)}</span></button>`;
-const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
+const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length && !S.open ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
 /* the width and height that fit every room, so the rooms stay where they are while going from one to another */
 function largest() {
   const m = pop.cloneNode();
@@ -417,26 +417,18 @@ function area() {
   const x = Math.min(...S.rects.map((r) => r.x)), y = Math.min(...S.rects.map((r) => r.y));
   return { x, y, w: Math.max(...S.rects.map((r) => r.x + r.w)) - x, h: Math.max(...S.rects.map((r) => r.y + r.h)) - y };
 }
-/* pages come first: when the bar runs out of room the sheets overlap, then pinned tools fold into one button, then the sheets scroll */
-function fitRail(most, keep) {
-  const g = $('.pgs', track);
-  if (!g || !bar.classList.contains('rail')) return;
-  const h = bar.dataset.o === 'h', D = h ? 'Width' : 'Height', T = $$('.tl>*', track), k = pages().length - 1;
+/* when the bar runs out of room, pinned tools fold into one button */
+function fitRail(most) {
+  if (!bar.classList.contains('rail')) return;
+  const D = bar.dataset.o === 'h' ? 'Width' : 'Height', T = $$('.tl>*', track);
   const over = () => inn[`offset${D}`] - track[`client${D}`] + track[`scroll${D}`] - most;
   let o = over();
-  if (o > 0 && k > 0) { g.style.setProperty('--g', `${6 - Math.min(h ? 14 : 18, Math.ceil(o / k))}px`); o = over(); }
   if (o > 0 && T.length > 1) { bar.classList.add('snug'); o = over(); for (let i = T.length - 1; i >= 0 && o > 0; i--) { T[i].hidden = true; o = over(); } }
-  if (o > 0 && k >= 0) { const n = g[`offset${D}`]; g.style[h ? 'width' : 'height'] = `${Math.min(n, Math.max(h ? 118 : 104, n - o))}px`; }
-  g.scrollLeft = keep[0]; g.scrollTop = keep[1];
-  const c = $('[aria-current=true]', g);
-  if (c) { const a = c.getBoundingClientRect(), b = g.getBoundingClientRect(), K = big(); if (a.top < b.top) g.scrollTop -= (b.top - a.top) / K + 6; if (a.bottom > b.bottom) g.scrollTop += (a.bottom - b.bottom) / K + 6; if (a.left < b.left) g.scrollLeft -= (b.left - a.left) / K + 6; if (a.right > b.right) g.scrollLeft += (a.right - b.right) / K + 6; }
 }
 /* how long the bar would be with nothing folded away */
 function natural() {
-  const g = $('.pgs', track);
   bar.classList.remove('snug');
   bar.style.setProperty('--mw', 'none'); bar.style.setProperty('--mh', 'none');
-  if (g) g.style.cssText = pages().length ? '' : 'display:none';
   for (const x of $$('.tl>*', track)) x.hidden = false;
   return bar.dataset.o === 'h' ? inn.offsetWidth : inn.offsetHeight;
 }
@@ -447,14 +439,12 @@ const EDGE = 12, HALF = 30, big = () => (S.size || 60) / 60;
 const spot = ({ e, p }) => { const W = app.clientWidth, H = app.clientHeight, m = EDGE + HALF * big(), x = clamp(p * W, m, W - m), y = clamp(p * H, m, H - m); return e === 'left' ? [m, y] : e === 'right' ? [W - m, y] : e === 'top' ? [x, m] : [x, H - m]; };
 const roomFor = (c, all, rev) => (rev ? c : all - c) + HALF * big() - EDGE;
 const turned = (e, c, all, need) => (e === 'left' || e === 'right' ? c > all / 2 : roomFor(c, all) < Math.min(need, 480) && roomFor(c, all, true) > roomFor(c, all));
-function place(keep) {
+function place() {
   const W = app.clientWidth, H = app.clientHeight, st = state(), wide = st === 'menu' || st === 'drill', m = EDGE, K = big();
   if (!W) return;
   const side = float ? ((float.sel ? float.y > 90 : float.y > H * 0.5) ? 'bottom' : 'top') : drag ? 'bottom' : S.dock.e, along = side === 'top' || side === 'bottom';
   bar.dataset.side = side;
   const O = bar.dataset.o = wide ? 'w' : st === 'sel' || along ? 'h' : 'v', free = !!(float || drag);
-  const g = $('.pgs', track);
-  if (g) keep ||= [g.scrollLeft, g.scrollTop];
   const need = st === 'rail' ? natural() * K : 0, [cx, cy] = spot(S.dock), across = O === 'h', c = across ? cx : cy, all = across ? W : H;
   let rev = false, most = all - 2 * m, gx = 'c', gy = side === 'bottom' ? 'b' : 't';
   if (!free) {
@@ -465,7 +455,7 @@ function place(keep) {
   } else if (drag) { gx = 'l'; gy = 't'; }
   bar.dataset.rev = rev ? 1 : 0; bar.dataset.gx = gx; bar.dataset.gy = gy;
   bar.style.setProperty('--mw', `${(across ? most : W - 2 * m) / K}px`); bar.style.setProperty('--mh', `${(across ? H - 2 * m : most) / K}px`);
-  fitRail(most / K, keep);
+  fitRail(most / K);
   const w = inn.offsetWidth, h = inn.offsetHeight;
   let x, y;
   if (drag) { x = drag.x - w / 2; y = drag.y - h / 2; }
@@ -508,24 +498,23 @@ const hush = () => { lookOff(); clearTimeout(tt); tip.classList.remove('on'); };
 const copy = (t, l) => { ask('copy', t); say(`${l || t} copied`); };
 const used = () => { if (!S.hinted) { S.hinted = true; ask('set', 'hinted', true); } };
 
-/* ---------- resting on a sheet shows the page ---------- */
+/* ---------- resting on an open page shows a picture of it ---------- */
 let ct, lt, lookId = 0;
 function lookOff(ms) { clearTimeout(lt); const f = () => { look.classList.remove('on'); lookId = 0; }; if (ms) lt = setTimeout(f, ms); else f(); }
-function lookAt(b) {
+/* `r` is where the page's name is: in the bar's list, or in the strip above the pages. There the close button is left out, unless the name was too narrow for one (`x`). */
+function lookAt(id, r, strip, x) {
   clearTimeout(lt);
-  const id = +b.dataset.show, p = pages().find((x) => x.id === id);
+  const p = pages().find((x) => x.id === id);
   if (!p) return;
   if (lookId !== id) {
     lookId = id;
-    look.innerHTML = `${thumb(p)}<button class="go" data-show="${id}" tabindex="-1" aria-label="Show ${esc(nameOf(p))}"></button><div class="nm"><span>${esc(nameOf(p))}<small>${esc(hostOf(p.url))}</small></span><button class="cl" data-link="${esc(p.url)}" tabindex="-1" aria-label="Copy link to ${esc(nameOf(p))}" title="Copy link">${ic('link')}</button><button class="cl" data-close="${id}" title="Close" tabindex="-1" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
+    look.innerHTML = `${thumb(p)}<button class="go" data-show="${id}" tabindex="-1" aria-label="Show ${esc(nameOf(p))}"></button><div class="nm"><span>${esc(nameOf(p))}<small>${esc(hostOf(p.url))}</small></span><button class="cl" data-link="${esc(p.url)}" tabindex="-1" aria-label="Copy link to ${esc(nameOf(p))}" title="Copy link">${ic('link')}</button>${strip && !x ? '' : `<button class="cl" data-close="${id}" title="Close" tabindex="-1" aria-label="Close ${esc(nameOf(p))}">${X}</button>`}</div>`;
     freshThumb(id);
   }
-  const r = b.getBoundingClientRect(), w = look.offsetWidth, h = look.offsetHeight;
-  let x = r.left + r.width / 2 - w / 2, y = R.y - h - 10;
-  if (y < 8) y = R.y + R.h + 10;
-  if (R.side === 'left' || R.side === 'right') { x = R.side === 'left' ? R.x + R.w + 10 : R.x - w - 10; y = r.top + r.height / 2 - h / 2; }
-  if (state() === 'menu') { x = R.x + R.w + 22; if (x + w > app.clientWidth - 12) x = R.x - w - 22; y = r.top + r.height / 2 - h / 2; }
-  look.style.left = `${clamp(x, 12, app.clientWidth - w - 12)}px`; look.style.top = `${clamp(y, 12, app.clientHeight - h - 12)}px`;
+  const w = look.offsetWidth, h = look.offsetHeight;
+  let l = r.left - w / 2, y = r.top + 6;
+  if (!strip) { l = R.x + R.w + 22; if (l + w > app.clientWidth - 12) l = R.x - w - 22; y = r.top + r.height / 2 - h / 2; }
+  look.style.left = `${clamp(l, 12, app.clientWidth - w - 12)}px`; look.style.top = `${clamp(y, 12, app.clientHeight - h - 12)}px`;
   look.classList.add('on');
 }
 look.addEventListener('pointerenter', () => clearTimeout(lt));
@@ -590,7 +579,7 @@ function act(k) {
   if (n) { const o = S.rooms[n[1] - 1]; if (o) { enter(o.id); say(o.name); } return; }
   if (k === 'seek') return seek();
   if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } return use('find'); }
-  if (k === 'flick' || k === 'flick-back') { shutAll(); drawBar(); return ask('flick', k === 'flick-back').then((id) => { if (!id) return say(pages().length ? 'Only one page is open here' : 'Nothing is open here'); setTimeout(() => { const b = $(`.pgb[data-show="${id}"]`, track); if (b?.offsetParent) lookAt(b); }, 40); }); }
+  if (k === 'flick' || k === 'flick-back') { shutAll(); drawBar(); return ask('flick', k === 'flick-back').then((id) => { if (!id) say(pages().length ? 'Only one page is open here' : 'Nothing is open here'); }); }
   if (k === 'settle') { ask('settle'); if (lookId && !look.matches(':hover')) lookOff(500); return; }
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
@@ -608,7 +597,6 @@ track.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.pop) return openPop(d.pop);
   if (d.url) return visit(d.url);
-  if (d.show) return show(+d.show);
   if (d.t) return use(d.t);
   const t = sel, p = page();
   shutAll();
@@ -629,13 +617,10 @@ bar.addEventListener('pointermove', (e) => {
 });
 bar.addEventListener('pointerleave', () => { cancelAnimationFrame(lens); lens = 0; bar.classList.remove('lit'); });
 track.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
-track.addEventListener('auxclick', (e) => { const b = e.button === 1 && e.target.closest('.pgb'); if (b) { hush(); ask('close', +b.dataset.show); } });
 let hx = -1, hy = -1; // a redraw under a still pointer is not a hover
 for (const k of ['pointermove', 'pointerdown']) addEventListener(k, (e) => { hx = e.clientX; hy = e.clientY; }, true);
 track.addEventListener('pointerover', (e) => {
   if ((e.clientX === hx && e.clientY === hy) || e.buttons) return;
-  const g = e.target.closest('.pgb');
-  if (g) { if (!room) { clearTimeout(tt); tip.classList.remove('on'); lookAt(g); } return; }
   if (lookId) lookOff(120);
   const b = e.target.closest('.t');
   if (b && !room && !tool && b.closest('.rail')) { const r = b.getBoundingClientRect(); say(b.getAttribute('aria-label'), 0, r.left + 22, r.top + 3); }
@@ -645,7 +630,7 @@ track.addEventListener('pointerleave', () => { clearTimeout(tt); tip.classList.r
 panel.addEventListener('pointerover', (e) => {
   if ((e.clientX === hx && e.clientY === hy) || e.buttons || state() !== 'menu') return;
   const g = e.target.closest('.ops .pg'), b = e.target.closest('.t[data-url]');
-  if (g) { clearTimeout(tt); tip.classList.remove('on'); return lookAt($('[data-show]', g)); }
+  if (g) { clearTimeout(tt); tip.classList.remove('on'); const n = $('[data-show]', g); return lookAt(+n.dataset.show, n.getBoundingClientRect()); }
   if (lookId) lookOff(120);
   if (b) nameTip(b); else { clearTimeout(tt); tip.classList.remove('on'); }
 });
@@ -756,7 +741,7 @@ panel.addEventListener('keydown', (e) => {
 });
 function find(next) { const t = $('#findin')?.value || ''; if (!t) { ask('findStop'); $('#fcount').textContent = 'Type a word'; return; } ask('find', t, next); }
 
-/* ---------- the ring: hold the shrunk circle, move onto a page or a pinned site, let go ---------- */
+/* ---------- the ring: hold the circle, move onto a page or a pinned site, let go ---------- */
 let ringOn = false, spots = [], hit = null, rim = 0, mid = [0, 0];
 /* places n things around a point, on as many rings as it takes, using only the angles that are on the screen */
 function around(cx, cy, n, r, gap, grow, way) { // `way` keeps them on one side: the direction to open in
@@ -776,15 +761,27 @@ function around(cx, cy, n, r, gap, grow, way) { // `way` keeps them on one side:
   }
   return { out, far };
 }
+/* A name needs room beside its icon, so pages stand in a curved column, outside the pinned sites and on the side with more space. */
+const ROW = 46, COLUMN = 262;
+function column(cx, cy, n, r) {
+  const W = app.clientWidth, H = app.clientHeight, m = 32, way = cx < W / 2 ? 1 : -1, most = Math.max(1, Math.floor((H - 2 * m) / ROW) + 1), out = [];
+  for (let c = 0; out.length < n; c++) {
+    const k = Math.min(n - out.length, most), top = clamp(cy - (k - 1) / 2 * ROW, m, H - m - (k - 1) * ROW), tall = Math.max(r, 1.2 * Math.max(cy - top, top + (k - 1) * ROW - cy));
+    for (let i = 0; i < k; i++) { const y = top + i * ROW; out.push({ x: cx + way * (r * Math.sqrt(1 - ((y - cy) / tall) ** 2) + c * COLUMN), y, way }); }
+  }
+  return out;
+}
+let lent = false; // the open bar is only a circle while the ring shows
 function openRing() {
-  hush(); used(); ringOn = true; hit = null; place();
-  const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), more = Math.max(0, HALF * (big() - 1)), P = around(cx, cy, L.length, 94 + more, 50, 56), Q = around(cx, cy, S.pins.length, L.length ? P.far + 66 : 100 + more, 56, 58);
-  spots = [...P.out.map((o, i) => ({ ...o, p: L[i], n: nameOf(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: S.pins[i], n: S.pins[i].name }))];
-  rim = S.pins.length ? Q.far + 38 : P.far + 34;
-  const disc = (v) => `<u style="left:${cx}px;top:${cy}px;width:${v * 2}px;height:${v * 2}px"></u>`;
+  hush(); used(); hit = null; lent = !mini;
+  if (lent) { const b = busy; busy = false; shutAll(); mini = true; drawBar(); busy = b; }
+  ringOn = true; place();
+  const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), more = Math.max(0, HALF * (big() - 1)), Q = around(cx, cy, S.pins.length, 100 + more, 68, 72), P = column(cx, cy, L.length, S.pins.length ? Q.far + 78 : 100 + more);
+  spots = [...P.map((o, i) => ({ ...o, p: L[i], n: brief(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: S.pins[i], n: S.pins[i].name }))];
   ring.style.cssText = `--cx:${cx}px;--cy:${cy}px`;
-  ring.innerHTML = `${S.pins.length ? disc(Q.far + 38) : ''}${L.length ? disc(P.far + 34) : ''}${spots.map((o, i) => `<span style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? `<span class="pgb ${isShown(o.p) ? 'vis' : ''}" aria-current="${isNow(o.p)}">${sheet(o.p)}</span>` : face2(o.s)}</span>`).join('')}<b hidden></b>`;
+  ring.innerHTML = `${S.pins.length ? `<u style="left:${cx}px;top:${cy}px;width:${Q.far * 2 + 84}px;height:${Q.far * 2 + 84}px"></u>` : ''}${spots.map((o, i) => `<span class="${o.p ? `page ${o.way < 0 ? 'left' : ''} ${isShown(o.p) ? 'now' : ''}` : 'site'}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? face(o.p) : face2(o.s)}<em dir="auto">${esc(o.n)}</em></span>`).join('')}<b hidden></b>`;
   ring.className = 'on';
+  $$('.page', ring).forEach((e, i) => { const o = spots[i], w = e.offsetWidth; o.l = o.way < 0 ? o.x + 21 - w : o.x - 21; o.r_ = o.l + w; });
 }
 function openRooms(b) {
   hush(); used(); shutAll(); drawBar();
@@ -799,18 +796,18 @@ function openRooms(b) {
 function aim(x, y) {
   const [cx, cy] = mid;
   let best = null, d = 46;
-  if (Math.hypot(x - cx, y - cy) > 44) for (const o of spots) { const v = Math.hypot(o.x - x, o.y - y); if (v < d) { d = v; best = o; } }
+  if (Math.hypot(x - cx, y - cy) > 44) for (const o of spots) { const v = o.p ? 21 + Math.hypot(Math.max(o.l - x, 0, x - o.r_), Math.max(Math.abs(o.y - y) - 21, 0)) : Math.hypot(o.x - x, o.y - y); if (v < d) { d = v; best = o; } }
   if (best === hit) return;
   hit = best;
   $$(':scope>span', ring).forEach((e, i) => e.classList.toggle('hit', spots[i] === hit));
   const b = $(':scope>b', ring);
-  b.hidden = !hit;
-  if (!hit) return;
+  b.hidden = !hit?.r; // a room's name shows when it is reached; pages and sites have theirs beside them
+  if (b.hidden) return;
   b.textContent = hit.n.length > 44 ? `${hit.n.slice(0, 43)}…` : hit.n; // outside the ring, so it never covers another icon
   const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
   b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
 }
-function closeRing(pick) { const o = pick && hit; ringOn = false; hit = null; spots = []; place(); ring.className = ''; ring.innerHTML = ''; if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur) enter(o.r.id); } else if (o) visit(o.s.url); }
+function closeRing(pick) { const o = pick && hit; ringOn = false; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur) enter(o.r.id); } else if (o) visit(o.s.url); }
 
 track.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-pop=room]');
@@ -858,8 +855,8 @@ head.addEventListener('pointerdown', (e) => {
   moved = false;
   const sx = e.clientX, sy = e.clientY, wasMini = mini, id = e.pointerId, shake = shaker(sx, sy);
   let at = e, shook = false;
-  const hold = state() === 'mini' && setTimeout(() => { if (!moved) { moved = true; head.setPointerCapture(id); openRing(); aim(at.clientX, at.clientY); } }, 200);
-  if (hold) puck.classList.add('held');
+  const hold = /mini|rail/.test(state()) && setTimeout(() => { if (!moved) { moved = true; head.setPointerCapture(id); openRing(); aim(at.clientX, at.clientY); } }, wasMini ? 200 : 320);
+  if (hold && wasMini) puck.classList.add('held');
   const mv = (m) => {
     at = m;
     if (ringOn) return aim(m.clientX, m.clientY);
@@ -909,8 +906,13 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
   if (!b || e.button || tool === 'go') return;
   const it = itemOf(b);
   if (!it) return;
+  take(it, e.clientX, e.clientY);
+  b.setPointerCapture?.(e.pointerId);
+});
+/* Carries a page or site with the pointer. The steps are handed back for a page pulled out of the strip, because that window has the pointer then. */
+function take(it, sx, sy) {
   carried = false;
-  const { x } = it, label = nameOf(it.p || x), sx = e.clientX, sy = e.clientY;
+  const { x } = it, label = nameOf(it.p || x);
   let on = false, back = false, z = null, at = 0, zone = null;
   const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = small ? face(x) : thumb(it.p); };
   const mv = (m) => {
@@ -946,9 +948,9 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
   };
   const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); shutAll(); ask('put', it.id || x.url, Z); };
   const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); } };
-  b.setPointerCapture?.(e.pointerId);
   addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true);
-});
+  return { mv, up, end };
+}
 for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('.tl [data-t],.two [data-run]');
   if (!b || e.button) return;
@@ -995,7 +997,7 @@ function linkEnd(x, y, taken) {
   const to = linkTo;
   linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); drop.style.display = 'none';
   if (to === null || (taken && typeof to === 'number')) return;
-  if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in the bar'); } else ask('put', d.url, to);
+  if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in a new page'); } else ask('put', d.url, to);
 }
 /* a link dragged in from another program */
 const linkIn = (e) => !linkDrag && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
@@ -1034,7 +1036,7 @@ const CTX = {
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
-  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting in the bar'); }], ...saveRows(x), ['copy', 'Copy link', () => copy(d.link, 'Link')]]; },
+  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...saveRows(x), ['copy', 'Copy link', () => copy(d.link, 'Link')]]; },
   field: (d) => [...d.fix.map((w) => ['tick', w, () => ask('edit', 'fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => ask('edit', 'cut')], d.can.canCopy && ['copy', 'Copy', () => ask('edit', 'copy')], ['note', 'Paste', () => ask('edit', 'paste')], ['read', 'Select all', () => ask('edit', 'selectAll')]],
   open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span>${esc(nameOf(p))}</span>` }, ...saveRows(asSite(p)), o.length && { to: o, label: 'Move to another room', id }, '-', pages().length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
   saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
@@ -1164,6 +1166,7 @@ function card({ id, text, buttons, stay }) {
 /* ---------- only the bar and what it opens catch the pointer; everywhere else it falls through to the desktop ---------- */
 let solid = false;
 function probe(x, y) {
+  if (lifted) return;
   watch(x, y);
   const t = busy ? app.firstElementChild : document.elementFromPoint(x, y), on = !!t && t !== app && t !== document.body && t !== document.documentElement;
   if (on === solid) return;
@@ -1187,6 +1190,20 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (actionFor({ type: 'keyUp', key: e.key }, S.keys)) { e.preventDefault(); act('settle'); } });
 
+/* ---------- the open pages in the strip above the window: their preview, their menu, and one that is pulled out ---------- */
+let lifted = null;
+function fromStrip(what, id, x, y, more) {
+  const p = pages().find((o) => o.id === id), at = { clientX: x, clientY: y };
+  if (what === 'leave') return lookOff(more ? 0 : 220);
+  if (what === 'hover') return p && !room && !tool && !sel && !ctxOn() && lookAt(id, { left: x, top: y }, true, more);
+  if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id), x, y); }
+  if (what === 'lift' && p) { if (mini) { mini = false; home = true; } drawBar(); lifted = take({ id, x: asSite(p), p }, -99, -99); freshThumb(id).then(() => { const t = $('.th', carry); if (lifted && t) t.outerHTML = thumb(p); }); }
+  if (!lifted) return;
+  if (what !== 'land') lifted.mv(at);
+  if (what === 'land') lifted.end(); else if (what === 'drop') lifted.up(); else return;
+  lifted = null; drawBar(); goHome(1200);
+}
+
 /* ---------- news from the main process ---------- */
 const NEWS = {
   state: (s) => { S = s; desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); },
@@ -1195,6 +1212,7 @@ const NEWS = {
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
   'link-drag': (d) => { shutAll(); if (mini) { mini = false; home = true; } drawBar(); linkDrag = d; },
   'link-drop': linkEnd,
+  tab: fromStrip,
   key: act,
   say: (t) => say(t, 2400),
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },

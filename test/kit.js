@@ -18,6 +18,10 @@ async function launch(data) {
 }
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bar-'));
 const until = async (f, ms = 5000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { try { v = await f(); } catch { v = null; } if (v) return v; await wait(60); } return v; };
+/** The window's own page, with the strip in it. */
+const topOf = (app) => app.windows().find((w) => w.url().endsWith('shell/index.html'));
+/** The middle of the n-th open page in the strip. */
+const tabAt = (app, n) => topOf(app).evaluate((i) => { const r = document.querySelectorAll('.tab:not(.gone)')[i].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, n);
 /** Presses a button in the strip above page `id`, or one of the window's own. */
-const handle = (app, main, id, what) => app.windows().find((w) => w.url().endsWith('shell/index.html')).evaluate(([i, x]) => { const b = document.querySelector(`.name[data-id="${i}"] [data-do=${x}]`) || document.querySelector(`#strip>[data-do=${x}],.own [data-do=${x}]`); if (!b || b.disabled) return false; b.click(); return true; }, [id, what]);
-module.exports = { handle, launch, fresh, ok, wait, until, sites, done: () => { console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0); } };
+const handle = (app, main, id, what) => topOf(app).evaluate(([i, x]) => { const b = document.querySelector(`.tab[data-id="${i}"] [data-do=${x}],.name[data-id="${i}"]>[data-do=${x}]`) || document.querySelector(`#strip>[data-do=${x}],.own [data-do=${x}]`); if (!b || b.disabled) return false; b.click(); return true; }, [id, what]);
+module.exports = { handle, topOf, tabAt, launch, fresh, ok, wait, until, sites, done: () => { console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0); } };

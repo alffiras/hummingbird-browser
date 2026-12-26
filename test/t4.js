@@ -1,12 +1,12 @@
 // How the bar behaves: the circle's place, search, right-click, redrawing and staying on top.
-const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
+const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('./kit');
 (async () => {
   const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
   const { app, bar, errors, main } = await launch(fresh());
   const open = async (x) => { await main(({ B }, y) => { B.open(y); }, x); await until(() => main(({ B }, y) => B.page().url === y && !B.live.get(B.page().id).loading, x)); const p = await until(() => app.windows().filter((w) => w.url() === x).at(-1)); await wait(150); return p; };
   const box = (s) => bar.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.left, t: r.top, r: r.right, b: r.bottom }; }, s);
   const uni = await open(u('uni')); await open(u('lms')); await uni.waitForLoadState();
-  await until(() => bar.evaluate(() => document.querySelectorAll('.pgb img').length === 2)); await wait(500);
+  const top = topOf(app); await until(() => top.evaluate(() => document.querySelectorAll('.tab img').length === 2)); await wait(500);
 
   // 4: no scroll bar, still scrolls
   await main(({ B }) => B.show(B.room().pages[0].id)); await wait(200);
@@ -15,10 +15,11 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   ok('the wheel still scrolls', await until(() => uni.evaluate(() => scrollY > 100)));
 
   // 5: a click only touches what changes
-  await bar.evaluate(() => { window.gone = 0; window.kept = [...document.querySelectorAll('#track .t,#track .pgb,#track img')]; new MutationObserver((l) => l.forEach((m) => { window.gone += [...m.removedNodes].filter((n) => n.nodeType === 1).length; })).observe(document.querySelector('#track'), { childList: true, subtree: true }); });
+  await bar.evaluate(() => { window.gone = 0; window.kept = [...document.querySelectorAll('#track .t,#track img')]; new MutationObserver((l) => l.forEach((m) => { window.gone += [...m.removedNodes].filter((n) => n.nodeType === 1).length; })).observe(document.querySelector('#track'), { childList: true, subtree: true }); });
   const still = () => bar.evaluate(() => window.gone === 0 && window.kept.every((n) => n.isConnected));
   await bar.click('[data-pop=room]'); await wait(300); ok('opening rooms redraws nothing', await still(), await bar.evaluate(() => window.gone));
-  await bar.click('[data-pop=room]'); await bar.click('.pgb >> nth=1'); await wait(400); ok('switching page redraws nothing', await still()); await bar.click('.pgb >> nth=0'); await wait(300);
+  await bar.click('[data-pop=room]');
+  await top.evaluate(() => { window.gone = 0; window.kept = [...document.querySelectorAll('.tab,.tab img')]; }); await top.mouse.click(...await tabAt(app, 1)); await wait(400); ok('switching page redraws nothing', await still() && await top.evaluate(() => window.kept.length === 4 && window.kept.every((n) => n.isConnected)) && await main(({ B }) => B.page().title === 'LMS')); await top.mouse.click(...await tabAt(app, 0)); await wait(300);
   await bar.click('#track [data-t=note]'); await wait(300); await bar.keyboard.press('Escape'); await wait(300); ok('nor does a tool', await still(), await bar.evaluate(() => window.gone));
   ok('nothing in the bar is animating', await bar.evaluate(() => document.querySelector('#track').getAnimations({ subtree: true }).length === 0));
 
@@ -37,11 +38,12 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   }
   // pinning by drag when the bar grows the other way
   await at('right', 0.9); await main(({ B }, x) => B.keep('pins', { url: x }), u('video')); await wait(400);
-  const from = await box('.pgb'), first = await box('#track .pz .t'); await bar.mouse.move(from.x, from.y); await bar.mouse.down(); await bar.mouse.move(from.x - 40, from.y, { steps: 3 }); await bar.mouse.move(first.x, first.b - 4, { steps: 5 }); await bar.mouse.up(); await wait(300);
+  const first = await box('#track .pz .t'), off = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y]; }); await top.mouse.move(...await tabAt(app, 0)); await top.mouse.down(); await top.mouse.move(500, 300, { steps: 3 }); await top.mouse.move(first.x - off[0], first.b - 4 - off[1], { steps: 5 }); await top.mouse.up(); await wait(300);
   ok('dropped nearest the circle, it becomes the first pin', await main(({ B }) => /uni\./.test(B.S.pins[0].url)), await main(({ B }) => B.S.pins.map((x) => x.url)));
   // many pages: everything still fits
   await main(({ B }, l) => { for (const x of l) B.open(x, { quiet: true }); }, [...Array(16)].map((_, i) => u('uni', `/p${i}`))); await wait(1200);
   for (const [e, p] of [['right', 0.56], ['left', 0.5], ['top', 0.6]]) { await at(e, p); const b = await box('#bar'); ok(`18 pages fit at ${e} ${p}`, b.l >= 0 && b.t >= 0 && b.r <= size[0] && b.b <= size[1], b); await bar.screenshot({ path: `/tmp/m-${e}.png`, omitBackground: true }); }
+  ok('and all are in the strip', await top.evaluate(() => { const L = [...document.querySelectorAll('.tab:not(.gone)')]; return L.length === 18 && L.every((e) => e.offsetWidth >= 30) && document.querySelector('.tabs').getBoundingClientRect().right < document.querySelector('.own').getBoundingClientRect().left - 30; }));
   await main(({ B }) => B.closeOthers(B.room().pages[0].id)); await wait(300); await at('left', 0.25);
 
   // 8: no hint on the circle

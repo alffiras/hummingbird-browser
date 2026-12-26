@@ -1,5 +1,5 @@
 // The real pointer on a real desktop: does everything outside the bar fall through to what is behind it?
-const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { execFileSync } = require('child_process');
+const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('./kit'), { execFileSync } = require('child_process');
 const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), shot = (f) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1440x860', '-i', process.env.DISPLAY, '-frames:v', '1', f]);
 (async () => {
   const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
@@ -11,13 +11,16 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   x('mousemove', 900, 500); await wait(200); x('click', 1); await wait(200);
   ok('a real click goes through to the page', (await uni.evaluate(() => window.hits)) === 1, pos);
   const box = async (s) => { const o = await main(({ over }) => over.getBounds()), b = await (await bar.$(s)).boundingBox(); return [Math.round(o.x + b.x + b.width / 2), Math.round(o.y + b.y + b.height / 2)]; };
-  x('mousemove', ...(await box('.pgb'))); await wait(700); ok('a real pointer on a sheet shows its preview', await bar.evaluate(() => document.querySelector('#look').classList.contains('on'))); shot('/tmp/d3.png');
+  const tab = async (n) => { const w = await main(({ B }) => B.window.win.getContentBounds()), [a, b] = await tabAt(app, n); return [Math.round(w.x + a), Math.round(w.y + b)]; };
+  x('mousemove', ...(await tab(0))); await wait(1000); ok('a real pointer on a page in the strip shows its preview', await bar.evaluate(() => document.querySelector('#look').classList.contains('on'))); shot('/tmp/d3.png');
   x('mousemove', 900, 600); await wait(500); ok('and leaving hides it', !(await bar.evaluate(() => document.querySelector('#look').classList.contains('on'))));
   x('mousemove', ...(await box('[data-pop=room]'))); await wait(200); x('click', 1); await wait(500); ok('a real click on the bar works', await bar.evaluate(() => document.querySelector('#pop').classList.contains('on'))); ok('and stays off the page', (await uni.evaluate(() => window.hits)) === 1); shot('/tmp/d4.png');
   x('mousemove', 900, 600); await wait(200); x('click', 1); await wait(300); ok('clicking elsewhere closes the pop-out', !(await bar.evaluate(() => document.querySelector('#pop').classList.contains('on'))));
   x('key', 'ctrl+r'); await wait(500); x('type', 'lms.localhost:' + port); await wait(300); shot('/tmp/d5.png'); x('key', 'Return'); ok('typing with a real keyboard opens a page', await until(() => main(({ B }) => B.page().title === 'LMS')));
-  await wait(400); x('mousemove', 700, 700); await wait(150); x('click', 3); await wait(500); ok('right-click menu over the page', await bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'))); shot('/tmp/d6.png'); x('key', 'Escape');
-  await main(({ B }) => { B.put(B.room().pages[0].id, 0); }); await wait(700); shot('/tmp/d7.png');
+  await wait(400); x('mousemove', ...(await tab(0))); x('click', 1); ok('one real click on its name shows a page', await until(() => main(({ B }) => B.page().title === 'University'))); await wait(300);
+  const p0 = await tab(0), p1 = await tab(1); x('mousemove', ...p0); x('mousedown', 1); for (let i = 1; i <= 8; i++) { x('mousemove', Math.round(p0[0] + (p1[0] + 30 - p0[0]) * i / 8), p0[1]); await wait(30); } x('mouseup', 1); ok('dragged along the strip it changes places', await until(() => main(({ B }) => B.room().pages.map((p) => p.title).join() === 'LMS,University'))); await wait(300);
+  x('mousemove', 700, 700); await wait(150); x('click', 3); await wait(500); ok('right-click menu over the page', await bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'))); shot('/tmp/d6.png'); x('key', 'Escape');
+  await main(({ B }) => { B.put(B.room().pages.find((p) => p.title === 'University').id, 0); }); await wait(700); shot('/tmp/d7.png');
   // the handle between the pages, dragged with the real pointer
   const g = await main(({ B }) => { const w = B.window.win.getContentBounds(), r = B.window.rects(); return [w.x + r[0].width + 4, w.y + 400]; }); x('mousemove', ...g); x('mousedown', 1); await wait(100); x('mousemove', g[0] + 100, g[1]); await wait(100); x('mousemove', g[0] + 220, g[1]); await wait(200); x('mouseup', 1); await wait(300);
   const ratio = await main(({ B }) => B.room().ratio); ok('the two pages can be resized', ratio > 60 && ratio < 72, ratio);

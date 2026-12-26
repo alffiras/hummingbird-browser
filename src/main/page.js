@@ -128,7 +128,7 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
         const p = B.add(isWeb(url) ? url : 'about:blank', B.find(idOf(B, wc))?.r);
         const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' });
         B.live.set(p.id, r);
-        if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in the bar'); } else B.show(p.id);
+        if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in a new page'); } else B.show(p.id);
         r.wc.once('close', () => { if (!r.napping) B.close(p.id); });
         if (r.wc.opener) { run.kids++; r.wc.once('destroyed', () => run.kids--); }
         return r.wc;

@@ -1,15 +1,16 @@
 'use strict';
 const path = require('path');
 const { BrowserWindow, screen } = require('electron');
+const { shortName } = require('./address');
 
-const STRIP = 28; // the slim strip above a page, in the page's own colour
+const STRIP = 28; // the slim strip above a page, in the page's own colour, with every open page of the room in it
 const GAP = 8; // between two pages
 const ROUND = 16; // the corners of a page; Windows itself would only give the window 8, and a line around it
 const BAR = 84; // room left beside the window for the bar, the first time it opens
 
 /**
  * The window that pages live in. It only exists while there is a page to show;
- * closing it closes the pages of the room, minimising it leaves them waiting in the bar.
+ * closing it closes the pages of the room, minimising it leaves them waiting: holding the bar's circle shows them.
  */
 class PageWindow {
   constructor(browser) {
@@ -20,6 +21,8 @@ class PageWindow {
     this.all = false; // F11
     this.max = false;
     this.before = null; // where the window was before it filled the screen
+    this.sent = null; // icons the strip already has; null until it can listen
+    browser.on('changed', () => { if (this.visible) this.paint(); });
   }
 
   get visible() { return !!this.win && !this.win.isDestroyed() && this.win.isVisible() && !this.win.isMinimized(); }
@@ -45,12 +48,12 @@ class PageWindow {
        next start, so it waits a moment to see if the bar was closed too. */
     win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(); }, 150); } });
     const tones = setInterval(() => { if (this.visible) this.lookAll(); }, 1500);
-    win.on('closed', () => { clearInterval(tones); this.win = null; });
+    win.on('closed', () => { clearInterval(tones); this.win = this.sent = null; });
     win.on('app-command', (e, cmd) => { // the side buttons of a mouse
       if (cmd === 'browser-backward') this.browser.history(-1);
       if (cmd === 'browser-forward') this.browser.history(1);
     });
-    win.webContents.on('did-finish-load', () => this.paint());
+    win.webContents.on('did-finish-load', () => { this.sent = new Set(); this.sentFor = null; this.paint(); });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     return win;
@@ -206,9 +209,14 @@ class PageWindow {
   /** The strip, the messages for pages that failed and the grip between two pages. */
   paint() {
     if (!this.win || this.win.webContents.isDestroyed()) return;
-    const B = this.browser, night = B.S.night, two = this.shown.length > 1, p = B.page();
+    const B = this.browser, night = B.S.night, two = this.shown.length > 1, p = B.page(), r = B.room();
     this.win.setTitle(p ? `${p.title || p.url} - Hummingbird Browser` : 'Hummingbird Browser');
+    if (!this.sent) return;
+    if (this.sentFor !== r.id) { this.sentFor = r.id; this.sent.clear(); } // the strip forgets a room's icons as well when it is left
+    const pics = {};
+    for (const { icon } of r.pages) { const i = B.S.icons[icon] || B.faces.get(icon); if (i && !this.sent.has(icon)) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
     this.win.webContents.send('paint', {
+      room: r.id, now: p?.id, pics, tabs: r.pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: (B.hostOf(q.url)[0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, duo: !two && !!r.split?.includes(q.id) })),
       night, two, full: !!this.full, max: this.max || this.all, round: this.corner, strip: STRIP,
       panes: this.rects().map((r) => {
         const q = B.find(r.id)?.p, run = B.live.get(r.id), tone = (!run?.err && run?.tone) || (night ? '#141414' : '#ffffff');
