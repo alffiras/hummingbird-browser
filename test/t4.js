@@ -30,12 +30,19 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
     await at(e, p);
     await bar.click('#puck'); await wait(450); const a = await box('#puck'); let far = 0;
     await bar.click('#puck'); for (let i = 0; i < 14; i++) { const c = await box('#puck'); far = Math.max(far, Math.hypot(c.x - a.x, c.y - a.y)); await wait(25); }
-    const b0 = await box('#puck'), b = await box('#bar'), g = way === 'right' ? b.r - a.x > 200 && a.x - b.l < 32 : way === 'left' ? a.x - b.l > 200 && b.r - a.x < 32 : way === 'down' ? b.b - a.y > 150 && a.y - b.t < 32 : a.y - b.t > 150 && b.b - a.y < 32;
+    const b = await box('#bar'), g = way === 'right' ? b.r - a.x > 200 && a.x - b.l < 32 : way === 'left' ? a.x - b.l > 200 && b.r - a.x < 32 : way === 'down' ? b.b - a.y > 150 && a.y - b.t < 32 : a.y - b.t > 150 && b.b - a.y < 32;
     ok(`${e} ${p}: opens ${way}, circle still`, g && far < 1 && b.l >= 0 && b.t >= 0 && b.r <= size[0] && b.b <= size[1], { a, b, far });
-    const f = await box('#flip'); ok('   the round arrow is by the circle', Math.hypot(f.x - b0.x, f.y - b0.y) < 48 && f.l >= 0 && f.r <= size[0], [f, b0]);
     await bar.screenshot({ path: `/tmp/g-${e}-${p}.png`, omitBackground: true });
-    await bar.click('#flip'); await wait(450); const c = await box('#puck'), d = await box('#bar'); ok('   and with names', Math.hypot(c.x - a.x, c.y - a.y) < 1 && d.l >= 0 && d.t >= 0 && d.r <= size[0] && d.b <= size[1], { a, c, d }); await bar.screenshot({ path: `/tmp/n-${e}-${p}.png`, omitBackground: true }); await bar.click('#flip'); await wait(400);
+    await bar.dblclick('#puck'); await wait(450); const c = await box('#puck'), d = await box('#bar'); ok('   and with names', Math.hypot(c.x - a.x, c.y - a.y) < 1 && d.l >= 0 && d.t >= 0 && d.r <= size[0] && d.b <= size[1], { a, c, d }); await bar.screenshot({ path: `/tmp/n-${e}-${p}.png`, omitBackground: true }); await bar.dblclick('#puck'); await wait(400);
   }
+  // two clicks on the circle: the bar with names, from the circle or from the icons, and back to the icons
+  const mode = () => bar.evaluate(() => document.querySelector('#bar').className.match(/mini|rail|menu/)?.[0] || document.querySelector('#bar').dataset.o), wide = async () => { const b = await box('#bar'); return b.r - b.l > 200 && b.b - b.t > 100; }, small = async () => { const b = await box('#bar'); return b.r - b.l < 70 && b.b - b.t < 70; };
+  await at('left', 0.25); ok('two clicks fold it back to the icons', !(await wide()) && !(await small()), await mode());
+  await bar.click('#puck'); await wait(700); ok('one click still shrinks it', await small()); await bar.dblclick('#puck'); await wait(500); ok('two clicks on the shrunk circle open the names', await wide());
+  await bar.click('#puck'); await wait(500); ok('one click shrinks that too', await small()); await bar.click('#puck'); await wait(500); ok('and one opens the icons', !(await wide()) && !(await small()));
+  await bar.focus('#puck'); await bar.keyboard.press('Shift+Enter'); await wait(500); ok('Shift and Enter does the same', await wide()); await bar.keyboard.press('Shift+Enter'); await wait(500); ok('both ways', !(await wide()) && !(await small()));
+  const drift = () => bar.evaluate(async () => { const c = () => { const r = document.querySelector('#puck').getBoundingClientRect(); return [r.x, r.y]; }, a = c(); let m = 0; document.querySelector('#puck').click(); for (let i = 0; i < 30; i++) { const d = c(); m = Math.max(m, Math.hypot(d[0] - a[0], d[1] - a[1])); await new Promise(requestAnimationFrame); } return m; });
+  for (const [e, p] of [['left', 0.8], ['right', 0.2], ['top', 0.97], ['bottom', 0.4], ['bottom', 0.97], ['left', 0.25]]) { await at(e, p); await bar.dblclick('#puck'); await wait(500); const d = await drift(); await bar.click('#puck'); await wait(500); const f = await drift(); await bar.click('#puck'); await wait(500); ok(`${e} ${p}: the circle is still while the bar shrinks`, d < 1 && f < 1, [d, f]); }
   // pinning by drag when the bar grows the other way
   await at('right', 0.9); await main(({ B }, x) => B.keep('pins', { url: x }), u('video')); await wait(400);
   const first = await box('#track .pz .t'), off = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y]; }); await top.mouse.move(...await tabAt(app, 0)); await top.mouse.down(); await top.mouse.move(500, 300, { steps: 3 }); await top.mouse.move(first.x - off[0], first.b - 4 - off[1], { steps: 5 }); await top.mouse.up(); await wait(300);
@@ -55,7 +62,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   const other = await main(({ B }) => B.S.rooms.find((r) => r.id !== B.S.cur && !r.secret).id), add = (n, id) => main(({ B }, [k, r, x]) => { for (let i = 0; i < k; i++) B.add(`${x}${i}`, r ? B.S.rooms.find((o) => o.id === r) : B.room()); B.changed(); }, [n, id, u('uni', '/d')]);
   ok('no dots while the bar is open', !(await dots()).on); await bar.click('#puck'); await wait(700);
   let o = await dots(); ok('one page, one dot', o.on && o.n === 1 && o.far < 1, o);
-  await add(2); await add(1, other); await wait(500); o = await dots(); ok('a page in another room counts too', o.n === 4 && String(o.turns) === '0,90,180,270', o);
+  await add(2); await add(1, other); await wait(500); o = await dots(); ok('a page in another room counts too', o.n === 4 && o.turns.every((t, i) => !i || Math.abs(t - o.turns[i - 1] - 14) <= 1) && Math.abs(o.turns[0] + o.turns[3] - 180) <= 1, o); ok('and they stand side by side, towards the screen', o.turns[0] > 60 && o.turns[3] < 120, o.turns);
   ok('and it is said aloud', /4 pages open/.test(await bar.getAttribute('#puck', 'aria-label')), await bar.getAttribute('#puck', 'aria-label'));
   await bar.screenshot({ path: '/tmp/dots-4.png', omitBackground: true });
   for (const px of [44, 60, 84]) for (const [e, p] of [['left', 0], ['top', 0.5], ['right', 1], ['bottom', 0.3]]) {
@@ -68,7 +75,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   await bar.mouse.move(k.x, k.y); await bar.mouse.down(); await wait(500); o = await dots(); ok('holding the circle shows the pages instead of the dots', !o.on && await bar.evaluate(() => document.querySelector('#ring').classList.contains('on')), o);
   await bar.mouse.move(k.x + 20, k.y); await bar.mouse.up(); await wait(700); ok('and letting go brings the dots back', (await dots()).on);
   await bar.mouse.move(k.x, k.y); await bar.mouse.down(); await bar.mouse.move(k.x + 300, k.y + 60, { steps: 6 }); await wait(250); o = await dots(); ok('they go along when it is dragged', o.on && o.far < 1, o); await bar.mouse.move(k.x, k.y, { steps: 6 }); await bar.mouse.up(); await wait(500);
-  await add(14); await wait(500); o = await dots(); ok('twelve make the ring full', o.n === 12, o); await bar.screenshot({ path: '/tmp/dots-12.png', omitBackground: true });
+  await add(8); await wait(500); o = await dots(); ok('twelve pages are twelve dots', o.n === 12, o); await bar.screenshot({ path: '/tmp/dots-12.png', omitBackground: true }); await add(18); await wait(500); o = await dots(); ok('with very many the ring is full, and none lie on each other', o.n === 25 && o.turns[24] - o.turns[0] <= 347, o); await bar.screenshot({ path: '/tmp/dots-30.png', omitBackground: true });
   await main(({ B }, [keep, id]) => { B.S.rooms.find((r) => r.id === id).pages = []; B.closeOthers(keep); }, [await main(({ B }) => B.room().pages[0].id), other]); await wait(600); ok('and closed pages take theirs along', (await dots()).n === 1 && await bar.evaluate(() => !document.querySelector('#dots .out')));
   await bar.click('#puck'); await wait(300); ok('they are gone when the bar opens', !(await dots()).on); await at('left', 0.25);
 

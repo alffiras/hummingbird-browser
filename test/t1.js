@@ -82,7 +82,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   await two.bar.mouse.move(...first, { steps: 4 }); await two.bar.mouse.up(); ok('a remembered page opens with its history', await until(() => two.main(({ B }) => B.window.visible && B.live.get(B.page().id).wc.navigationHistory.canGoBack())));
   ok('and the bar is open again', await until(() => two.bar.evaluate(() => document.querySelector('#bar').offsetHeight > 200))); await wait(400); const top2 = topOf(two.app);
   await top2.mouse.click(...await tabAt(two.app, 0), { button: 'middle' }); await wait(400); ok('middle click closes', await two.main(({ B }) => B.room().pages.length === 1));
-  await top2.mouse.click(...await tabAt(two.app, 0), { button: 'middle' }); await wait(300); ok('last page closed: only the bar', await two.main(({ B }) => !B.window.visible && B.room().pages.length === 0));
+  await top2.mouse.click(...await tabAt(two.app, 0), { button: 'middle' }).catch(() => {}); /* the window goes with it */ await wait(300); ok('last page closed: only the bar', await two.main(({ B }) => !B.window.visible && B.room().pages.length === 0));
   ok('no errors after relaunch', !two.errors.length, two.errors);
   await two.app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });

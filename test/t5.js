@@ -54,7 +54,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   const q = await box('[data-pop=room]'); await bar.mouse.move(q.x, q.y); await bar.mouse.down(); await wait(450); ok('holding it shows just the rooms', await bar.evaluate(() => document.querySelectorAll('#ring .rm').length === 3) && await shut('#pop'));
   const u2 = await bar.evaluate(() => { const c = document.querySelectorAll('#ring .rm')[1].getBoundingClientRect(); return [c.x + 25, c.y + 25]; }); await bar.mouse.move(...u2, { steps: 4 }); await wait(100); ok('its name shows', /University/.test(await bar.textContent('#ring>b'))); await bar.mouse.up(); await wait(400); ok('letting go enters it', await main(({ B }) => B.S.cur === 'uni') && await shut('#pop'));
   // colour and glass
-  await bar.click('[data-pop=room]', { button: 'right' }); await bar.click('#ctx >> text=Edit room'); await wait(300); ok('a panel has one way back', await bar.evaluate(() => document.querySelector('#flip').classList.contains('off')));
+  await bar.click('[data-pop=room]', { button: 'right' }); await bar.click('#ctx >> text=Edit room'); await wait(300); ok('no round arrow beside the circle', !(await bar.$('#flip')));
   await bar.click('[data-mix]'); await wait(200); const pad = await (await bar.$('#pad')).boundingBox(); await bar.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2); await bar.mouse.down(); await bar.mouse.move(pad.x + pad.width - 2, pad.y + 2, { steps: 5 }); await bar.mouse.up(); await wait(400);
   const c_ = await main(({ B }) => B.room().color); ok('the pad mixes a colour', c_ !== '#f7c62f' && /^#[0-9a-f]{6}$/.test(c_), c_); ok('and shows its code', (await bar.inputValue('#rhex')) === c_);
   await bar.fill('#rhex', '#2f9e6b'); await wait(300); ok('a code can be typed', await main(({ B }) => B.room().color === '#2f9e6b'));
@@ -74,12 +74,11 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
 
   // 10, 12: the bar with names
   for (const [e, p] of [['bottom', 0.4], ['right', 0.4]]) {
-    await main(({ does }, [x, y]) => does.dock(x, y), [e, p]); await wait(500); await bar.click('#flip'); await wait(500);
+    await main(({ does }, [x, y]) => does.dock(x, y), [e, p]); await wait(500); await bar.dblclick('#puck'); await wait(500);
     const s = await bar.$('#panel .t[data-url]'); await s.hover(); await wait(500); ok(`${e}: a pinned site says its name`, !(await shut('#tip')) && /YouTube|Gmail/.test(await bar.textContent('#tip'))); await bar.screenshot({ path: `/tmp/k-wide-${e}.png` });
     ok('its open pages are only in the strip', !(await bar.$('#panel .ops')));
     await main(({ B }) => { B.window.hide(); B.changed(); }); await wait(400); await (await bar.$('#panel .ops .pg')).hover(); ok('without a window the bar lists them, with a preview', await until(async () => !(await shut('#look')), 1000)); await bar.screenshot({ path: `/tmp/k-look-${e}.png` });
-    const f = await box('#flip'), c = await box('#puck'); if (e === 'bottom') ok('the arrow is by the circle', Math.hypot(f.x - c.x, f.y - c.y) < 60, [f, c]);
-    await main(({ B }) => B.present()); await bar.click('#flip'); await wait(500);
+    await main(({ B }) => B.present()); await bar.dblclick('#puck'); await wait(500);
   }
 
   // 4: back to the circle

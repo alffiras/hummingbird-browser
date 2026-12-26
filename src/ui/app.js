@@ -13,7 +13,7 @@ const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room' 
 const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
 
 const app = $('#app'), bar = $('#bar'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
-const tip = $('#tip'), flip = $('#flip'), cover = $('#cover'), lasso = $('#lasso'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
+const tip = $('#tip'), cover = $('#cover'), lasso = $('#lasso'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
 const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards'), head = $('#head'), dots = $('#dots');
 
 let S = null, icons = {};
@@ -188,13 +188,14 @@ function paintGlass(o, st, live_) {
   if (glass && !live_ && hue !== paintGlass.hue) bar.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
   paintGlass.hue = hue; glass = fill;
 }
-/* The shrunk circle has a small white dot around it for each open page in any room, spread evenly. Twelve make the ring full. */
-const FULL = 12;
+/* The shrunk circle has a small white dot for each open page in any room, side by side along its edge, on the side that faces
+   the screen. They can go all the way around. */
+const FACING = { left: 90, right: -90, top: 180, bottom: 0 };
 function drawDots() {
-  const n = Math.min(FULL, openAll()), L = $$('i:not(.out)', dots);
+  const step = 9 / (HALF * big() + 6.5) * 180 / Math.PI, n = Math.min(Math.floor(360 / step), openAll()), L = $$('i:not(.out)', dots);
   for (const e of L.slice(n)) { e.className = 'out'; setTimeout(() => e.remove(), 260); }
   for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
-  L.slice(0, n).forEach((e, i) => { e.style.rotate = `${i * 360 / n}deg`; });
+  L.slice(0, n).forEach((e, i) => { e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step).toFixed(1)}deg`; });
 }
 let was = '', busy = false, late = false;
 function drawBar() {
@@ -210,7 +211,7 @@ function drawBar() {
   face_.className = p ? '' : 'mark';
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
   puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
-  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
+  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Double-click, or Shift and Enter, for ${S.mode === 'menu' ? 'icons only' : 'the names'}. Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
   put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
@@ -221,7 +222,6 @@ function drawBar() {
   drawCover();
   drawDots();
   const o = st !== 'rail', key = st + (tool || '');
-  flip.setAttribute('aria-label', o ? 'Fold the bar' : 'Open the bar with names');
   if (key !== was) {
     panel.classList.remove('enter');
     void panel.offsetWidth;
@@ -453,6 +453,7 @@ function place() {
     gx = wide ? (side === 'right' || (along && cx + (inn.offsetWidth - HALF) * K > W - m) ? 'r' : 'l') : across && rev ? 'r' : 'l';
     gy = !across && rev ? 'b' : 't';
   } else if (drag) { gx = 'l'; gy = 't'; }
+  if (st === 'mini' && !free && bar.dataset.gx) { rev = bar.dataset.rev === '1'; gx = bar.dataset.gx; gy = bar.dataset.gy; } // it shrinks towards the corner its circle is in, so a second click finds the circle in the same place
   bar.dataset.rev = rev ? 1 : 0; bar.dataset.gx = gx; bar.dataset.gy = gy;
   bar.style.setProperty('--mw', `${(across ? most : W - 2 * m) / K}px`); bar.style.setProperty('--mh', `${(across ? H - 2 * m : most) / K}px`);
   fitRail(most / K);
@@ -467,12 +468,6 @@ function place() {
   R = { x: float && !drag ? x : drag ? drag.x - HALF * K : gx === 'r' ? cx + (HALF - w) * K : cx - HALF * K, y: float && !drag ? y : drag ? drag.y - HALF * K : gy === 'b' ? cy + (HALF - h) * K : cy - HALF * K, w: w * K, h: h * K, side: O === 'v' ? side : 'bottom' };
   dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
-  /* the round arrow stands by the circle and points the way the bar opens or folds */
-  const under = across && !free, rt = gx === 'r' || (side === 'right' && !float), edge = wide && along && !free, { x: X_, y: Y_, w: W_, h: H_ } = R;
-  flip.classList.toggle('off', !!drag || st === 'mini' || st === 'sel' || st === 'drill');
-  flip.style.left = `${clamp(under ? cx - 16 : edge ? (rt ? X_ + W_ - 9 : X_ - 23) : rt ? X_ - 16 : X_ + W_ - 16, 2, W - 34)}px`;
-  flip.style.top = `${under ? (side === 'top' ? Y_ + H_ - 16 : Y_ - 16) : cy - 16}px`;
-  flip.firstElementChild.style.rotate = along && !free ? ((side === 'top') === (st === 'rail') ? '90deg' : '-90deg') : (st === 'rail') !== rt ? '0deg' : '180deg';
   if (tip.classList.contains('on')) tipAt();
   const a = area();
   cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? H - cards.offsetHeight - 24 : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
@@ -556,7 +551,6 @@ function use(t) {
   float = null;
   drawBar();
 }
-function fold() { hush(); used(); room = null; if (tool) { tool = null; picking = false; float = null; } else { S.mode = S.mode === 'rail' ? 'menu' : 'rail'; ask('set', 'mode', S.mode); } drawBar(); }
 function setMini(v) { home = mini && !v; mini = v; shutAll(); if (v && S.mode === 'menu') { S.mode = 'rail'; ask('set', 'mode', 'rail'); } drawBar(); }
 /* A bar opened from the circle goes back to it once the pointer has left and something else is in use. One that was never shrunk stays. */
 let home = false, going = 0;
@@ -589,7 +583,6 @@ function act(k) {
 }
 
 /* ---------- clicks ---------- */
-flip.addEventListener('click', () => { if (tool) S.mode = 'rail'; fold(); });
 $('#bk').addEventListener('click', () => { if (picking) { picking = false; return drawBar(); } tool = null; drawBar(); });
 track.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -884,8 +877,17 @@ head.addEventListener('pointerdown', (e) => {
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
-puck.addEventListener('click', () => { if (moved) return; hush(); used(); setMini(!mini); });
-puck.addEventListener('keydown', (e) => { const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
+/* One click opens and shrinks the bar, at once. A second one right after it goes to the bar with names, or from there back to
+   the icons, whichever way the first one went. */
+let first = null; // how the bar was before the first click
+const names = ({ st, back }) => { hush(); used(); shutAll(); home = st === 'mini' || back; mini = false; S.mode = st === 'menu' ? 'rail' : 'menu'; ask('set', 'mode', S.mode); drawBar(); };
+puck.addEventListener('click', (e) => {
+  if (moved) return;
+  if (e.detail === 2 && first) { names(first); first = null; return; }
+  first = { st: state(), back: home };
+  hush(); used(); setMini(!mini);
+});
+puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return names({ st: state(), back: home }); } const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
 
 /* ---------- dragging a page or site: onto the pins to keep it, onto the page to place it ---------- */
 /* what a button stands for: an open page or a saved site */
@@ -1078,7 +1080,7 @@ app.addEventListener('contextmenu', (e) => {
   if (t.closest('[data-pop=room]')) return at(CTX.room(room_()));
   if (get('t') && S.tools.includes(get('t'))) return at(CTX.tool(get('t')));
   if (get('run') && S.tools.includes(get('run'))) return at(CTX.tool(get('run')));
-  if (t.closest('#bar,#flip')) at(CTX.tools());
+  if (t.closest('#bar')) at(CTX.tools());
 });
 ctx.addEventListener('mousedown', (e) => e.preventDefault());
 ctx.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const f = acts[+b.dataset.a]; closeCtx(); f(); });
@@ -1145,9 +1147,9 @@ cover.addEventListener('pointerdown', (e) => {
   const x0 = e.clientX, y0 = e.clientY;
   let r = null;
   cover.setPointerCapture(e.pointerId);
-  bar.style.visibility = flip.style.visibility = 'hidden';
+  bar.style.visibility = 'hidden';
   const mv = (m) => { const x = clamp(m.clientX, P.x, P.x + P.w), y = clamp(m.clientY, P.y, P.y + P.h); r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; Object.assign(lasso.style, { display: 'block', left: `${r.x - a.x}px`, top: `${r.y - a.y}px`, width: `${r.w}px`, height: `${r.h}px` }); };
-  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = flip.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); ask('clip', P.id, r).then((ok) => say(ok ? 'Clipped' : 'That could not be clipped')); };
+  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); ask('clip', P.id, r).then((ok) => say(ok ? 'Clipped' : 'That could not be clipped')); };
   cover.addEventListener('pointermove', mv);
   cover.addEventListener('lostpointercapture', up, { once: true });
 });

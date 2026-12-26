@@ -56,7 +56,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   await main(({ B }) => { const w = B.live.get(B.page().id).wc; return w.executeJavaScript('document.documentElement.requestFullscreen()', true); }); ok('full screen hides the bar', await until(() => bar.evaluate(() => document.querySelector('#app').style.display === 'none'))); await art.evaluate(() => document.exitFullscreen()); ok('and it returns', await until(() => bar.evaluate(() => document.querySelector('#app').style.display !== 'none')));
   // move the bar
   const h = await (await bar.$('#puck')).boundingBox(); await bar.mouse.move(h.x + 24, h.y + 24); await bar.mouse.down(); await bar.mouse.move(700, 600, { steps: 6 }); await bar.mouse.move(720, 845, { steps: 4 }); await bar.mouse.up(); await wait(600); ok('bar moves to the bottom', await main(({ B }) => B.S.dock.e === 'bottom')); await bar.screenshot({ path: '/tmp/s10.png' });
-  await bar.click('#flip'); await wait(500); await bar.screenshot({ path: '/tmp/s11.png' });
+  await bar.dblclick('#puck'); await wait(500); await bar.screenshot({ path: '/tmp/s11.png' });
   ok('no errors', !errors.length, errors);
   await app.close(); const two = await launch(data); await two.main(({ B }, x) => { B.open(x); }, u('video', '/cookie')); const c2 = await until(() => two.app.windows().find((w) => /cookie/.test(w.url()))); ok('still signed in after a restart', await until(async () => /login=firm/.test(await c2.textContent('#c')))); await two.app.close();
   sites.stop(); done();

@@ -19,7 +19,7 @@ h1,h2,h3,p{margin:0}
   box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),inset 0 1px 0 rgb(255 255 255/.3),0 18px 44px -10px rgb(0 0 0/.45),0 3px 10px rgb(0 0 0/.16);
   transition:left var(--go),top var(--go),width var(--go),height var(--go)}
 #bar.drag{transition:width .2s,height .2s}
-#bar.still,.still+#flip{transition:none}
+#bar.still{transition:none}
 #inn{position:absolute;display:flex;flex-direction:column;width:max-content;padding:6px;gap:2px;max-width:var(--mw,none);max-height:var(--mh,none)}
 /* the corner the circle sits in; the bar grows away from it */
 [data-gx=l] #inn{left:0}[data-gx=r] #inn{right:0}[data-gx=c] #inn{left:50%;translate:-50% 0}[data-gy=t] #inn{top:0}[data-gy=b] #inn{bottom:0}
@@ -56,11 +56,7 @@ h1,h2,h3,p{margin:0}
 .t.w{padding:0 16px 0 12px;font-weight:600;font-size:15px}
 :focus-visible{outline:3px solid var(--h,#0a5cff);outline-offset:-3px}
 #puck:focus-visible{outline-offset:0;outline-color:var(--f)}
-#flip{position:absolute;z-index:22;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;transition:left var(--go),top var(--go),opacity .15s}
-#flip::before{content:"";position:absolute;inset:3px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgb(0 0 0/.3)}
-#flip svg{position:relative;width:13px;height:13px;fill:none;stroke:#161616;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transition:rotate .3s}
-#flip.off{opacity:0;pointer-events:none}
-/* open pages, as small white dots around the shrunk circle. They come once it has shrunk and are gone before it grows. */
+/* open pages, as small white dots side by side at the shrunk circle. They come once it has shrunk and are gone before it grows. */
 #dots{position:absolute;z-index:21;width:0;height:0;pointer-events:none;opacity:0;scale:.8;transition:left var(--go),top var(--go),opacity .1s,scale .1s}
 #dots.on{opacity:1;scale:1;transition:left var(--go),top var(--go),opacity .2s .2s,scale .3s .2s cubic-bezier(.3,1.5,.5,1)}
 #bar.drag~#dots,#bar.still~#dots{transition:opacity .2s,scale .2s}
@@ -172,7 +168,7 @@ h1,h2,h3,p{margin:0}
 #drop span{padding:10px 18px;border-radius:22px;background:#fff;color:#161616;font-weight:600}
 #carry{position:absolute;z-index:23;width:190px;margin:-60px 0 0 -95px;pointer-events:none;display:none;rotate:-2deg;filter:drop-shadow(0 16px 26px rgb(0 0 0/.45))}
 #pop.lent{opacity:.12;pointer-events:none}
-#bar.lent{pointer-events:none}#bar.lent+#flip{opacity:0}
+#bar.lent{pointer-events:none}
 #bar.lent #head,#bar.lent #track>:not(.pz):not(.tl),#bar.lent #track .tl>*,#bar.lent #panel>:not(.pz){opacity:.22;transition:opacity .15s}
 /* pinned sites: a dashed slot opens here while something is being dragged */
 .pz{display:flex;flex-direction:inherit;align-items:center;gap:2px;flex:none;border-radius:20px}.pz.pins{flex-direction:row}

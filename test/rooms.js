@@ -1,5 +1,5 @@
 // The rooms window with the real pointer: it stays after a room is chosen, shows its pages, and goes a moment after the pointer has left it.
-const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { execFileSync } = require('child_process');
+const { topOf, launch, fresh, ok, wait, until, sites, done } = require('./kit'), { execFileSync } = require('child_process');
 const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), shot = (f) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1440x860', '-i', process.env.DISPLAY, '-frames:v', '1', f]);
 (async () => {
   const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
@@ -8,19 +8,19 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await open(u('uni')); await open(u('lms'));
   await main(({ B }) => B.enter('uni')); for (const n of ['article', 'video', 'uni', 'lms']) await open(u(n));
   await main(({ B }) => B.enter('home')); await wait(600);
-  const on = () => bar.evaluate(() => document.querySelector('#pop').classList.contains('on')), rows = () => bar.evaluate(() => document.querySelectorAll('#pop .pg').length);
+  const on = () => bar.evaluate(() => document.querySelector('#pop').classList.contains('on')), rows = () => bar.evaluate(() => document.querySelectorAll('#pop .pg').length), strip = () => topOf(app).evaluate(() => document.querySelectorAll('.tab:not(.gone)').length);
   const box = async (s) => { const o = await main(({ over }) => over.getBounds()), b = await bar.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, s); return { x: Math.round(o.x + b.x + b.w / 2), y: Math.round(o.y + b.y + b.h / 2), l: Math.round(o.x + b.x), t: Math.round(o.y + b.y), r: Math.round(o.x + b.x + b.w), b: Math.round(o.y + b.y + b.h) }; };
   const go = async (s) => { const b = await box(s); x('mousemove', b.x, b.y); await wait(150); return b; }, press = async (s) => { const b = await go(s); x('click', 1); await wait(500); return b; };
   const room = (id) => `#pop [data-enter=${id}]`, ICON = '#track [data-pop=room]', away = [1200, 500];
 
-  await press(ICON); ok('a click on the icon opens it', await on() && await rows() === 2);
+  await press(ICON); ok('a click on the icon opens it, and the pages stay in the strip', await on() && await rows() === 0 && await strip() === 2);
   x('mousemove', 300, 830); await wait(900); ok('it waits for a pointer that has not been in it yet', await on());
   let a = await go(room('uni')); x('click', 1); await wait(700); shot('/tmp/r1.png');
   ok('it stays after a room is chosen', await on() && await main(({ B }) => B.S.cur === 'uni' && B.window.visible));
-  ok("and shows that room's pages", await rows() === 4 && /University/.test(await bar.textContent('#pop header')));
+  ok("and shows that room's pages", await strip() === 4 && /University/.test(await bar.textContent('#pop header')));
   ok('the bar keeps the keyboard meanwhile', await main(({ over }) => over.isFocused()));
   let b = await box(room('uni')); ok('the rooms stay under the pointer', b.x === a.x && b.y === a.y, [a, b]);
-  a = await press(room('home')); b = await box(room('home')); ok('another room can be tried', await on() && await rows() === 2 && b.x === a.x && b.y === a.y);
+  a = await press(room('home')); b = await box(room('home')); ok('another room can be tried', await on() && await strip() === 2 && b.x === a.x && b.y === a.y);
   await press(room('uni'));
 
   const w = await box('#pop'), away2 = [w.r + 60, w.y];
@@ -31,7 +31,9 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await go(room('home')); x('mousemove', ...away); await wait(1000); ok('it goes when the pointer has left', !(await on())); shot('/tmp/r2.png');
   ok('and the page has the keyboard', await until(() => main(({ B }) => B.window.win.isFocused() && B.live.get(B.page().id).wc.isFocused())) && await main(({ B }) => B.S.cur === 'uni'));
 
-  await press(ICON); await press('#pop .pg [data-show]'); ok('a page chosen in it opens', !(await on()) && await main(({ B }) => B.page().id === B.room().pages[0].id));
+  await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500);
+  await press(ICON); ok('with no window on screen it lists the pages', await rows() === 4, await rows()); await press('#pop .pg [data-show]'); ok('a page chosen in it opens', !(await on()) && await main(({ B }) => B.page().id === B.room().pages[0].id));
+  await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500);
   await press(ICON); const n = await box('#pop .pg:last-child [data-close]'); x('mousemove', n.x, n.y); await wait(150); x('click', 1); await until(async () => (await rows()) === 3); await wait(200); x('mousemove', n.x + 1, n.y); await wait(900);
   ok('closing a page makes it smaller, not closed', await on() && await rows() === 3 && n.b > (await box('#pop')).b - 12, [await on(), n, await box('#pop')]);
   await go(room('uni')); x('click', 3); await wait(400); const c = await box('#ctx'); x('mousemove', c.r - 8, c.b - 8); await wait(900); ok('its right-click menu does not close it', await on() && await bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'))); x('key', 'Escape'); await wait(200);
