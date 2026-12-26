@@ -7,6 +7,7 @@ const { Past } = require('./past');
 const { Browser, FRESH } = require('./browser');
 const { Icons } = require('./icons');
 const { Tools } = require('./tools');
+const { Clips } = require('./clips');
 const { Suggest } = require('./suggest');
 const { setRules } = require('./rules');
 const { Settings } = require('./settings');
@@ -102,12 +103,12 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
   B.on('changed', () => send('state', picture()));
-  for (const e of ['key', 'say', 'found', 'page-down', 'page-left', 'page-gone']) B.on(e, (...a) => send(e, ...a));
+  for (const e of ['key', 'say', 'found', 'page-down', 'page-left', 'page-gone', 'clip-gone']) B.on(e, (...a) => send(e, ...a));
 
   /* ---------- small cards beside the bar: a question from a site, or news about a download ---------- */
   const cards = new Map();
@@ -120,7 +121,7 @@ function start() {
 
   const update = new Update(B, { toast });
   const icons = new Icons(B, send);
-  const tools = new Tools(B), suggest = new Suggest(B, icons);
+  const tools = new Tools(B), clips = new Clips(B), suggest = new Suggest(B, icons);
   icons.tidy();
   B.naps.bar = over.webContents;
   setRules(B, { ask, toast, bar: over.webContents });
@@ -237,9 +238,11 @@ function start() {
     note: (host, text) => { if (String(text).trim()) S.notes[host] = String(text).slice(0, 50000); else delete S.notes[host]; B.save(); },
     find: (text, next) => { if (text) wc()?.findInPage(String(text), { findNext: !next }); }, findStop: () => wc()?.stopFindInPage('clearSelection'),
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
-    clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? tools.clip(id, { ...o, width: r.w, height: r.h }) : false; },
-    clipPicture: (src) => tools.clipPicture(src), openClip: (id) => tools.openClip(id), copyClip: (id) => tools.copyClip(id), dropClip: (id) => tools.dropClip(id),
-    saveClip: (id) => { const to = tools.saveClip(id); toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
+    clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
+    clipPicture: async (src) => { const c = await clips.takePicture(src), r = c && B.window.rects().find((x) => x.id === page()?.id), o = r && inBar(r); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
+    openClip: (id) => clips.visit(id, (p, y) => tools.scroll(p, y)), copyClip: (id) => clips.copy(id), dropClip: (id) => clips.drop(id), clipStay: (hours) => clips.stay(hours),
+    editClip: (id) => clips.edit(id), clipDone: (id, marks, png, hidden) => clips.done(id, marks, png, hidden),
+    saveClip: (id) => { const to = clips.save(id); toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
     palette: () => tools.palette(), pick: (id, x, y) => { const o = toWindow(id, x, y); return o ? tools.pick(id, o.x, o.y) : null; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : run.thumb) : B.naps.kept.get(id)?.thumb || ''; },
     copy: (text) => clipboard.writeText(String(text)),
@@ -262,7 +265,7 @@ function start() {
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
+    return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
@@ -281,7 +284,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, does, settings, tray, shield, update, moving }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, does, settings, tray, shield, update, moving }; // for the tests
 }
 
 /** The nearest edge to a point, and how far along it. */

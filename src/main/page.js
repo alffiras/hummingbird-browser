@@ -32,7 +32,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   view.setBackgroundColor(rest?.tone || (B.S.night ? '#141414' : '#ffffff'));
   const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
 
-  run.go = (url) => { run.err = null; wc.loadURL(url).catch(() => {}); };
+  run.go = (url) => { if (wc.isDestroyed()) return; run.err = null; wc.loadURL(url).catch(() => {}); };
   run.snap = async () => {
     try {
       const img = await wc.capturePage();

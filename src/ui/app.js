@@ -20,6 +20,7 @@ let S = null, icons = {};
 const thumbs = new Map(), clipThumbs = new Map();
 /* what is open right now; none of this is remembered */
 let mini = false, tool = null, room = null, adding = false, err = '', sel = '', float = null, drag = null, picking = false;
+let staying = false; // the hours a clip stays are being chosen
 let ed = null, sure = false, mixing = false, q = '', cur = 0, palette = null, palettePage = 0;
 
 /* ---------- names, colours and icons ---------- */
@@ -212,7 +213,7 @@ function drawBar() {
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
   puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
   puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Double-click, or Shift and Enter, for ${S.mode === 'menu' ? 'icons only' : 'the names'}. Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
-  put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
+  put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' ? `<button id="stay" aria-label="How long clips stay" aria-expanded="${staying}" title="How long clips stay">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
   put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
@@ -248,6 +249,8 @@ const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to<
   <div class="sh"><span>Saved in ${esc(room_().name)}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
   ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="two">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}${ALL[t]}${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
 
+/* how much longer a clip that isn't pasted stays */
+const leftOf = (c) => { const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
 const strips = (a) => `<div class="strips">${a.map((c) => `<button data-copy="${c}" aria-label="Copy ${c}" style="background:${c};color:${ink(c)}"><span>${c}</span></button>`).join('')}</div>`;
 const PANEL = {
   go: () => `<input type="text" id="goin" placeholder="Search, or type an address" aria-label="Search or type an address" autocomplete="off" spellcheck="false" value="${esc(q)}"><div class="list" id="golist">${goList()}</div>`,
@@ -258,7 +261,7 @@ const PANEL = {
     <label class="see"><span>Transparency<b id="seen">${100 - bodyOf(ed)}%</b></span><input type="range" id="rsee" min="${100 - MOST}" max="${100 - LEAST}" value="${100 - bodyOf(ed)}"></label>
     <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
-  clip: () => (S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id) || ''}" alt="" style="object-fit:contain"></div><span>${esc(c.title || hostOf(c.url))}</span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it.</p>` : '<p>Draw a box around anything you want to keep. Clips wait here while you move between sites.</p>'),
+  clip: () => `${staying ? `<div class="hours"><p id="stayl">Clips you haven't pasted stay for</p><div role="group" aria-labelledby="stayl">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}</button>`).join('')}</div></div>` : ''}${(S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" style="object-fit:contain"></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>')}`,
   colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? '<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button></div>' : ''}`),
   note: () => { const h = noteHost(), o = Object.keys(S.notes).filter((k) => k !== h); return `${h ? `<textarea id="notein" aria-label="Notes on ${esc(h)}" placeholder="They stay with this site and come back when you do">${esc(S.notes[h] || '')}</textarea>` : o.length ? '' : '<p>Open a page to write notes that stay with it.</p>'}${o.length ? `<div class="list">${o.map((k) => `<button class="li" data-visit="https://${esc(k)}/"><i>${ic('note')}</i><span><b>${esc(k)}</b><small>${esc(S.notes[k].slice(0, 60))}</small></span></button>`).join('')}</div>` : ''}`; },
   find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
@@ -275,7 +278,7 @@ function drawPanel(st, again) {
   panel.drawn_ = null;
   put(panel, PANEL[tool](), drawn !== k);
   panel.scrollTop = y;
-  if (tool === 'clip') for (const c of S.clips) if (!clipThumbs.has(c.id)) { clipThumbs.set(c.id, ''); ask('clipThumb', c.id).then((t) => { clipThumbs.set(c.id, t || ''); const i = $(`[data-clipimg="${c.id}"]`, panel); if (i && t) i.src = t; }); }
+  if (tool === 'clip') for (const c of S.clips) if (!clipThumbs.has(c.id + c.rev)) { clipThumbs.set(c.id + c.rev, ''); ask('clipThumb', c.id).then((t) => { clipThumbs.set(c.id + c.rev, t || ''); const i = $(`[data-clipimg="${c.id}"]`, panel); if (i && t) i.src = t; }); }
   if (tool === 'colour' && page() && palettePage !== page().id + page().url) { palettePage = page().id + page().url; palette = null; ask('palette').then((a) => { palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); }
   if (tool === 'pages') for (const p of pages()) freshThumb(p.id);
   if (drawn !== k) { const i = $('#goin,#findin,#notein', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); if (tool === 'note') i.setSelectionRange(i.value.length, i.value.length); } }
@@ -529,7 +532,7 @@ look.addEventListener('click', (e) => {
 });
 
 /* ---------- doing things ---------- */
-function shutAll() { mover?.end(); room = null; adding = false; tool = null; float = null; sel = ''; picking = false; }
+function shutAll() { mover?.end(); room = null; adding = false; tool = null; staying = false; float = null; sel = ''; picking = false; }
 function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 function show(id) { shutAll(); hush(); used(); ask('show', id); drawBar(); }
 function visit(url) { shutAll(); hush(); used(); ask('visit', url); drawBar(); }
@@ -584,6 +587,7 @@ function act(k) {
 }
 
 /* ---------- clicks ---------- */
+ttl.addEventListener('click', (e) => { if (e.target.closest('#stay')) { staying = !staying; drawBar(); } });
 $('#bk').addEventListener('click', () => { if (picking) { picking = false; return drawBar(); } tool = null; drawBar(); });
 track.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -680,6 +684,7 @@ panel.addEventListener('click', (e) => {
   else if (d.pick) { picking = d.pick === '1'; redo(); }
   else if (d.clip) { shutAll(); ask('openClip', d.clip); drawBar(); }
   else if (d.unclip) ask('dropClip', d.unclip);
+  else if (d.stay) { S.clipStay = +d.stay; staying = false; ask('clipStay', S.clipStay); drawBar(); say(`Clips stay for ${b.textContent.toLowerCase()}`); }
   else if (d.z) step(+d.z);
   else if (d.next) find(true);
   else if (d.url) visit(d.url);
@@ -847,6 +852,7 @@ let moved = false, carried = false;
 const near = (x, y) => { const W = app.clientWidth, H = app.clientHeight, a = [['left', x], ['right', W - x], ['top', y], ['bottom', H - y]].sort((m, n) => m[1] - n[1])[0][0]; return { e: a, p: clamp(a === 'left' || a === 'right' ? y / H : x / W, 0, 1) }; };
 head.addEventListener('pointerdown', (e) => {
   if (e.button) return;
+  unsnap(true);
   moved = false;
   const sx = e.clientX, sy = e.clientY, wasMini = mini, id = e.pointerId, shake = shaker(sx, sy);
   let at = e, shook = false;
@@ -1037,7 +1043,7 @@ async function toggle(t) {
 }
 const CTX = {
   page: (d = {}) => { const p = page(), L = Object.keys(TOOLS).filter((t) => !S.tools.includes(t)); return [
-    ...(d.image ? [['clip', 'Keep this picture in Clips', () => ask('clipPicture', d.image).then((ok) => say(ok ? 'Kept in Clips' : 'That picture could not be kept'))], ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['down', 'Download picture', () => ask('picture', 'save', d.image)], '-'] : []),
+    ...(d.image ? [['clip', 'Keep this picture in Clips', () => ask('clipPicture', d.image).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['down', 'Download picture', () => ask('picture', 'save', d.image)], '-'] : []),
     ...(p ? saveRows(asSite(p)) : []), ['reload', 'Reload', () => ask('reload')], p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), '-', ['tools', 'Tools', () => swap(CTX.tools())]]; },
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
@@ -1048,7 +1054,7 @@ const CTX = {
   saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
   room: (o) => [{ who: `${chip(o)}<span>${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
-  clip: (id) => [['copy', 'Copy picture', () => ask('copyClip', id).then((ok) => ok && say('Picture copied'))], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['copy', 'Copy picture', () => ask('copyClip', id).then((ok) => say(ok ? 'Ready to paste' : 'That could not be copied'))], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
 function openCtx(items, x, y, calm) {
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
@@ -1177,10 +1183,71 @@ cover.addEventListener('pointerdown', (e) => {
   cover.setPointerCapture(e.pointerId);
   bar.style.visibility = 'hidden';
   const mv = (m) => { const x = clamp(m.clientX, P.x, P.x + P.w), y = clamp(m.clientY, P.y, P.y + P.h); r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; Object.assign(lasso.style, { display: 'block', left: `${r.x - a.x}px`, top: `${r.y - a.y}px`, width: `${r.w}px`, height: `${r.h}px` }); };
-  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); ask('clip', P.id, r).then((ok) => say(ok ? 'Clipped' : 'That could not be clipped')); };
+  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); shutAll(); drawBar(); ask('clip', P.id, r).then((c) => { if (c) snap(c, r); else say('That could not be clipped'); if (S.open) ask('focusPage'); }); };
   cover.addEventListener('pointermove', mv);
   cover.addEventListener('lostpointercapture', up, { once: true });
 });
+
+/* ---------- a new clip: its little picture flies to the circle and rests there a moment. A click opens it to draw on. ---------- */
+const REST = 6000;
+let snapped = null, drawing = null; // the little picture that shows, and the editor
+/* beside the circle, on the side that faces the screen, clear of the dots */
+function snapAt(shape) {
+  const [cx, cy] = spot(S.dock), W = app.clientWidth, H = app.clientHeight, gap = mini ? 20 : 14, e = S.dock.e;
+  let w = Math.min(168, 116 * shape), h = w / shape;
+  if (h < 40) h = 40;
+  if (w < 56) { w = 56; h = Math.min(116, w / shape); }
+  const x = e === 'left' ? R.x + R.w + gap : e === 'right' ? R.x - gap - w : cx - w / 2, y = e === 'top' ? R.y + R.h + gap : e === 'bottom' ? R.y - gap - h - 34 : cy - h / 2;
+  return { left: clamp(x, 12, W - w - 12), top: clamp(y, 12, H - h - 46), width: w, height: h };
+}
+function snap(c, r, shape = r ? r.w / r.h : 1.5) {
+  unsnap();
+  hush(); used();
+  const b = document.createElement('button'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  b.id = 'snap'; b.setAttribute('aria-label', 'New clip. Open it to draw, write or blur');
+  b.innerHTML = `<span class="pc"><img src="${c.thumb}" alt="">${ic('pen')}</span><em></em>`;
+  const state_ = c.ready ? 'Ready to paste' : 'Kept in Clips';
+  $('em', b).textContent = state_;
+  app.append(b);
+  const img = $('img', b), pc = $('.pc', b), to = snapAt(Math.max(0.5, Math.min(3, shape)));
+  Object.assign(b.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px` }); pc.style.height = `${to.height}px`;
+  if (r && !calm) pc.animate([{ transform: `translate(${r.x - to.left}px,${r.y - to.top}px) scale(${r.w / to.width},${r.h / to.height})` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.4,.1,.2,1)' });
+  $('em', b).animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 650 });
+  const me = snapped = { id: c.id, b, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); me.wait = setTimeout(() => unsnap(true), ms); } };
+  me.rest();
+  b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
+  b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });
+  b.addEventListener('focus', () => clearTimeout(me.wait)); b.addEventListener('blur', () => me.rest(2500));
+  b.addEventListener('click', () => draw(c.id, img.src, img.getBoundingClientRect()));
+}
+/* it goes into the circle, or is just gone */
+function unsnap(soft) {
+  if (!snapped) return;
+  const { b, wait } = snapped;
+  snapped = null;
+  clearTimeout(wait);
+  if (!soft || matchMedia('(prefers-reduced-motion:reduce)').matches) return b.remove();
+  b.style.pointerEvents = 'none';
+  const c = b.getBoundingClientRect(), [cx, cy] = spot(S.dock);
+  b.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${cx - c.left - c.width / 2}px,${cy - c.top - c.height / 2}px) scale(.1)`, opacity: 0.2 }], { duration: 300, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' }).finished.finally(() => b.remove());
+}
+async function draw(id, thumb_, from) {
+  if (drawing || desk || mover) return;
+  drawing = { id };
+  unsnap(); shutAll(); hush(); drawBar(); ask('focusBar');
+  if (!window.Draw) await Promise.all(['draw.css', 'draw.js'].map(load));
+  const c = await ask('editClip', id);
+  let shape = 1.5;
+  const e = c && new window.Draw({
+    app,
+    home: (v) => { shape = v; return snapAt(Math.max(0.5, Math.min(3, v))); },
+    save: (marks, png, hidden) => ask('clipDone', id, marks, png, hidden),
+    closed(now) { drawing = null; if (now) snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
+  }, c, from);
+  if (e && await e.open()) { drawing = e; return; }
+  drawing = null; ask('clipDone', id, null);
+  say('That clip could not be opened');
+}
 
 /* ---------- cards: a site asking for something, or news about a download ---------- */
 function card({ id, text, buttons, stay }) {
@@ -1212,7 +1279,7 @@ for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { set
 
 addEventListener('keydown', (e) => {
   if (ringOn && e.key === 'Escape') { e.preventDefault(); return closeRing(false); }
-  if (drag) return;
+  if (drag || drawing) return;
   const k = actionFor({ type: 'keyDown', key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift: e.shiftKey, isAutoRepeat: e.repeat }, S.keys);
   if (k) { e.preventDefault(); return act(k); }
   if (e.target.matches?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1255,9 +1322,15 @@ const NEWS = {
   'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); left(); if (!solid) goHome(300); },
   'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { busy = false; drawing?.close?.(); left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
+  'clip-gone': (id, pasted) => {
+    for (const k of clipThumbs.keys()) if (k.startsWith(id)) clipThumbs.delete(k);
+    if (snapped?.id !== id) return;
+    if (!pasted) return unsnap();
+    snapped.b.classList.add('gone'); $('em', snapped.b).textContent = 'Pasted'; snapped.rest(900);
+  },
 };
 window.bar.on((name, ...a) => { if (S || name === 'state') NEWS[name]?.(...a); });
 

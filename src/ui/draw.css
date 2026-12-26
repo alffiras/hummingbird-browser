@@ -1,0 +1,21 @@
+/* The little picture at the circle after a clip, and the editor it opens into. */
+#draw{position:absolute;inset:0;z-index:40;outline:none;user-select:none;-webkit-user-select:none;--f:var(--df);--h:var(--df);--k:var(--dk)}
+#draw .dim{position:absolute;inset:0;background:rgb(0 0 0/.42)}
+#draw .board{position:absolute;transform-origin:0 0;border-radius:10px;box-shadow:0 0 0 1px rgb(255 255 255/.5),0 30px 80px -10px rgb(0 0 0/.6);touch-action:none;cursor:crosshair}
+#draw canvas{display:block;width:100%;height:100%;border-radius:10px}
+#draw .board[data-tool=text]{cursor:text}#draw .board.grab{cursor:move}#draw .board[data-tool=text].grab{cursor:move}#draw .board[data-tool=blur].can{cursor:pointer}
+#draw .hit{position:absolute;inset:0;pointer-events:none;opacity:.36}
+#draw .hit i{position:absolute;border-radius:7px;background:#0a84ff} /* see-through as a whole, so the lines of a text are one shape */
+#draw .hit.free,#draw .hit.back{opacity:1}#draw .hit.free i{background:rgb(255 255 255/.28);box-shadow:0 0 0 2px #fff,0 0 0 3px rgb(0 0 0/.5);border-radius:4px}
+#draw .hit.back i{background:none;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #161616}
+#draw textarea{position:absolute;margin:0;padding:0;border:0;outline:1.5px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px rgb(0 0 0/.12),0 0 0 6.5px rgb(0 0 0/.35);border-radius:2px;background:rgb(0 0 0/.12);resize:none;overflow:hidden;white-space:pre;user-select:text;-webkit-user-select:text;text-shadow:0 0 3px var(--edge),0 0 2px var(--edge);cursor:text}
+#draw .size{position:absolute;width:18px;height:18px;translate:-3px -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #161616,0 2px 6px rgb(0 0 0/.4);cursor:nwse-resize;touch-action:none}
+#draw .kit{position:absolute;left:50%;translate:-50% 0;display:flex;align-items:center;gap:14px;padding:7px;border-radius:30px;width:max-content;max-width:calc(100vw - 24px);color:var(--f);
+  background:linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/0) 42%),var(--deep);box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),0 18px 44px -10px rgb(0 0 0/.5),0 3px 10px rgb(0 0 0/.2)}
+#draw .kit>div{display:flex;align-items:center;gap:2px}
+#draw .kit button{min-width:44px;height:44px;border-radius:22px;display:grid;place-items:center;transition:scale .16s cubic-bezier(.3,1.5,.5,1),opacity .15s}
+#draw .kit button:not(.ok):hover{scale:1.1}#draw .kit [data-tool][aria-pressed=true]{background:var(--f);color:var(--k)}#draw .kit button:disabled{opacity:.35;cursor:default;scale:1}
+#draw .hues button{min-width:34px}#draw .hues u{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0/.18),0 0 0 1px rgb(255 255 255/.4);transition:scale .16s}
+#draw .hues [aria-pressed=true] u{outline:2.5px solid var(--f);outline-offset:3px}#draw .kit.plain .hues{opacity:.35;pointer-events:none}
+#draw .kit .ok{padding:0 22px;background:var(--f);color:var(--k);font-weight:600;font-size:15px}
+#draw .say{position:absolute;left:0;right:0;text-align:center;color:#fff;font-size:15px;font-weight:500;text-shadow:0 1px 4px rgb(0 0 0/.7);pointer-events:none}

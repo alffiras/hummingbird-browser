@@ -1,0 +1,136 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { app, nativeImage } = require('electron');
+const { freeName } = require('./rules');
+const { Paste } = require('./paste');
+const { pieces } = require('./pieces');
+
+const WORLD = 1207; // apart from the page's own scripts, like the reading view
+const STAY = [1, 5, 24]; // hours
+
+/** Clips: pictures taken from pages. A new one can be pasted at once, and leaves when it has been; one that is never pasted
+    leaves after the hours chosen in Clips.
+    In S.clips each has: id, at (when it was taken, or last put on the clipboard), url, title, y (how far down the page), box
+    (its place in the page, with the page's width W), words (the text in it, without what was blurred) and thumb.
+    In the clips folder: <id>.png as it was taken, <id>-done.png with what was drawn on it, <id>.json with the pieces and marks. */
+class Clips {
+  constructor(B) {
+    this.B = B;
+    this.dir = path.join(app.getPath('userData'), 'clips');
+    fs.mkdirSync(this.dir, { recursive: true });
+    this.open = ''; // the one in the editor; it stays, whatever happens
+    this.paste = new Paste(this.dir, (id) => { if (id !== this.open) this.drop(id, true); });
+    const { S } = B;
+    if (!STAY.includes(S.clipStay)) S.clipStay = 24;
+    for (const c of S.clips) c.at ??= Date.now(); // from before clips had a time: theirs begins now
+    this.tidy();
+    setInterval(() => this.tidy(), 30000).unref();
+    app.on('will-quit', () => this.paste.end());
+  }
+
+  get(id) { return this.B.S.clips.find((c) => c.id === id); }
+  file(id, more = '.png') { return path.join(this.dir, `${String(id).replace(/\D/g, '')}${more}`); }
+  /** The picture as it is now, with what was drawn on it. */
+  now(id) { const f = this.file(id, '-done.png'); return fs.existsSync(f) ? f : this.file(id); }
+
+  /** `rect` is in the page's own view. */
+  async take(id, rect) {
+    const { B } = this, run = B.live.get(id), at = B.find(id);
+    if (!run || !at) return null;
+    const zoom = run.wc.getZoomFactor(), r = round(rect), box = { x: r.x / zoom, y: r.y / zoom, w: r.width / zoom, h: r.height / zoom };
+    const [img, found] = await Promise.all([
+      run.wc.capturePage(r).catch(() => null),
+      Promise.race([run.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${pieces})(${JSON.stringify(box)})` }]).catch(() => null), new Promise((done) => setTimeout(done, 1500, null))]),
+    ]);
+    if (!img || img.isEmpty()) return null;
+    const { words = [], pics = [], x = 0, y = 0, W = 0 } = found || {}, name = `${Date.now()}`;
+    if (at.r.secret) for (const w of words) w.t = ''; // the private room keeps no text
+    fs.writeFileSync(this.file(name), img.toPNG());
+    fs.writeFileSync(this.file(name, '.json'), JSON.stringify({ w: box.w, h: box.h, words, pics, marks: [] }));
+    const c = { id: name, at: Date.now(), url: at.p.url, title: at.p.title, y: Math.max(0, Math.round(y + box.y - 80)), box: { x: Math.round(x + box.x), y: Math.round(y + box.y), w: Math.round(box.w), h: Math.round(box.h), W }, words: said(words), thumb: jpeg(img, 320) };
+    B.S.clips.push(c);
+    while (B.S.clips.length > 200) this.drop(B.S.clips[0].id);
+    B.changed();
+    const ready = await this.paste.put(name, this.file(name));
+    return { id: name, thumb: c.thumb, ready };
+  }
+
+  async takePicture(src) { // a picture on a page, from its right-click menu
+    const p = this.B.page(), run = this.B.live.get(p?.id);
+    if (!run) return null;
+    const box = await run.wc.executeJavaScript(`(()=>{const i=[...document.images].find((i)=>i.currentSrc===${JSON.stringify(src)}&&i.getBoundingClientRect().bottom>0);if(!i)return null;const r=i.getBoundingClientRect(),z=${run.wc.getZoomFactor()};const x=Math.max(0,r.left),y=Math.max(0,r.top);return{x:x*z,y:y*z,width:(Math.min(innerWidth,r.right)-x)*z,height:(Math.min(innerHeight,r.bottom)-y)*z}})()`).catch(() => null);
+    return box && box.width > 4 && box.height > 4 ? { ...await this.take(p.id, box), box } : null;
+  }
+
+  /** Back to the page a clip was taken from. */
+  visit(id, scroll) {
+    const c = this.get(id), { B } = this;
+    if (!c) return;
+    const open = B.room().pages.find((p) => p.url === c.url);
+    if (open && B.live.has(open.id)) { B.show(open.id); scroll(open.id, c.y); return; }
+    const p = open || B.add(c.url, B.room(), { title: c.title });
+    p.jump = c.y;
+    B.show(p.id);
+  }
+
+  /** On the clipboard again. It counts as new, so it doesn't run out while it waits to be pasted. */
+  async copy(id) {
+    const c = this.get(id);
+    if (!c) return false;
+    c.at = Date.now();
+    this.B.changed();
+    return this.paste.put(id, this.now(id));
+  }
+
+  save(id) { const to = freeName(this.B.folder(), 'Clip.png'); fs.copyFileSync(this.now(id), to); return to; }
+
+  drop(id, pasted) {
+    const { S } = this.B;
+    if (!pasted) this.paste.leave(id);
+    S.clips = S.clips.filter((c) => c.id !== id);
+    for (const more of ['.png', '-done.png', '.json']) fs.rm(this.file(id, more), { force: true }, () => {});
+    this.B.emit('clip-gone', id, !!pasted);
+    this.B.changed();
+  }
+
+  /** What was never pasted leaves when its time is up. */
+  tidy() { const { S } = this.B, end = Date.now() - S.clipStay * 36e5; for (const c of [...S.clips]) if (c.at <= end && c.id !== this.open) this.drop(c.id); }
+  stay(hours) { if (!STAY.includes(hours)) return; this.B.S.clipStay = hours; this.tidy(); this.B.changed(); }
+
+  /* the editor */
+  async edit(id) {
+    if (!this.get(id)) return null;
+    this.open = id;
+    let more = {};
+    try { more = JSON.parse(await fs.promises.readFile(this.file(id, '.json'), 'utf8')); } catch {} // a clip from before there was an editor
+    try { return { id, src: `data:image/png;base64,${(await fs.promises.readFile(this.file(id))).toString('base64')}`, words: [], pics: [], marks: [], ...more }; } catch { this.open = ''; return null; }
+  }
+
+  /** Closes the editor. `marks` is what was drawn, `png` the picture with it (nothing when there are no marks), `hidden` the words that were blurred. */
+  async done(id, marks, png, hidden) {
+    this.open = '';
+    const c = this.get(id);
+    if (!c) return null;
+    let ready = true;
+    if (marks) {
+      let more = {};
+      try { more = JSON.parse(await fs.promises.readFile(this.file(id, '.json'), 'utf8')); } catch {}
+      const done = this.file(id, '-done.png'), data = /^data:image\/png;base64,/.test(png) && Buffer.from(png.slice(22), 'base64'), gone = new Set(hidden);
+      if (data) await fs.promises.writeFile(done, data); else await fs.promises.rm(done, { force: true });
+      await fs.promises.writeFile(this.file(id, '.json'), JSON.stringify({ ...more, marks }));
+      if (more.words) c.words = said(more.words.filter((w, i) => !gone.has(i)));
+      c.thumb = jpeg(nativeImage.createFromPath(this.now(id)), 320);
+      c.rev = (c.rev || 0) + 1;
+      ready = await this.copy(id);
+    }
+    this.B.changed();
+    return { id, thumb: c.thumb, ready };
+  }
+}
+
+const said = (words) => words.map((w) => w.t).filter(Boolean).join(' ').slice(0, 20000);
+const jpeg = (img, width) => `data:image/jpeg;base64,${img.resize({ width: Math.min(width, img.getSize().width) }).toJPEG(76).toString('base64')}`;
+const round = (r) => ({ x: Math.max(0, Math.round(r.x)), y: Math.max(0, Math.round(r.y)), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height)) });
+
+module.exports = { Clips };

@@ -1,61 +1,20 @@
 'use strict';
 const fs = require('fs');
-const path = require('path');
-const { app, clipboard, nativeImage, nativeTheme } = require('electron');
+const { clipboard, nativeTheme } = require('electron');
 const { hostOf } = require('./address');
-const { freeName } = require('./rules');
 
 const READABILITY = fs.readFileSync(require.resolve('@mozilla/readability/Readability.js'), 'utf8');
 const WORLD = 1207; // the reading view runs apart from the page's own scripts
 
-/** The tools that act on a page: clips, colours, reading view, text size and night mode. */
+/** The tools that act on a page: colours, reading view, text size and night mode. */
 class Tools {
   constructor(B) {
     this.B = B;
-    this.dir = path.join(app.getPath('userData'), 'clips');
-    fs.mkdirSync(this.dir, { recursive: true });
     B.on('page-arrived', (id) => { const at = B.find(id), wait = at?.p.jump; if (!wait) return; delete at.p.jump; setTimeout(() => this.scroll(id, wait), 700); });
     this.night(B.S.night);
   }
 
   run(id) { return this.B.live.get(id ?? this.B.page()?.id); }
-
-  /* clips: `rect` is in the page's own view */
-  async clip(id, rect) {
-    const run = this.run(id), at = this.B.find(id);
-    if (!run || !at) return false;
-    const img = await run.wc.capturePage(round(rect));
-    if (img.isEmpty()) return false;
-    const { S } = this.B, name = `${Date.now()}`, zoom = run.wc.getZoomFactor();
-    const top = await run.wc.executeJavaScript('window.scrollY').catch(() => 0);
-    fs.writeFileSync(this.file(name), img.toPNG());
-    S.clips.push({ id: name, url: at.p.url, title: at.p.title, y: Math.max(0, Math.round(Number(top) + rect.y / zoom - 80)), thumb: jpeg(img, 320) });
-    while (S.clips.length > 24) this.dropClip(S.clips[0].id);
-    this.B.changed();
-    return true;
-  }
-
-  file(id) { return path.join(this.dir, `${String(id).replace(/\D/g, '')}.png`); }
-  async clipPicture(src) { // a picture on a page, from its right-click menu
-    const p = this.B.page(), run = this.run();
-    if (!run) return false;
-    const box = await run.wc.executeJavaScript(`(()=>{const i=[...document.images].find((i)=>i.currentSrc===${JSON.stringify(src)}&&i.getBoundingClientRect().bottom>0);if(!i)return null;const r=i.getBoundingClientRect(),z=${run.wc.getZoomFactor()};const x=Math.max(0,r.left),y=Math.max(0,r.top);return{x:x*z,y:y*z,width:(Math.min(innerWidth,r.right)-x)*z,height:(Math.min(innerHeight,r.bottom)-y)*z}})()`).catch(() => null);
-    return box && box.width > 4 && box.height > 4 ? this.clip(p.id, box) : false;
-  }
-
-  openClip(id) {
-    const c = this.B.S.clips.find((x) => x.id === id);
-    if (!c) return;
-    const open = this.B.room().pages.find((p) => p.url === c.url);
-    if (open && this.B.live.has(open.id)) { this.B.show(open.id); this.scroll(open.id, c.y); return; }
-    const p = open || this.B.add(c.url, this.B.room(), { title: c.title });
-    p.jump = c.y;
-    this.B.show(p.id);
-  }
-
-  copyClip(id) { const img = nativeImage.createFromPath(this.file(id)); if (!img.isEmpty()) clipboard.writeImage(img); return !img.isEmpty(); }
-  saveClip(id) { const to = freeName(this.B.folder(), 'Clip.png'); fs.copyFileSync(this.file(id), to); return to; }
-  dropClip(id) { const { S } = this.B; S.clips = S.clips.filter((c) => c.id !== id); fs.rm(this.file(id), { force: true }, () => {}); this.B.changed(); }
 
   scroll(id, y) { this.run(id)?.wc.executeJavaScript(`window.scrollTo({top:${Number(y) || 0},behavior:'smooth'})`).catch(() => {}); }
 
@@ -156,7 +115,5 @@ function reader(night) {
 }
 
 const toHex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-const jpeg = (img, width) => `data:image/jpeg;base64,${img.resize({ width: Math.min(width, img.getSize().width) }).toJPEG(76).toString('base64')}`;
-const round = (r) => ({ x: Math.max(0, Math.round(r.x)), y: Math.max(0, Math.round(r.y)), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height)) });
 
 module.exports = { Tools };

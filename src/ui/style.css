@@ -287,3 +287,12 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 #ring .rm{width:50px;height:50px}#ring .rm .ic{width:26px;height:26px}#ring .rm{box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.4),0 6px 18px rgb(0 0 0/.4)}#ring .rm.glass{background:var(--deep)}#ring>span.now .rm{outline:2.5px solid var(--f);outline-offset:2px}
 .flown #puck i.mark{opacity:.25}#puck i.mark{transition:opacity .3s}
 .li i,.rs i{font-style:normal}
+/* clips: how long they stay, and the little picture of a new one */
+#ttl:has(#stay){position:relative;padding-right:46px}#stay{position:absolute;right:0;top:50%;translate:0 -50%;width:40px;height:40px;border-radius:50%;display:grid;place-items:center}#stay .ic{width:19px;height:19px;transition:rotate .25s}#stay:hover,#stay[aria-expanded=true]{background:color-mix(in srgb,var(--f) 16%,transparent)}#stay[aria-expanded=true] .ic{rotate:90deg}
+.hours{padding-bottom:14px}.hours div{display:flex;gap:4px;margin-top:8px;padding:4px;border-radius:22px;background:color-mix(in srgb,var(--f) 13%,transparent)}.hours button{flex:1;height:38px;border-radius:19px;font-size:14px;font-weight:600}.hours button:hover{background:color-mix(in srgb,var(--f) 12%,transparent)}.hours button[aria-pressed=true]{background:var(--h);color:var(--k)}
+.tile small{display:block;font-size:12px;font-weight:400;line-height:1.3;opacity:.85}
+#snap{position:absolute;z-index:22;display:grid;gap:7px;justify-items:center;color:#fff}
+#snap .pc{position:relative;width:100%;border-radius:14px;transform-origin:0 0;box-shadow:0 0 0 2.5px #fff,0 0 0 3.5px rgb(0 0 0/.14),0 12px 30px -4px rgb(0 0 0/.55);overflow:hidden;background:#fff;transition:scale .18s cubic-bezier(.3,1.5,.5,1)}
+#snap img{width:100%;height:100%;object-fit:cover}#snap .pc .ic{position:absolute;inset:0;margin:auto;width:42px;height:42px;padding:10px;border-radius:50%;background:rgb(0 0 0/.66);opacity:0;transition:opacity .15s}
+#snap em{white-space:nowrap;padding:3px 11px;border-radius:12px;background:#fff;color:#161616;font:600 13px/1.4 Onest,sans-serif;box-shadow:0 4px 14px rgb(0 0 0/.28)}
+#snap:is(:hover,:focus-visible) .pc{scale:1.05}#snap:is(:hover,:focus-visible) .pc .ic{opacity:1}#snap.gone{pointer-events:none}#snap.gone .pc{opacity:.45;transition:opacity .3s}
