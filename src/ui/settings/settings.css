@@ -77,5 +77,8 @@
 .plus,#add button,.wd button:hover{color:var(--ink)!important}
 .count b{color:var(--text)}
 .r-memory .count,.bub span{font-variant-numeric:tabular-nums}#mb{min-width:4ch;text-align:right}
+#st .r-memory .count{position:relative}#st .r-memory .count .do{position:absolute;right:0;top:50%;translate:0 -50%;height:36px;padding:0 15px!important;font-size:13.500px!important}
+#st .lns{margin:0;height:174px;overflow:auto;list-style:none;display:grid;grid-auto-flow:column;grid-template-columns:1fr;column-gap:28px;padding:0 40px}#st .lns.wide{grid-template-columns:1fr 1fr;padding:0}#st .lns li{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:450}#st .lns span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#st .lns b{font-weight:650;font-variant-numeric:tabular-nums}
+#st .lns u{width:9px;height:9px;border-radius:50%;flex:none;background:color-mix(in srgb,var(--soft) 55%,transparent)}#st .lns .page u,#st .lns .inside u,#st .lns .worker u{background:var(--o)}#st .lns .graphics u{background:var(--d)}
 #about{display:flex;justify-content:center;white-space:pre}#about b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}#about span{flex:none}
 .deep nav button[aria-current=true]{color:var(--text)!important}

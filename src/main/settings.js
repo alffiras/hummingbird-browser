@@ -10,6 +10,7 @@ const { isDark, sunset } = require('./sun');
 const { offer, isMain } = require('./standard');
 const { said } = require('./version');
 const { Weight } = require('./weight');
+const { parts } = require('./parts');
 
 const DAY = 864e5;
 const TINTS = ['red', 'blue', 'mint', 'honey', 'lavender', 'pink'];
@@ -159,7 +160,7 @@ class Settings {
 
   /* ---------- memory ---------- */
   /** MB for each open page, for the graphics and for the browser itself. A process that several pages share is split between
-      them. While Windows is still counting, `total` and the pages that are not counted yet are null. */
+      them. `lines` has one entry for each line in Windows' Task Manager, with the figure that stands there. While Windows is still counting, `total` and the pages that are not counted yet are null. */
   memory() {
     const { B } = this, all = app.getAppMetrics(), exact = this.weight.read(), owners = new Map(), mine = new Map();
     const size = new Map(all.map(({ pid, memory: m }) => [pid, exact === null ? Math.min(m.workingSetSize, m.privateBytes || Infinity) / 1024 : exact?.get(pid) ?? null]));
@@ -173,7 +174,16 @@ class Settings {
     const mb = (id) => { const l = [...(mine.get(id) || [])]; return l.some((p) => size.get(p) !== null) ? Math.round(l.reduce((a, p) => a + (size.get(p) || 0) / owners.get(p), 0)) : B.live.has(id) ? null : 0; };
     const pages = B.S.rooms.flatMap((r) => r.pages.map((p) => ({ id: p.id, url: p.url, title: p.title, icon: p.icon, room: r.name, mb: mb(p.id), nap: !B.live.has(p.id), keep: B.naps.keeps(p), shown: B.onScreen(p.id) })));
     const used = Math.min(total, pages.reduce((a, p) => a + p.mb, 0)), graphics = Math.min(total - used, Math.round(sum(all.filter((x) => x.type === 'GPU').map((x) => x.pid))));
-    return { total: exact === undefined ? null : total, parts: [used, graphics, total - used - graphics], pages };
+    return { total: exact === undefined ? null : total, parts: [used, graphics, total - used - graphics], pages, lines: this.lines(all, size) };
+  }
+
+  lines(all, size) {
+    const { B } = this, gone = (w) => !w || w.isDestroyed();
+    const pages = [...B.live].flatMap(([id, r]) => [r.wc, ...[...r.own].filter((w) => !gone(w)).map((w) => w.webContents)].filter((wc) => !gone(wc)).map((wc) => [id, wc]));
+    const own = [this.over, ...[...B.windows.values()].map((W) => W.win)].filter((w) => !gone(w)).map((w) => w.webContents);
+    const workers = [this.over.webContents.session, session.fromPartition('private')].flatMap((s) => Object.values(s.serviceWorkers.getAllRunning()).map((w) => w.scriptUrl));
+    const list = parts(all, pages, own, workers).map(({ pid, ...l }) => ({ ...l, id: pid, mb: size.get(pid) === null ? null : Math.round(size.get(pid) * 10) / 10 }));
+    return this.weight.child ? [...list, { id: 0, kind: 'counter', pages: [], host: '', mb: null }] : list; // it stands in the Task Manager too while it counts
   }
 
   /** Puts a page to sleep, or wakes it. Resolves to an empty text, or to why it stays awake. */

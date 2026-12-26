@@ -16,7 +16,7 @@ const { launch, fresh, ok, wait, done } = require('./kit');
   const look = () => bar.evaluate(() => {
     const box = document.querySelector('.bloom').getBoundingClientRect(), k = box.width / Cloth.W, sheet = Cloth.paper({ open: 1, side: 0, lift: 0 }), c = document.createElement('canvas').getContext('2d'), wrong = [];
     const inside = (x, y) => c.isPointInPath(sheet, (x - box.x) / k, (y - box.y) / k);
-    const leaf = document.querySelector('.leaf'), seen = (e) => { const r = e.getBoundingClientRect(), s = e.closest('.yes,.rfs,.words')?.getBoundingClientRect(); return r.width && r.height && !(s && (r.top > s.bottom - 1 || r.bottom < s.top + 1)); };
+    const leaf = document.querySelector('.leaf'), seen = (e) => { const r = e.getBoundingClientRect(), s = e.closest('.yes,.rfs,.words,.lns')?.getBoundingClientRect(); return r.width && r.height && !(s && (r.top > s.bottom - 1 || r.bottom < s.top + 1)); };
     const say = (e) => (e.getAttribute?.('aria-label') || e.textContent || e.className).trim().slice(0, 34);
     const things = [...leaf.querySelectorAll('.pick,.do,.hold,.wd,.plus,.un,.bub,.ky kbd,.grow,.path>span,.flowers button,input,.parts>div')].filter(seen).map((e) => ({ e, r: e.getBoundingClientRect(), round: parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, half: /%/.test(getComputedStyle(e).borderTopLeftRadius) }));
     const walk = document.createTreeWalker(leaf, NodeFilter.SHOW_TEXT), words = [];
@@ -46,7 +46,7 @@ const { launch, fresh, ok, wait, done } = require('./kit');
     /* the subjects around it stay clear of the sheet */
     for (const b of document.querySelectorAll('.bloom nav button:not([aria-current=true])')) for (const e of b.children) { const r = e.getBoundingClientRect(); if ([[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].some(([x, y]) => { const dx = x - (box.x + box.width / 2), dy = y - (box.y + box.height / 2), d = Math.hypot(dx, dy); return inside(x - dx / d * 8 * k, y - dy / d * 8 * k); })) wrong.push(`the sheet touches ${b.textContent}`); }
     /* lists that scroll show whole lines */
-    for (const l of leaf.querySelectorAll('.yes,.rfs,.words')) { const s = l.getBoundingClientRect(); for (const e of l.children) { const r = e.getBoundingClientRect(); if (r.top < s.bottom - 1 && r.bottom > s.bottom + 1) wrong.push(`cut in half: ${say(e)}`); } }
+    for (const l of leaf.querySelectorAll('.yes,.rfs,.words,.lns')) { const s = l.getBoundingClientRect(); for (const e of l.children) { const r = e.getBoundingClientRect(); if (r.top < s.bottom - 1 && r.bottom > s.bottom + 1) wrong.push(`cut in half: ${say(e)}`); } }
     return { wrong: [...new Set(wrong)], gap: Math.round(gaps[0] ?? 0) };
   });
   const gaps = new Set();
@@ -60,7 +60,10 @@ const { launch, fresh, ok, wait, done } = require('./kit');
   await tab('privacy'); await page('Privacy');
   await put((s) => { s.about.stopped = 1284903; s.about.kept = 48210; s.about.allowed = Array.from({ length: 9 }, (_, i) => ({ site: ['meet.google.com', 'www.youtube.com', 'a-very-long-name.for-a-site.example.com'][i % 3], can: ['camera, microphone, notifications', 'notifications', 'camera'][i % 3], not: i % 2 ? 'place' : '' })); }); await page('Privacy, many sites');
   await main((f) => { f.settings.memory = () => ({ total: 1168, parts: [614, 326, 228], pages: f.few ? [] : Array.from({ length: f.many ? 48 : 4 }, (_, i) => ({ id: 1000 + i, title: ['اثنا عشر رجلاً غاضباً، الفيلم الكامل مترجم', 'Merlin - Portrait/Suit designs, Simon Drapier', 'Figma', 'Google'][i % 4], url: 'https://x.example', room: 'Home', mb: i % 4 > 1 ? 0 : [427, 187][i % 4] - i * 3, nap: i % 4 > 1, keep: i === 1 })) }); });
-  await tab('memory'); await page('Memory'); await bar.locator('.bub').first().hover(); await wait(200); await page('Memory, a page pointed at'); await main((f) => { f.many = true; }); await wait(2700); await page('Memory, 48 pages'); await main((f) => { f.few = true; }); await wait(2500); await page('Memory, no pages');
+  await tab('memory'); await page('Memory'); await bar.locator('.bub').first().hover(); await wait(200); await page('Memory, a page pointed at'); await main((f) => { f.many = true; }); await wait(2700); await page('Memory, 48 pages');
+  await main((f) => { const kinds = ['graphics', 'bar', 'core', 'net', 'sound', 'counter', 'inside', 'worker'], real = f.settings.memory; f.settings.memory = () => ({ ...real(), lines: Array.from({ length: f.lots || 5 }, (_, i) => ({ id: i, kind: kinds[i] || 'page', pages: i === 6 || i > 7 ? [1000 + i % 4, 1] : [], host: i > 5 ? 'a-very-long-name.for-a-site.example.com' : '', mb: kinds[i] === 'counter' ? null : 1250.4 - i * 40 })) }); }); await wait(2300);
+  await bar.click('[data-lines]'); await wait(300); await page('Memory, every part'); await main((f) => { f.lots = 12; }); await wait(2300); await page('Memory, twelve parts'); await main((f) => { f.lots = 30; }); await wait(2300); await page('Memory, thirty parts'); await bar.click('[data-lines]');
+  await main((f) => { f.few = true; }); await wait(2500); await page('Memory, no pages');
   await tab('files'); await page('Downloads'); await bar.click('[data-set=byroom][data-to=true]'); await wait(400); await page('Downloads, a folder for each room');
   await put((s) => { const r = s.S.rooms[0], f = s.about.folders[0]; s.S.rooms = Array.from({ length: 9 }, (_, i) => ({ ...r, id: `r${i}`, name: ['Home', 'University', 'سفر', 'A room with quite a long name'][i % 4] })); s.about.folders = s.S.rooms.map((x, i) => ({ ...f, id: x.id, name: ['Home', 'Uni work', 'سفر', 'A folder with a really long name in it'][i % 4], own: i % 2 === 1 })); s.about.folderName = 'A folder with a really long name in it'; }); await page('Downloads, nine rooms');
   await tab('keys'); await page('Keys'); await bar.click('[data-hear=clip]'); await wait(200); await page('Keys, waiting for new ones'); await bar.keyboard.press('Escape');

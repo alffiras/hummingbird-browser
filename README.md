@@ -11,6 +11,7 @@ A Windows browser that is only a floating bar. Pages get a window when one is op
 - `src/main/peeks.js` draws a page that was opened behind the one on screen once, underneath it, so its preview shows the page itself. Nothing plays in it meanwhile.
 - A page opened behind the one on screen is silent and plays nothing until it is opened for the first time: `page.js` keeps `run.held` until then, and `hold` in `src/preload/veil.js` makes the page's videos and sounds wait, as if they were still loading.
 - `src/main/weight.js` asks Windows what each process takes while the Memory page of the settings is open, so its figures are those of the Task Manager.
+- `src/main/parts.js` says what each process is for. Task Manager shows nearly all of them under the program's name, and that can't be changed: the engine refuses to start its pages and helpers from another program file. So the Memory page lists them.
 - `src/main/keys.js` knows the shortcuts. The one for search, Ctrl S, works in every app: Windows gives these keys to the browser as long as it runs.
 - `src/main/agent.js` is the name sites see: plain Chrome, except on Google's sign-in, which refuses a browser that sounds like Chrome and is not, and accepts the full name with Electron in it.
 - `src/main/links.js` cleans links: click codes (fbclid, gclid and the like) are taken out, pages that only pass you on are skipped (rules from Brave's debounce list, MPL 2.0, https://github.com/brave/adblock-lists), and http becomes https, with http again after 5 seconds for a site that has nothing else.

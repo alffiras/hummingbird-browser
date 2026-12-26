@@ -20,7 +20,7 @@ window.Settings = (() => {
   const FIND = [['look', 'Colour', 'color theme bird flower'], ['look', 'Size of the bar', 'circle big small'], ['look', 'When I stop using the bar', 'shrink hide fold'], ['look', 'Night mode', 'dark sunset theme'],
     ['search', 'Search with', 'engine google duckduckgo brave'], ['search', 'Suggest while I type', 'suggestions'], ['search', 'Short words', 'shortcut site yt wiki maps'],
     ['privacy', 'Keep my history', 'visited pages'], ['privacy', 'Forget now', 'delete clear erase history cache'], ['privacy', 'What sites may do', 'permissions camera microphone location notifications trackers allowed blocked'],
-    ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
+    ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['memory', 'Every part', 'task manager process names'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
     ['keys', 'Shortcuts', 'keyboard hotkey keys screenshot clip'], ['keys', 'Search, in any app', 'global find open'], ['keys', 'Larger text', 'zoom size bigger in'], ['keys', 'Smaller text', 'zoom size out'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Default browser', 'main links from other apps'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new what’s news release notes'], ['pc', 'My setup', 'backup export import save bring'],
     ['pc', 'Another browser', 'move import bookmarks history chrome edge brave firefox opera switch']];
   const ON = [[true, 'On'], [false, 'Off']];
@@ -158,9 +158,9 @@ window.Settings = (() => {
           ${line('Keep my history', this.pick('history', [[0, 'Never'], [7, 'A week'], [90, '3 months'], [-1, 'Always']], 'Keep my history'), this.keepNote(), 'kept')}
           <div class="ln" data-row="Forget now"><span>Forget now<small>Press and hold. You stay signed in</small></span><div class="holds">${[['hour', 'Last hour'], ['day', 'Today'], ['all', 'Everything']].map(([k, l]) => `<button class="hold" data-wipe="${k}"><i></i><span>${l}</span></button>`).join('')}</div></div>
           <div class="ln top" data-row="What sites may do"><span>What sites may do<small>The cross makes them ask again</small></span><div class="yes">${about.allowed.length ? about.allowed.map((a) => `<span class="wd"><b>${esc(a.site)}</b>${esc([a.can, a.not && `no ${a.not}`].filter(Boolean).join(', '))}<button data-unallow="${esc(a.site)}" aria-label="Make ${esc(a.site)} ask again">${g('x')}</button></span>`).join('') : '<em>No site asked for anything yet</em>'}</div></div>`,
-        memory: () => `<div class="count"><b id="mb">${this.mem.total ?? '…'}</b><span>MB in use</span></div>
+        memory: () => `<div class="count"><b id="mb">${this.mem.total ?? '…'}</b><span>MB in use</span><button class="do" data-lines="1" aria-pressed="${!!this.lined}">${this.lined ? 'Only pages' : 'Every part'}</button></div>
           <div class="parts"><div><i></i><i></i><i></i></div>${['Pages', 'Graphics', 'The browser itself'].map((l) => `<span><u></u>${l}<b></b></span>`).join('')}</div>
-          <div class="bubs">${this.mem.pages.length ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
+          <div class="bubs">${this.mem.pages.length || this.lined ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
           ${line('Pages out of sight sleep after', this.pick('nap', [[2, '2 min'], [5, '5 min'], [15, '15 min'], [0, 'Never']], 'Pages out of sight sleep after'), 'Those you left earlier go sooner')}`,
         files: () => `${S.byroom ? this.roomFolders() : this.path()}
           ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
@@ -207,11 +207,12 @@ window.Settings = (() => {
       if (this.tab !== 'memory') return;
       const was = this.mem; this.mem = m;
       if (first) return;
-      if (!was?.pages.length !== !m.pages.length) return this.draw();
+      if (!this.lined && !was?.pages.length !== !m.pages.length) return this.draw();
       this.count(); this.bubbles(); this.tell();
     }
     bubbles() {
       const box = $('.bubs', this.leaf);
+      if (box && this.lined) return this.lines(box);
       if (!box || !this.mem.pages.length) return;
       const list = [...this.mem.pages].sort((a, b) => a.nap - b.nap || b.mb - a.mb).slice(0, MOST), was = this.sizes;
       // a page's MB go up and down all the time. The circles hold still through that, and move only when a page comes, goes, sleeps, wakes or really grows
@@ -231,11 +232,25 @@ window.Settings = (() => {
       }
       this.bird.sleepy = list.every((p) => p.nap);
     }
+    /** The same memory line by line, as Windows' Task Manager lists it. There nearly every line has the browser's own name. */
+    lines(box) {
+      const l = this.mem.lines, key = `${l.map((x) => x.id).sort()} ${l.some((x) => x.mb)}`;
+      if (this.stood !== key) { this.stood = key; this.rank = [...l].sort((a, b) => b.mb - a.mb).map((x) => x.id); box.innerHTML = '<ul class="lns"></ul>'; } // they keep their places while only the MB change
+      const list = this.rank.map((id) => l.find((x) => x.id === id)), ul = box.firstChild;
+      ul.classList.toggle('wide', list.length > 6); ul.style.gridTemplateRows = `repeat(${Math.max(6, Math.ceil(list.length / 2))},29px)`;
+      const html = list.map((x) => `<li class="${x.kind}"><u></u><span dir="auto">${esc(this.lineName(x))}</span><b>${x.mb === null ? '' : x.mb.toFixed(1)}</b></li>`).join('');
+      if (ul.told !== html) ul.innerHTML = ul.told = html;
+    }
+    lineName({ kind, pages, host }) {
+      const [p] = pages.map((id) => this.mem.pages.find((x) => x.id === id)).filter(Boolean), name = p ? this.D.name(p) : 'A page';
+      return { core: 'The browser’s core', graphics: 'Graphics', bar: 'The bar', net: 'Internet connection', sound: 'Sound', camera: 'Camera', helper: 'A helper', spare: 'A page coming or going', counter: 'Windows PowerShell, counts this',
+        page: pages.length > 1 ? `${name} and ${pages.length - 1} more` : name, inside: `${host || 'A part'} inside ${name}`, worker: `${host}, in the background` }[kind];
+    }
     /** The line under the circles. It stays one line: a long page name is cut short, what is said about it is not. */
     tell() {
       const e = $('#about', this.leaf), l = this.mem.pages, p = l.find((x) => x.id === this.over);
       const state = !p ? '' : p.nap ? 'Asleep, click to wake it.' : p.mb === null ? '' : `${p.mb} MB${p.shown ? ', on your screen' : ''}.`;
-      const [name, more, room] = this.news_ || (p ? [this.D.name(p), `. ${state}${p.keep ? ' Always awake, hold to change that.' : ''}`, p.room] : ['', l.length > MOST ? `The ${MOST} largest of ${l.length} pages. Click one to put it to sleep, hold it to keep it awake.` : HOW]);
+      const [name, more, room] = this.news_ || (this.lined ? ['', 'Each line is one in Task Manager. The one with a page’s title there is the core.'] : p ? [this.D.name(p), `. ${state}${p.keep ? ' Always awake, hold to change that.' : ''}`, p.room] : ['', l.length > MOST ? `The ${MOST} largest of ${l.length} pages. Click one to put it to sleep, hold it to keep it awake.` : HOW]);
       const html = `<b dir="auto">${esc(name)}</b><span>${room ? ` in <bdi>${esc(room)}</bdi>` : ''}${esc(more)}</span>`;
       if (e && (!e.firstChild || this.told !== html)) e.innerHTML = this.told = html;
     }
@@ -377,7 +392,7 @@ window.Settings = (() => {
       nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { if (b.dataset.tab === this.tab) this.home(); else this.show(b.dataset.tab, this.found?.[0] === b.dataset.tab ? this.found[1] : ''); } });
       for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${TABS.find(([k]) => k === b.dataset.tab)[2]}</b>` : ''); });
       let held = false;
-      leaf.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.wipe) return; if (b.dataset.page) { if (!held) this.touch(+b.dataset.page); held = false; return; } this.press(b); });
+      leaf.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.wipe) return; if (b.dataset.page) { if (!held) this.touch(+b.dataset.page); held = false; return; } if (b.dataset.lines) { this.lined = !this.lined; this.over = 0; this.stood = ''; this.sizes = new Map(); this.draw(); return $('[data-lines]', leaf).focus(); } this.press(b); });
       leaf.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; if (await this.D.ask('addWord', f.w.value, f.site.value)) { this.adding = false; setTimeout(() => this.draw(), 60); } else (/^[^\s./:]{1,12}$/.test(f.w.value.trim()) ? f.site : f.w).focus(); });
       leaf.addEventListener('pointerdown', (e) => {
         if (e.button) return;
