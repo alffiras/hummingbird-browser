@@ -256,6 +256,14 @@ const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to$
 
 /* how much longer a clip that isn't pasted stays */
 const leftOf = (c) => { const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
+/* clips keep their own shape: those that share a row are equally high and fill it, a wide one has a row to itself */
+const shapeOf = (c) => Math.round(clamp(c.shape, 0.8, 4) * 100) / 100;
+function rowsOf(l) {
+  const rows = [];
+  let sum = 9;
+  for (const c of l) { const s = shapeOf(c); if (sum >= 2 || sum + s > 3.2) { rows.push([]); sum = 0; } rows.at(-1).push(c); sum += s; }
+  return rows;
+}
 const strips = (a) => `<div class="strips">${a.map((c) => `<button data-copy="${c}" aria-label="Copy ${c}" style="background:${c};color:${ink(c)}"><span>${c}</span></button>`).join('')}</div>`;
 const PANEL = {
   go: () => `<input type="text" id="goin" placeholder="Search, or type an address" aria-label="Search or type an address" autocomplete="off" spellcheck="false" value="${esc(q)}"><div class="list" id="golist">${goList()}</div>`,
@@ -266,7 +274,7 @@ const PANEL = {
     <label class="see"><span>Transparency<b id="seen">${100 - bodyOf(ed)}%</b></span><input type="range" id="rsee" min="${100 - MOST}" max="${100 - LEAST}" value="${100 - bodyOf(ed)}"></label>
     <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
-  clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false" style="object-fit:contain"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
+  clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="clips">${rowsOf(S.clips).map((l) => `<div>${l.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}" style="--s:${shapeOf(c)}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
   colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? `<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button>${palette?.length ? '<button class="b" data-keepcols="1">Save to Notes</button>' : ''}</div>` : ''}`),
   find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
   zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
@@ -1262,8 +1270,13 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   const n = document.createElement('button'), e = S.dock.e;
   n.id = 'snapnote'; n.title = 'Save to Notes'; n.setAttribute('aria-label', 'Save this clip to Notes'); n.innerHTML = ic('note');
   Object.assign(n.style, { left: `${e === 'right' ? to.left - 54 : to.left + to.width + 10}px`, top: `${to.top + to.height / 2 - 22}px` });
-  app.append(n);
-  const me = snapped = { id: c.id, b, n, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
+  const x = document.createElement('button'); // on the far corner, clear of the one for notes
+  x.id = 'snapshut'; x.title = 'Throw this clip away'; x.setAttribute('aria-label', 'Throw this clip away'); x.innerHTML = X;
+  Object.assign(x.style, { left: `${(e === 'right' ? to.left + to.width : to.left) - 17}px`, top: `${to.top - 17}px` });
+  x.addEventListener('pointerenter', () => clearTimeout(me.wait)); x.addEventListener('pointerleave', () => me.rest(2500));
+  x.addEventListener('click', () => { unsnap(); ask('dropClip', c.id); });
+  app.append(n, x);
+  const me = snapped = { id: c.id, b, n, x, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
   me.rest();
   b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
   b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });
@@ -1275,8 +1288,8 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
 /* it goes into the circle, or is just gone */
 function unsnap(soft) {
   if (!snapped) return;
-  const { b, n, wait } = snapped;
-  snapped = null; n.remove();
+  const { b, n, x, wait } = snapped;
+  snapped = null; n.remove(); x.remove();
   clearTimeout(wait);
   if (!soft || matchMedia('(prefers-reduced-motion:reduce)').matches) return b.remove();
   b.style.pointerEvents = 'none';
@@ -1309,7 +1322,7 @@ async function draw(id, thumb_, from) {
     app,
     home: (v, how) => { shape = v; if (how === 'note') return forNotes.icon(); return snapAt(Math.max(0.5, Math.min(3, v))); },
     save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
-    closed(now, how) { drawing = null; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how !== 'save') snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
+    closed(now, how) { drawing = null; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how !== 'save' && how !== 'leave') snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
   }, c, from);
   if (e && await e.open()) { drawing = e; return; }
   drawing = null; ask('clipDone', id, null);

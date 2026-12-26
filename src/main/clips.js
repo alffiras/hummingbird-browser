@@ -45,10 +45,10 @@ class Clips {
       Promise.race([run.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${pieces})(${JSON.stringify(box)})` }]).catch(() => null), new Promise((done) => setTimeout(done, 1500, null))]),
     ]);
     if (!img || img.isEmpty()) return null;
-    const { words = [], pics = [], x = 0, y = 0, W = 0 } = found || {}, name = `${Date.now()}`;
+    const { words = [], pics = [], boxes = [], x = 0, y = 0, W = 0 } = found || {}, name = `${Date.now()}`;
     if (at.r.secret) for (const w of words) w.t = ''; // the private room keeps no text
     fs.writeFileSync(this.file(name), img.toPNG());
-    fs.writeFileSync(this.file(name, '.json'), JSON.stringify({ w: box.w, h: box.h, words, pics, marks: [] }));
+    fs.writeFileSync(this.file(name, '.json'), JSON.stringify({ w: box.w, h: box.h, words, pics, boxes, marks: [] }));
     const c = { id: name, at: Date.now(), url: at.p.url, title: at.p.title, y: Math.max(0, Math.round(y + box.y - 80)), box: { x: Math.round(x + box.x), y: Math.round(y + box.y), w: Math.round(box.w), h: Math.round(box.h), W }, words: said(words), thumb: jpeg(img, 320) };
     B.S.clips.push(c);
     while (B.S.clips.length > 200) this.drop(B.S.clips[0].id);
@@ -123,7 +123,7 @@ class Clips {
     this.open = id;
     let more = {};
     try { more = JSON.parse(await fs.promises.readFile(this.file(id, '.json'), 'utf8')); } catch {} // a clip from before there was an editor
-    try { return { id, src: `data:image/png;base64,${(await fs.promises.readFile(this.file(id))).toString('base64')}`, words: [], pics: [], marks: [], ...more }; } catch { this.open = ''; return null; }
+    try { return { id, src: `data:image/png;base64,${(await fs.promises.readFile(this.file(id))).toString('base64')}`, words: [], pics: [], boxes: [], marks: [], ...more }; } catch { this.open = ''; return null; }
   }
 
   /** Closes the editor. `marks` is what was drawn, `png` the picture with it (nothing when there are no marks), `hidden` the words that were blurred, `copy` whether to put it on the clipboard even if nothing changed. */
