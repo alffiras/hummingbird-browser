@@ -538,7 +538,7 @@ look.addEventListener('click', (e) => {
 function shutAll() { mover?.end(); room = null; adding = false; tool = null; staying = false; float = null; sel = ''; picking = false; }
 function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 /* from the rooms window under the pointer, a page or site opens behind it and the window stays */
-const staying = () => room === 'room' && !!been;
+const fromRoom = () => room === 'room' && !!been;
 function show(id, stay) { if (!stay) shutAll(); hush(); used(); ask('show', id); drawBar(); }
 function visit(url, stay) { if (!stay) shutAll(); hush(); used(); ask('visit', url); drawBar(); }
 function enter(id) { hush(); used(); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); ask('enter', id); drawBar(); }
@@ -644,10 +644,10 @@ pop.addEventListener('click', (e) => {
   if (!b || carried) return;
   const d = b.dataset;
   if (d.t) use(d.t);
-  else if (d.url) visit(d.url, staying());
+  else if (d.url) visit(d.url, fromRoom());
   else if (d.enter) pickRoom(d.enter);
   else if (d.newroom) editRoom();
-  else if (d.show) show(+d.show, staying());
+  else if (d.show) show(+d.show, fromRoom());
   else if (d.close) ask('close', +d.close);
   else if (d.add) { adding = true; err = ''; drawBar(); }
   else if (d.cancel) dismiss();
