@@ -252,7 +252,7 @@ const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to$
   <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}${S.pins.length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
   ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(room_().name)}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
   <div class="sh"><span>Saved in ${esc(room_().name)}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
-  ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="two">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}${ALL[t]}${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
+  ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="pt">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}<span>${ALL[t]}</span>${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
 
 /* how much longer a clip that isn't pasted stays */
 const leftOf = (c) => { const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
@@ -980,7 +980,7 @@ function take(it, sx, sy) {
   return { mv, up, end };
 }
 for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
-  const b = e.target.closest('.tl [data-t],.two [data-run]');
+  const b = e.target.closest('.tl [data-t],.pt [data-run]');
   if (!b || e.button) return;
   const line = b.parentElement, sx = e.clientX, sy = e.clientY, row = () => [...line.children].filter((x) => !x.hidden);
   const mid = (x) => { const c = x.getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; };
@@ -1129,18 +1129,21 @@ addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); i
 let desk = null, asked = 0;
 const loads = {}, load = (src) => loads[src] ||= new Promise((done) => { const css = src.endsWith('.css'), e = document.createElement(css ? 'link' : 'script'); if (css) { e.rel = 'stylesheet'; e.href = src; } else e.src = src; e.onload = e.onerror = done; document.head.append(e); });
 const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, 46 * big()]; };
+/* The settings' looks are taken off with them: some of their names are the bar's too, and it would change as well. */
+const worn = (on) => { $('link[href="settings/settings.css"]').disabled = !on; };
 async function openSettings() {
   if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
   shutAll(); drawBar(); ask('focusBar');
   for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
+  worn(true);
   const about = await ask('about');
   desk = new window.Settings({
     about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf, chip,
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); clearTimeout(asked); if (k !== 'size' && k !== 'text') return ask('pref', k, v); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
     opened: () => app.classList.add('flown'),
-    closed: () => { const { after } = desk; desk = null; app.classList.remove('flown'); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
+    closed: () => { const { after } = desk; desk = null; worn(false); app.classList.remove('flown'); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
     /** Its window goes, and the other browsers of this PC come out. How many there are. */
     news(st) { desk.after = () => openNews(true); st.close(); },
     async move(st) { const l = await others(); if (l.length && st.on) { desk.after = () => moveIn(l); st.close(); } return l.length; },

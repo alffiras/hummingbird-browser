@@ -33,7 +33,7 @@ const PAGE = `<style>body{margin:0;font:18px/1.5 sans-serif;background:#fff}.o{p
 
   // it finds room whichever way the bar lies
   const free = () => bar.evaluate(() => { const s = document.querySelector('#snap').getBoundingClientRect(), b = document.querySelector('#bar').getBoundingClientRect(); return s.left >= 0 && s.top >= 0 && s.right <= innerWidth && s.bottom <= innerHeight && (s.left >= b.right || s.right <= b.left || s.top >= b.bottom || s.bottom <= b.top); });
-  for (const [e, p, mode] of [['right', 0.5, 'rail'], ['top', 0.5, 'rail'], ['bottom', 0.9, 'rail'], ['left', 0.25, 'menu']]) { await main(({ does }, [a, b, m]) => { does.dock(a, b); does.set('mode', m); }, [e, p, mode]); await wait(500); const r = await rect(); if (mode === 'menu') await bar.click('.two [data-run=clip]'); await clip(100, 100, 200, 120); await wait(650); ok(`beside the bar at ${e}, ${mode}`, await free()); await bar.screenshot({ path: `/tmp/snap-${e}-${mode}.png`, omitBackground: true }); }
+  for (const [e, p, mode] of [['right', 0.5, 'rail'], ['top', 0.5, 'rail'], ['bottom', 0.9, 'rail'], ['left', 0.25, 'menu']]) { await main(({ does }, [a, b, m]) => { does.dock(a, b); does.set('mode', m); }, [e, p, mode]); await wait(500); const r = await rect(); if (mode === 'menu') await bar.click('.pt [data-run=clip]'); await clip(100, 100, 200, 120); await wait(650); ok(`beside the bar at ${e}, ${mode}`, await free()); await bar.screenshot({ path: `/tmp/snap-${e}-${mode}.png`, omitBackground: true }); }
   await main(({ does, B, clips: C }, id) => { does.set('mode', 'rail'); for (const x of [...B.S.clips]) if (x.id !== id) C.drop(x.id); }, c.id); await main(({ clips: C }, id) => C.copy(id), c.id); await wait(300);
 
   // pasting

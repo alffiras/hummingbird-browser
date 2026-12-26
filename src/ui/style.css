@@ -184,7 +184,8 @@ h1,h2,h3,p{margin:0}
 .now .rm{outline:2.5px solid var(--f);outline-offset:2px}
 .sh{display:flex;align-items:center;min-height:36px;padding:8px 0 0 12px;font-size:13px}.sh span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sh button{width:36px;height:36px;border-radius:50%;display:grid;place-items:center}.sh button:hover{background:color-mix(in srgb,var(--f) 14%,transparent)}.sh .ic{width:16px;height:16px}
 .pins{display:flex;flex-wrap:wrap;gap:2px;padding:0 4px}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.two .mi{gap:10px;padding:0 10px}
+/* pinned tools with their names: two in a row, however many there are */
+.pt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pt .mi{gap:9px;padding:0 8px 0 10px;font-size:15px}.pt .mi .ic{flex:none}.pt .mi span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pt .mi .n{flex:none;min-width:22px;margin:0;padding:0 7px;line-height:22px}
 #pop .rooms{padding:0 0 10px;margin-bottom:8px;border-bottom:1px solid color-mix(in srgb,var(--f) 22%,transparent);min-width:min(308px,100%)}
 #pop .lab{padding:10px 6px 4px}:is(#pop,.ops) .pg{display:flex;align-items:center}:is(#pop,.ops) .pg .mi{flex:1}:is(#pop,.ops) .pg u{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--f) 55%,transparent)}
 :is(#pop,.ops) .pg>button:last-child{width:42px;height:42px;display:grid;place-items:center;border-radius:50%}:is(#pop,.ops) .pg>button:last-child:hover{scale:1.3}:is(#pop,.ops) .pg>button:last-child svg{width:12px;height:12px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
@@ -264,7 +265,7 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .rm.glass{background:color-mix(in srgb,var(--f,#fff) 18%,transparent);color:var(--f,#fff)}#track [data-pop=room] .rm{background:color-mix(in srgb,var(--f) 18%,transparent);color:var(--f);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--f) 45%,transparent)}
 .cols u.none{background:linear-gradient(135deg,transparent 47%,#e5484d 47%,#e5484d 53%,transparent 53%),color-mix(in srgb,var(--f) 12%,transparent)}
 .rooms:first-child{padding-top:0}#pop .rooms{grid-template-columns:repeat(var(--rn,3),minmax(0,1fr))}
-.held{z-index:9;cursor:grabbing;scale:1.12}.tl .held,.two .held{position:relative;background:color-mix(in srgb,var(--f) 26%,transparent);transition:none}
+.held{z-index:9;cursor:grabbing;scale:1.12}.tl .held,.pt .held{position:relative;background:color-mix(in srgb,var(--f) 26%,transparent);transition:none}
 .fall{position:absolute;z-index:19;pointer-events:none}
 #pop .rooms:only-child{border:0;padding-bottom:0;margin-bottom:0}
 /* under the pointer: a faint light in the glass, and the thing itself comes a little closer */

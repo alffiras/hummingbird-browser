@@ -103,6 +103,8 @@ server.listen(0, async () => {
   const file = await main((f) => f.settings.setup()); ok('the setup holds rooms and settings, no history', file.rooms.length === 2 && file.settings.tint === 'blue' && !JSON.stringify(file).includes('example'));
   file.rooms.push({ name: 'Studio', icon: 'cube', color: '#2f6bff', sites: [{ url: 'https://studio.example/', name: 'Studio' }, { url: 'javascript:1', name: 'no' }] }); file.settings.tint = 'mint'; file.settings.size = 9999; await main((f, x) => f.settings.take(x), file);
   ok('a setup brings in what is new and nothing harmful', await main((f) => { const r = f.B.S.rooms.filter((x) => x.name === 'Studio'); return r.length === 1 && r[0].sites.length === 1 && f.B.S.rooms.filter((x) => x.name === 'Home').length === 1 && f.B.S.tint === 'mint' && f.B.S.size === 84; }));
+  await main((f) => { f.B.S.tools = ['note', 'colour', 'clip', 'read', 'find']; f.B.S.clips = Array.from({ length: 128 }, (_, i) => ({ id: `x${i}`, at: Date.now(), title: 'x', url: 'https://a.example/' })); f.B.changed(); }); await bar.dblclick('#puck'); await bar.waitForSelector('#panel .pt'); await wait(400); await shot('pinned');
+  ok('the settings leave the bar as it was: all pinned tools fit, two in a row', await bar.evaluate(() => { const like = (a, b) => Math.abs(a - b) < 1, t = document.querySelector('.pt'), r = [...t.children].map((b) => b.getBoundingClientRect()); return !document.querySelector('#st') && t.scrollWidth <= t.clientWidth && like(r[0].top, r[1].top) && r[2].top > r[0].bottom - 1 && like(r[0].width, r[1].width) && r.every((q) => like(q.height, r[0].height)); }));
   ok('nothing went wrong on the way', !L.errors.length, L.errors);
   await app.close(); done();
 });
