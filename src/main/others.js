@@ -41,9 +41,9 @@ const list = async (dir) => { try { return await fs.promises.readdir(dir); } cat
 async function find(pc) {
   const at = folders(pc);
   if (!at) return [];
-  const { listed, apps } = await registered(at, pc), stores = await list(path.join(at.local, 'Packages')), found = [], seen = new Set();
-  const add = async (name, exe, mine, none) => {
-    const fresh = mine.filter((p) => !seen.has(p.at.toLowerCase()) && seen.add(p.at.toLowerCase())), more = { name, exe: exe || '', logo: exe ? await logoOf(exe) : '' };
+  const { listed, apps, roots } = await registered(at, pc), stores = await list(path.join(at.local, 'Packages')), found = [], seen = new Set();
+  const add = async (name, exe, mine, none, root) => {
+    const fresh = mine.filter((p) => !seen.has(p.at.toLowerCase()) && seen.add(p.at.toLowerCase())), more = { name, ...(exe ? { exe, logo: await logoOf(exe) } : root ? await storeLogo(root) : { exe: '', logo: '' }) };
     for (const p of fresh) found.push({ ...more, ...p, who: fresh.length > 1 ? p.who : '' });
     if (!mine.length && none) found.push({ ...more, none, used: 0, who: '' });
   };
@@ -51,7 +51,7 @@ async function find(pc) {
     const dirs = [path.join(at[where], data)], store = name === 'Firefox' && stores.filter((p) => p.startsWith('Mozilla.Firefox_'));
     for (const p of store || []) dirs.push(path.join(at.local, 'Packages', p, 'LocalCache/Roaming', data));
     const file = at.programs.map((root) => path.join(root, exe)).find((f) => fs.existsSync(f)) || listed.find((x) => nameOf(x.exe) === name)?.exe;
-    await add(name, file, (await Promise.all(dirs.map(fox ? foxes : chromes))).flat(), (file || store?.length) && 'empty');
+    await add(name, file, (await Promise.all(dirs.map(fox ? foxes : chromes))).flat(), (file || store?.length) && 'empty', roots.get(store?.[0]));
   }
   for (const { name, exe } of listed) {
     if (nameOf(exe)) continue;
@@ -59,15 +59,15 @@ async function find(pc) {
     await add(name, exe, dir ? await (dir.fox ? foxes : chromes)(dir.at) : [], dir ? 'empty' : 'shut');
   }
   for (const p of stores) {
-    if (p.startsWith('TheBrowserCompany.Arc_')) await add('Arc', '', await arcs(path.join(at.local, 'Packages', p, 'LocalCache/Local/Arc')), 'empty');
-    else if (p.startsWith('DuckDuckGo.DesktopBrowser_')) await add('DuckDuckGo', '', [], 'shut');
+    if (p.startsWith('TheBrowserCompany.Arc_')) await add('Arc', '', await arcs(path.join(at.local, 'Packages', p, 'LocalCache/Local/Arc')), 'empty', roots.get(p));
+    else if (p.startsWith('DuckDuckGo.DesktopBrowser_')) await add('DuckDuckGo', '', [], 'shut', roots.get(p));
     else if (apps.has(p) && !/^(Microsoft|Mozilla)\./.test(p)) { // any other browser from the Microsoft Store
-      const cache = path.join(at.local, 'Packages', p, 'LocalCache'), homes = await homesIn(path.join(cache, 'Local'), path.join(cache, 'Roaming'));
-      if (!homes.length) await add(short(p.split('_')[0].split('.').pop()), '', [], 'shut');
-      for (const h of homes) await add(short(h.name), '', await (h.fox ? foxes : chromes)(h.at), 'empty');
+      const cache = path.join(at.local, 'Packages', p, 'LocalCache'), homes = await homesIn(path.join(cache, 'Local'), path.join(cache, 'Roaming'), true);
+      if (!homes.length) await add(short(p.split('_')[0].split('.').pop()), '', [], 'shut', roots.get(p));
+      for (const h of homes) await add(short(h.name), '', await (h.fox ? foxes : chromes)(h.at), 'empty', roots.get(p));
     }
   }
-  for (const h of await homesIn(at.local, at.roaming)) await add(short(h.name), '', await (h.fox ? foxes : chromes)(h.at)); // those Windows was never told about
+  for (const h of await homesIn(at.local, at.roaming)) await add(short(h.name), h.fox ? '' : await besideOf(at, h.at), await (h.fox ? foxes : chromes)(h.at)); // those Windows was never told about
   found.sort((a, b) => b.used - a.used);
   const first = new Set(), turn = (o) => (o.none ? 2 : first.has(o.name) ? 1 : (first.add(o.name), 0));
   return found.map((o) => [turn(o), o]).sort((a, b) => a[0] - b[0]).map(([, o]) => o);
@@ -75,27 +75,34 @@ async function find(pc) {
 
 const short = (name) => name.replace(/^(Google|Microsoft|Mozilla|The) (?=.)/, '').replace(/ ?-?(Desktop|Web)?-?Browser$/i, '').slice(0, 24) || name.slice(0, 24);
 
-/** The browsers that told Windows they are one: `listed` are programs, `apps` the packages from the Microsoft Store that open web links. */
+/** The browsers that told Windows they are one: `listed` are programs, `apps` the packages from the
+    Microsoft Store that open web links, and `roots` says where every such package is installed. */
 async function registered(at, pc) {
   const ask = (...args) => new Promise((done) => { execFile('reg.exe', ['query', ...args], { windowsHide: true, encoding: 'latin1', timeout: 6000, maxBuffer: 8e6 }, (_, text) => done(text || '')); });
   const store = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages';
-  const text = pc ? await fs.promises.readFile(path.join(pc, 'registry.txt'), 'utf8').catch(() => '') : (await Promise.all([...['HKCU', 'HKLM'].map((h) => ask(`${h}\\Software\\Clients\\StartMenuInternet`, '/s')), ask(store, '/s', '/v', 'https')])).join('\n'), out = new Map(), apps = new Set(), names = {};
+  const text = pc ? await fs.promises.readFile(path.join(pc, 'registry.txt'), 'utf8').catch(() => '') : (await Promise.all([...['HKCU', 'HKLM'].map((h) => ask(`${h}\\Software\\Clients\\StartMenuInternet`, '/s')), ...['https', 'PackageRootFolder'].map((v) => ask(store, '/s', '/v', v))])).join('\n'), out = new Map(), apps = new Set(), roots = new Map(), names = {};
+  const here = (p) => (pc ? path.join(pc, p.replace(/^C:/i, '').replaceAll('\\', '/')) : p.replace(/^.*?\\AppData\\Local(?=\\)/i, () => at.local)); // a user name in other letters arrives broken
   let key = '', app = '';
   for (const line of text.split(/\r?\n/)) {
     if (/^HK/.test(line)) { key = line.split(/\\StartMenuInternet\\/i)[1] || ''; app = line.match(/\\Repository\\Packages\\([^\\]+)/i)?.[1] || ''; continue; }
-    if (app) { if (/^\s+https\s/i.test(line)) { const x = app.split('_'); apps.add(`${x[0]}_${x.at(-1)}`); } continue; }
+    if (app) { // name, version, processor, part and maker; a package can have parts, such as one for a language
+      const x = app.split('_'), id = `${x[0]}_${x.at(-1)}`, root = line.match(/^\s+PackageRootFolder\s+REG_\w+\s+(.+)$/i)?.[1].trim();
+      if (/^\s+https\s/i.test(line)) apps.add(id);
+      if (root && (!x.at(-2) || !roots.has(id))) roots.set(id, here(root));
+      continue;
+    }
     const value = key && line.match(/^\s+\(.+?\)\s+REG_(?:EXPAND_)?SZ\s+(.+)$/)?.[1].trim(); // the unnamed value; its label is in the language of Windows
     if (!value) continue;
     const [id, ...rest] = key.split('\\');
     if (!rest.length) names[id] = value;
     if (rest.join('\\').toLowerCase() !== 'shell\\open\\command') continue;
     let exe = (value.match(/^"([^"]+)"/)?.[1] || value.match(/^.+?\.exe/i)?.[0] || '').replace(/%([^%]+)%/g, (all, k) => process.env[k] || all);
-    if (pc) exe = path.join(pc, exe.replace(/^C:/i, '').replaceAll('\\', '/')); else exe = exe.replace(/^.*?\\AppData\\Local(?=\\)/i, () => at.local); // a user name in other letters arrives broken
+    exe = here(exe);
     if (/iexplore\.exe$|hummingbird/i.test(exe) || exe === process.execPath || !fs.existsSync(exe) || out.has(exe.toLowerCase())) continue;
     const name = short(names[id] || id.replace(/[.-][0-9A-Z]{12,}$/, ''));
     out.set(exe.toLowerCase(), { name, exe });
   }
-  return { listed: [...out.values()], apps };
+  return { listed: [...out.values()], apps, roots };
 }
 
 /** Where a browser that is not in the table keeps its profiles, going by where its program is. */
@@ -106,14 +113,15 @@ async function homeOf(at, name, exe) {
   return null;
 }
 
-/** Every folder up to two deep that looks like the home of a browser. Many programs are built on Chromium inside, but only browsers keep bookmarks. */
-async function homesIn(local, roaming) {
+/** Every folder up to two deep that looks like the home of a browser. Many programs are built on Chromium inside, but only browsers keep
+    bookmarks. `sure` when this is known to be a browser: then its history is enough, some keep their bookmarks elsewhere. */
+async function homesIn(local, roaming, sure) {
   const out = [], look = async (root, deep, test) => { await Promise.all((await list(root)).map(async (d) => { if (/^(Packages|Temp|Microsoft|Thunderbird|Betterbird)$/i.test(d)) return; const dir = path.join(root, d); if (!await test(dir, d) && deep) await look(dir, deep - 1, test); })); };
   await Promise.all([
     look(local, 1, async (dir, name) => {
       const at = path.join(dir, 'User Data'), known = (await json(path.join(at, 'Local State')))?.profile?.info_cache;
       if (known === undefined && !fs.existsSync(path.join(at, 'Default'))) return false;
-      if (['Default', ...Object.keys(known || {})].some((d) => MARKS.some((f) => fs.existsSync(path.join(at, d, f))))) out.push({ name, at });
+      if (['Default', ...Object.keys(known || {})].some((d) => (sure ? ['History', ...MARKS] : MARKS).some((f) => fs.existsSync(path.join(at, d, f))))) out.push({ name, at });
       return true;
     }),
     look(roaming, 1, async (dir, name) => { if (!fs.existsSync(path.join(dir, 'profiles.ini'))) return false; out.push({ name, at: dir, fox: true }); return true; }),
@@ -158,6 +166,36 @@ async function logoOf(exe) {
   const dir = path.dirname(exe), sheet = (await list(dir)).find((f) => f.toLowerCase() === `${path.basename(exe).slice(0, -4).toLowerCase()}.visualelementsmanifest.xml`);
   const logo = sheet && (await fs.promises.readFile(path.join(dir, sheet), 'utf8').catch(() => '')).match(/Square150x150Logo\s*=\s*["']([^"']+)/)?.[1];
   return logo ? path.join(dir, ...logo.split(/[\\/]/)) : '';
+}
+
+/** The program of a browser that is only known by its profiles: one built on Chromium has the same folders in both places. */
+async function besideOf(at, home) {
+  const own = path.relative(at.local, path.dirname(home)), last = path.basename(own).toLowerCase().replace(/\W/g, '');
+  for (const root of [at.local, ...at.programs]) {
+    const dir = path.join(root, own, 'Application'), files = await list(dir), exes = files.filter((f) => /\.exe$/i.test(f) && !/proxy|update|setup|install|crash|helper|service|elevat/i.test(f));
+    const exe = exes.find((f) => files.some((x) => x.toLowerCase() === `${f.slice(0, -4).toLowerCase()}.visualelementsmanifest.xml`)) || exes.find((f) => last.includes(f.slice(0, -4).toLowerCase())) || exes[0];
+    if (exe) return path.join(dir, exe);
+  }
+  return '';
+}
+
+/** The logo and the program of an app from the Microsoft Store. It has each logo in many sizes; the best is large and without a plate behind it. */
+async function storeLogo(root) {
+  const text = await fs.promises.readFile(path.join(root, 'AppxManifest.xml'), 'utf8').catch(() => ''), look = text.match(/<(?:\w+:)?VisualElements\b[^>]*>/)?.[0] || '', local = (p) => path.join(root, ...p.split(/[\\/]/));
+  const exe = text.match(/<Application\b[^>]*\bExecutable\s*=\s*["']([^"']+)/)?.[1], best = { worth: 0, file: '' };
+  for (const [size, name] of [[44, look.match(/Square44x44Logo\s*=\s*["']([^"']+)/)?.[1]], [150, look.match(/Square150x150Logo\s*=\s*["']([^"']+)/)?.[1]], [50, text.match(/<Logo>([^<]+)/)?.[1].trim()]]) {
+    if (!name) continue;
+    const file = local(name), dir = path.dirname(file), { name: stem, ext } = path.parse(file), start = `${stem}.`.toLowerCase();
+    let files = (await list(dir)).filter((f) => f.toLowerCase().startsWith(start) && f.toLowerCase().endsWith(ext.toLowerCase()));
+    if (!files.length) files = ['.targetsize-256_altform-unplated', '.targetsize-48_altform-unplated', '.scale-400', '.scale-200', '.scale-100', ''].map((q) => stem + q + ext).filter((f) => fs.existsSync(path.join(dir, f))); // the folder may not let itself be listed
+    for (const f of files) {
+      const q = f.slice(stem.length).toLowerCase(), px = +q.match(/targetsize-(\d+)/)?.[1] || size * (+q.match(/scale-(\d+)/)?.[1] || 100) / 100;
+      if (/contrast-(black|white|high)|lightunplated/.test(q)) continue;
+      const worth = Math.min(px, 256) * (size === 150 ? 0.5 : 1) + (q.includes('unplated') && px >= 44 ? 300 : 0); // on the large tile there is much air around it
+      if (worth > best.worth) Object.assign(best, { worth, file: path.join(dir, f) });
+    }
+  }
+  return { exe: exe ? local(exe) : '', logo: best.file };
 }
 
 /* ---------- bookmarks ---------- */

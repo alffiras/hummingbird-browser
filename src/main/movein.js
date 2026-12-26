@@ -39,10 +39,14 @@ class MoveIn {
     return Promise.all(this.found.map(async (o, i) => ({ id: `from${i}`, name: o.name, who: o.who, none: o.none || '', face: await this.face(o) })));
   }
 
-  async face({ exe, logo }) {
-    if (logo) { const b = await fs.promises.readFile(logo).catch(() => null), src = b && picture(b); if (src) return src; }
-    if (exe) { const img = await app.getFileIcon(exe, { size: 'large' }).catch(() => nativeImage.createEmpty()); if (!img.isEmpty()) return img.toDataURL(); }
-    return '';
+  /** Its logo: the picture made for the Start menu, the icon of its program, or the one it keeps with the profile. */
+  async face({ exe, logo, at, kind }) {
+    const read = async (file) => { const b = await fs.promises.readFile(file).catch(() => null); return b && picture(b); }, src = logo && await read(logo);
+    if (src) return src;
+    if (exe && await fs.promises.access(exe, fs.constants.R_OK).then(() => true, () => false)) { // Windows gives a blank page for one it can't open
+      const img = await app.getFileIcon(exe, { size: 'large' }).catch(() => nativeImage.createEmpty()); if (!img.isEmpty()) return img.toDataURL();
+    }
+    return (kind === 'chrome' && await read(path.join(at, 'Google Profile.ico'))) || ''; // every browser built on Chromium calls it that
   }
 
   /** Which of the browsers found a program or a shortcut to one belongs to, or null when it is none. */

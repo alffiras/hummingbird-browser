@@ -1,15 +1,18 @@
 'use strict';
 /* Moving in from another browser, without a window: the browsers of this PC float beside the bar's circle. One that is dropped on
    the circle is taken in, and its bookmark folders come out as rooms around it. Someone new is met with this once; later it opens
-   from Settings, This PC, or by dropping a browser's own icon on the circle. `D` is what it needs of the bar (app.js). */
+   from Settings, This PC, or by dropping a browser's own icon on the circle. It never has to be put away: once things came and nobody
+   touched them for a while, the rooms go back into the circle, which is where they live. `D` is what it needs of the bar (app.js). */
 window.MoveIn = class {
+  static REST = 10000; static ASK = 60000; // ms without a touch
   constructor(D, found, first) {
-    Object.assign(this, { D, first, left: [...found], eaten: [], rooms: [], open: null, sites: 0, pages: 0, busy: false, over: false });
+    Object.assign(this, { D, first, left: [...found], eaten: [], rooms: [], open: null, sites: 0, pages: 0, busy: false, over: false, stir: 0 });
     const box = this.box = Object.assign(document.createElement('div'), { id: 'mv', tabIndex: -1 });
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Moving in');
-    box.innerHTML = '<div class="halo"></div><div class="word"><p role="status"></p><button data-undo="1" hidden>Undo</button><button class="end" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>';
+    box.innerHTML = '<div class="halo"></div><div class="word"><p role="status"></p><button data-undo="1" hidden>Undo</button><button class="end" aria-label="Close"><svg class="cut" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg><svg class="rest" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" pathLength="1"/></svg></button></div>';
     this.halo = box.firstChild; this.word = box.lastChild; this.line = this.word.firstChild; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.word.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { if (b.dataset.undo) this.undo(); else this.end(true); } });
+    for (const k of ['pointermove', 'pointerdown', 'keydown', 'focusin']) box.addEventListener(k, () => { if (Date.now() - this.stir > 250) this.stay(); });
     D.app.append(box);
     if (first) D.ask('moveMet');
   }
@@ -20,6 +23,19 @@ window.MoveIn = class {
   get reach() { return 44 + 30 * this.D.big(); } // how near the circle something has to be let go
   static count(n, w) { return `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`; }
   static esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  /** Starts the time again after which it goes by itself: short once something came, long while it only asks. The ring around the cross shows it. */
+  stay() {
+    clearTimeout(this.soon); this.stir = Date.now();
+    const came = this.eaten.length > 0, { REST, ASK } = MoveIn;
+    this.box.classList.remove('going');
+    if (this.over || this.busy) return;
+    if (came) { void this.word.offsetWidth; this.box.style.setProperty('--rest', `${REST}ms`); this.box.classList.add('going'); }
+    this.soon = setTimeout(() => {
+      const at = this.box.querySelector(':focus-visible'); // someone who goes through it with the keyboard is not hurried
+      if (this.busy || this.box.querySelector('.held') || (at && at !== this.box && document.hasFocus())) this.stay(); else this.end('rest');
+    }, came ? REST : ASK);
+  }
 
   /* ---------- what floats, and where ---------- */
   orb(kind, name, face, act) {
@@ -77,6 +93,7 @@ window.MoveIn = class {
     this.out(this.box.querySelectorAll('[data-b]'), 60);
     this.play(this.word, [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], { duration: 300, delay: 250 });
     this.box.focus({ preventScroll: true }); // Tab goes to the first of them
+    this.stay();
   }
   ready() { this.box.classList.toggle('lean', !this.eaten.length); this.tell('Drop your old browser on the circle', 'Its bookmarks become rooms, and its history comes along'); }
   /** Things come out of the circle one after another, or go back into it. */
@@ -97,6 +114,7 @@ window.MoveIn = class {
     this.draw();
     this.out(id ? this.box.querySelectorAll('.site') : [...this.box.querySelectorAll('.room')].filter((e) => e.dataset.r !== was), 25);
     this.box.querySelector(`[data-r="${id || was}"]`)?.focus({ preventScroll: true });
+    this.stay();
   }
 
   /** The circle takes one in: `b` is a browser, `e` its icon when it was one of those floating here. */
@@ -104,7 +122,7 @@ window.MoveIn = class {
     if (this.busy || this.over) return;
     if (b.none) return this.nothing(b);
     const { D } = this, { bar } = D, { count } = MoveIn;
-    this.busy = true; this.open = null; this.box.classList.remove('lean'); D.ask('focusBar');
+    this.busy = true; this.open = null; this.box.classList.remove('lean'); this.stay(); D.ask('focusBar');
     const slow = setTimeout(() => this.over || this.tell(`Looking through ${b.name}`), 700), taking = D.ask('moveTake', b.id).catch(() => null);
     if (e) {
       const r = e.firstChild.getBoundingClientRect(), [cx, cy] = D.mid(), x = cx - r.left - r.width / 2, y = cy - r.top - r.height / 2, now = e.style.transform || 'translate(0px,0px)';
@@ -140,6 +158,7 @@ window.MoveIn = class {
     this.word.querySelector('[data-undo]').hidden = !this.eaten.length;
     this.news();
     if (document.activeElement === document.body) this.box.focus({ preventScroll: true });
+    this.stay();
   }
 
   /** It was found, but has nothing to bring: this says why, while its icon swings back. */
@@ -159,15 +178,23 @@ window.MoveIn = class {
     if (!this.left.includes(last.b)) this.left.unshift(last.b);
     this.draw(); this.out(this.box.querySelectorAll(`[data-b="${last.b.id}"]`));
     if (this.eaten.length) this.tell(`${last.b.name} is taken back`, 'What came before it is still here'); else this.ready();
+    this.stay();
   }
 
-  /** `asked`: true when closed by the person, 'left' when they went to another window; not set when they opened something else of the bar. */
-  end(asked) {
-    if (this.over) return;
-    this.over = true;
-    this.box.inert = true; this.box.classList.add('bye'); this.D.bar.style.transform = '';
-    setTimeout(() => this.box.remove(), 220);
-    this.D.ask('moveRest'); this.D.done(!!this.eaten.length, asked, this.first);
+  /** `asked`: true when closed by the person, 'left' when they went to another window, 'rest' when its time was over; not set when they
+      opened something else of the bar, which can't wait. Otherwise the rooms fly into the circle, so it is clear where they are now. */
+  async end(asked) {
+    if (this.over) { if (!asked) this.finish?.(); return; } // the rooms were still on their way
+    this.over = true; clearTimeout(this.soon);
+    const { D, box } = this, rooms = asked ? [...box.querySelectorAll('.room')] : [];
+    box.inert = true; box.classList.remove('lean', 'going'); box.classList.add('home'); D.bar.style.transform = '';
+    D.ask('moveRest');
+    this.finish = () => { this.finish = null; if (rooms.length) box.remove(); else setTimeout(() => box.remove(), 220); D.done(this.rooms.length, asked, this.first); };
+    if (rooms.length) {
+      await this.out(rooms, 0, true);
+      if (this.finish) await this.play(D.bar, [{ transform: 'none' }, { transform: 'scale(1.16,.9)' }, { transform: 'scale(.95,1.08)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
+    }
+    this.finish?.();
   }
 
   /* ---------- an icon that can be thrown at the circle ---------- */

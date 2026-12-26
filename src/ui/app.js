@@ -1203,7 +1203,8 @@ function moveIn(found, first, drop) {
       if (!asked) return; // whatever comes next draws the bar
       drawBar();
       if (!came && new_) say('You can still bring your things in later: Settings, This PC', 6000);
-      if (new_) setTimeout(() => { if (!S.hinted && !mover && !desk) hint(); }, came ? 500 : 6200);
+      if (came && asked !== 'left') say('The first icon in the bar opens your rooms', 5000);
+      if (new_) setTimeout(() => { if (!S.hinted && !mover && !desk) hint(); }, came && asked === 'left' ? 500 : 6200);
       if (S.open && asked !== 'left') ask('focusPage');
     },
   }, drop ? [] : found, first);
@@ -1427,7 +1428,7 @@ function fromStrip(what, id, x, y, more) {
   lifted = null; drawBar(); goHome(1200);
 }
 
-/* what came floats until something else is in use; browsers that wait to be dropped stay */
+/* what came floats until something else is in use; browsers that wait to be dropped stay a minute */
 const left = () => { if (mover?.eaten.length && !mover.busy) mover.end('left'); };
 
 /* ---------- news from the main process ---------- */
