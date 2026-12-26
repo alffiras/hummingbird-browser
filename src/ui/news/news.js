@@ -6,8 +6,9 @@ window.News = class {
   constructor(D, scenes = window.NewsScenes) {
     const { what } = D, box = this.box = Object.assign(document.createElement('div'), { id: 'nw' });
     this.D = D; this.scenes = scenes; this.end = new AbortController(); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.auto = !this.calm;
-    const n = what.items.length, some = n && what.more.length;
-    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: this.calm || n === 1 ? 'Go through it at your own pace.' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][n]} new things, in about a minute.`, time: 3300 }] : []), ...what.items.filter((x) => scenes[x.id]), ...(what.more.length ? [{ id: 'more', name: 'And more', title: some ? 'And a few smaller things' : `What’s new in ${what.version}`, text: 'You find this again in Settings, This PC.', time: 9000 }] : [])];
+    const n = what.items.length, some = n && what.more.length, long = what.items.reduce((t, x) => t + (scenes[x.id]?.time || 0), 0);
+    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: this.calm || n === 1 ? 'Go through it at your own pace.' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][n]} new things, in ${long < 45000 ? 'less than' : 'about'} a minute.`, time: 3300 }] : []), ...what.items.filter((x) => scenes[x.id]), ...(what.more.length ? [{ id: 'more', name: 'And more', title: some ? 'And a few smaller things' : `What’s new in ${what.version}`, text: 'You find this again in Settings, This PC.', time: 9000 }] : [])];
+    this.many = what.more.length > 6; // then they stand in two columns, and the bird goes back to the line
     this.named = this.steps.filter((x) => x.name);
     box.innerHTML = `<div class="dim"></div><div class="big" role="dialog" aria-modal="true" aria-label="What’s new" tabindex="-1"><button class="off" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
       <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><button class="on1"></button></div>
@@ -21,13 +22,14 @@ window.News = class {
 
   /* ---------- where it is, and how it comes and goes ---------- */
   place() {
-    this.k = Math.min(1.5, (innerWidth - 40) / 1180, (innerHeight - 40) / 740); this.ox = (innerWidth - 1180 * this.k) / 2; this.oy = (innerHeight - 740 * this.k) / 2;
+    const { W, H } = News; // about half as wide and as high as the screen, never blown up on a large one
+    this.k = Math.min(Math.max(1, Math.min(1.25, innerHeight / 2 / H)), (innerWidth - 40) / W, (innerHeight - 40) / H); this.ox = (innerWidth - W * this.k) / 2; this.oy = (innerHeight - H * this.k) / 2;
     Object.assign(this.big.style, { zoom: this.k, left: `${this.ox / this.k}px`, top: `${this.oy / this.k}px` });
     this.bird.fit();
   }
   /** From the circle in the bar to its place, or back. */
   grow(back) {
-    const [x, y, size] = this.D.home(), dx = (x - innerWidth / 2) / this.k, dy = (y - innerHeight / 2) / this.k, small = { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${size / 1180 / this.k})`, borderRadius: '370px' }, full = { opacity: 1, transform: 'none', borderRadius: '40px' };
+    const [x, y, size] = this.D.home(), dx = (x - innerWidth / 2) / this.k, dy = (y - innerHeight / 2) / this.k, small = { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${size / News.W / this.k})`, borderRadius: '270px' }, full = { opacity: 1, transform: 'none', borderRadius: '32px' };
     if (this.calm) return this.big.animate(back ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 160, fill: 'both' });
     return this.big.animate(back ? [full, small] : [small, { ...small, opacity: 1, offset: 0.12 }, full], { duration: back ? 240 : 560, easing: back ? 'cubic-bezier(.6,0,.9,.5)' : 'cubic-bezier(.2,.9,.2,1)', fill: 'both' });
   }
@@ -55,7 +57,7 @@ window.News = class {
     for (const c of 'omd') this.big.style.setProperty(`--${c}`, TINTS[tint][c]);
     this.big.style.setProperty('--ink', inkOf(tint));
     const [bx, by] = this.spot(), clear = () => old.forEach((o) => o.remove());
-    if (first) clear(); else sky.animate(this.calm ? [{ opacity: 0 }, { opacity: 1 }] : [{ clipPath: `circle(0 at ${bx}px ${by}px)` }, { clipPath: `circle(1300px at ${bx}px ${by}px)` }], { duration: this.calm ? 160 : 620, easing: 'cubic-bezier(.4,0,.3,1)' }).finished.then(clear, () => {});
+    if (first) clear(); else sky.animate(this.calm ? [{ opacity: 0 }, { opacity: 1 }] : [{ clipPath: `circle(0 at ${bx}px ${by}px)` }, { clipPath: `circle(1000px at ${bx}px ${by}px)` }], { duration: this.calm ? 160 : 620, easing: 'cubic-bezier(.4,0,.3,1)' }).finished.then(clear, () => {});
     const lay = document.createElement('div'); lay.className = 'lay'; lay.setAttribute('aria-hidden', String(!!scene)); // the words under it say the same
     this.off.before(lay);
     if (was) { const l = was.lay; l.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: this.calm ? 'none' : 'scale(1.07)' }], { duration: 170, easing: 'ease-in', fill: 'both' }).finished.then(() => l.remove(), () => l.remove()); }
@@ -65,7 +67,7 @@ window.News = class {
     this.next.textContent = i === this.steps.length - 1 ? 'Done' : 'Next';
     this.cells.forEach((c, n) => { c.firstChild.style.width = n < named ? '100%' : '0'; if (n === named) c.setAttribute('aria-current', 'step'); else c.removeAttribute('aria-current'); });
     this.named_ = named; this.perch(true);
-    if (!scene && step.id === 'more') lay.innerHTML = `<ul class="also">${this.D.what.more.map((x) => `<li><i>${x.icon === 'sound' ? '<svg class="ic" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg>' : this.D.ic(x.icon)}</i>${x.text}</li>`).join('')}</ul>`;
+    if (!scene && step.id === 'more') lay.innerHTML = `<ul class="also${this.many ? ' two' : ''}">${this.D.what.more.map((x) => `<li><i>${x.icon === 'sound' ? '<svg class="ic" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg>' : this.D.ic(x.icon)}</i>${x.text}</li>`).join('')}</ul>`;
     if (!scene && !this.calm) [...lay.querySelectorAll('li')].forEach((e, n) => e.animate([{ opacity: 0, transform: 'translateX(-24px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 160 + n * 55, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
     if (scene) this.act(this.hand, scene, first);
   }
@@ -77,7 +79,7 @@ window.News = class {
         await hand.wait(this.calm ? 0 : 420);
         await scene.play(hand);
         if (this.calm) return;
-        await hand.wait(500);
+        do await hand.wait(500); while (this.auto); // while it goes on by itself, a scene is played once
         await hand.lay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished;
         hand.lay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
       }
@@ -87,15 +89,15 @@ window.News = class {
   lead(i) { this.auto = false; if (i >= this.steps.length) return this.close(); this.go(Math.max(0, i)); }
 
   /* ---------- the bird ---------- */
-  spot() { return this.named_ >= 0 ? [this.cell(this.named_).x + this.cell(this.named_).w * this.filled(), 660] : [590, 250]; }
-  cell(n) { const c = this.cells[n]; return { x: 56 + c.offsetLeft, w: c.offsetWidth }; }
+  spot() { return this.named_ >= 0 ? [this.cell(this.named_).x + this.cell(this.named_).w * this.filled(), 478] : [450, 186]; }
+  cell(n) { const c = this.cells[n]; return { x: 40 + c.offsetLeft, w: c.offsetWidth }; }
   filled() { return this.auto ? Math.min(1, this.done) : 1; }
   perch(jumped) {
     const { k, ox, oy } = this, id = this.steps[this.at].id;
-    if (id === 'hello') return this.bird.go(ox + 590 * k, oy + 258 * k, 330 * k, 0.8);
-    if (id === 'more') return this.bird.go(ox + 940 * k, oy + 262 * k, 300 * k, 0.8);
+    if (id === 'hello') return this.bird.go(ox + 450 * k, oy + 190 * k, 240 * k, 0.8);
+    if (id === 'more' && !this.many) return this.bird.go(ox + 722 * k, oy + 194 * k, 220 * k, 0.8);
     const c = this.cell(this.named_), x = c.x + c.w * this.filled();
-    this.bird.go(ox + Math.min(1100, x) * k, oy + 658 * k, 54 * k, jumped ? 1.2 : this.bird.haste);
+    this.bird.go(ox + Math.min(728, x) * k, oy + 477 * k, 42 * k, jumped ? 1.2 : this.bird.haste);
   }
   frame(t) {
     if (!this.on) return;
@@ -108,7 +110,7 @@ window.News = class {
       if (this.named_ >= 0) this.cells[this.named_].firstChild.style.width = `${this.filled() * 100}%`;
       this.perch();
     }
-    this.bird.step(dt, this.leaving || this.bird.size < 100 * this.k ? null : this.pointer);
+    this.bird.step(dt, this.leaving || this.bird.size < 80 * this.k ? null : this.pointer);
     if (this.leaving && ((this.bird.near && t - this.leaving > 260) || t - this.leaving > 1100)) return this.gone();
     requestAnimationFrame((q) => this.frame(q));
   }
@@ -136,6 +138,8 @@ window.News = class {
     });
   }
 
+  static W = 900;
+  static H = 540;
   static sky(t) { const { o, m, d } = TINTS[t]; return `<svg viewBox="0 0 1180 740" preserveAspectRatio="none" aria-hidden="true"><path style="filter:none" fill="${o}" d="M0 0h1180v740H0z"/><path fill="${m}" d="M-40-60h1260v430c-120 120-300 60-470 96s-330 60-520-10C80 400-10 420-40 380z"/><path fill="${d}" d="M150-60h1000c40 120 60 240-60 330s-260 20-420 60-330 50-440-60S110 80 150-60z"/></svg>`; }
 };
 window.News.STOP = Symbol('stop');
@@ -145,6 +149,8 @@ window.News.Hand = class {
   constructor(lay, more) { Object.assign(this, { lay, over: false, run: [] }, more); }
   $(q) { return this.lay.querySelector(q); }
   $$(q) { return [...this.lay.querySelectorAll(q)]; }
+  /** The middle of something in the scene, on its own sheet, whatever the size it is shown at. */
+  mid(e) { const r = e.getBoundingClientRect(), l = this.lay.getBoundingClientRect(), z = l.width / 1180; return [(r.x + r.width / 2 - l.x) / z, (r.y + r.height / 2 - l.y) / z]; }
   start() { this.run = []; this.shown = false; }
   stop() { this.over = true; for (const a of this.run) a.pause(); }
   check() { if (this.over || this.shown) throw window.News.STOP; }

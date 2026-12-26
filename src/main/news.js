@@ -1,5 +1,5 @@
 'use strict';
-/* What is new, shown once after an update. A change people can see gets a line here, with the version it first came in:
+/* What is new, shown once after an update. A change people can see gets a line here, with the version it came in, or last had something new to show:
    NEWS is walked through one by one, each with a small scene of its own (src/ui/news/scenes.js, by its id), MORE is the list
    at the end. A version with nothing here only says that it was updated. {seek} and {clip} become the person's own shortcuts. */
 const { app } = require('electron');
@@ -7,10 +7,10 @@ const { newer, said } = require('./version');
 const { keyFor } = require('./keys');
 
 const NEWS = [
-  { id: 'pages', in: '1.11.0-test.1', name: 'Pages', title: 'Switch pages with one click', text: 'Your open pages stand above the page. Point at one to see it first, click to go there.' },
-  { id: 'notes', in: '1.11.0-test.3', name: 'Notes', title: 'Keep anything you find', text: 'Words, pictures, clips and whole pages become cards. A word, a colour or a day brings them back.' },
-  { id: 'clips', in: '1.11.0-test.3', name: 'Clips', title: 'Clip it, blur it, paste it', text: '{clip} draws a box. One click hides a name. Once you have pasted the clip, it clears itself away.' },
-  { id: 'search', in: '1.11.0-test.3', name: 'Search', title: 'Search from any app', text: 'Press {seek} wherever you are, also outside the browser.' },
+  { id: 'pages', in: '1.11.0-test.5', name: 'Pages', title: 'Switch pages with one click', text: 'Point at a page in the strip to see it first, and click to go there. Pull it out, and it has a window of its own.' },
+  { id: 'notes', in: '1.11.0-test.5', name: 'Notes', title: 'Notes that tag themselves', text: 'Right-click a picture or a page to keep it. It is tagged by what is in it, and a tag, a colour or a word finds it again.' },
+  { id: 'clips', in: '1.11.0-test.5', name: 'Clips', title: 'Clip it, mark it, paste it', text: '{clip} draws a box. Arrows, shapes, text and blur are right under the clip, and once pasted it clears itself away.' },
+  { id: 'search', in: '1.11.0-test.5', name: 'Search', title: 'Search and switch from any app', text: 'Press {seek} wherever you are, and type. Or keep it down and press the letter again to go through your open pages.' },
   { id: 'move', in: '1.11.0-test.2', name: 'Moving in', title: 'Bring your old browser along', text: 'Drop it on the circle. Its bookmarks become rooms, and its history comes too. Start it in Settings, This PC.' },
   { id: 'close', in: '1.11.0-test.1', name: 'Closing', title: 'Shake the circle, and all is closed', text: 'Each white dot is an open page. A shake closes them in every room, with nothing left running.' },
 ];
@@ -19,12 +19,12 @@ const MORE = [
   { in: '1.11.0-test.5', icon: 'neww', text: 'Windows Snap works: drag a window to an edge, or press the Windows key with an arrow' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },
   { in: '1.11.0-test.5', icon: 'save', text: 'Right-click a page at the top to save it to any of your rooms' },
+  { in: '1.11.0-test.5', icon: 'read', text: 'Settings, Memory names every part of the browser that Task Manager lists' },
   { in: '1.11.0-test.3', icon: 'neww', text: 'Right-click a page to open it in a window of its own, or to duplicate it' },
   { in: '1.11.0-test.3', icon: 'sound', text: 'A small speaker shows which page you are hearing' },
   { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },
   { in: '1.11.0-test.1', icon: 'tools', text: 'Two clicks on the circle open the bar with names' },
   { in: '1.11.0-test.3', icon: 'down', text: 'Each room can save its downloads in a folder you choose' },
-  { in: '1.11.0-test.5', icon: 'pages', text: '{seek} also shows your open pages. Hold it and press the letter again to go through them, let go to open one' },
   { in: '1.11.0-test.5', icon: 'tools', text: 'The settings have more room, with everything in line' },
   { in: '1.11.0-test.1', icon: 'shut', text: 'The cross closes a window with its pages. Minimise keeps them' },
 ];

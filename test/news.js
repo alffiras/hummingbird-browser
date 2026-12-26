@@ -17,6 +17,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
   await wait(900);
   const mid = await b.evaluate(() => { const r = document.querySelector('#nw .big').getBoundingClientRect(); return [r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2, r.x, r.y].map(Math.round); });
   ok('it stands in the middle and fits the screen', Math.abs(mid[0]) < 2 && Math.abs(mid[1]) < 2 && mid[2] > 0 && mid[3] > 0, mid);
+  ok('and leaves most of the screen alone', await b.evaluate(() => { const r = document.querySelector('#nw .big').getBoundingClientRect(); return r.width * r.height < innerWidth * innerHeight * 0.45; }));
   ok('it catches the pointer, also beside it', await b.evaluate(() => !!document.elementFromPoint(5, 5).closest('#nw')));
   ok('and goes on by itself', await until(() => now().then((x) => x === all.items[0].name), 5000), await now());
   ok('it counts as seen from then on', await main((f) => f.B.S.told) === version);
@@ -54,7 +55,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
   await b.emulateMedia({ reducedMotion: 'reduce' }); await again();
   await b.click('#nw nav button:has-text("Notes")'); await wait(300);
   const still = () => b.evaluate(() => [...document.querySelectorAll('#nw .cd')].map((e) => getComputedStyle(e).opacity + getComputedStyle(e).transform).join()), one = await still();
-  await wait(500); ok('without motion a scene stands still at its best moment', one === await still() && /blue/.test(await b.innerText('#nw .seekbar')));
+  await wait(500); ok('without motion a scene stands still at its best moment', one === await still() && /sea[^]*Blue/.test(await b.innerText('#nw .seekbar')));
   await b.mouse.click(4, 4); ok('a click beside it closes it', await gone());
   await b.emulateMedia({ reducedMotion: null });
   await main((f) => { f.news.waiting = true; f.news.from = '1.10.0'; });
@@ -69,7 +70,8 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
   const full = JSON.stringify([true, all.items.length, all.more.length]), none = '[false,0,0]', top = await main((f) => f.news.constructor.last);
   ok('someone new is told of nothing', await pick('', '1.11.0') === none);
   ok('the version for everyone tells all of it', await pick('1.10.3', '1.11.0') === full, await pick('1.10.3', '1.11.0'));
-  ok('the first test version with this screen tells all since the last release', await pick('1.11.0-test.3', top) === full, [top, await pick('1.11.0-test.3', top)]);
+  ok('the first test version with this screen tells all since the last release', await pick('1.11.0-test.3', version) === full, [top, await pick('1.11.0-test.3', version)]);
+  ok('what got something new to show comes again, the rest does not', await main((f, n) => new f.news.constructor({ S: { told: '1.11.0-test.4' }, save() {} }, '1.11.0-test.4', {}, n).get().items.map((x) => x.id).join(), version) === 'pages,notes,clips,search');
   ok('the next one only what came since', await pick(top, '1.11.0', { told: '1.11.0-test.99' }) === none);
   ok('a version with a newer engine alone has nothing to tell', await pick('1.11.0', '1.11.1', { told: '1.11.0' }) === none);
   await L.app.close();
