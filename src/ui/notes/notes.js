@@ -1,6 +1,7 @@
 'use strict';
-/* Notes. First a column beside the bar: a blank sheet and what was kept from the site on screen. From there Everything opens, over the
-   whole screen: rooms and collections on the left, a line to search and filter with, and all the cards. It is drawn in a tree of its own
+/* Notes. First a column beside the bar: a blank sheet and what was kept from the site on screen. From there Everything opens, in a
+   window beside the bar as large as the person makes it: rooms and collections on the left, a line to search and filter with, the tags,
+   and all the cards. It is drawn in a tree of its own
    (a shadow root), so its styles and the bar's leave each other alone, and it is taken away when it closes.
    The main process has the cards (src/main/notes.js); what is changed here is changed in both places. `D` is what it needs of the bar (app.js). */
 window.Notes = {
@@ -18,36 +19,47 @@ window.Notes = {
     return [host, root];
   },
 
-  /** The tags of a card, to take off and to add. */
-  tags(box, c, D, changed) {
-    const { esc } = D, draw = (again) => {
-      box.innerHTML = c.tags.map((t) => `<button class="tag" title="Take this off">${esc(t)}</button>`).join('') + '<input class="addt" aria-label="Add a tag" placeholder="Add a tag" maxlength="28">';
-      if (again) box.querySelector('.addt').focus();
-    };
-    const set = (again) => { D.ask('noteEdit', c.id, { tags: c.tags }); changed?.(); draw(again); };
-    box.onclick = (e) => { const i = [...box.querySelectorAll('.tag')].indexOf(e.target); if (i >= 0) { c.tags.splice(i, 1); set(); } };
-    box.onkeydown = (e) => { const v = e.target.value?.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); set(true); };
+  /** The tags of a card, each with a cross to take it off, and a line to add one. `pick` is for a click on the tag itself. */
+  tags(box, c, D, changed, pick) {
+    const { esc, ic } = D, add = Object.assign(document.createElement('input'), { className: 'addt', placeholder: 'Add a tag', maxLength: 28, dir: 'auto' });
+    add.setAttribute('aria-label', 'Add a tag');
+    const draw = () => { for (const e of box.querySelectorAll('.tag')) e.remove(); add.insertAdjacentHTML('beforebegin', c.tags.map((t) => `<span class="tag">${pick ? `<button class="pick" title="Show all with this tag">${esc(t)}</button>` : `<b dir="auto">${esc(t)}</b>`}<button class="x" data-off="${esc(t)}" title="Remove this tag" aria-label="Remove the tag ${esc(t)}">${ic('shut')}</button></span>`).join('')); };
+    const set = () => { D.ask('noteEdit', c.id, { tags: c.tags }); changed?.(); draw(); };
+    box.replaceChildren(add);
+    box.onclick = (e) => { const x = e.target.closest('.x'), p = e.target.closest('.pick'); if (x) { c.tags = c.tags.filter((t) => t !== x.dataset.off); set(); } else if (p) pick(p.textContent); };
+    add.onkeydown = (e) => { const v = add.value.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); add.value = ''; set(); };
     draw();
+    return draw;
   },
 
-  /** What was just kept shows a moment beside the bar, with its tags. */
+  /** What was just kept shows a moment beside the bar. Its tags come as soon as the browser has looked at it, and can be taken off right there. */
   async kept(D, c) {
     document.getElementById('kept')?.remove();
-    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = { shot: 'Shot', words: 'Words', page: 'Page', picture: 'Picture', colour: 'Colours', video: 'Video', recipe: 'Recipe', book: 'Book' }[c.k] || 'Card';
-    const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><div class="tags"></div></div>`);
-    const box = root.querySelector('#saved'), n = D.icon(), { W, H, side } = D.bar(), w = box.offsetWidth, h = box.offsetHeight, fit = (v, most) => Math.max(12, Math.min(v, most - 12));
-    this.tags(root.querySelector('.tags'), c, D);
-    box.style.left = `${fit(side === 'left' ? n.right + 18 : side === 'right' ? n.left - w - 18 : n.left + n.width / 2 - w / 2, W - w)}px`;
-    box.style.top = `${fit(side === 'top' ? n.bottom + 18 : side === 'bottom' ? n.top - h - 18 : n.top + n.height / 2 - h / 2, H - h)}px`;
-    const wait = () => { host.wait = setTimeout(() => (box.matches(':hover') || root.activeElement ? wait() : (host.remove(), D.done())), 4200); };
+    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = { shot: 'Shot', words: 'Words', page: 'Page', picture: 'Picture', colour: 'Colours', video: 'Video', recipe: 'Recipe', book: 'Book' }[c.k] || 'Card', waits = c.bare || (c.small && !c.again);
+    const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill${waits ? ' looking' : ''}" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><p>${c.bare ? 'Looking at the page' : 'Looking at the picture'}<i></i><i></i><i></i></p><div class="tags"></div></div>`);
+    const box = root.querySelector('#saved'), fit = (v, most) => Math.max(12, Math.min(v, most - 12)), draw = this.tags(root.querySelector('.tags'), c, D);
+    const seat = () => {
+      const n = D.icon(), { W, H, side } = D.bar(), w = box.offsetWidth, h = box.offsetHeight;
+      box.style.left = `${fit(side === 'left' ? n.right + 18 : side === 'right' ? n.left - w - 18 : n.left + n.width / 2 - w / 2, W - w)}px`;
+      box.style.top = `${fit(side === 'top' ? n.bottom + 18 : side === 'bottom' ? n.top - h - 18 : n.top + n.height / 2 - h / 2, H - h)}px`;
+    };
+    const wait = () => { clearTimeout(host.wait); host.wait = setTimeout(() => (box.matches(':hover') || root.activeElement ? wait() : (host.remove(), D.done())), 6000); };
+    seat();
+    if (waits) {
+      const seen = await Promise.race([D.ask('noteLook', c.id), new Promise((r) => setTimeout(r, 25000))]).catch(() => null);
+      if (!host.isConnected) return;
+      box.classList.remove('looking');
+      if (seen) { Object.assign(c, seen); draw(); root.querySelector('.th').innerHTML = L.thumb(c); seat(); }
+    }
     wait();
   },
 
   async open(D) {
-    const { app, ask, ic, esc, chip } = D, [data, [host, root]] = await Promise.all([ask('notes'), this.root(D, 'notes', `<div id="in"><div id="veil"></div>
-<div id="all"><nav id="side" aria-label="Your notes"></nav><div id="main"><div id="top"><div id="find"><input id="q" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search your notes"><button id="look" aria-label="Look back at old notes" title="Look back at old notes"><img src="birds/${D.tint()}.png" alt="" draggable="false"></button><div id="ways" hidden></div></div><div id="facets" role="group" aria-label="Filters"></div></div>
+    const { app, ask, ic, esc, chip } = D, [data, [host, root]] = await Promise.all([ask('notes'), this.root(D, 'notes', `<div id="in"><div id="win"><div id="veil"></div>
+<div id="all"><nav id="side" aria-label="Your notes"></nav><div id="main"><div id="top"><div id="find"><input id="q" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search your notes"><button id="look" aria-label="Look back at old notes" title="Look back at old notes"><img src="birds/${D.tint()}.png" alt="" draggable="false"></button><button id="end" aria-label="Close Notes" title="Close">${ic('shut')}</button><div id="ways" hidden></div></div><div id="facets" role="group" aria-label="Filters"></div><div id="often" role="group" aria-label="Tags"></div></div>
 <div id="drop" hidden></div><div id="shelf"></div><div id="grid"></div><p id="none" hidden></p><p id="fine"></p></div></div>
-<div id="picked" class="pill" hidden></div><div id="box" hidden></div><div id="col" hidden></div><div id="open" hidden></div><div id="back" hidden></div><div id="ren" class="pill" hidden></div><div id="say" class="pill" role="status" hidden></div></div>`)]);
+<div id="picked" class="pill" hidden></div><div id="open" hidden></div><div id="back" hidden></div><span id="grip" title="Drag to make it larger or smaller"></span></div>
+<div id="box" hidden></div><div id="col" hidden></div><div id="ren" class="pill" hidden></div><div id="say" class="pill" role="status" hidden></div></div>`)]);
     const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)], box = $('#in');
     D.dir = data.dir; D.faces = data.faces;
     const L = window.NoteLook(D), { KIND, HUE, TIME, FACET, cap, names, match, parse, same, nameOf, bg, web, paper, thumb, guess } = L;
@@ -55,14 +67,14 @@ window.Notes = {
     for (const c of data.cards) c.tags ||= [];
     let C = data.cards.filter((c) => !c.gone), GONE = data.cards.filter((c) => c.gone).sort((a, b) => b.gone - a.gone), COLS = data.cols, draft = data.draft || '';
     /* place: where you stand (everything, a room, a collection, let go); f: the filters on top of it */
-    const S = { place: { t: 'all' }, f: [], all: false, open: null, by: 'new', pick: new Set() };
+    const S = { place: { t: 'all' }, f: [], all: false, open: null, by: 'new', pick: new Set(), size: data.size?.[0] ? data.size : null, at: null };
     const get = (id) => C.find((c) => c.id === id), col_ = (id) => COLS.find((k) => k.id === id);
     const rooms = () => D.rooms().filter((r) => !r.secret), room_ = (c) => rooms().find((r) => r.id === c.r);
     const change = (c, ...keys) => { L.forget(c); ask('noteEdit', c.id, Object.fromEntries(keys.map((k) => [k, c[k]]))); }, saveCols = () => ask('noteCols', COLS);
     const host_ = () => { const p = D.page(); return p ? D.hostOf(p.url) : ''; }, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
     /* ---------- the sheet to write on ---------- */
-    const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.tags ||= []; C.push(c); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
+    const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.tags ||= []; C.push(c); L.unlearn(); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
     async function keep(g) {
       const { say: _, ...o } = g, at = S.all && S.place.t === 'room' ? S.place.id : undefined, c = took(await ask('noteKeep', at === undefined ? o : { ...o, r: at }));
       if (S.all && S.place.t === 'col') { col_(S.place.id)?.ids.push(c.id); saveCols(); }
@@ -82,6 +94,7 @@ window.Notes = {
         b.disabled = false; D.bump();
         if (!g && c) took(c);
         if (S.all) { S.f = []; q.value = ''; draw(); fresh(c); } else column(true);
+        if (c?.small || c?.bare) ask('noteLook', c.id).then((n) => n && seen([n]));
       };
       t.value = draft;
       t.oninput = () => { draft = t.value; ask('noteDraft', draft); look(); };
@@ -106,7 +119,7 @@ window.Notes = {
       const site = host_(), sh = sheet(site), mine = site ? C.filter((c) => c.site === site).sort(byTime).slice(0, 8) : [], m = document.createElement('button');
       m.className = 'more'; m.textContent = C.length ? `See all ${C.length}` : 'Open Notes'; m.onclick = () => everything();
       col.append(sh, m, ...mine.map(paper));
-      seat();
+      seat(); frame();
       const n = D.icon();
       [...col.children].forEach((e, i) => { const r = e.getBoundingClientRect(); e.style.animationDelay = `${i * 35}ms`; e.style.setProperty('--dx', `${n.left - r.left}px`); e.style.setProperty('--dy', `${n.top - r.top}px`); });
       $('textarea', sh).focus({ preventScroll: true });
@@ -122,25 +135,38 @@ window.Notes = {
         st.left = `${fit(n.left + n.width / 2 - w / 2, 8, W - w - 8)}px`; st.maxHeight = `${(side === 'top' ? H - R.y - R.h : R.y) - 4}px`;
         st.top = side === 'top' ? `${R.y + R.h + 4}px` : 'auto'; st.bottom = side === 'bottom' ? `${H - R.y + 4}px` : '';
       }
-      const P = { left: 0, right: 0, top: 0, bottom: 0 };
-      P[side] = side === 'left' ? R.x + R.w : side === 'right' ? W - R.x : side === 'top' ? R.y + R.h : H - R.y;
-      for (const k of Object.keys(P)) box.style.setProperty(`--p${k[0]}`, `${P[k]}px`);
     }
+    /* the window stands beside the bar too. The corner away from the bar makes it larger or smaller, and it stays that size. */
+    const win = $('#win');
+    function frame() {
+      const { R, side, W, H } = D.bar(), m = 14, fit = (v, a, b) => Math.max(a, Math.min(v, b)), up = side === 'top' || side === 'bottom', bar = up ? R.h + (side === 'top' ? R.y : H - R.y - R.h) : R.w + (side === 'left' ? R.x : W - R.x - R.w);
+      const most = [W - 2 * m - (up ? 0 : bar), H - 2 * m - (up ? bar : 0)], [w, h] = (S.size || [Math.min(1000, W * 0.62), Math.min(740, H * 0.8)]).map((v, i) => Math.round(fit(v, Math.min([600, 420][i], most[i]), most[i])));
+      if (S.at?.side !== side) S.at = null;
+      const x = side === 'left' ? bar + m : side === 'right' ? W - bar - m - w : fit(S.at?.x ?? R.x + R.w / 2 - w / 2, m, W - m - w), y = side === 'top' ? bar + m : side === 'bottom' ? H - bar - m - h : fit(S.at?.y ?? R.y + R.h / 2 - h / 2, m, H - m - h);
+      S.at = { side, x, y }; win.dataset.side = side;
+      Object.assign(win.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+      const st = box.style, c = win.checkVisibility() ? { x, y, w, h } : (({ left, top, width, height }) => ({ x: left, y: top, w: width, h: height }))(col.getBoundingClientRect());
+      st.setProperty('--mid', `${c.x + c.w / 2}px`); st.setProperty('--foot', `${Math.max(16, H - c.y - c.h + 18)}px`); // where news stands
+    }
+    $('#grip').onpointerdown = (e) => {
+      const g = e.currentTarget, { side } = D.bar(), x = e.clientX, y = e.clientY, w = win.offsetWidth, h = win.offsetHeight;
+      if (e.button) return;
+      e.preventDefault(); g.setPointerCapture(e.pointerId);
+      g.onpointermove = (v) => { S.size = [w + (v.clientX - x) * (side === 'right' ? -1 : 1), h + (v.clientY - y) * (side === 'bottom' ? -1 : 1)]; frame(); };
+      g.onlostpointercapture = () => { g.onpointermove = g.onlostpointercapture = null; S.size = [win.offsetWidth, win.offsetHeight]; ask('noteSize', S.size); };
+    };
+    /** Out of the icon, or out of the card that was clicked. */
+    function rise(n) { if (calm) return; const b = win.getBoundingClientRect(); win.animate([{ transform: `translate(${n.left - b.left}px,${n.top - b.top}px) scale(${Math.min(1, n.width / b.width)},${Math.min(1, n.height / b.height)})`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,1,.3,1)' }); }
 
     /* ---------- everything ---------- */
     const grid = $('#grid'), page_ = $('#all'), els = new Map(), heads = new Map(), MORE = 90;
     let blank = null, most = MORE; // how many cards are drawn; more come while scrolling
     function everything() {
-      const n = D.icon();
-      S.all = true; column(false); seat();
+      S.all = true; column(false);
+      box.classList.add('all'); frame();
       blank = sheet(''); grid.append(blank);
-      box.classList.add('there'); draw(); page_.scrollTop = 0;
-      const g = grid.getBoundingClientRect(), L_ = [...grid.children].slice(0, 40);
-      if (!calm) for (const e of L_) { e.style.transition = 'none'; e.dataset.to = e.style.transform; e.style.transform = `translate(${n.left - g.left}px,${n.top - g.top}px) scale(.12)`; e.style.transformOrigin = '0 0'; e.style.opacity = 0; }
-      void grid.offsetWidth;
-      box.classList.add('all');
-      if (!calm) L_.forEach((e, i) => { e.style.transition = ''; e.style.transitionDelay = `${Math.min(i * 16, 380)}ms`; e.style.opacity = ''; e.style.transform = e.dataset.to; });
-      setTimeout(() => { for (const e of grid.children) e.style.transitionDelay = ''; }, 900);
+      draw(); page_.scrollTop = 0;
+      rise(D.icon());
       host.focus({ preventScroll: true });
       D.changed();
     }
@@ -148,7 +174,9 @@ window.Notes = {
     const inCol = (c, k) => !k.not.includes(c.id) && (k.ids.includes(c.id) || (k.F.length > 0 && match(c, k.F)));
     const inPlace = (c) => (S.place.t === 'room' ? c.r === S.place.id : S.place.t === 'col' ? inCol(c, col_(S.place.id)) : true);
     const pool = () => (S.place.t === 'gone' ? GONE : C.filter(inPlace)), terms = () => [...S.f, ...parse(q.value)];
-    const hits = () => { const t = terms(), l = pool().filter((c) => match(c, t)); return S.place.t === 'gone' ? l : l.sort(byTime); };
+    /* the newest first; when words were typed, the cards that have them come before those that only look like them, the best of these first */
+    const far = (c, w) => { for (const v of w) if (!L.sees(c).includes(v)) return 1 + (L.means.get(v)?.ids.get(c.id) ?? 500); return 0; };
+    const hits = () => { const t = terms(), w = t.filter((x) => x.f === 'text' && !x.not).map((x) => x.v), l = pool().filter((c) => match(c, t)); return S.place.t === 'gone' ? l : l.sort((a, b) => (w.length ? far(a, w) - far(b, w) : 0) || byTime(a, b)); };
     function go(to) { S.place = to; S.pick.clear(); pull(''); most = MORE; draw(); page_.scrollTo({ top: 0 }); }
 
     /* the side: where cards live. A card let go on a line is put there. */
@@ -161,7 +189,7 @@ window.Notes = {
       $('#side').innerHTML = `${row('all', '', dot('#fff', 'all'), 'Everything', C.length)}<h3>Rooms</h3>${rooms().map((r) => row('room', r.id, chip(r), r.name, n[r.id] || 0)).join('')}
         <h3>Collections</h3>${COLS.map((k) => row('col', k.id, dot(k.c, 'stack'), k.t, C.filter((c) => inCol(c, k)).length)).join('')}
         ${naming ? `<label class="row"><i style="background:#fff">${ic('stack')}</i><input id="cname" maxlength="28" dir="auto" placeholder="Its name" aria-label="Name of the collection"></label>` : `<button class="row" id="cnew" data-drop="new:"><i>${ic('plus')}</i><span>New collection</span></button>`}
-        <h3></h3>${GONE.length || S.place.t === 'gone' ? row('gone', '', `<i>${ic('bin')}</i>`, 'Let go', GONE.length) : `<span class="row" data-drop="gone:"><i>${ic('bin')}</i><span>Let go</span></span>`}`;
+        <h3></h3>${GONE.length || S.place.t === 'gone' ? row('gone', '', `<i>${ic('bin')}</i>`, 'Removed', GONE.length) : `<span class="row" data-drop="gone:"><i>${ic('bin')}</i><span>Remove</span></span>`}`;
       $('#side').scrollTop = y;
       const i = $('#cname');
       if (!i) return;
@@ -180,12 +208,16 @@ window.Notes = {
     $('#side').onclick = (e) => { const b = e.target.closest('[data-go]'); if (e.target.closest('#cnew')) { naming = { F: [], ids: [] }; return side(); } if (b && !moved) { const [t, id] = b.dataset.go.split(':'); go({ t, id }); } };
 
     /* the filter line: what can be picked, with how many cards each would leave */
-    const BY = { new: 'Newest first', day: 'By day', kind: 'By kind', site: 'By site', room: 'By room', colour: 'By colour' };
+    const BY = { new: 'Newest', day: 'By day', kind: 'By kind', site: 'By site', room: 'By room', colour: 'By colour' };
     let pulled = '';
     function pull(k) { pulled = k; facets(); }
     function facets() {
       const line = $('#facets'), P = pool(), T = terms();
-      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('stack')}Make a collection</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
+      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('stack')}Make a collection</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
+      const many = {}, on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v)), at_ = $('#often').scrollLeft;
+      for (const c of P) if (match(c, T, on.size ? '' : 'tag')) for (const t of c.tags) many[t] = (many[t] || 0) + 1;
+      $('#often').innerHTML = [...on, ...Object.keys(many).filter((t) => !on.has(t)).sort((a, b) => many[b] - many[a] || a.localeCompare(b))].slice(0, 24).map((t) => `<button data-tag="${esc(t)}" aria-pressed="${on.has(t)}"><span dir="auto">${esc(t)}</span>${on.has(t) ? ic('shut') : `<b>${many[t]}</b>`}</button>`).join('');
+      $('#often').scrollLeft = at_;
       const d = $('#drop'), y = d.scrollTop;
       d.hidden = !pulled;
       if (!pulled) return;
@@ -201,6 +233,10 @@ window.Notes = {
       d.style.top = `${a.bottom - m.top + 8}px`; d.style.left = `${Math.max(0, Math.min(a.left - m.left, m.width - d.offsetWidth))}px`; d.scrollTop = y;
     }
     $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) { naming = { F: terms(), ids: [] }; side(); $('#cname')?.scrollIntoView({ block: 'nearest' }); } };
+    const withTag = (v) => { const x = { f: 'tag', v }, i = S.f.findIndex((y) => same(x, y)); if (i < 0) S.f.push(x); else S.f.splice(i, 1); most = MORE; draw(); };
+    $('#often').onclick = (e) => { const b = e.target.closest('[data-tag]'); if (b) withTag(b.dataset.tag); };
+    $('#often').addEventListener('wheel', (e) => { if (e.deltaY) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaY; } }, { passive: false });
+    $('#end').onclick = () => D.close(true);
     $('#drop').onclick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -214,7 +250,7 @@ window.Notes = {
       if (!S.all) return;
       if (S.place.t === 'col' && !col_(S.place.id)) S.place = { t: 'all' };
       const r = S.place.t === 'room' && rooms().find((o) => o.id === S.place.id), tone = r ? (r.clear ? '#cfd8da' : r.color) : S.place.t === 'col' ? col_(S.place.id).c : S.place.t === 'gone' ? '#cfc6bd' : '';
-      box.style.setProperty('--room', tone || '#a5d3ec'); box.style.setProperty('--deep', tone ? `color-mix(in oklab,${tone} 20%,#1a120d)` : '#0e2f36');
+      box.classList.toggle('gone', S.place.t === 'gone'); box.style.setProperty('--room', tone || '#a5d3ec'); box.style.setProperty('--deep', tone ? `color-mix(in oklab,${tone} 20%,#1a120d)` : '#0e2f36');
       side();
       for (const e of $$('#find .f')) e.remove();
       S.f.forEach((x, i) => { const b = document.createElement('button'), f = FACET[x.f]; b.className = `f${x.not ? ' not' : ''}`; b.setAttribute('aria-label', `Remove ${x.not ? 'not ' : ''}${f.say(x.v)}`); b.innerHTML = `${f.ic(x.v)}<span dir="auto">${x.not ? 'not ' : ''}${esc(f.say(x.v))}</span>${ic('shut')}`; b.onclick = () => { S.f.splice(i, 1); draw(); }; q.before(b); });
@@ -237,9 +273,11 @@ window.Notes = {
       blank.classList.toggle('off', busy || gone || !['new', 'day'].includes(S.by));
       const none = $('#none');
       none.hidden = h.length + pins.length > 0 || (!busy && !gone && S.place.t === 'all');
-      none.innerHTML = busy ? 'Nothing like that here<small>Take a filter off, or press Esc to see everything.</small>' : gone ? 'Nothing let go<small>Cards you let go wait here for 30 days.</small>' : S.place.t === 'col' ? 'Nothing in here yet<small>Drag cards onto its name on the left.</small>' : 'Nothing here yet';
+      none.innerHTML = busy ? 'Nothing like that here<small>Take a filter off, or press Esc to see everything.</small>' : gone ? 'Nothing here<small>Cards you remove wait here for 30 days.</small>' : S.place.t === 'col' ? 'Nothing in here yet<small>Drag cards onto its name on the left.</small>' : 'Nothing here yet';
       $('#fine').textContent = gone && h.length ? 'Click a card to take it back. After 30 days they are gone for good.' : '';
       facets(); chosen(); place(h);
+      const Q = q.value;
+      L.learn([...T, ...COLS.flatMap((k) => k.F)]).then((is) => { if (is && S.all && q.value === Q) draw(); }).catch(() => {});
     }
 
     /* cards in columns, in groups when asked for */
@@ -259,7 +297,7 @@ window.Notes = {
     function place(h = order) {
       if (!blank) return;
       order = h;
-      const W = grid.clientWidth, g = 18, n = Math.max(1, Math.floor((W + g) / (222 + g))), w = (W - g * (n - 1)) / n, G = groups(h).map(([k, l]) => [k, l.length, l.filter((c) => els.has(c.id) && !els.get(c.id).classList.contains('off'))]).filter(([, , l], i) => l.length || !i);
+      const W = grid.clientWidth, g = 18, n = Math.max(1, Math.floor((W + g) / (196 + g))), w = (W - g * (n - 1)) / n, G = groups(h).map(([k, l]) => [k, l.length, l.filter((c) => els.has(c.id) && !els.get(c.id).classList.contains('off'))]).filter(([, , l], i) => l.length || !i);
       for (const e of grid.children) if (!e.matches('h2')) e.style.width = `${w}px`;
       for (const [k, e] of heads) if (!G.some((x) => x[0] === k)) { e.remove(); heads.delete(k); }
       let top = 0;
@@ -291,7 +329,7 @@ window.Notes = {
       const n = S.pick.size, p = $('#picked'), them = () => [...S.pick].map(get).filter(Boolean);
       p.hidden = !n;
       if (!n) return;
-      p.innerHTML = `<span>${n} chosen</span><input class="addt" aria-label="Add a tag to them" placeholder="Add a tag" maxlength="28"><button>${ic('bin')}Let go</button>`;
+      p.innerHTML = `<span>${n} chosen</span><input class="addt" aria-label="Add a tag to them" placeholder="Add a tag" maxlength="28"><button>${ic('bin')}Remove</button>`;
       $('input', p).onkeydown = (e) => { const v = e.target.value.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; for (const c of them()) if (!c.tags.includes(v)) { c.tags.push(v); change(c, 'tags'); } say(`${v} added to ${n}`); S.pick.clear(); draw(); };
       $('button', p).onclick = () => { const a = them(); S.pick.clear(); letGo(...a); draw(); };
     }
@@ -323,7 +361,7 @@ window.Notes = {
 
     /* ---------- the pointer ---------- */
     root.addEventListener('pointerdown', (e) => { const t = e.target; if (!t.closest('#find')) ways(false); if (pulled && !t.closest('#facets,#drop')) pull(''); if (!t.closest('#ren')) $('#ren').hidden = true; });
-    page_.addEventListener('click', (e) => { if (moved || e.target.closest('button,textarea,input,label,.sheet,#find,#drop,.row')) return; if (S.pick.size) { S.pick.clear(); return draw(); } D.close(true); });
+    page_.addEventListener('click', (e) => { if (moved || e.target.closest('button,textarea,input,label,.sheet,#find,#drop,.row')) return; if (S.pick.size) { S.pick.clear(); draw(); } });
     /* a card is dragged up to keep it on top, or onto a room or collection to put it there. On empty ground a box chooses several. */
     page_.addEventListener('pointerdown', (e) => {
       moved = false;
@@ -331,7 +369,7 @@ window.Notes = {
       const el = e.target.closest('#grid .card,.mini'), x = e.clientX, y = e.clientY, listen = (mv, up) => { const off = () => { for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) removeEventListener(k, f, true); }, end = () => { off(); up(); }; for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) addEventListener(k, f, true); };
       if (S.place.t === 'gone') return;
       if (!el) {
-        if (e.target.closest('button,input,textarea,label,.sheet,#find,#drop,#side') || x > page_.clientWidth) return;
+        if (e.target.closest('button,input,textarea,label,.sheet,#find,#drop,#side') || x > page_.getBoundingClientRect().left + page_.clientWidth) return;
         const b = $('#box'), before = new Set(e.ctrlKey ? S.pick : []);
         return listen((v) => {
           if (!moved && Math.hypot(v.clientX - x, v.clientY - y) < 8) return;
@@ -376,6 +414,7 @@ window.Notes = {
       const b = e.target.closest('#grid .card,#col .card,.mini,.with button');
       if (!b || moved) return;
       const { id } = b.dataset, c = get(id);
+      if (c && e.target.closest('.off_')) { S.pick.delete(id); letGo(c); return S.all ? draw() : column(true); }
       if (!c) { const g = GONE.find((x) => x.id === id); if (g) { takeBack(g); say('It is back'); } return; }
       if ((e.ctrlKey || e.metaKey) && b.closest('#grid')) { if (S.pick.has(id)) S.pick.delete(id); else S.pick.add(id); return draw(); }
       const k = e.target.closest('[data-tick]');
@@ -387,25 +426,33 @@ window.Notes = {
     /* ---------- one card, opened ---------- */
     const op = $('#open');
     function openCard(c, from) {
-      S.open = c.id; ways(false); op.hidden = false;
+      const first = !S.all && !box.classList.contains('one');
+      S.open = c.id; ways(false); op.hidden = false; box.classList.add('one'); if (first) frame();
       const text = (t) => `<div class="read">${c.k === 'page' || c.k === 'recipe' ? `<h2 dir="auto">${esc(nameOf(c))}</h2>` : ''}${t.split(/\n\n+/).map((p) => `<p dir="auto">${esc(p)}</p>`).join('')}</div>`;
       const left = {
         note: () => `<textarea id="body" dir="auto" aria-label="Note">${esc(c.x || '')}</textarea>`, todo: () => '<ul></ul>', quote: () => `<div><p dir="auto">${esc(c.x)}</p>${c.by ? `<small>${esc(c.by)}</small>` : ''}</div>`, words: () => `<div class="read"><p dir="auto"><mark>${esc(c.x)}</mark></p></div>`,
         colour: () => `<div class="pal">${c.cols.map((h) => `<button data-hex="${h}" style="background:${h};color:${L.ink(h)}">${h}</button>`).join('')}</div>`,
       }[c.k] || (() => (c.x ? `${c.small && c.k !== 'page' ? L.art(c, true) : ''}${text(c.x)}` : c.small ? L.art(c, true) : `<div class="read"><h2 dir="auto">${esc(nameOf(c))}</h2><p>Only the address of this page was kept. Open it and save it again to keep its text too.</p></div>`));
-      const near = C.filter((x) => x !== c).map((x) => [x, x.tags.filter((t) => c.tags.includes(t)).length * 3 + names(x).filter((n) => names(c).includes(n) && !['white', 'grey', 'black'].includes(n)).length + (x.site && x.site === c.site ? 1 : 0)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0]);
+      /* what goes with it: first what looks like it, then what shares its tags and colours */
+      const score = (x) => x.tags.filter((t) => c.tags.includes(t)).length * 3 + names(x).filter((n) => names(c).includes(n) && !['white', 'grey', 'black'].includes(n)).length + (x.site && x.site === c.site ? 1 : 0);
+      const near = (first = []) => [...new Set([...first.map(get).filter(Boolean), ...C.filter((x) => x !== c && score(x) > 1).sort((a, b) => score(b) - score(a))])].slice(0, 6).map((x) => `<button data-id="${x.id}" aria-label="${esc(nameOf(x))}">${x.small || x.cols ? `<span class="th">${thumb(x)}</span>` : `<span class="tx" style="${x.k === 'quote' ? `${bg(x)};color:#1c1613` : ''}"><i dir="auto">${esc(nameOf(x))}</i></span>`}</button>`).join('');
+      const with_ = near();
       const where = [room_(c)?.name, ...COLS.filter((k) => inCol(c, k)).map((k) => k.t)].filter(Boolean).join(', '), cols = L.colsOf(c);
-      op.innerHTML = `<div class="big" role="dialog" aria-modal="true" aria-label="${esc(nameOf(c))}" tabindex="-1"><div class="lft ${c.k}" style="${bg(c)}">${left()}</div><div class="rgt"><div>${['quote', 'words'].includes(c.k) ? `<h2 dir="auto">${esc(c.by || KIND[c.k][0])}</h2>` : `<input id="name" dir="auto" aria-label="Its name" placeholder="Give it a name" value="${esc(c.t || '')}">`}<p class="meta">${L.ago(c)}${c.site ? `, from ${esc(c.site)}` : ''}${c.min ? `, ${esc(c.min)}` : ''}${c.price ? `, ${esc(c.price)}` : ''}</p>${where ? `<p class="meta">In ${esc(where)}</p>` : ''}</div>
+      op.innerHTML = `<div class="big" role="dialog" aria-modal="true" aria-label="${esc(nameOf(c))}" tabindex="-1"><button id="shut" aria-label="Close this card" title="Close">${ic('shut')}</button><div class="lft ${c.k}" style="${bg(c)}">${left()}</div><div class="rgt"><div>${['quote', 'words'].includes(c.k) ? `<h2 dir="auto">${esc(c.by || KIND[c.k][0])}</h2>` : `<input id="name" dir="auto" aria-label="Its name" placeholder="Give it a name" value="${esc(c.t || '')}">`}<p class="meta">${L.ago(c)}${c.site ? `, from ${esc(c.site)}` : ''}${c.min ? `, ${esc(c.min)}` : ''}${c.price ? `, ${esc(c.price)}` : ''}</p>${where ? `<p class="meta">In ${esc(where)}</p>` : ''}</div>
 <div class="tags"></div>${cols.length && c.k !== 'colour' && c.k !== 'quote' ? `<div><h4>Colours, click to copy</h4><div class="dots">${cols.map((h) => `<button data-hex="${h}" aria-label="Copy ${h}" title="${h}" style="background:${h}"></button>`).join('')}</div></div>` : ''}
-<textarea id="mine" dir="auto" aria-label="Your words" placeholder="Why did you keep this?">${esc(c.mine || '')}</textarea>${near.length ? `<div><h4>Goes well with</h4><div class="with">${near.map((x) => `<button data-id="${x.id}" aria-label="${esc(nameOf(x))}">${x.small || x.cols ? `<span class="th">${thumb(x)}</span>` : `<span class="tx" style="${x.k === 'quote' ? `${bg(x)};color:#1c1613` : ''}"><i dir="auto">${esc(nameOf(x))}</i></span>`}</button>`).join('')}</div></div>` : ''}</div></div>`;
+<textarea id="mine" dir="auto" aria-label="Your words" placeholder="Why did you keep this?">${esc(c.mine || '')}</textarea><div class="pair"${with_ ? '' : ' hidden'}><h4>Goes well with</h4><div class="with">${with_}</div></div><div class="ends">${web(c) ? `<button id="visit">${ic('web')}Open the page</button>` : ''}<button id="off">${ic('bin')}Remove</button></div></div></div>`;
+      if (c.small) ask('noteNear', c.id).then((l) => { const w = l?.length && S.open === c.id && $('.with', op); if (w) { w.innerHTML = near(l); w.parentElement.hidden = false; } });
       const big = $('.big', op), touch = () => { op.touched = true; };
-      window.Notes.tags($('.tags', op), c, D, () => { L.forget(c); touch(); });
+      op.tags = window.Notes.tags($('.tags', op), c, D, () => { L.forget(c); touch(); }, S.all && ((t) => { shut(); S.place = { t: 'all' }; S.f = [{ f: 'tag', v: t }]; q.value = ''; draw(); }));
+      $('#shut').onclick = shut; $('#off').onclick = () => { shut(); letGo(c); if (S.all) draw(); else column(true); };
+      if ($('#visit')) $('#visit').onclick = () => { D.close(); ask('noteVisit', c.id); };
       $('#mine').oninput = (e) => { c.mine = e.target.value; change(c, 'mine'); };
       if ($('#name')) $('#name').oninput = (e) => { c.t = e.target.value; change(c, 't'); touch(); };
       if ($('#body')) $('#body').oninput = (e) => { c.x = e.target.value; change(c, 'x'); touch(); };
       if (c.k === 'todo') list(c, touch);
       op.onclick = (e) => { const h = e.target.closest('[data-hex]'); if (h) { ask('copy', h.dataset.hex); return say(`${h.dataset.hex} copied`); } if (e.target === op) shut(); };
-      if (from && !calm) { const a = from.getBoundingClientRect(), b = big.getBoundingClientRect(); big.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${Math.min(1, a.height / b.height)})`, transformOrigin: '0 0', opacity: 0.4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,1.05,.3,1)' }); }
+      if (from && first) rise(from.getBoundingClientRect());
+      else if (from && !calm) { const a = from.getBoundingClientRect(), b = big.getBoundingClientRect(); big.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${Math.min(1, a.height / b.height)})`, transformOrigin: '0 0', opacity: 0.4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,1.05,.3,1)' }); }
       ($('#body') || big).focus({ preventScroll: true });
     }
     function list(c, touch) {
@@ -416,7 +463,7 @@ window.Notes = {
     }
     function shut() {
       const c = get(S.open);
-      S.open = null; op.hidden = true; op.innerHTML = '';
+      S.open = null; op.hidden = true; op.innerHTML = ''; box.classList.remove('one');
       if (op.touched && c) redo(c);
       op.touched = false;
       if (S.all) { draw(); host.focus({ preventScroll: true }); } else column(true);
@@ -426,7 +473,7 @@ window.Notes = {
     function letGo(...cs) {
       C = C.filter((c) => !cs.includes(c)); for (const c of cs) c.gone = Date.now(); GONE.unshift(...cs);
       ask('noteGo', cs.map((c) => c.id));
-      say(cs.length > 1 ? `${cs.length} cards let go. They wait 30 days` : 'Let go. It waits 30 days', 'Undo', () => takeBack(...cs));
+      say(cs.length > 1 ? `${cs.length} cards removed` : 'Removed', 'Undo', () => takeBack(...cs));
     }
     function takeBack(...cs) { GONE = GONE.filter((c) => !cs.includes(c)); for (const c of cs) { delete c.gone; C.push(c); } ask('noteBack', cs.map((c) => c.id)); if (S.all && !past) draw(); else if (!S.all) column(true); }
 
@@ -437,7 +484,7 @@ window.Notes = {
       const old = C.filter((c) => L.days(c) > 14).sort(() => Math.random() - 0.5).slice(0, 8);
       let n = 0;
       ways(false); bk.hidden = false;
-      bk.innerHTML = '<h2 aria-live="polite"></h2><div id="pile"></div><div class="duo"><button data-way="-1">Let go</button><button data-way="1">Keep</button></div>';
+      bk.innerHTML = '<h2 aria-live="polite"></h2><div id="pile"></div><div class="duo"><button data-way="-1">Remove</button><button data-way="1">Keep</button></div>';
       const pile = $('#pile');
       for (const c of [...old].reverse()) { const p = paper(c); p.tabIndex = -1; pile.append(p); }
       const title = () => { const c = old[n]; $('h2', bk).textContent = c ? `You kept this ${L.ago(c).toLowerCase()}` : 'That was all for today'; if (!c) $('.duo', bk).innerHTML = '<button data-way="0">Back to everything</button>'; };
@@ -481,7 +528,7 @@ window.Notes = {
       if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([['stack', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
       const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);
       if (!c) return;
-      D.menu([web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['stack', `Take out of ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }], !S.all && ['bin', 'Let go', () => { letGo(c); column(true); }]], x, y);
+      D.menu([web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['stack', `Take out of ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }]], x, y);
     });
 
     /* ---------- keys, and pictures that are pasted or dropped ---------- */
@@ -498,6 +545,8 @@ window.Notes = {
       if (past) { if (e.key === 'ArrowLeft') past.step(-1); if (e.key === 'ArrowRight') past.step(1); return; }
       if (typing) return;
       if (S.open) { const h = S.all ? hits() : C.filter((c) => c.site === host_()).sort(byTime), i = h.findIndex((c) => c.id === S.open), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key], c = d && i >= 0 && h[(i + d + h.length) % h.length]; if (c && c.id !== S.open) { shut(); openCard(c); } return; }
+      const on = root.activeElement?.closest('.card');
+      if (e.key === 'Delete' && on && !S.pick.size && get(on.dataset.id)) { letGo(get(on.dataset.id)); return S.all ? draw() : column(true); }
       if (S.all && e.key === 'Delete' && S.pick.size) { const a = [...S.pick].map(get).filter(Boolean); S.pick.clear(); letGo(...a); return draw(); }
       if (S.all && e.key.length === 1 && e.key !== ' ') q.focus();
     };
@@ -507,7 +556,7 @@ window.Notes = {
       const c = [];
       for (const f of l) if (/^image\//.test(f.type)) {
         const where = D.pathOf(f), src = where || await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(''); r.readAsDataURL(f); });
-        const n = src && await ask('noteFile', src, f.name); if (n) c.push(took(n));
+        const n = src && await ask('noteFile', src, f.name); if (n) { c.push(took(n)); if (S.all) ask('noteLook', n.id).then((m) => m && seen([m])); }
       }
       if (!c.length) return say('That picture could not be opened');
       if (S.all) { S.f = []; q.value = ''; draw(); c.forEach(fresh); } else D.kept(c[0]);
@@ -517,12 +566,20 @@ window.Notes = {
     host.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
     host.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) files([...e.dataTransfer.files]); });
 
+    /** The browser has looked at pictures meanwhile: their tags, and the words in them. */
+    function seen(l) {
+      let any = false;
+      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); redo(c); if (S.open === c.id) op.tags?.(); }
+      if (!any) return;
+      L.unlearn(); clearTimeout(seen.t); seen.t = setTimeout(() => { if (S.all && !box.classList.contains('lifting')) draw(); }, 60);
+    }
+
     column(true);
     return {
-      get all() { return S.all; },
+      get all() { return S.all; }, seen,
       /** The bar was drawn anew: it may have moved, or the page is another one. */
-      news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all) return seat(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else seat(); this.at = k; },
-      off() { removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); host.remove(); ask('notesShut'); },
+      news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else seat(); this.at = k; },
+      off() { removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
     };
   },
 };

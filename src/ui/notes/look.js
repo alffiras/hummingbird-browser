@@ -38,8 +38,17 @@ window.NoteLook = (D) => {
   const names = (c) => [...new Set(colsOf(c).map(hueName))];
 
   /* ---------- filters: each is { f, v }, typed or picked, and `not` for what has to stay out ---------- */
+  /* what a typed word means, asked of the main process once: the cards whose picture shows it, and the tags that are such a thing */
+  const means = new Map(), inSight = (c, v) => { const m = means.get(v); return !!m && (m.ids.has(c.id) || c.tags.some((t) => m.tags.has(t)) || (!!m.meant && sees(c).includes(m.meant))); };
+  /** Looks up the words in these filters that are new. True when there were any, so the cards have to be drawn again. */
+  async function learn(F) {
+    const l = [...new Set(F.filter((x) => x.f === 'text' && x.v.length > 2 && !means.has(x.v)).map((x) => x.v))];
+    if (!l.length) return false;
+    for (const [w, m] of Object.entries((await D.ask('noteFind', l)) || {})) means.set(w, { ids: new Map(m.ids.map((id, i) => [id, i])), tags: new Set(m.tags), meant: m.meant || '' });
+    return true;
+  }
   const texts = new WeakMap(); // everything in a card that can be found; forgotten when it changes
-  const sees = (c) => { let t = texts.get(c); if (!t) texts.set(c, t = [c.t, c.x, c.by, c.words, c.mine, c.site, ...c.tags, ...(c.items || []).map((i) => i[0]), ...(c.cols || [])].join(' ').toLowerCase()); return t; };
+  const sees = (c) => { let t = texts.get(c); if (!t) texts.set(c, t = [c.t, c.x, c.by, c.words, c.from, c.mine, c.site, ...c.tags, ...(c.items || []).map((i) => i[0]), ...(c.cols || [])].join(' ').toLowerCase()); return t; };
   const face = (h) => D.face(h);
   const FACET = {
     kind: { t: 'Kind', i: 'all', has: (c, v) => c.k === v, of: (c) => [c.k], say: (v) => KIND[v][0], ic: kindIcon },
@@ -47,7 +56,7 @@ window.NoteLook = (D) => {
     tag: { t: 'Tag', i: 'tag', has: (c, v) => c.tags.includes(v), of: (c) => c.tags, say: (v) => v, ic: () => ic('tag') },
     colour: { t: 'Colour', i: 'colour', has: (c, v) => names(c).includes(v) || c.tags.includes(v), of: (c) => names(c).filter((n) => HUE[n]), say: cap, ic: (v) => `<i class="sw" style="background:${HUE[v] || '#9a9a9a'}"></i>` },
     day: { t: 'Day', i: 'clock', has: (c, v) => (TIME[v] ? TIME[v](c) : new Date(c.at).getMonth() === MONTHS.indexOf(v)), of: (c) => Object.keys(TIME).filter((k) => TIME[k](c)), say: cap, ic: () => ic('clock') },
-    text: { t: 'Word', i: 'seek', has: (c, v) => sees(c).includes(v), of: () => [], say: (v) => `“${v}”`, ic: () => ic('seek') },
+    text: { t: 'Word', i: 'seek', has: (c, v) => sees(c).includes(v) || inSight(c, v), of: () => [], say: (v) => `“${v}”`, ic: () => ic('seek') },
   };
   /* filters of one kind widen each other (red or blue), different kinds narrow (red, and stairs) */
   function match(c, F, skip) {
@@ -93,11 +102,12 @@ window.NoteLook = (D) => {
   const bg = (c) => (c.k === 'quote' ? `background:${c.c?.[0] || PALE[0]}` : '');
   /* what came from a page goes back to it; what was written opens to write on */
   const web = (c) => !!c.url && !['note', 'todo', 'quote', 'colour'].includes(c.k);
+  const OFF = `<span class="off_" role="button" title="Remove" aria-label="Remove this card">${ic('shut')}</span>`;
   function paper(c) {
     const e = document.createElement('button');
     e.className = `card ${c.k}`; e.style.cssText = bg(c); e.dataset.id = c.id;
     e.setAttribute('aria-label', `${KIND[c.k][0]}: ${nameOf(c)}`);
-    e.innerHTML = FACE[c.k](c) + (web(c) ? `<span class="goto">${ic('web')}Open the page</span>` : '');
+    e.innerHTML = FACE[c.k](c) + OFF + (web(c) ? `<span class="goto">${ic('web')}Open the page</span>` : '');
     return e;
   }
   const thumb = (c) => (c.small ? `<img src="${D.dir}${esc(c.small)}" alt="" draggable="false">` : c.k === 'colour' ? `<span class="full" style="background:linear-gradient(90deg,${c.cols.map((h, i, a) => `${h} ${i / a.length * 100}% ${(i + 1) / a.length * 100}%`).join(',')})"></span>` : c.k === 'quote' ? `<span class="full" style="color:#1c1613;${bg(c)}">${ic('quote')}</span>` : kindIcon(c.k));
@@ -119,5 +129,5 @@ window.NoteLook = (D) => {
     return { k: 'note', x: s, say: '' };
   }
 
-  return { KIND, HUE, TIME, FACET, cap, days, ago, ink, names, colsOf, sees, forget: (c) => texts.delete(c), match, parse, same, art, items, nameOf, bg, web, paper, thumb, guess };
+  return { KIND, HUE, TIME, FACET, cap, days, ago, ink, names, colsOf, sees, forget: (c) => texts.delete(c), learn, means, inSight, unlearn: () => means.clear(), match, parse, same, art, items, nameOf, bg, web, paper, thumb, guess };
 };

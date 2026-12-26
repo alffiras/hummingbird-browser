@@ -243,7 +243,7 @@ window.Settings = (() => {
     }
     lineName({ kind, pages, host }) {
       const [p] = pages.map((id) => this.mem.pages.find((x) => x.id === id)).filter(Boolean), name = p ? this.D.name(p) : 'A page';
-      return { core: 'The browser’s core', graphics: 'Graphics', bar: 'The bar', net: 'Internet connection', sound: 'Sound', camera: 'Camera', helper: 'A helper', spare: 'A page coming or going', counter: 'Windows PowerShell, counts this',
+      return { core: 'The browser’s core', graphics: 'Graphics', bar: 'The bar', net: 'Internet connection', sound: 'Sound', camera: 'Camera', helper: 'A helper', eye: 'Looking at a picture for Notes', spare: 'A page coming or going', counter: 'Windows PowerShell, counts this',
         page: pages.length > 1 ? `${name} and ${pages.length - 1} more` : name, inside: `${host || 'A part'} inside ${name}`, worker: `${host}, in the background` }[kind];
     }
     /** The line under the circles. It stays one line: a long page name is cut short, what is said about it is not. */

@@ -110,11 +110,38 @@ const watch = {};
 
   // files
   await bar.click(icon); await at('#col textarea').waitFor();
-  const n0 = (await cards()).length, webp = await bar.evaluate(() => { const k = document.createElement('canvas'); k.width = 300; k.height = 100; const g = k.getContext('2d'); g.fillStyle = '#1f6fb5'; g.fillRect(0, 0, 300, 100); return k.toDataURL('image/webp'); });
+  let n0 = (await cards()).length; const webp = await bar.evaluate(() => { const k = document.createElement('canvas'); k.width = 300; k.height = 100; const g = k.getContext('2d'); g.fillStyle = '#1f6fb5'; g.fillRect(0, 0, 300, 100); return k.toDataURL('image/webp'); });
   await main(({ notes }, s) => notes.does.noteFile(s, 'Blue.webp'), webp); c = await newest(); ok('a picture of another kind is kept too', (await cards()).length === n0 + 1 && c.t === 'Blue' && /\.webp$/.test(c.file) && c.w === 300 && fs.existsSync(file(c.small)), c);
   ok('something that is no picture is not', await main(({ notes }) => notes.does.noteFile('data:text/plain;base64,aGVsbG8=', 'x.txt')) === null);
   await main(({ notes }, i) => notes.does.noteGo([i]), c.id); await main(({ notes }) => notes.does.noteEmpty()); await wait(200); ok('emptied, its files are gone', !fs.existsSync(file(c.file)) && !fs.existsSync(file(c.small)) && (await cards()).length === n0);
   await bar.keyboard.press('Escape'); await until(async () => !(await bar.$('#notes')));
+
+  // what is on a picture
+  const BIRD = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, '../src/ui/birds/blue.png')).toString('base64')}`;
+  const url2 = `http://uni.localhost:${port}/shop`; await main(({ B }, u) => { B.open(u); }, url2); const page2 = await until(() => app.windows().find((w) => w.url() === url2)); await page2.waitForLoadState(); await until(() => main(({ B }) => !B.live.get(B.page().id).loading));
+  await page2.evaluate((src) => { document.title = 'A small thing'; document.body.innerHTML = `<div style="position:relative;width:300px;height:300px;margin:60px"><img width=300 height=300 src="${src}"><div style="position:absolute;inset:0"></div></div><a id=far href="/two" style="font-size:30px">The second page</a>`; }, BIRD); await wait(300);
+  const rows = async () => { await bar.waitForSelector('#ctx.on'); await wait(150); return (await bar.locator('#ctx .mi').allInnerTexts()).map((x) => x.trim()); };
+  await page2.mouse.click(200, 200, { button: 'right' }); let l = await rows(); ok('right-click on a picture adds it, also when something lies over it', l[0] === 'Add picture to Notes' && l.includes('Add page to Notes'), l);
+  await bar.locator('#ctx .mi', { hasText: 'Add picture to Notes' }).click(); await bar.locator('#saved .x').first().waitFor({ timeout: 15000 }); c = await newest(); await shot('tags');
+  ok('its tags come by themselves, each with a cross', c.k === 'picture' && c.tags.length > 0 && c.v && (await bar.locator('#saved .x').count()) === c.tags.length, c.tags);
+  const gone = c.tags[0]; await bar.locator('#saved .x').first().click(); ok('a cross takes a tag off', await until(async () => !(await newest()).tags.includes(gone)));
+  await main(({ notes }, i) => { delete notes.get(i).v; return notes.look(i); }, c.id); ok('and it does not come back when the picture is looked at again', !(await newest()).tags.includes(gone) && (await newest()).no.includes(gone), await newest().then((x) => x.tags));
+  await page2.click('#far', { button: 'right' }); l = await rows(); ok('right-click on a link adds it', l.includes('Add to Notes'), l); await bar.locator('#ctx .mi', { hasText: 'Add to Notes' }).click();
+  ok('its card gets the name of the page behind it', await until(async () => { const n = await newest(); return n.k === 'page' && n.url.endsWith('/two') && !n.bare && /\/two/.test(n.t); }), await newest());
+  const words = await main(({ notes }) => { const cards = notes.data.cards.filter((o) => o.v), i = notes.sight.words.row.get('sofa'), n = notes.find(['couch', 'potrait', 'zzzz']); return { n, i, cards: cards.length, room: (n.couch.tags || []).includes('sofa') }; });
+  ok('a word is understood by its other names, and with a letter wrong', words.room && words.n.potrait.meant === 'portrait' && !words.n.zzzz.ids.length && !words.n.zzzz.meant, words.n);
+  ok('the eye closes when there is nothing more to see', await until(() => main(({ notes }) => !notes.sight.eye), 20000));
+
+  // everything in a window of its own
+  await bar.click(icon); await at('#col .more').click(); await at('#win').waitFor(); await wait(900); let w0 = await at('#win').boundingBox(); const b0 = await bar.locator('#bar').boundingBox();
+  ok('Everything is a window beside the bar, not the whole screen', w0.width < 1440 * 0.8 && w0.x >= b0.x + b0.width, [w0, b0]);
+  const g = await at('#grip').boundingBox(); await bar.mouse.move(g.x + 12, g.y + 12); await bar.mouse.down(); await bar.mouse.move(g.x - 128, g.y - 60, { steps: 5 }); await bar.mouse.up(); await wait(300);
+  await at('#end').click(); await until(async () => !(await bar.$('#notes'))); await bar.click(icon); await at('#col .more').click(); await at('#win').waitFor(); await wait(900); const w1 = await at('#win').boundingBox(); ok('its size can be changed, and is remembered', Math.abs(w0.width - w1.width - 140) < 8, [w0.width, w1.width]);
+  const n1 = (await shown()).length, one = `#grid [data-id=${c.id}]`; await at(one).scrollIntoViewIfNeeded(); await at(one).hover(); await at(`${one} .off_`).click(); ok('the cross on a card removes it', await until(async () => (await shown()).length === n1 - 1) && (await cards()).find((x) => x.id === c.id).gone > 0);
+  await at('#say button').click(); ok('and Undo brings it back', await until(async () => (await shown()).length === n1));
+  await at(one).focus(); await bar.keyboard.press('Delete'); ok('the Delete key removes one too', await until(async () => (await shown()).length === n1 - 1)); await at('#say button').click(); await wait(300);
+  await at('#often button').first().click(); await wait(300); ok('a tag in the row filters', (await shown()).length < n1 && (await all('#find .f')) === 1, await shown()); await at('#find .f').click(); await wait(300);
+  await at('#end').click(); await until(async () => !(await bar.$('#notes'))); n0 = (await cards()).length;
   // the private room
   await main(({ B, notes }) => { B.S.rooms.push({ id: 'pr', name: 'Private', icon: 'lock', color: '#8e6bf2', sites: [], pages: [], panes: [], focus: 0, closed: [], secret: true }); B.S.cur = 'pr'; notes.put({ k: 'note', x: 'kept on purpose' }); B.S.cur = B.S.rooms[0].id; B.S.rooms.pop(); }); ok('a card from the private room doesn’t name it', (await newest()).r === undefined || (await newest()).r === '');
   await main(({ notes }) => notes.leave()); ok('the cards leave memory', await main(({ notes }) => notes.store === null));

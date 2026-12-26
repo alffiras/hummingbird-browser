@@ -3,7 +3,7 @@
    run from one file, and the engine starts no other for its pages and helpers. The Memory page lists them by what they do. */
 const { hostOf, isWeb } = require('./address');
 
-const SERVICES = { 'network.mojom.NetworkService': 'net', 'audio.mojom.AudioService': 'sound', 'video_capture.mojom.VideoCaptureService': 'camera' };
+const SERVICES = { 'network.mojom.NetworkService': 'net', 'audio.mojom.AudioService': 'sound', 'video_capture.mojom.VideoCaptureService': 'camera', 'node.mojom.NodeService': 'eye' };
 
 /** One entry for each process: { pid, kind, pages, host }. `all` is app.getAppMetrics(). `pages` is a list of [page id, its
     webContents], `own` the webContents of the browser's own windows, `workers` the addresses of the background workers. */

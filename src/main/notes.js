@@ -2,15 +2,17 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, nativeImage } = require('electron');
+const { app, nativeImage, session } = require('electron');
 const { Store } = require('./store');
 const { isWeb, hostOf, siteName, shortName, tidy } = require('./address');
 const { ARTICLE, colours } = require('./tools');
-const { about, chosen, spot, fetched } = require('./about');
+const { about, beneath, told, chosen, spot, fetched } = require('./about');
+const { Sight } = require('./sight');
 
 const WORLD = 1207; // apart from the page's own scripts, like the reading view
 const WAIT = 30 * 864e5; // what was let go waits this long
 const KINDS = ['shot', 'note', 'picture', 'quote', 'words', 'todo', 'colour', 'page', 'video', 'book', 'recipe', 'thing'];
+const MOST = 8; // tags a card gets by itself
 const TYPES = { png: /^\x89PNG/, jpg: /^\xff\xd8\xff/, gif: /^GIF8/, webp: /^RIFF....WEBP/s, avif: /^....ftypavi[fs]/s, bmp: /^BM/, svg: /^\s*(<\?xml[^>]*>|<!--.*?-->|<!doctype[^>]*>|\s)*<svg[\s>]/is };
 
 /** Notes: everything the person keeps, each on a card of its own. All of it stays on this PC.
@@ -18,10 +20,12 @@ const TYPES = { png: /^\x89PNG/, jpg: /^\xff\xd8\xff/, gif: /^GIF8/, webp: /^RIF
     leaves memory a while after. Next to it are the pictures: <id>.<type> as it came and <id>-s.jpg, a small one for the card.
     A card has: id, k (its kind), at (when it was kept), r (its room), t (name), x (text), by, tags, c (its colours), pin, gone (when it was let go), mine (what the
     person says about it); a picture has file, w and h; what came from a page has url and site, and to find the very place again
-    y, box, hold (a few words in it, and how far they are from its corner) or src; words are those inside a shot. */
+    y, box, hold (a few words in it, and how far they are from its corner) or src; words are those inside a shot or a picture, from is the
+    name of the page a picture was on. v is what is on its picture, in numbers (sight.js); no has the tags the person took off. */
 class Notes {
-  constructor(B, { clips, draw }) {
-    Object.assign(this, { B, clips, draw });
+  constructor(B, { clips, draw, send = () => {} }) {
+    Object.assign(this, { B, clips, draw, send });
+    this.sight = new Sight(); this.looks = new Map();
     this.dir = path.join(app.getPath('userData'), 'notes');
     this.store = null; this.inUse = false; this.last = 0;
     B.S.noted ||= {};
@@ -40,7 +44,7 @@ class Notes {
     if (!this.inUse) this.rest = setTimeout(() => this.leave(), 60000);
     return this.store.data;
   }
-  leave() { if (this.inUse || !this.store) return; clearTimeout(this.rest); this.store.flush(); this.store = null; }
+  leave() { if (this.inUse || this.looks.size || !this.store) return; clearTimeout(this.rest); this.store.flush(); this.store = null; }
   flush() { if (this.store) this.store.flush(); }
   save() {
     const n = {};
@@ -71,22 +75,87 @@ class Notes {
     if (at <= this.last) at = this.last + 1; // two in the same moment
     this.last = at;
     const c = { id: `n${at.toString(36)}`, at, r: this.room(), tags: [], ...clean(o) };
-    c.tags = [...new Set([...c.tags, ...this.tagsFor(c)])].slice(0, 6);
+    this.tag(c, this.tagsFor(c));
     cards.push(c);
     this.save();
     return c;
   }
 
-  /** Tags come from the words the person already uses, so nothing has to leave the PC. */
+  /* ---------- tags by themselves ---------- */
+  /** More tags for a card, but none that was taken off it, and not "man" beside "old man". */
+  tag(c, l) {
+    for (const t of l) if (c.tags.length < MOST && !c.tags.includes(t) && !c.no?.includes(t) && !c.tags.some((o) => ` ${o} `.includes(` ${t} `))) c.tags = [...c.tags.filter((o) => !` ${t} `.includes(` ${o} `) || c.mark?.includes(o)), t];
+  }
+  /** From its words: first the tags the person uses already, then those that everyone would give. */
   tagsFor(c) {
-    const text = ` ${[c.t, c.x, c.by, c.words, ...(c.items || []).map((i) => i[0])].join(' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, own = new Set(this.data.cards.flatMap((o) => (o.gone ? [] : o.tags)));
-    return [...own].filter((t) => text.includes(` ${t} `) || text.includes(` ${t}s `)).slice(0, 4);
+    const words = [c.t, c.from, c.by, c.x, ...(c.items || []).map((i) => i[0])].join(' '), text_ = ` ${`${words} ${c.words || ''}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, own = new Set(this.data.cards.flatMap((o) => (o.gone ? [] : o.mark || [])));
+    const mine = [...own].filter((t) => text_.includes(` ${t} `) || text_.includes(` ${t}s `)).slice(0, 4);
+    if (c.k === 'colour' || (c.small && !c.v && ['shot', 'picture'].includes(c.k))) return mine; // the picture is looked at first
+    try { return [...mine, ...this.sight.named([c.t, c.from].join(' '), c.v), ...(['shot', 'picture'].includes(c.k) ? [] : often(c.x, this.sight.named(c.x)))]; } catch { return mine; }
+  }
+
+  /** Looks at the picture of a card: what is on it, and the words in it. Null when there is nothing (more) to see. */
+  look(id) {
+    const c = this.get(id);
+    if (!c) return null;
+    if (!this.looks.has(id)) this.looks.set(id, this.seen(c).catch(() => {}).then(() => { this.looks.delete(id); return this.get(id) ? face(c) : null; }));
+    return this.looks.get(id);
+  }
+  async seen(c, read = true) {
+    if (c.bare) await this.fill(c);
+    const file = c.small, img = file && !c.v && nativeImage.createFromPath(this.file(file));
+    if (!img || img.isEmpty()) return;
+    let v = '', l = [];
+    try { v = await this.sight.see(img); l = this.sight.tags(v); } catch { return; }
+    if (c.small !== file) return; // drawn on again meanwhile
+    c.v = v;
+    const named = this.tagsFor(c);
+    this.tag(c, l.slice(0, 5)); this.tag(c, named); this.tag(c, l);
+    this.save();
+    if (read && c.k === 'picture') this.sight.read([this.whole(c)]).then(([t]) => { if (t.length > 2) { c.words = t; this.save(); this.send('note-seen', [face(c)]); } }).catch(() => {});
+  }
+  /** The picture itself where it can be opened, else its small one. */
+  whole(c) { const img = nativeImage.createFromPath(this.file(c.file)); return img.isEmpty() ? nativeImage.createFromPath(this.file(c.small)) : img; }
+
+  /** Cards from before the browser could see get their tags too, a few at a time while Notes is open. */
+  async lookBack() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      for (;;) {
+        const l = this.data.cards.filter((c) => c.small && !c.v && !c.gone && !c.blind && !this.looks.has(c.id)).slice(-12);
+        if (!l.length || !this.inUse) break;
+        for (const c of l) { await this.seen(c, false).catch(() => {}); if (!c.v) c.blind = 1; }
+        this.send('note-seen', l.map(face));
+        const p = l.filter((c) => c.k === 'picture' && !c.words), t = await this.sight.read(p.map((c) => this.whole(c)));
+        p.forEach((c, i) => { if (t[i].length > 2) c.words = t[i]; });
+        if (t.some(Boolean)) { this.save(); this.send('note-seen', p.map(face)); }
+      }
+    } finally { this.busy = false; if (!this.inUse) this.leave(); }
+  }
+
+  /** What each typed word means: the cards whose picture shows it, and the tags that are such a thing. */
+  find(words) {
+    const pictures = this.data.cards.filter((c) => c.v && !c.gone), out = {};
+    for (const w of (Array.isArray(words) ? words : []).slice(0, 12).map((x) => text(x, 40).toLowerCase())) {
+      try {
+        let f = this.sight.find(w, pictures.filter((c) => !c.no?.includes(w)));
+        const own = new Set(this.data.cards.flatMap((c) => `${c.t || ''} ${c.from || ''} ${c.tags.join(' ')}`.toLowerCase().split(/[^\p{L}\p{N}]+/u))), meant = f.ids.length || f.tags.length || [...own].some((o) => o.startsWith(w)) ? '' : this.sight.meant(w, own);
+        if (meant) { f = this.sight.find(meant, pictures); f.meant = meant; }
+        out[w] = f;
+      } catch { out[w] = { ids: [], tags: [] }; }
+    }
+    return out;
   }
 
   edit(id, o) {
     const c = this.get(id);
     if (!c) return;
     const n = clean({ ...c, ...o, k: c.k, file: c.file });
+    if (o.tags) { // what was taken off stays off, what was written is the person's own
+      const off = c.tags.filter((t) => !n.tags.includes(t)), on = n.tags.filter((t) => !c.tags.includes(t));
+      c.no = [...new Set([...(c.no || []), ...off])].filter((t) => !n.tags.includes(t)); c.mark = [...new Set([...(c.mark || []), ...on])].filter((t) => n.tags.includes(t));
+    }
     for (const k of Object.keys(o)) if (k in n) c[k] = n[k]; else delete c[k];
     this.save();
   }
@@ -135,7 +204,7 @@ class Notes {
     const was = this.data.cards.find((o) => o.clip === id);
     if (was) { // drawn on again after it was saved
       for (const f of [was.file, was.small]) fs.rm(this.file(f), { force: true }, () => {});
-      Object.assign(was, pic, { words: c.words || '', hold: holdOf(more), at: Date.now() }); delete was.gone;
+      Object.assign(was, pic, { words: c.words || '', hold: holdOf(more), at: Date.now() }); delete was.gone; delete was.v;
       this.save();
       return { ...was, again: true };
     }
@@ -166,7 +235,13 @@ class Notes {
     } catch { return null; }
   }
 
-  /** A picture dragged out of page `id`. */
+  /** The picture at a point of page `id`, when something lies over it. A page that is too busy to say has none. */
+  async beneath(id, x, y) {
+    const run = this.B.live.get(id), z = run?.wc.getZoomFactor() || 1;
+    return (run && !run.err && await Promise.race([this.run(run.wc, `(${beneath})(${x / z},${y / z})`), new Promise((r) => setTimeout(r, 150))])) || '';
+  }
+
+  /** A picture of page `id`, dragged out of it or picked with a right-click. */
   async fromPicture(id, src) {
     const at = this.B.find(id), run = this.B.live.get(id);
     if (!at || !run) return null;
@@ -174,7 +249,7 @@ class Notes {
     let pic = bytes && await this.picture(bytes);
     if (!pic && place?.see) { const z = run.wc.getZoomFactor(), [x, y, width, height] = place.see.map((v) => Math.round(v * z)), img = await run.wc.capturePage({ x, y, width, height }).catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it can be seen
     const web = isWeb(src) ? src : '';
-    return pic ? this.put({ k: 'picture', ...pic, t: place?.alt || shortName(title, url), url, src: web, y: place?.y, box: place?.box }, web && ((c) => c.src === web)) : null;
+    return pic ? this.put({ k: 'picture', ...pic, t: place?.alt || shortName(title, url), from: shortName(title, url), url, src: web, y: place?.y, box: place?.box }, web && ((c) => c.src === web)) : null;
   }
 
   /** The words that are selected in the page on screen. */
@@ -191,6 +266,24 @@ class Notes {
     if (!at) return null;
     const { url, title } = at.p, secret = at.r.secret, a = (run && !run.err && await this.run(run.wc, `${ARTICLE};(${about})(${!secret})`)) || {}, bytes = a.image && await this.bytes(run, a.image, url), pic = (bytes && await this.picture(bytes)) || {};
     return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title || title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: a.tags }, (c) => tidy(c.url) === tidy(url));
+  }
+
+  /** A page that isn't open, from a link to it. Its card is there at once; its name and picture come a moment later. */
+  fromLink(url, name) {
+    if (!isWeb(url)) return null;
+    const open = this.B.room().pages.find((p) => tidy(p.url) === tidy(url) && this.B.live.has(p.id));
+    return open ? this.fromPage(open.id) : this.put({ k: 'page', url, t: text(name, 200).trim() || siteName(url), bare: 1 }, (c) => tidy(c.url) === tidy(url));
+  }
+  async fill(c) {
+    delete c.bare;
+    try {
+      const from = c.r ? session.defaultSession : session.fromPartition('private'), r = await from.fetch(c.url, { signal: AbortSignal.timeout(9000) });
+      if (!r.ok || !/html/.test(r.headers.get('content-type') || '')) return;
+      const a = told((await r.text()).slice(0, 6e5), r.url || c.url), i = a.image && await from.fetch(a.image, { headers: { Referer: new URL(c.url).origin + '/' }, signal: AbortSignal.timeout(9000) }), pic = i?.ok && await this.picture(Buffer.from(await i.arrayBuffer()));
+      Object.assign(c, pic || {}, a.title ? { t: shortName(a.title, c.url).slice(0, 200) } : {}, a.text ? { x: a.text } : {});
+      this.tag(c, a.tags.map((t) => t.toLowerCase())); this.tag(c, this.tagsFor(c));
+    } catch {} // it stays a name and an address
+    this.save();
   }
 
   /** The colours of the page on screen. */
@@ -213,32 +306,42 @@ class Notes {
   get does() {
     const list = (ids) => (Array.isArray(ids) ? ids : []).map((id) => this.get(id)).filter(Boolean);
     return {
-      notes: () => { this.inUse = true; const { cards, cols, draft } = this.data; const faces = {}; for (const c of cards) if (c.site) faces[c.site] ??= this.B.S.hosts[c.site] || ''; return { cards, cols, draft, faces, dir: `${pathToFileURL(this.dir).href}/` }; },
+      notes: () => { this.inUse = true; const { cards, cols, draft } = this.data; const faces = {}; for (const c of cards) if (c.site) faces[c.site] ??= this.B.S.hosts[c.site] || ''; setTimeout(() => this.lookBack(), 1200); return { cards: cards.map(face), cols, draft, faces, size: this.data.size, dir: `${pathToFileURL(this.dir).href}/` }; },
       noteDir: () => { fs.mkdirSync(this.dir, { recursive: true }); return `${pathToFileURL(this.dir).href}/`; },
       notesShut: () => { this.inUse = false; this.leave(); this.B.naps.clear(); },
+      noteSize: (s) => { this.data.size = [0, 1].map((i) => Math.round(+s?.[i]) || 0); this.store.save(); },
+      noteLook: (id) => this.look(String(id)), noteFind: (l) => this.find(l), noteNear: (id) => { const c = this.get(id); return c?.v ? this.sight.near(c.v, this.data.cards.filter((o) => o.v && !o.gone && o !== c)) : []; },
       noteDraft: (t) => { this.data.draft = text(t, 50000); this.store.save(); },
       noteKeep: (o) => this.put({ ...o, file: undefined, small: undefined }), noteEdit: (id, o) => this.edit(id, o), noteCols: (l) => this.cols(l),
       noteGo: (ids) => { for (const c of list(ids)) c.gone = Date.now(); this.save(); }, noteBack: (ids) => { for (const c of list(ids)) delete c.gone; this.save(); },
       noteEmpty: () => { void this.data; this.empty((c) => c.gone); },
-      noteClip: (id) => this.fromClip(String(id)), noteFile: (from, name) => this.fromFile(String(from), name), notePicture: (id, src) => this.fromPicture(id, String(src)), noteWords: (t) => this.fromWords(t), notePage: (id) => this.fromPage(id), noteColours: (l) => this.fromColours(l),
+      noteClip: (id) => this.fromClip(String(id)), noteFile: (from, name) => this.fromFile(String(from), name), notePicture: (id, src) => this.fromPicture(id, String(src)), noteLink: (url, name) => this.fromLink(String(url), name), noteWords: (t) => this.fromWords(t), notePage: (id) => this.fromPage(id), noteColours: (l) => this.fromColours(l),
       noteVisit: (id) => this.visit(id),
       noteCopy: (id) => { const c = this.get(id); return c?.file ? this.clips.paste.put(`note-${c.id}`, this.file(c.file)) : false; },
     };
   }
 }
 
+/** A card as the bar gets it: without the numbers. */
+const face = ({ v, no, mark, ...c }) => c;
+/** Of the tags named in a long text, those it comes back to. */
+function often(x, l) {
+  if (!l.length || !x) return [];
+  const s = ` ${x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, least = x.length > 1500 ? 3 : 1;
+  return l.map((t) => [t, s.split(` ${t}`).length - 1]).filter(([, n]) => n >= least).sort((a, b) => b[1] - a[1]).slice(0, 5).map((o) => o[0]);
+}
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const hex = (v) => (/^#[\da-f]{6}$/i.test(v) ? v.toLowerCase() : '');
 /** Only what a card may have, and no more of it than fits. */
 function clean(o) {
   const out = { k: KINDS.includes(o.k) ? o.k : 'note' }, url = isWeb(o.url) ? String(o.url).slice(0, 4000) : '';
-  for (const [k, n] of [['t', 200], ['x', 50000], ['by', 200], ['mine', 5000], ['words', 20000], ['min', 24], ['price', 24], ['file', 60], ['small', 60], ['src', 4000], ['clip', 20], ['r', 40]]) if (typeof o[k] === 'string' && (o[k] || k === 'r')) out[k] = o[k].replace(/\0/g, '').slice(0, n);
+  for (const [k, n] of [['t', 200], ['x', 50000], ['by', 200], ['mine', 5000], ['words', 20000], ['min', 24], ['price', 24], ['file', 60], ['small', 60], ['src', 4000], ['from', 200], ['clip', 20], ['r', 40]]) if (typeof o[k] === 'string' && (o[k] || k === 'r')) out[k] = o[k].replace(/\0/g, '').slice(0, n);
   for (const k of ['t', 'by', 'min', 'price']) if (out[k]) out[k] = out[k].replace(/\s+/g, ' ').trim();
   for (const k of ['c', 'cols']) if (Array.isArray(o[k])) out[k] = o[k].map(hex).filter(Boolean).slice(0, 12);
   for (const k of ['w', 'h', 'y']) if (Number.isFinite(o[k])) out[k] = Math.round(o[k]);
   if (Array.isArray(o.tags)) out.tags = [...new Set(o.tags.map((t) => text(t, 28).replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean))].slice(0, 20);
   if (Array.isArray(o.items)) out.items = o.items.slice(0, 500).map((i) => [text(i?.[0], 500), i?.[1] ? 1 : 0]).filter((i) => i[0]);
-  if (o.pin) out.pin = 1;
+  for (const k of ['pin', 'bare']) if (o[k]) out[k] = 1;
   if (url) { out.url = url; out.site = hostOf(url); }
   if (o.box && ['x', 'y', 'w', 'h', 'W'].every((k) => Number.isFinite(o.box[k]))) out.box = Object.fromEntries(['x', 'y', 'w', 'h', 'W'].map((k) => [k, Math.round(o.box[k])]));
   if (text(o.hold?.t, 400)) out.hold = { t: text(o.hold.t, 400), dx: +o.hold.dx || 0, dy: +o.hold.dy || 0 };

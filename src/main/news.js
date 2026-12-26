@@ -20,6 +20,7 @@ const MORE = [
   { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },
   { in: '1.11.0-test.5', icon: 'save', text: 'Right-click a page at the top to save it to any of your rooms' },
   { in: '1.11.0-test.5', icon: 'read', text: 'Settings, Memory names every part of the browser that Task Manager lists' },
+  { in: '1.11.0-test.5', icon: 'note', text: 'Right-click a picture, a link or a site to add it to Notes' },
   { in: '1.11.0-test.3', icon: 'neww', text: 'Right-click a page to open it in a window of its own, or to duplicate it' },
   { in: '1.11.0-test.3', icon: 'sound', text: 'A small speaker shows which page you are hearing' },
   { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },

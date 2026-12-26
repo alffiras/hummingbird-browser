@@ -35,6 +35,27 @@ function about(withText) {
   return { kind, image, title: meta('og:title') || document.title, text, by: name(main?.author) || (kind === 'video' ? meta('author') : ''), price: String(price), min: min && min < 1440 ? (kind === 'page' ? `${min} min read` : `${min} min`) : '', tags };
 }
 
+/** The same in short for a page that isn't open, from its text. */
+function told(html, url) {
+  const plain = (t) => t.replace(/&#(x?)([\da-f]+);/gi, (_, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ''; } }).replace(/&(amp|quot|apos|lt|gt|nbsp);/g, (_, n) => ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' })[n]).replace(/\s+/g, ' ').trim(), meta = {};
+  for (const [tag] of html.matchAll(/<meta\s[^>]*>/gi)) {
+    const a = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map((m) => [m[1].toLowerCase(), m[2] ?? m[3] ?? m[4]])), k = (a.property || a.name || '').toLowerCase();
+    if (k && a.content) meta[k] ??= plain(a.content);
+  }
+  let image = meta['og:image:secure_url'] || meta['og:image'] || meta['twitter:image'] || '';
+  try { image = image && new URL(image, url).href; } catch { image = ''; }
+  return { title: meta['og:title'] || plain(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), image: /^https?:/.test(image) ? image : '', tags: (meta['article:tag'] || meta.keywords || '').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 3) };
+}
+
+/** The picture under a point, also when the page has laid something over it. */
+function beneath(x, y) {
+  for (const e of document.elementsFromPoint(x, y)) {
+    const r = e.getBoundingClientRect(), own = e.localName === 'img' ? e.currentSrc || e.src : e.localName === 'picture' ? e.querySelector('img')?.currentSrc : /^url\("?(.*?)"?\)$/.exec(getComputedStyle(e).backgroundImage)?.[1];
+    if (own && r.width > 60 && r.height > 60 && (e.localName !== 'body' && e.localName !== 'html')) return new URL(own, document.baseURI).href;
+  }
+  return '';
+}
+
 /** Where the selected words are, or the picture with this address: in the page (`box`), and as seen now (`see`). */
 function chosen(src) {
   const i = src && [...document.images].filter((e) => e.currentSrc === src || e.src === src).map((e) => [e, e.getBoundingClientRect()]).find(([, r]) => r.width > 4 && r.bottom > 0 && r.top < innerHeight), g = getSelection(), r = src ? i?.[1] : g?.rangeCount ? g.getRangeAt(0).getBoundingClientRect() : null;
@@ -99,4 +120,4 @@ function spot({ y = 0, box, hold, src }) {
   go();
 }
 
-module.exports = { about, chosen, fetched, spot };
+module.exports = { about, beneath, chosen, told, fetched, spot };

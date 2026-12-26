@@ -135,7 +135,7 @@ function start() {
 
   const news = new News(B, S.version, { send, toast }), update = new Update(B, { toast, news });
   const icons = new Icons(B, send);
-  const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
+  const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
   B.naps.bar = over.webContents;
   setRules(B, { ask, toast, bar: over.webContents });
@@ -178,13 +178,14 @@ function start() {
     const f = from(e);
     if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size) })), B.secret(f.id) ? hidden : undefined);
   });
-  B.on('menu', (id, d) => {
-    const o = placeOf(id);
-    if (!o) return;
+  B.on('menu', async (id, d) => {
+    if (!placeOf(id)) return;
     B.focusPane(id);
     over.focus();
+    const seen = d.mediaType === 'image' && d.hasImageContents ? d.srcURL : d.isEditable || d.selectionText.trim() ? '' : await notes.beneath(id, d.x, d.y), o = placeOf(id);
+    if (!o) return;
     send('menu', {
-      x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: d.mediaType === 'image' && d.hasImageContents ? d.srcURL : '',
+      x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: seen, covered: !!seen && !d.hasImageContents,
       field: d.isEditable, can: d.editFlags, wrong: d.misspelledWord, fix: d.dictionarySuggestions.slice(0, 4),
       at: { x: d.x, y: d.y }, guarded: shield.guards(B.find(id)?.p.url),
     });
