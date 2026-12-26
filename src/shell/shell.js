@@ -153,7 +153,7 @@ strip.addEventListener('contextmenu', (e) => { const el = e.target.closest('.tab
 
 window.shell.onPaint((s) => {
   const root = document.documentElement, end = s.panes.at(-1);
-  root.className = `${s.night ? 'night' : ''} ${s.full ? 'full' : ''} ${s.two ? 'two' : ''}`;
+  root.className = `${s.night ? 'night' : ''} ${s.full ? 'full' : ''} ${s.two ? 'two' : ''} ${s.system ? 'sys' : ''}`;
   root.style.setProperty('--round', `${s.round}px`);
   root.style.setProperty('--strip', `${s.strip}px`);
   if (end) { root.style.setProperty('--back', s.two ? (s.night ? '#2b2b2b' : '#d9d9d9') : end.tone); own.style.color = end.ink; }

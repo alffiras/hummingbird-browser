@@ -8,8 +8,6 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await main(({ B }, y) => { B.open(y); }, u('uni')); await until(() => main(({ B }) => B.page()?.title === 'University')); await wait(1200); shot('/tmp/d2.png');
   const uni = app.windows().find((w) => w.url() === u('uni')), pos = await main(({ B }) => B.window.win.getContentBounds());
   await uni.evaluate(() => { window.hits = 0; addEventListener('mousedown', () => { window.hits++; }); });
-  const dot = (a, b) => execFileSync('ffmpeg', ['-loglevel', 'error', '-i', '/tmp/d2.png', '-vf', `crop=1:1:${a}:${b}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).toString('hex'), { x: l, y: t, width: w_, height: h_ } = pos, corners = [[l + 1, t + 1], [l + w_ - 2, t + 1], [l + 1, t + h_ - 2], [l + w_ - 2, t + h_ - 2]].map((c) => dot(...c));
-  ok('the desktop shows in the corners of the window', corners.every((c) => c === dot(l - 4, t - 4)), corners);
   x('mousemove', 900, 500); await wait(200); x('click', 1); await wait(200);
   ok('a real click goes through to the page', (await uni.evaluate(() => window.hits)) === 1, pos);
   const box = async (s) => { const o = await main(({ over }) => over.getBounds()), b = await (await bar.$(s)).boundingBox(); return [Math.round(o.x + b.x + b.width / 2), Math.round(o.y + b.y + b.height / 2)]; };

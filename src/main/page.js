@@ -5,6 +5,9 @@ const { isWeb, hostOf } = require('./address');
 const { actionFor } = require('./keys');
 const { goOn } = require('./naps');
 
+const WORLD = 1207; // the browser's own questions run apart from the page's scripts
+const SITE = 500; // no browser lets its window get narrower, so no site is made for less
+
 const FAILED = {
   '-105': "That address doesn't exist, or your connection can't find it. Check the spelling.",
   '-106': 'You look to be offline. Check your connection, then try again.',
@@ -25,6 +28,12 @@ function small(img) {
   return `data:image/jpeg;base64,${img.crop(cut).resize({ width: 512, height: 352, quality: 'best' }).toJPEG(88).toString('base64')}`;
 }
 
+/** Runs in the page: how wide it has to be to show all of itself, or 0 when it does already. */
+const needs = () => {
+  const e = document.scrollingElement, cut = (n) => n && /hidden|clip/.test(getComputedStyle(n).overflowX);
+  return e && e.scrollWidth > e.clientWidth + 1 && !cut(document.documentElement) && !cut(document.body) ? e.scrollWidth : 0;
+};
+
 /** Gives page `p` a running view and returns the handle the browser keeps for it. */
 function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   const rest = !webContents && B.naps.take(p.id); // it was asleep
@@ -32,6 +41,24 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   const wc = view.webContents;
   view.setBackgroundColor(rest?.tone || (B.S.night ? '#141414' : '#ffffff'));
   const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
+
+  /* Sites are made for a browser's window, which is never narrower than 500 px. In the half of a window there can be less, and then
+     the site's edge is cut off with no way to see it. So a page that needs more room than it has is shown smaller, whole. */
+  wc.setZoomMode('isolated'); // its size is its own, not that of every page of the site
+  run.text = B.zoomOf(p.url); run.wide = 0; run.tries = 0;
+  const known = B.secret(p.id) ? new Map() : B.needs, place = () => (wc.isDestroyed() ? '' : wc.getURL().split(/[?#]/)[0]);
+  run.fits = () => { const k = run.wide / Math.max(SITE, (known.get(place()) || 0) * run.text); return run.wide ? Math.max(0.5, Math.min(1, k)) : 1; };
+  run.size = () => { const z = run.text * run.fits(); if (!wc.isDestroyed() && Math.abs(wc.getZoomFactor() - z) > 0.002) wc.setZoomFactor(z); };
+  run.sized = (w) => { if (w === run.wide) return; run.wide = w; run.tries = 0; run.size(); run.measure(300); };
+  run.measure = (ms) => {
+    clearTimeout(run.measuring);
+    if (run.wide && run.wide < 1100 && run.tries < 2) run.measuring = setTimeout(async () => { // two tries, as some pages grow with the room they get
+      if (wc.isDestroyed() || run.err || !B.onScreen(p.id)) return;
+      const need = await wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${needs})()` }]).catch(() => 0), had = known.get(place()) || 0;
+      if (wc.isDestroyed() || need <= had || need * run.text > run.wide * 2) return; // less than half its size would be too small to read
+      run.tries++; if (known.size > 300) known.clear(); known.set(place(), need); run.size(); run.measure(300);
+    }, ms);
+  };
 
   run.go = (url) => { if (wc.isDestroyed()) return; run.err = null; wc.loadURL(url).catch(() => {}); };
   run.snap = async (still = () => true) => {
@@ -56,7 +83,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
   wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); });
   wc.on('did-start-loading', () => { run.loading = true; B.windowOf(p.id).paint(); B.changed(); });
-  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; if (B.naps.stale) B.naps.gone(); B.windowOf(p.id).paint(); B.windowOf(p.id).look(p.id); B.peeks.want(p.id); B.changed(); });
+  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; run.measure(300); if (B.naps.stale) B.naps.gone(); B.windowOf(p.id).paint(); B.windowOf(p.id).look(p.id); B.peeks.want(p.id); B.changed(); });
   wc.on('dom-ready', () => { setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
   wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.windowOf(p.id).paint(); B.changed(); });
   wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.windowOf(p.id).layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
@@ -73,8 +100,8 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     B.windowOf(p.id).paint();
     B.changed();
   };
-  wc.on('did-navigate', (e, url) => { arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; wc.setZoomFactor(B.zoomOf(url)); B.emit('page-arrived', p.id); });
-  wc.on('did-navigate-in-page', (e, url, main) => { if (main) arrived(url); });
+  wc.on('did-navigate', (e, url) => { arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; run.text = B.zoomOf(url); run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate-in-page', (e, url, main) => { if (main) { arrived(url); run.tries = 0; run.size(); run.measure(600); } });
   wc.on('did-fail-load', (e, code, text, url, main) => {
     if (!main || code === -3) return; // -3: the load was replaced by another one
     // An address typed without "https" may belong to an old site that only speaks http, as other browsers assume.

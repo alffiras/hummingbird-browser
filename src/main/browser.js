@@ -38,6 +38,7 @@ class Browser extends EventEmitter {
     this.store = store;
     this.S = store.data;
     this.past = past; // visited pages, for search
+    this.needs = new Map(); // address -> the width it needs, for pages that need more than a narrow window has
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
     this.faces = new Map(); // icons of sites in the private room, which are never saved
     this.windows = new Map(); // number -> window; 0 is shared by all rooms
@@ -149,7 +150,7 @@ class Browser extends EventEmitter {
   secret(id) { return !!this.find(id)?.r.secret; }
   /** How large a site's text is: its own size, or the one chosen for every site. */
   zoomOf(url) { return this.S.zoom[hostOf(url)] || this.S.text / 100; }
-  rezoom() { for (const [id, r] of this.live) if (!r.wc.isDestroyed()) r.wc.setZoomFactor(this.zoomOf(this.find(id)?.p.url)); }
+  rezoom() { for (const [id, r] of this.live) { r.text = this.zoomOf(this.find(id)?.p.url); r.size(); } }
   /** Where downloads go. */
   folder() { return this.S.folder || app.getPath('downloads'); }
   /** A room's downloads go to the folder chosen for it, or else to one with its name. The private room makes none by itself. */
@@ -198,12 +199,15 @@ class Browser extends EventEmitter {
     this.present();
   }
 
-  /** Page `id` gets a window of its own, as it is: nothing in it starts again. The only page of a window stays where it is, and a copy opens. */
-  async apart(id) {
+  /** Page `id` gets a window of its own, as it is: nothing in it starts again. Pulled out of the strip it opens at `spot`, and the only
+      page of a window takes that window along; otherwise that one stays where it is, and a copy opens. */
+  async apart(id, spot) {
     const at = this.find(id);
     if (!at || at.r !== this.room()) return;
-    const { r, p } = at, w = this.S.next++, b = this.windowAt(p.w).beside();
-    const q = this.pagesIn(r, p.w).length > 1 ? p : await this.twin(p, true);
+    const { r, p } = at, only = this.pagesIn(r, p.w).length < 2;
+    if (spot && only) return this.windowAt(p.w).put(spot);
+    const w = this.S.next++, b = spot || this.windowAt(p.w).beside();
+    const q = !only ? p : await this.twin(p, true);
     if (!q || r !== this.room()) return;
     r.behind.push(sight({ w, panes: [q.id], b }));
     this.carry(r, q, w);
@@ -372,7 +376,8 @@ class Browser extends EventEmitter {
   setRatio(v) {
     const r = this.room();
     if (v < 12 || v > 88) { r.panes = [r.panes[v < 12 ? 1 : 0]]; r.split = null; r.focus = 0; r.ratio = 50; return this.present(); }
-    r.ratio = Math.max(22, Math.min(78, v));
+    const least = Math.max(22, Math.min(50, 26000 / (this.window.win?.getContentSize()[0] || 1200))); // no page gets narrower than 260 px
+    r.ratio = Math.max(least, Math.min(100 - least, v));
     this.window.layout();
     this.changed();
   }
@@ -524,19 +529,6 @@ class Browser extends EventEmitter {
     const here = this.S.cur === id;
     this.S.rooms = this.S.rooms.filter((r) => r.id !== id);
     if (here) this.S.cur = this.S.rooms.find((r) => !r.secret)?.id || this.S.rooms[0].id;
-    this.changed();
-  }
-
-  moveTo(id, roomId) {
-    const at = this.find(id), to = this.S.rooms.find((r) => r.id === roomId);
-    if (!at || !to || at.r === to) return;
-    const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p);
-    if (r.secret || to.secret) { const q = this.add(p.url, to); if (!to.panes.length) to.panes = [q.id]; return this.close(id); } // the two share no sign-ins, so it opens again there
-    r.pages.splice(r.pages.indexOf(p), 1);
-    const ended = this.leave(r, id, w, k);
-    to.pages.push(p); p.w = to.w;
-    if (!to.panes.length) to.panes = [id];
-    this.after(r, w, ended);
     this.changed();
   }
 

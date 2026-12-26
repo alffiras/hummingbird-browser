@@ -17,6 +17,10 @@ function serve(req, res) {
   if (url === '/signin') return html('<script>opener.postMessage("signed in","*");</script>signin');
   if (url === '/cam') return html('<button id=b onclick="navigator.mediaDevices.getUserMedia({video:true}).then(()=>r.textContent=\'yes\',e=>r.textContent=e.name)">Camera</button><p id=r></p>');
   if (url === '/dead') return req.socket.destroy();
+  if (name === 'wide') { // pages that need a certain width
+    const [t, css] = { '/player': ['Player', 'min-width:474px'], '/fixed': ['Fixed', 'width:900px'], '/huge': ['Huge', 'width:4000px'], '/grows': ['Grows', 'width:130vw'] }[url];
+    res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(`<!doctype html><title>${t}</title><link rel="icon" href="${icon(c)}"><body style="margin:0;font:16px sans-serif"><header style="position:fixed;top:0;left:0;width:100%;height:48px;background:#ddd">${t}</header><main style="${css};margin-top:48px"><div style="height:240px;background:linear-gradient(90deg,#d8262f,#2436d9)"></div><p style="display:flex;justify-content:space-between"><b>Left edge</b><b>Right edge</b></p><p>${words}</p></main>`);
+  }
   if (name === 'article') return html(`<nav>menu</nav><article><h1>${title}</h1><p>${words}</p><p>${words}</p><img src="${icon('#2f9e6b')}" width=200><p>${words}</p></article>`);
   html(`<div style="background:${c};height:180px"></div><h1 id=h>${title}</h1><p id=p>Hello from ${title}</p><a id=a href="/two">Second page</a> <a id=n target=_blank href="/three">New one</a> <a id=d href="/file.zip">Get file</a><p><input id=f value="some text"></p><img id=i src="${icon('#e5484d')}" width=200 height=200><div style="height:2500px"></div>`);
 }

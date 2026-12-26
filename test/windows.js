@@ -19,7 +19,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   const lms = app.windows().find((w) => w.url() === u('lms')); await lms.evaluate(() => { window.mark = 7; });
 
   // from the page's name, and from the page itself
-  await right('LMS'); let l = await rows(); ok('the menu of a page has both, once each', l.filter((t) => t === 'Open in a new window').length === 1 && l.filter((t) => t === 'Make a copy').length === 1, l); await bar.screenshot({ path: '/tmp/w-menu.png' });
+  await right('LMS'); let l = await rows(); ok('the menu of a page has both, once each', l.filter((t) => t === 'Open in a new window').length === 1 && l.filter((t) => t === 'Duplicate').length === 1, l); await bar.screenshot({ path: '/tmp/w-menu.png' });
   await menu('Open in a new window'); await is('the page stands in a window of its own, the others stay where they were', '[LMS] | University,[Video]');
   await wait(700); shot('/tmp/w1.png'); ok('it went over as it was, without loading again', await lms.evaluate(() => window.mark) === 7);
   const b = () => main(({ B }) => { const r = B.room(); return [r, ...r.behind].map((v) => B.windowAt(v.w).win.getBounds()); });
@@ -29,8 +29,8 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   ok('each page is painted in its own window', await until(() => main(({ B }) => [...B.windows.values()].every((W) => W.win.contentView.children.length === 1), null), 2000));
 
   await until(() => app.windows().find((w) => w.url() === u('uni'))); await main(({ B }, i) => { B.live.get(i).wc.emit('context-menu', {}, { x: 300, y: 300, selectionText: '', linkText: '', linkURL: '', srcURL: '', mediaType: 'none', editFlags: {}, dictionarySuggestions: [] }); }, await id('University'));
-  await bar.waitForSelector('#ctx.on'); l = await rows(); ok('right-click in the page has them too', l.includes('Open in a new window') && l.includes('Make a copy'), l);
-  await menu('Make a copy'); await is('the copy waits right after the page', '[University],University,Video | [LMS]');
+  await bar.waitForSelector('#ctx.on'); l = await rows(); ok('right-click in the page has them too', l.includes('Open in a new window') && l.includes('Duplicate'), l);
+  await menu('Duplicate'); await is('the copy waits right after the page', '[University],University,Video | [LMS]');
   ok('silent until it is opened', await main(({ B }) => B.live.get(B.room().pages[1].id).wc.isAudioMuted() && !!B.live.get(B.room().pages[1].id).held));
   await main(({ B }) => B.show(B.room().pages[1].id)); await until(() => main(({ B }) => !B.live.get(B.page().id).loading)); ok('opened, it is the same page', await main(({ B }, y) => B.page().url === y && !B.live.get(B.page().id).held && !B.live.get(B.page().id).wc.isAudioMuted(), u('uni')));
   await main(({ B }) => B.close(B.page().id)); await is('closing it leaves the first', '[University],Video | [LMS]');

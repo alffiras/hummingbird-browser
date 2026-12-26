@@ -16,7 +16,10 @@ const NEWS = [
 ];
 const MORE = [
   { in: '1.11.0-test.5', icon: 'pages', text: 'Rooms you bring along go into the bar by themselves' },
-  { in: '1.11.0-test.3', icon: 'neww', text: 'Right-click a page to open it in a window of its own, or to copy it' },
+  { in: '1.11.0-test.5', icon: 'neww', text: 'Windows Snap works: drag a window to an edge, or press the Windows key with an arrow' },
+  { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },
+  { in: '1.11.0-test.5', icon: 'save', text: 'Right-click a page at the top to save it to any of your rooms' },
+  { in: '1.11.0-test.3', icon: 'neww', text: 'Right-click a page to open it in a window of its own, or to duplicate it' },
   { in: '1.11.0-test.3', icon: 'sound', text: 'A small speaker shows which page you are hearing' },
   { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },
   { in: '1.11.0-test.1', icon: 'tools', text: 'Two clicks on the circle open the bar with names' },

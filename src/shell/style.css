@@ -4,11 +4,14 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(--ink);font:14px/1.45 Onest,"Segoe UI",system-ui,sans-serif;user-select:none;cursor:default}
 #under{position:absolute;inset:0;background:var(--back,transparent)}.full #under{background:#000}
-#under,#strip{border-radius:var(--round)}#strip{overflow:hidden}
-#strip{position:absolute;left:0;top:0;right:0;height:calc(var(--strip) + 17px);border-bottom-left-radius:0;border-bottom-right-radius:0;-webkit-app-region:drag}
-/* a page has round corners of its own; the strip reaches under the upper two, so none of them show there */
+#strip{overflow:hidden}
+#strip{position:absolute;left:0;top:0;right:0;height:calc(var(--strip) + 17px);-webkit-app-region:drag}
+/* two pages side by side have round corners; the strip reaches under the upper two, so none of them show there */
 .name{position:absolute;top:0;height:calc(var(--strip) + 17px);padding:0 4px 17px;display:flex;align-items:center;white-space:nowrap;transition:background .25s}.still .name{transition:none}
-.two .name.end{padding-left:24px}.name.end{padding-right:112px}.two .name:not(.end){padding-right:20px}
+.two .name.end{padding-left:24px}.name.end{padding-right:112px}
+/* the system's own buttons lie over the strip's end; it says how much room they take, and on which side */
+.sys .own{display:none}.sys .name.end{padding-right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,calc(100vw - 138px)) + 4px)}.sys .name:first-child{padding-left:calc(4px + env(titlebar-area-x,0px))}
+.two .name:not(.end){padding-right:20px}
 #strip button{flex:none;width:32px;height:22px;padding:0;border:0;border-radius:7px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer;-webkit-app-region:no-drag;transition:background .15s}
 #strip button:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)}#strip button:disabled{opacity:.42;cursor:default}
 #strip button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}

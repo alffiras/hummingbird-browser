@@ -107,7 +107,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -197,9 +197,10 @@ function start() {
     if (!W.shown.includes(id)) return;
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
   });
-  /** Another window of the room under the pointer, for a page dragged out of window W. */
+  /* For a page dragged out of window W: another window of the room under the pointer, or the free place there for a window of its own. */
   const size = (W) => { const { width, height } = W.win.getContentBounds(); return { width, height }; };
-  const under = (W, c = screen.getCursorScreenPoint()) => { const on = (V) => { const b = V.win.getBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height; }; return on(W) ? null : [...B.windows.values()].find((V) => V !== W && V.view && V.visible && on(V)); };
+  let spot = null;
+  const under = (W, c) => { const on = (V) => { const b = V.win.getBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height; }; return on(W) ? W : [...B.windows.values()].find((V) => V !== W && V.view && V.visible && on(V)); };
   /* The pages in the strip: a press there puts away what the bar has open, and the bar's window, which lies over everything,
      draws their previews and menu and carries one that is dragged out. */
   ipcMain.on('shell:tab', (e, what, id, x, y, more) => {
@@ -209,8 +210,11 @@ function start() {
     if (what !== 'leave' && !B.room().pages.some((p) => p.id === id)) return;
     if (what === 'sort') return B.sort(id, x);
     if (what === 'menu') over.focus();
-    const at_ = inBar({ x: num(x), y: num(y) }, W), to = ['lift', 'move', 'drop'].includes(what) && under(W);
-    send('tab', what, id, at_.x, at_.y, to ? { win: to.w, ...inBar({ x: 0, y: 0, ...size(to) }, to) } : !!more);
+    const at_ = inBar({ x: num(x), y: num(y) }, W);
+    if (!['lift', 'move', 'drop'].includes(what)) return send('tab', what, id, at_.x, at_.y, !!more);
+    const o = over.getBounds(), c = { x: Math.round(o.x + at_.x), y: Math.round(o.y + at_.y) }, to = under(W, c);
+    spot = W.landing(c);
+    send('tab', what, id, at_.x, at_.y, to && to !== W ? { win: to.w, ...inBar({ x: 0, y: 0, ...size(to) }, to) } : { out: !to, only: B.pagesIn(B.room(), W.w).length < 2, spot: { x: spot.x - o.x, y: spot.y - o.y, w: spot.width, h: spot.height } });
   });
   ipcMain.on('shell:focus', (e, id) => { if (mine(e)) B.focusPane(id); });
 
@@ -225,7 +229,7 @@ function start() {
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
-    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
+    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
     swap: () => B.swap(),
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },

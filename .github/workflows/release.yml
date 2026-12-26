@@ -44,6 +44,7 @@ jobs:
           sh test/desk.sh test/rooms.js
           sh test/desk.sh test/clipdrag.js
           sh test/desk.sh test/windows.js
+          sh test/desk.sh test/snap.js
           sh test/desk.sh test/notes.js
           sh test/desk.sh test/t3.js
       - name: Installer

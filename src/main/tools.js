@@ -51,11 +51,11 @@ class Tools {
     const { B } = this, at = B.find(id), run = B.live.get(id);
     if (!at || !run) return 0;
     const host = hostOf(at.p.url), { zoom } = B.S, { secret } = at.r, base = secret ? B.S.text / 100 : B.zoomOf('');
-    const z = step === 0 ? base : Math.max(0.5, Math.min(3, Math.round(((secret ? run.wc.getZoomFactor() : zoom[host] || base) + step) * 10) / 10));
-    if (secret) run.wc.setZoomFactor(z); // not kept
+    const z = step === 0 ? base : Math.max(0.5, Math.min(3, Math.round(((secret ? run.text : zoom[host] || base) + step) * 10) / 10));
+    if (secret) { run.text = z; run.size(); } // not kept
     else {
       if (z === base) delete zoom[host]; else zoom[host] = z;
-      for (const [i, r] of B.live) if (hostOf(B.find(i)?.p.url) === host) r.wc.setZoomFactor(z);
+      for (const [i, r] of B.live) if (hostOf(B.find(i)?.p.url) === host) { r.text = z; r.size(); }
     }
     B.changed();
     return Math.round(z * 100);

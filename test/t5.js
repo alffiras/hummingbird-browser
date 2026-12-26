@@ -17,7 +17,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   let st = await strip(); ok('arrows and window buttons always show', st.heads === 2 && st.seen === 'back,back,close,close,forward,forward,large,shut,small,swap', st);
   ok('the gap between two pages is solid', /^rgb\(/.test(st.back), st.back);
   await wait(1700); st = await strip(); ok("the strip has the page's own colour", st.tone.every((t) => t && !/255, 255, 255/.test(t)), st.tone);
-  ok('pages have round corners under a slim strip', await main(({ B }) => B.window.corner === 16 && B.window.rects().every((r) => r.y === 28)));
+  ok('pages lie under a slim strip', await main(({ B }) => B.window.rects().every((r) => r.y === 28)));
   ok('each page of the pair has its name above it', await shell.evaluate(() => [...document.querySelectorAll('.name')].map((n) => n.querySelector('.tab.on b').textContent).join() === 'University,LMS'));
   await open(u('article')); r = await R(); ok('a new page opens on its own', r.panes.join() === 'Why the sea keeps time' && r.n === 4, r); ok('the pair is marked in the strip', await shell.evaluate(() => document.querySelectorAll('.tab.duo').length === 2));
   await shell.click('.tab.duo >> nth=0'); await wait(400); r = await R(); ok('the pair comes back together', r.panes.join() === 'University,LMS', r);
@@ -62,16 +62,6 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   await main(({ B }) => { B.enter('home'); }); await wait(1000);
 
   ok('transparency stays between 30 and 70', await main(({ B }) => { const r = B.room(), a = r.glass; B.editRoom(r.id, { glass: 5 }); const lo = r.glass; B.editRoom(r.id, { glass: 99 }); const hi = r.glass; if (a === undefined) delete r.glass; else r.glass = a; return lo === 30 && hi === 70; }));
-  // filling the screen
-  const W = (f, v) => app.evaluate(({ screen }, [f_, v_]) => { const w = global.hummingbird.B.window; if (f_) w[f_](v_); const d = screen.getPrimaryDisplay(); return { b: w.win.getBounds(), corner: w.corner, max: w.max, d: d.bounds, a: d.workArea }; }, [f, v]);
-  const w0 = await W(); await handle(app, main, await main(({ B }) => B.page().id), 'large'); await wait(500); let w1 = await W();
-  ok('it fills the screen with square corners', w1.max && w1.corner === 0 && w1.b.width === w1.a.width && w1.b.height >= w1.a.height - 1, w1);
-  await W('toggleMax'); await wait(500); w1 = await W(); ok('and goes back to its size and round corners', w1.corner === 16 && JSON.stringify(w1.b) === JSON.stringify(w0.b), w1);
-  await W('toggleMax'); await wait(600); await main(({ B }) => { const b = B.window.win.getBounds(); B.window.win.setBounds({ ...b, y: b.y + 60 }); }); await wait(300); await W('dropped', { x: 700, y: 80 }); await wait(400); w1 = await W();
-  ok('dragged off the top it takes its own size back', !w1.max && w1.b.width === w0.b.width && w1.b.height === w0.b.height, w1);
-  await W('dropped', { x: 700, y: 0 }); await wait(400); ok('let go at the top it fills the screen', (await W()).max); await W('toggleMax'); await wait(400);
-  await main(({ B }) => { B.fullScreen(B.page().id, true); }); await wait(500); w1 = await W(); ok('a film gets the whole screen', w1.b.x === w1.d.x && w1.d.width - w1.b.width <= 1 && w1.d.height - w1.b.height <= 1, w1); await main(({ B }) => { B.fullScreen(B.page().id, false); }); await wait(500); w1 = await W(); ok('and gives it back', w1.b.width === w0.b.width && w1.corner === 16, w1);
-
   // 10, 12: the bar with names
   for (const [e, p] of [['bottom', 0.4], ['right', 0.4]]) {
     await main(({ does }, [x, y]) => does.dock(x, y), [e, p]); await wait(500); await bar.dblclick('#puck'); await wait(500);
