@@ -57,14 +57,19 @@ class Tools {
     return ok;
   }
 
-  zoom(step) {
-    const run = this.run(), host = hostOf(this.B.page()?.url);
-    if (!run) return;
-    if (this.B.room().secret) { run.wc.setZoomFactor(step === 0 ? this.B.zoomOf() : Math.max(0.5, Math.min(3, Math.round((run.wc.getZoomFactor() + step) * 10) / 10))); return this.B.changed(); } // not kept
-    const { zoom } = this.B.S, base = this.B.zoomOf(), z = step === 0 ? base : Math.max(0.5, Math.min(3, Math.round(((zoom[host] || base) + step) * 10) / 10));
-    if (z === base) delete zoom[host]; else zoom[host] = z;
-    for (const [id, r] of this.B.live) if (hostOf(this.B.find(id)?.p.url) === host) r.wc.setZoomFactor(z);
-    this.B.changed();
+  /** Text size of the page in front, or of page `id`: a step larger or smaller, 0 for the usual. The new size in percent. */
+  zoom(step, id = this.B.page()?.id) {
+    const { B } = this, at = B.find(id), run = B.live.get(id);
+    if (!at || !run) return 0;
+    const host = hostOf(at.p.url), { zoom } = B.S, { secret } = at.r, base = secret ? B.S.text / 100 : B.zoomOf('');
+    const z = step === 0 ? base : Math.max(0.5, Math.min(3, Math.round(((secret ? run.wc.getZoomFactor() : zoom[host] || base) + step) * 10) / 10));
+    if (secret) run.wc.setZoomFactor(z); // not kept
+    else {
+      if (z === base) delete zoom[host]; else zoom[host] = z;
+      for (const [i, r] of B.live) if (hostOf(B.find(i)?.p.url) === host) r.wc.setZoomFactor(z);
+    }
+    B.changed();
+    return Math.round(z * 100);
   }
 
   /* night: sites with their own dark look use it, the rest are darkened by the engine */

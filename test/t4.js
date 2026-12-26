@@ -87,7 +87,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
 
   // 3: suggestions
   const rows = () => bar.evaluate(() => [...document.querySelectorAll('#golist .li')].map((x) => `${x.querySelector('b').textContent}|${x.querySelector('small').textContent}|${x.querySelector('i img') ? 'icon' : ''}`));
-  await bar.keyboard.press('Control+r'); await bar.waitForSelector('#goin'); await bar.keyboard.type('Book');
+  await bar.keyboard.press('Alt+s'); await bar.waitForSelector('#goin'); await bar.keyboard.type('Book');
   ok('Book offers Booking.com with its icon', await until(async () => (await rows()).includes('Booking.com|booking.com|icon')), await rows());
   await until(async () => (await rows()).some((x) => /Book club/.test(x))); const l = await rows(); console.log('     ', l.join('\n      ')); await wait(300); await bar.screenshot({ path: '/tmp/s-book.png' });
   ok('and likely searches', l.includes('Book club|Search Google|') && l.some((x) => /^BookBub\|bookbub\.com/.test(x))); ok('sums and the like are left out', !l.some((x) => /2\+2/.test(x)));

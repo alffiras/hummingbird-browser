@@ -5,7 +5,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   ok('opens with only the bar', await until(() => main(({ over }) => over.isVisible())) && await main(({ B }) => !B.window.visible && !B.window.win)); // the very first start on a new computer takes a moment
   ok('no page buttons yet', await bar.evaluate(() => !document.querySelector('[data-show],[data-h]')));
   await bar.screenshot({ path: '/tmp/s1.png', omitBackground: true });
-  await bar.keyboard.press('Control+r'); await bar.waitForSelector('#goin');
+  await bar.keyboard.press('Alt+s'); await bar.waitForSelector('#goin');
   await bar.keyboard.type(`uni.localhost:${port}`); await wait(200);
   ok('address is recognised', /Go to/.test(await bar.textContent('#golist .sel')));
   await bar.screenshot({ path: '/tmp/s2.png' });
@@ -43,7 +43,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   const key = (keyCode, modifiers = []) => main(({ B }, [k, m]) => { const w = B.live.get(B.page().id).wc; for (const type of ['keyDown', 'keyUp']) w.sendInputEvent({ type, keyCode: k, modifiers: m }); }, [keyCode, modifiers]);
   await key('Right', ['alt']); ok('Alt+Right goes forward', await until(() => main(({ B }) => B.page().url.endsWith('/two'))));
   await key('q', ['alt']); await wait(200); ok('Alt+Q flips', await main(({ B }) => B.page().title === 'LMS')); await main(({ B }) => B.settle());
-  await key('r', ['control']); ok('Ctrl+R in a page opens search', await until(() => bar.$('#goin'))); await bar.keyboard.press('Escape'); await wait(200);
+  await key('s', ['alt']); ok('Alt+S in a page opens search', await until(() => bar.$('#goin'))); await bar.keyboard.press('Escape'); await wait(200);
   ok('Escape closes it', !(await bar.$('#goin')));
   // rooms
   await bar.click('[data-pop=room]'); await wait(400); await bar.screenshot({ path: '/tmp/s6.png' });

@@ -9,6 +9,7 @@ const { USUAL, keyFor, takenBy } = require('./keys');
 const { isDark, sunset } = require('./sun');
 const { offer, isMain } = require('./standard');
 const { said } = require('./version');
+const { Weight } = require('./weight');
 
 const DAY = 864e5;
 const TINTS = ['red', 'blue', 'mint', 'honey', 'lavender', 'pink'];
@@ -25,23 +26,26 @@ const START = Object.fromEntries(Object.entries(PREFS).map(([k, [v]]) => [k, str
 const CAN = { camera: 'camera', microphone: 'microphone', geolocation: 'place', notifications: 'messages', 'clipboard-read': 'clipboard', midi: 'MIDI', 'open': 'apps' };
 
 class Settings {
-  constructor(B, { over, tools, tray, picture, update, suggest, icons, shield, call }) {
-    Object.assign(this, { B, over, tools, tray, picture, update, suggest, icons, shield, call });
+  constructor(B, { over, tools, tray, picture, update, suggest, icons, shield, search }) {
+    Object.assign(this, { B, over, tools, tray, picture, update, suggest, icons, shield, search });
+    this.weight = new Weight();
     B.S.since ||= Date.now();
     B.past.off = () => B.S.history === 0;
     this.trim();
     this.dress();
-    this.dial(B.S.keys.call);
+    /* Until 1.11 search had one shortcut inside the browser and the bar another for every app. Now it is one, for both. */
+    if (!B.S.oneSeek) { const { call, seek, ...rest } = B.S.keys; B.S.keys = call ? { ...rest, seek: call } : rest; B.S.oneSeek = true; }
+    this.dial(keyFor('seek', B.S.keys));
     nativeTheme.on('updated', () => this.windows());
     this.night();
-    setInterval(() => this.night(), 30000);
+    setInterval(() => { this.night(); this.held(); }, 30000);
     setInterval(() => this.trim(), DAY / 4);
   }
 
   /** What the window shows that the bar does not already know. */
   async about() {
     const { S } = this.B, set = sunset();
-    return { version: said(app.getVersion()), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '' };
+    return { version: said(app.getVersion()), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()), folders: this.folders(), held: this.held(), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '' };
   }
 
   /** Changes one setting. Resolves to an empty text, or to why it could not be done. */
@@ -51,7 +55,7 @@ class Settings {
     if (!Object.hasOwn(PREFS, key)) return 'There is no such setting';
     const v = PREFS[key][1](value);
     if (v === undefined || v === null) return 'That does not fit here';
-    if (key === 'keys' && (v.call || '') !== (S.keys.call || '') && !this.dial(v.call)) { this.dial(S.keys.call); return 'Another app already uses these keys'; }
+    if (key === 'keys' && keyFor('seek', v) !== keyFor('seek', S.keys) && !this.dial(keyFor('seek', v))) { this.dial(keyFor('seek', S.keys)); return 'Another app already uses these keys'; }
     S[key] = v;
     if (key === 'tint') this.dress();
     if (key === 'engine') this.suggest.kept.clear();
@@ -77,15 +81,18 @@ class Settings {
     this.dressed = true;
   }
 
-  /** The shortcut that works while any app is in front. */
+  /** The shortcut for search, which works while any app is in front. */
   dial(chord) {
     if (this.dialled) globalShortcut.unregister(this.dialled);
     this.dialled = '';
     if (!chord) return true;
     const keys = chord.split(' ').map((k) => ({ Backquote: '`', Plus: 'Plus', Minus: '-' }[k] || k)).join('+');
-    try { if (globalShortcut.register(keys, this.call)) { this.dialled = keys; return true; } } catch {}
+    try { if (globalShortcut.register(keys, this.search)) { this.dialled = keys; return true; } } catch {}
     return false;
   }
+
+  /** The keys for search that another app holds, or an empty text. Each time it is asked it tries to get them again. */
+  held() { const chord = keyFor('seek', this.B.S.keys); return !chord || this.dialled || this.dial(chord) ? '' : chord; }
 
   /* ---------- night mode by itself. Switching it by hand holds until the next sunrise, sunset or change in Windows. ---------- */
   night() {
@@ -150,24 +157,29 @@ class Settings {
   }
 
   /* ---------- memory ---------- */
-  /** MB for each open page, and for the browser itself. A process that several pages share is split between them. */
+  /** MB for each open page, for the graphics and for the browser itself. A process that several pages share is split between
+      them. While Windows is still counting, `total` and the pages that are not counted yet are null. */
   memory() {
-    const { B } = this, size = new Map(app.getAppMetrics().map(({ pid, memory: m }) => [pid, Math.min(m.workingSetSize, m.privateBytes || Infinity) / 1024])), owners = new Map(), mine = new Map();
+    const { B } = this, all = app.getAppMetrics(), exact = this.weight.read(), owners = new Map(), mine = new Map();
+    const size = new Map(all.map(({ pid, memory: m }) => [pid, exact === null ? Math.min(m.workingSetSize, m.privateBytes || Infinity) / 1024 : exact?.get(pid) ?? null]));
     for (const [id, r] of B.live) {
       if (r.wc.isDestroyed()) continue;
-      const pids = new Set([r.wc.getOSProcessId(), ...r.wc.mainFrame.framesInSubtree.map((f) => f.osProcessId)].filter((p) => size.has(p)));
+      const pids = new Set([r.wc, ...[...r.own].filter((w) => !w.isDestroyed()).map((w) => w.webContents)].flatMap((wc) => [wc.getOSProcessId(), ...wc.mainFrame.framesInSubtree.map((f) => f.osProcessId)]).filter((p) => size.has(p)));
       mine.set(id, pids);
       for (const p of pids) owners.set(p, (owners.get(p) || 0) + 1);
     }
-    const mb = (id) => [...(mine.get(id) || [])].reduce((a, p) => a + size.get(p) / owners.get(p), 0), total = [...size.values()].reduce((a, v) => a + v, 0);
-    const pages = B.S.rooms.flatMap((r) => r.pages.map((p) => ({ id: p.id, url: p.url, title: p.title, icon: p.icon, room: r.name, mb: Math.round(mb(p.id)), nap: !B.live.has(p.id), keep: B.naps.keeps(p), shown: B.onScreen(p.id) })));
-    return { total: Math.round(total), base: Math.round(total - pages.reduce((a, p) => a + p.mb, 0)), pages };
+    const sum = (pids) => pids.reduce((a, p) => a + (size.get(p) || 0), 0), total = Math.round(sum([...size.keys()]));
+    const mb = (id) => { const l = [...(mine.get(id) || [])]; return l.some((p) => size.get(p) !== null) ? Math.round(l.reduce((a, p) => a + (size.get(p) || 0) / owners.get(p), 0)) : B.live.has(id) ? null : 0; };
+    const pages = B.S.rooms.flatMap((r) => r.pages.map((p) => ({ id: p.id, url: p.url, title: p.title, icon: p.icon, room: r.name, mb: mb(p.id), nap: !B.live.has(p.id), keep: B.naps.keeps(p), shown: B.onScreen(p.id) })));
+    const used = Math.min(total, pages.reduce((a, p) => a + p.mb, 0)), graphics = Math.min(total - used, Math.round(sum(all.filter((x) => x.type === 'GPU').map((x) => x.pid))));
+    return { total: exact === undefined ? null : total, parts: [used, graphics, total - used - graphics], pages };
   }
 
   /** Puts a page to sleep, or wakes it. Resolves to an empty text, or to why it stays awake. */
   async nap(id) {
     const { B } = this, p = B.find(id)?.p;
     if (!p) return '';
+    if (B.live.has(id) && B.naps.keeps(p)) return 'You chose that, hold it to change it';
     if (!B.live.has(id)) { B.wake(p, { behind: true }).view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); return ''; }
     return (await B.naps.sleep(id, true)) ? '' : B.naps.why || 'It is busy right now';
   }
@@ -187,6 +199,24 @@ class Settings {
     if (canceled || !to) return '';
     await this.set('folder', to === app.getPath('downloads') ? '' : to);
     return path.basename(to) || to;
+  }
+
+  /** Where each room's downloads go, for the settings. */
+  folders() { const { B } = this; return B.S.rooms.map((r) => { const to = B.usualFolder(r); return { id: r.id, name: path.basename(r.folder || to) || r.folder || to, full: r.folder || to, own: !!r.folder }; }); }
+
+  /** The person picks a folder for one room, or with `back` gives it its usual one again. */
+  async roomFolder(id, back) {
+    const { B } = this, r = B.S.rooms.find((x) => x.id === id);
+    if (!r) return this.folders();
+    let to = '';
+    if (!back) {
+      const at = B.folderFor(r), { canceled, filePaths: [one] = [] } = await dialog.showOpenDialog(this.over, { title: `Where downloads from ${r.name} go`, defaultPath: fs.existsSync(at) ? at : B.folder(), properties: ['openDirectory', 'createDirectory'] });
+      if (canceled || !one) return this.folders();
+      to = one;
+    }
+    if (to && to !== B.usualFolder(r)) r.folder = to; else delete r.folder;
+    B.changed();
+    return this.folders();
   }
 
   /* ---------- a setup to take to another PC ---------- */
@@ -234,6 +264,7 @@ class Settings {
   /** Everything the settings window may ask for. */
   get does() {
     return {
+      held: () => this.held(), folders: () => this.folders(), roomFolder: (id, back) => this.roomFolder(String(id), !!back),
       about: () => this.about(), pref: (k, v) => this.set(k, v), addWord: (w, s) => this.addWord(w, s), forget: (w) => this.forget(w), unallow: (s) => this.unallow(String(s)), memory: () => this.memory(), napPage: (id) => this.nap(id), keepAwake: (id) => this.keepAwake(id),
       pickFolder: () => this.pickFolder(), saveSetup: () => this.save(), bringSetup: () => this.bring(), checkNew: async () => { const said = await this.update.look(); return this.update.ready ? 'ready' : said; }, restartNew: () => { if (this.update.ready) this.update.install(true); }, makeMain: () => offer().catch(() => false), isMain,
       settled: () => { this.trim(); this.B.naps.clear(); },

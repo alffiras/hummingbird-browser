@@ -60,7 +60,7 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
   ses.on('will-download', (e, item, wc) => {
     const room = B.find(wc && idOf(B, wc))?.r || B.room(), id = wc && !wc.getURL() && idOf(B, wc); // a page that opened only to start this download
     if (id) setImmediate(() => { B.close(id); B.room().closed.pop(); });
-    let dir = B.folderFor(secret ? null : room);
+    let dir = B.folderFor(room);
     try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = app.getPath('downloads'); } // a drive that is not there today
     let file = freeName(dir, item.getFilename() || 'download'), name = path.basename(file);
     if (B.S.ask) item.setSaveDialogOptions({ title: 'Save', defaultPath: file }); else { item.setSavePath(file); toast(`Downloading ${name}`); }

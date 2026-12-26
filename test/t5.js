@@ -21,7 +21,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   ok('each page of the pair has its name above it', await shell.evaluate(() => [...document.querySelectorAll('.name')].map((n) => n.querySelector('.tab.on b').textContent).join() === 'University,LMS'));
   await open(u('article')); r = await R(); ok('a new page opens on its own', r.panes.join() === 'Why the sea keeps time' && r.n === 4, r); ok('the pair is marked in the strip', await shell.evaluate(() => document.querySelectorAll('.tab.duo').length === 2));
   await shell.click('.tab.duo >> nth=0'); await wait(400); r = await R(); ok('the pair comes back together', r.panes.join() === 'University,LMS', r);
-  await bar.keyboard.press('Control+R'); await bar.waitForSelector('#goin'); await bar.fill('#goin', u('uni', '/two')); await bar.keyboard.press('Enter'); await until(async () => (await R()).n === 5); await wait(300); r = await R(); ok('so does a search', r.n === 5 && r.panes.length === 1 && r.split?.length === 2, r);
+  await bar.keyboard.press('Alt+s'); await bar.waitForSelector('#goin'); await bar.fill('#goin', u('uni', '/two')); await bar.keyboard.press('Enter'); await until(async () => (await R()).n === 5); await wait(300); r = await R(); ok('so does a search', r.n === 5 && r.panes.length === 1 && r.split?.length === 2, r);
   await shell.click('.tab.duo >> nth=0'); await wait(500);
   await handle(app, main, 0, 'swap'); await wait(400); r = await R(); ok('the arrows between them swap the pages', r.panes.join() === 'LMS,University' && r.focus === 'University', r);
   await handle(app, main, await main(({ B }) => B.room().panes[0]), 'close'); await wait(500);

@@ -94,6 +94,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   wc.on('leave-html-full-screen', () => B.fullScreen(p.id, false));
   wc.on('context-menu', (e, d) => B.emit('menu', p.id, d));
   wc.on('page-favicon-updated', (e, urls) => B.emit('icons', p.id, urls));
+  wc.on('zoom-changed', (e, way) => B.emit('zoom', p.id, way === 'in' ? 0.1 : -0.1)); // Ctrl and the wheel, unless the page has its own use for it, as maps do
   wc.on('before-input-event', (e, i) => {
     const act = actionFor(i, B.S.keys);
     if (!act) return;

@@ -247,7 +247,7 @@ const SUB = {
 
 const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span>${heard(p) ? SND : ''}</button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
 /* while a page window shows, the strip in it has the open pages; the bar lists them only when there is none */
-const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to<kbd>${esc(keyFor('seek', S.keys))}</kbd></button>
+const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to${keyFor('seek', S.keys) ? `<kbd>${esc(keyFor('seek', S.keys))}</kbd>` : ''}</button>
   ${roomGrid()}
   <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}${S.pins.length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
   ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(room_().name)}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
@@ -343,10 +343,12 @@ function goItems() {
   return [...top, ...words.slice(0, Math.max(2, 7 - top.length)), ...first.slice(3), ...rest].slice(0, 8);
 }
 const goList = () => { const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
-/* Ctrl R: the bar becomes one search box, in the middle of the page or of the desktop */
+/* search was left without going anywhere: the keyboard goes back to the page or the app it came from */
+const unseek = () => { dismiss(); ask('leave'); };
+/* Alt S: the bar becomes one search box, in the middle of the page or of the desktop */
 function seek(text = '') {
   closeCtx();
-  if (tool === 'go' && !text) return dismiss();
+  if (tool === 'go' && !text) return unseek();
   if (drag) return;
   mover?.end(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
   const a = area();
@@ -593,7 +595,7 @@ function act(k) {
   if (k === 'reopen') return ask('reopen');
   if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
-  if (k === 'esc') { if (mover) return mover.end(true); if (ctx.classList.contains('on')) return closeCtx(); return dismiss(); }
+  if (k === 'esc') { if (mover) return mover.end(true); if (ctx.classList.contains('on')) return closeCtx(); return tool === 'go' ? unseek() : dismiss(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
@@ -1124,7 +1126,7 @@ async function openSettings() {
   if (!window.Settings) for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
   const about = await ask('about');
   desk = new window.Settings({
-    about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf,
+    about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf, chip,
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); clearTimeout(asked); if (k !== 'size' && k !== 'text') return ask('pref', k, v); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
     opened: () => app.classList.add('flown'),
@@ -1134,7 +1136,7 @@ async function openSettings() {
   });
   await desk.open();
 }
-const hint = () => say(`Press ${keyFor('seek', S.keys)} to search or open a site. Drag the round handle to move the bar.`, 12000);
+const hint = () => say(`Press ${keyFor('seek', S.keys) || 'Ctrl K'} to search or open a site, in any app. Drag the round handle to move the bar.`, 12000);
 
 /* ---------- moving in from another browser: it floats around the circle (move.js) ---------- */
 let mover = null;
@@ -1341,6 +1343,7 @@ const NEWS = {
   'link-drop': linkEnd,
   tab: fromStrip,
   key: act,
+  search: () => { if (desk) desk.took?.(keyFor('seek', S.keys)); else if (!mover && !drag) seek(); },
   say: (t) => say(t, 2400),
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },

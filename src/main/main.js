@@ -62,7 +62,7 @@ function start() {
   over.loadFile(path.join(__dirname, '../ui/index.html'));
   over.webContents.on('will-navigate', (e) => e.preventDefault());
   over.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  over.once('ready-to-show', () => { if (process.argv.includes('--quiet')) return over.showInactive(); over.show(); over.focus(); }); // focused, so Ctrl+R works straight away; after an update by itself it takes nothing over
+  over.once('ready-to-show', () => { if (process.argv.includes('--quiet')) return over.showInactive(); over.show(); over.focus(); }); // focused, so its keys work straight away; after an update by itself it takes nothing over
   over.on('close', () => { if (!B.quitting) app.quit(); });
   over.on('blur', () => send('blur'));
 
@@ -144,6 +144,7 @@ function start() {
   B.on('icon-wanted', (url) => icons.fromSite(url));
   B.on('alone', () => over.focus());
   B.on('opened', (run) => { if (S.night) tools.darken(run); });
+  B.on('zoom', (id, step) => { const size = tools.zoom(step, id); if (size) B.emit('say', `Text size ${size}%`); });
   B.on('key', (k) => { if (k === 'seek' || k === 'find') over.focus(); });
 
   /* ---------- messages from web pages: every one is checked against the page it says it is from ---------- */
@@ -271,10 +272,28 @@ function start() {
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
   const tray = new Tray(process.platform === 'win32' ? PICTURE : nativeImage.createFromPath(PICTURE).resize({ width: 32, height: 32, quality: 'best' }));
   const findBar = () => { S.dock.d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id; refit(); over.show(); over.moveTop(); over.focus(); send('here'); };
+  /* The shortcut for search. It works in every app: the bar comes to the screen the person is on, and takes the keyboard. */
+  let outside = false; // it was pressed in another app
+  const search = () => {
+    if (!over.isFocused()) {
+      const { id } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      outside = !B.window.win?.isFocused();
+      if (id !== S.dock.d && outside) { S.dock.d = id; refit(); }
+      if (!over.isVisible()) over.show();
+      over.moveTop(); over.focus();
+    }
+    send('search');
+  };
+  over.on('blur', () => { outside = false; });
+  /** Search was left without going anywhere: the keyboard goes back to where it was. */
+  does.leave = () => {
+    if (!outside) return does.focusPage();
+    over.hide(); over.showInactive(); // Windows hands the keyboard to the app behind a window that goes
+  };
   tray.setToolTip('Hummingbird Browser');
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', findBar);
-  const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, call: findBar });
+  const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, search });
   const moving = new MoveIn(B, { icons, settings, fresh });
   app.on('will-quit', () => globalShortcut.unregisterAll());
 
