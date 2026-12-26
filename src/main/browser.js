@@ -277,6 +277,7 @@ class Browser extends EventEmitter {
     if (this.window.visible) for (const v of this.window.shown) this.live.get(v)?.snap();
     this.go(id);
     this.present(focus);
+    if (!focus && this.window.visible) this.window.win.moveTop(); // over the other apps, while the keyboard stays where it is
   }
 
   /** From one room to another. The private one is emptied the moment it is left. */

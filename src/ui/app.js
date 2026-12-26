@@ -348,32 +348,64 @@ function seek(text = '') {
 }
 
 /* ---------- the pop-out of a room ---------- */
-let popped = '', poppedAs = '';
+let popped = '', poppedAs = '', held = null; // held: the place and size the rooms window opened with
 const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span>${esc(x.name)}</span></button>`;
+const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
+/* the width and height that fit every room, so the rooms stay where they are while going from one to another */
+function largest() {
+  const m = pop.cloneNode();
+  m.className = 'on'; m.style.visibility = 'hidden';
+  pop.after(m);
+  const l = S.rooms.map((o) => { m.innerHTML = inside(o); return [m.offsetWidth, m.offsetHeight]; });
+  m.remove();
+  return [Math.max(...l.map((v) => v[0])), Math.max(...l.map((v) => v[1]))];
+}
 function drawPop(keepForm = true) {
   const o = theRoom();
-  if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; return; }
-  const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = room + S.cur + adding, N = Math.max(3, Math.min(4, o.sites.length + 1)), y0 = popped === k ? pop.scrollTop : 0;
+  if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; held = been = null; clearTimeout(parting); parting = 0; return; }
+  const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = room + S.cur + adding, y0 = popped === k ? pop.scrollTop : 0;
   if (popped === k && adding && keepForm) return;
   pop.style.cssText = `${rv(o)};--rn:${Math.min(4, S.rooms.length + 1)}`;
   pop.setAttribute('aria-label', o.name);
   put(pop, room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
-    : `${adding ? '' : roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header>${adding
-      ? `<form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>`
-      : `<div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`}`, popped.endsWith('true') || adding);
+    : adding ? `<header>${chip(o)}<b>${esc(o.name)}</b></header><form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>` : inside(o), popped.endsWith('true') || adding);
   const a = S.mode === 'menu' ? $('[data-addsite]', panel) : $(`[data-pop="${room === 'more' ? 'more' : 'room'}"]`, track);
   if (!a) { room = null; pop.className = ''; return; }
   const b = a.getBoundingClientRect(), n0 = inn.getBoundingClientRect(), W = app.clientWidth, H = app.clientHeight;
   if (poppedAs !== room) pop.className = 'on fresh'; // it arrives once; after that only its contents change
   poppedAs = room;
+  const all = room === 'room' && !adding && (held || largest()), up = bar.dataset.o === 'h' && bar.dataset.side === 'bottom';
+  if (all) { pop.style.minWidth = `${all[0]}px`; if (up) pop.style.minHeight = `${Math.min(all[1], R.y - 24)}px`; }
   const w = pop.offsetWidth, h = pop.offsetHeight, cx = R.x + b.left - n0.left + b.width / 2, cy = R.y + b.top - n0.top + b.height / 2;
   let x, y;
-  if (bar.dataset.o === 'h') { x = cx - w / 2; y = R.y - h - 12; if (y < 12) y = R.y + R.h + 12; } else { x = R.x + R.w + 16; if (x + w > W - 12) x = R.x - w - 16; y = cy - h / 2; }
+  if (bar.dataset.o === 'h') { x = cx - w / 2; y = R.y - h - 12; if (y < 12) y = R.y + R.h + 12; } else { x = R.x + R.w + 16; if (x + w > W - 12) x = R.x - w - 16; y = Math.min(cy - h / 2, H - (all ? all[1] : h) - 12); }
+  if (held) { x = held[2]; if (!up) y = held[3]; }
   x = clamp(x, 12, W - w - 12); y = clamp(y, 12, H - h - 12);
+  if (all) held = [all[0], all[1], x, y];
   pop.style.left = `${x}px`; pop.style.top = `${y}px`; pop.scrollTop = y0;
   pop.style.setProperty('--ox', `${clamp(cx - x, 0, w)}px`); pop.style.setProperty('--oy', `${clamp(cy - y, 0, h)}px`);
   if (popped !== k && adding) { ask('focusBar'); $(here ? '[data-savehere]' : '#sname', pop)?.focus(); }
   popped = k;
+}
+/* The rooms window stays while the pointer is in it, and goes a moment after it has left, so a slip off the edge closes nothing.
+   One the pointer never went into waits for a press elsewhere. */
+const LEAVE = 450;
+let been = null, parting = 0; // been: what the window covered when the pointer was last in it; it can shrink under a still pointer
+function watch(x, y) {
+  if (room !== 'room' || S.mode === 'menu') return;
+  const r = pop.getBoundingClientRect(), icon = $('[data-pop=room]', track)?.getBoundingClientRect();
+  if (within(r, x, y, 12)) been = r;
+  else if (!been) return;
+  else if (!within(been, x, y, 12) && !(icon && within(icon, x, y, 0))) { parting ||= setTimeout(part, LEAVE); return; }
+  clearTimeout(parting); parting = 0;
+}
+function part() {
+  parting = 0;
+  if (room !== 'room') return;
+  if (adding || busy || drag || linkDrag || ctxOn()) { parting = setTimeout(part, LEAVE); return; } // in the middle of something that began in it
+  const mine = document.hasFocus();
+  dismiss();
+  if (mine && S.open) ask('focusPage'); // the keyboard goes to the page of the room that was chosen
 }
 
 /* ---------- where things go ---------- */
@@ -517,12 +549,10 @@ function dismiss() { if (room || tool || float || sel || picking) { shutAll(); d
 function show(id) { shutAll(); hush(); used(); ask('show', id); drawBar(); }
 function visit(url) { shutAll(); hush(); used(); ask('visit', url); drawBar(); }
 function enter(id) { hush(); used(); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); ask('enter', id); drawBar(); }
-/* into a room; when nothing is open there, or it is the one you are in, the sites saved for it come up */
+/* into a room; the window stays and shows its sites and pages, and keeps the keyboard, so nothing takes the window away */
 function pickRoom(id) {
-  const o = S.rooms.find((x) => x.id === id), here = id === S.cur, sites = here || !o.pages.length;
-  hush(); used(); shutAll();
-  if (sites && !mini) room = 'room';
-  if (!here) { S.cur = id; ask('enter', id, !sites); }
+  hush(); used();
+  if (id !== S.cur) { S.cur = id; ask('enter', id, false); }
   drawBar();
 }
 function openPop(k, add) { hush(); used(); const off = room === k && adding === !!add; shutAll(); room = off ? null : k; adding = !off && !!add; err = ''; if (mini) { mini = false; home = true; } if (room) ask('focusBar'); drawBar(); }
@@ -1113,6 +1143,7 @@ function card({ id, text, buttons, stay }) {
 /* ---------- only the bar and what it opens catch the pointer; everywhere else it falls through to the desktop ---------- */
 let solid = false;
 function probe(x, y) {
+  watch(x, y);
   const t = busy ? app.firstElementChild : document.elementFromPoint(x, y), on = !!t && t !== app && t !== document.body && t !== document.documentElement;
   if (on === solid) return;
   solid = on;
@@ -1152,7 +1183,7 @@ const NEWS = {
   'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || room) dismiss(); },
+  blur: () => { busy = false; if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
 };

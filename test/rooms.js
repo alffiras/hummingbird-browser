@@ -1,0 +1,49 @@
+// The rooms window with the real pointer: it stays after a room is chosen, shows its pages, and goes a moment after the pointer has left it.
+const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { execFileSync } = require('child_process');
+const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), shot = (f) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1440x860', '-i', process.env.DISPLAY, '-frames:v', '1', f]);
+(async () => {
+  const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
+  const { app, bar, errors, main } = await launch(fresh());
+  const open = async (y) => { await main(({ B }, z) => { B.open(z); }, y); await until(() => main(({ B }, z) => B.page()?.url === z && !B.live.get(B.page().id).loading, y)); };
+  await open(u('uni')); await open(u('lms'));
+  await main(({ B }) => B.enter('uni')); for (const n of ['article', 'video', 'uni', 'lms']) await open(u(n));
+  await main(({ B }) => B.enter('home')); await wait(600);
+  const on = () => bar.evaluate(() => document.querySelector('#pop').classList.contains('on')), rows = () => bar.evaluate(() => document.querySelectorAll('#pop .pg').length);
+  const box = async (s) => { const o = await main(({ over }) => over.getBounds()), b = await bar.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, s); return { x: Math.round(o.x + b.x + b.w / 2), y: Math.round(o.y + b.y + b.h / 2), l: Math.round(o.x + b.x), t: Math.round(o.y + b.y), r: Math.round(o.x + b.x + b.w), b: Math.round(o.y + b.y + b.h) }; };
+  const go = async (s) => { const b = await box(s); x('mousemove', b.x, b.y); await wait(150); return b; }, press = async (s) => { const b = await go(s); x('click', 1); await wait(500); return b; };
+  const room = (id) => `#pop [data-enter=${id}]`, ICON = '#track [data-pop=room]', away = [1200, 500];
+
+  await press(ICON); ok('a click on the icon opens it', await on() && await rows() === 2);
+  x('mousemove', 300, 830); await wait(900); ok('it waits for a pointer that has not been in it yet', await on());
+  let a = await go(room('uni')); x('click', 1); await wait(700); shot('/tmp/r1.png');
+  ok('it stays after a room is chosen', await on() && await main(({ B }) => B.S.cur === 'uni' && B.window.visible));
+  ok("and shows that room's pages", await rows() === 4 && /University/.test(await bar.textContent('#pop header')));
+  ok('the bar keeps the keyboard meanwhile', await main(({ over }) => over.isFocused()));
+  let b = await box(room('uni')); ok('the rooms stay under the pointer', b.x === a.x && b.y === a.y, [a, b]);
+  a = await press(room('home')); b = await box(room('home')); ok('another room can be tried', await on() && await rows() === 2 && b.x === a.x && b.y === a.y);
+  await press(room('uni'));
+
+  const w = await box('#pop'), away2 = [w.r + 60, w.y];
+  x('mousemove', w.r + 5, w.y); await wait(800); ok('the very edge still counts as inside', await on());
+  x('mousemove', ...away2); await wait(200); ok('it does not go at once', await on());
+  await go(room('home')); await wait(700); ok('coming back keeps it open', await on());
+  await go(ICON); await wait(800); ok('so does resting on its icon', await on());
+  await go(room('home')); x('mousemove', ...away); await wait(1000); ok('it goes when the pointer has left', !(await on())); shot('/tmp/r2.png');
+  ok('and the page has the keyboard', await until(() => main(({ B }) => B.window.win.isFocused() && B.live.get(B.page().id).wc.isFocused())) && await main(({ B }) => B.S.cur === 'uni'));
+
+  await press(ICON); await press('#pop .pg [data-show]'); ok('a page chosen in it opens', !(await on()) && await main(({ B }) => B.page().id === B.room().pages[0].id));
+  await press(ICON); const n = await box('#pop .pg:last-child [data-close]'); x('mousemove', n.x, n.y); await wait(150); x('click', 1); await until(async () => (await rows()) === 3); await wait(200); x('mousemove', n.x + 1, n.y); await wait(900);
+  ok('closing a page makes it smaller, not closed', await on() && await rows() === 3 && n.b > (await box('#pop')).b - 12, [await on(), n, await box('#pop')]);
+  await go(room('uni')); x('click', 3); await wait(400); const c = await box('#ctx'); x('mousemove', c.r - 8, c.b - 8); await wait(900); ok('its right-click menu does not close it', await on() && await bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'))); x('key', 'Escape'); await wait(200);
+  await press('#pop [data-add]'); x('mousemove', ...away); await wait(1000); ok('nor does it go while a site is being added', !!(await bar.$('#addsite'))); await press('#pop [data-cancel]'); ok('Cancel closes it', !(await on()));
+
+  await main(({ B }) => B.enter('home')); await wait(300); if (await on()) { x('key', 'Escape'); await wait(300); }
+  for (const e of ['bottom', 'top', 'right']) {
+    await main(({ B }, s) => { B.S.dock = { ...B.S.dock, e: s, p: 0.5 }; B.enter('home'); B.changed(); }, e); await wait(900);
+    await press(ICON); a = await press(room('uni')); b = await box(room('uni')); const p = await box('#pop'), k = await box('#bar'); shot(`/tmp/r-${e}.png`);
+    ok(`the rooms stay under the pointer with the bar at the ${e}`, await on() && b.x === a.x && b.y === a.y, [a, b]);
+    ok('and the window beside the bar', p.b <= k.t || p.t >= k.b || p.r <= k.l || p.l >= k.r, [p, k]);
+    x('mousemove', 300, 300); await wait(1000); ok('and it goes', !(await on()));
+  }
+  ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
+})().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });
