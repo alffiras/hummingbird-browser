@@ -2,13 +2,13 @@
 /* Moving in from another browser: its bookmark folders become rooms and its history joins ours. It only ever adds, and can be taken back. */
 const fs = require('fs');
 const path = require('path');
-const { app, nativeImage } = require('electron');
+const { app, nativeImage, shell } = require('electron');
 const others = require('./others');
 const { hostOf, tidy } = require('./address');
 const { picture } = require('./icons');
 
 const DAY = 864e5;
-const ROOMS = 8; // picked beforehand; more is theirs to choose
+const ROOMS = 8; // more than this many folders, and the least used ones share a room
 const COLORS = ['#2f6bff', '#2f9e6b', '#ec5fa0', '#f7c62f', '#8e6bf2', '#1fa4c4', '#e5484d', '#a5754b', '#ff8a3d'];
 /* a folder's name says which icon its room gets */
 const ICONS = [['work', /\b(work|jobs?|office|clients?|business|career)\b/], ['cap', /\b(uni\w*|school|college|stud(y|ies)|course\w*|class\w*|lectures?|learn\w*|thesis)\b/], ['ruler', /\b(archi\w*|plans?|drafting|cad)\b/], ['tower', /\b(buildings?|construction|real estate|houses?)\b/], ['cube', /\b(3d|models?|render\w*|rhino|blender)\b/],
@@ -25,7 +25,7 @@ class MoveIn {
     Object.assign(this, { B, icons, settings });
     this.pc = app.isPackaged ? '' : process.env.HUMMINGBIRD_PC; // the tests bring a made-up PC
     this.room = path.join(app.getPath('userData'), 'moving'); // copies are read here and gone a moment later
-    this.found = []; this.held = new Map(); this.last = null;
+    this.found = []; this.did = []; // what each move brought, the newest last
     if (fresh) B.S.welcome = true;
     fs.rm(this.room, { recursive: true, force: true }, () => {}); // left behind if the PC went off in the middle
   }
@@ -36,7 +36,7 @@ class MoveIn {
 
   async find() {
     this.found = (await others.find(this.pc)).slice(0, 6);
-    return Promise.all(this.found.map(async (o, i) => ({ id: `from${i}`, name: o.name, who: o.who, marks: await others.marks(o), face: await this.face(o) })));
+    return Promise.all(this.found.map(async (o, i) => ({ id: `from${i}`, name: o.name, who: o.who, face: await this.face(o) })));
   }
 
   async face({ exe, logo }) {
@@ -45,43 +45,54 @@ class MoveIn {
     return '';
   }
 
-  /** What could come along from one of them. */
-  async look(id) {
-    const o = this.found[+String(id).slice(4)], { B } = this;
-    if (!o) return null;
-    if (!this.held.get(id) || this.held.get(id).held) this.held.set(id, await others.read(o, this.room));
-    const h = this.held.get(id), home = B.S.rooms.find((r) => !r.secret), used = new Set(h.past.map((x) => hostOf(x.url)));
-    h.list = [...(h.loose.length ? [{ name: home && !home.sites.length ? home.name : 'Bookmarks', links: h.loose }] : []), ...h.folders];
-    /* the ones whose sites were visited most stand ready */
-    const worth = h.list.map((f, i) => [f.links.filter((x) => used.has(hostOf(x.url))).length + Math.min(f.links.length, 9) / 10 + (f.links === h.loose ? 1e4 : 0), i]).sort((a, b) => b[0] - a[0]).slice(0, ROOMS).map(([, i]) => i);
-    const taken = new Set(B.S.rooms.map((r) => r.color));
+  /** Which of the browsers found a program or a shortcut to one belongs to, or null when it is none. */
+  which(file) {
+    let exe = String(file), args = '';
+    if (/\.lnk$/i.test(exe)) try { ({ target: exe, args = '' } = shell.readShortcutLink(exe)); } catch { return null; }
+    const name = others.nameOf(exe), who = args.match(/--profile-directory=(?:"([^"]+)"|([^\s"]+))/), dir = who?.[1] || who?.[2];
+    if (!name) return null;
+    const mine = this.found.filter((o) => o.name === name), o = mine.find((x) => path.basename(x.at) === dir) || mine[0];
+    return { name, id: o ? `from${this.found.indexOf(o)}` : '' };
+  }
+
+  /** The rooms everything goes into: one for each folder, and one for all that is left. Links in no folder are Home's, while that is empty. */
+  plan({ loose, folders, past }) {
+    const { S } = this.B, home = S.rooms.find((r) => !r.secret), here = new Set(home?.sites.map((x) => tidy(x.url))), used = new Set(past.map((x) => hostOf(x.url)));
+    const rest = home && !here.size ? [] : loose.filter((x) => !here.has(tidy(x.url))), out = home && !here.size && loose.length ? [{ name: home.name, links: loose }] : [];
+    if (folders.length > ROOMS + 1) { // the ones whose sites were visited most stand by themselves
+      const worth = (f) => (this.known(f.name) ? 1e4 : 0) + f.links.filter((x) => used.has(hostOf(x.url))).length + Math.min(f.links.length, 9) / 10;
+      const top = new Set(folders.map((f) => [worth(f), f]).sort((a, b) => b[0] - a[0]).slice(0, ROOMS).map(([, f]) => f));
+      out.push(...folders.filter((f) => top.has(f))); rest.push(...folders.filter((f) => !top.has(f)).flatMap((f) => f.links));
+    } else out.push(...folders);
+    if (rest.length) { const seen = new Set(); out.push({ name: 'Bookmarks', links: rest.filter((x) => !seen.has(tidy(x.url)) && seen.add(tidy(x.url))) }); }
+    const taken = new Set(S.rooms.map((r) => r.color));
     let c = 0;
-    h.looks = h.list.map((f) => { const r = this.known(f.name); if (r) return { icon: r.icon, color: r.color, clear: r.clear }; while (taken.has(COLORS[c % 9]) && c < 9) c++; return { icon: iconFor(f.name), color: COLORS[c++ % 9], clear: false }; });
-    return { folders: h.list.map((f, i) => ({ i, name: f.name, n: f.links.length, on: worth.includes(i), ...h.looks[i] })), pages: B.past.lacks(this.recent(h.past)).length, never: B.S.history === 0, held: h.held };
+    return out.map((f) => { if (this.known(f.name)) return f; while (taken.has(COLORS[c % 9]) && c < 9) c++; return { ...f, icon: iconFor(f.name), color: COLORS[c++ % 9] }; });
   }
 
   known(name) { const n = name.slice(0, 24).trim().toLowerCase(); return this.B.S.rooms.find((r) => !r.secret && r.name.toLowerCase() === n); }
   /** No older than this browser is told to remember. */
   recent(list) { const { history: days } = this.B.S; return days < 0 ? list : list.filter((x) => x.t > Date.now() - days * DAY); }
 
-  async take(id, picks, past) {
-    const h = this.held.get(id), { B } = this;
-    if (!h?.list || !Array.isArray(picks)) return null;
-    const did = this.last = { rooms: [], sites: [], pages: new Map(), hosts: new Set(), on: true }, out = [];
-    for (const i of new Set(picks)) {
-      const f = h.list[i];
-      if (!f) continue;
+  /** Everything one of them has. */
+  async take(id) {
+    const from = this.found[+String(id).slice(4)], { B } = this;
+    if (!from) return null;
+    const h = await others.read(from, this.room), did = { rooms: [], sites: [], pages: new Map(), hosts: new Set(), on: true }, out = [];
+    for (const f of this.plan(h)) {
       let r = this.known(f.name);
-      if (!r) { r = B.addRoom({ name: f.name, ...h.looks[i] }); did.rooms.push(r.id); }
-      const have = new Set(r.sites.map((x) => tidy(x.url))), add = f.links.filter((x) => !have.has(tidy(x.url))).map((x) => ({ url: x.url, name: x.name, icon: B.S.hosts[hostOf(x.url)] || '' }));
+      const have = new Set(r?.sites.map((x) => tidy(x.url))), add = f.links.filter((x) => !have.has(tidy(x.url))).map((x) => ({ url: x.url, name: x.name, icon: B.S.hosts[hostOf(x.url)] || '' }));
+      if (!add.length) continue;
+      if (!r) { r = B.addRoom(f); did.rooms.push(r.id); }
       r.sites.push(...add); did.sites.push([r.id, new Set(add.map((x) => x.url))]);
-      const twin = out.find((x) => x.id === r.id); // two long names can end up the same
-      if (twin) twin.n += add.length; else out.push({ id: r.id, name: r.name, icon: r.icon, color: r.color, clear: r.clear, n: add.length });
+      if (!out.includes(r.id)) out.push(r.id); // two long names can end up the same
     }
-    if (past) for (const x of B.past.bring(this.recent(h.past))) did.pages.set(x.url, x.t);
+    for (const x of B.past.bring(this.recent(h.past))) did.pages.set(x.url, x.t);
     B.changed();
-    this.dress(this.found[+id.slice(4)], did).catch(() => {});
-    return { rooms: out, sites: did.sites.reduce((n, [, s]) => n + s.size, 0), pages: did.pages.size };
+    const sites = did.sites.reduce((n, [, l]) => n + l.size, 0), pages = did.pages.size;
+    if (sites || pages) this.did.push(did);
+    this.dress(from, did).catch(() => {});
+    return { rooms: out, sites, pages, held: h.held };
   }
 
   /** The sites' pictures come from the other browser too, so no site hears of it. The first ones of each room go first. */
@@ -99,11 +110,11 @@ class MoveIn {
     }
   }
 
-  /** Everything the last move brought goes again. What was here before, or came since, stays. */
+  /** Everything the newest move brought goes again. What was here before, or came since, stays. */
   undo() {
-    const { B, last: did } = this, { S } = B;
+    const { B } = this, { S } = B, did = this.did.pop();
     if (!did) return;
-    this.last = null; did.on = false;
+    did.on = false;
     for (const [id, urls] of did.sites) { const r = S.rooms.find((x) => x.id === id); if (r) r.sites = r.sites.filter((x) => !urls.has(x.url)); }
     for (const id of did.rooms) { const r = S.rooms.find((x) => x.id === id); if (r && !r.pages.length && !r.sites.length) B.deleteRoom(id); }
     this.settings.lose((x) => did.pages.get(x.url) === x.t);
@@ -113,10 +124,10 @@ class MoveIn {
     B.changed();
   }
 
-  /** The window closed: nothing that was read stays in memory. */
-  rest() { this.held.clear(); this.last = null; }
+  /** It is over: what came stays, and can no longer be taken back in one go. */
+  rest() { this.did = []; }
 
-  get does() { return { moveFind: () => this.find(), moveLook: (id) => this.look(id), moveTake: (id, picks, past) => this.take(String(id), picks, !!past), moveUndo: () => this.undo(), moveMet: () => this.met(), moveRest: () => this.rest() }; }
+  get does() { return { moveFind: () => this.find(), moveWhich: (file) => this.which(file), moveTake: (id) => this.take(id), moveUndo: () => this.undo(), moveMet: () => this.met(), moveRest: () => this.rest() }; }
 }
 
 module.exports = { MoveIn, iconFor };

@@ -171,7 +171,11 @@ async function faces({ kind, at }, urls, room) {
   return out;
 }
 
-/** How many bookmarks a profile has, without opening a database. */
-const marks = async (o) => { if (o.kind !== 'chrome') return 0; const s = sorted(await chromeMarks(o.at)); return s.loose.length + s.folders.reduce((n, f) => n + f.links.length, 0); };
+/** The browser a program is, by the name and the folder of its file. */
+function nameOf(exe) {
+  const p = exe.toLowerCase().replaceAll('\\', '/');
+  if (/\/opera( gx)?[^/]*\/(.*\/)?(opera|launcher)\.exe$/.test(p)) return /\/opera gx/.test(p) ? 'Opera GX' : 'Opera';
+  return BROWSERS.find(([, , , file]) => p.endsWith(`/${file.toLowerCase()}`))?.[0] || '';
+}
 
-module.exports = { find, read, faces, marks };
+module.exports = { find, read, faces, nameOf };

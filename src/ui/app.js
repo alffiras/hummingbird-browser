@@ -230,6 +230,7 @@ function drawBar() {
   }
   place();
   drawPop();
+  mover?.news();
 }
 
 const SUB = {
@@ -339,7 +340,7 @@ function seek(text = '') {
   closeCtx();
   if (tool === 'go' && !text) return dismiss();
   if (drag) return;
-  hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
+  mover?.end(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
   const a = area();
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
   if (drawn.startsWith('go')) drawn = '';
@@ -528,7 +529,7 @@ look.addEventListener('click', (e) => {
 });
 
 /* ---------- doing things ---------- */
-function shutAll() { room = null; adding = false; tool = null; float = null; sel = ''; picking = false; }
+function shutAll() { mover?.end(); room = null; adding = false; tool = null; float = null; sel = ''; picking = false; }
 function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 function show(id) { shutAll(); hush(); used(); ask('show', id); drawBar(); }
 function visit(url) { shutAll(); hush(); used(); ask('visit', url); drawBar(); }
@@ -578,7 +579,7 @@ function act(k) {
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
-  if (k === 'esc') { if (ctx.classList.contains('on')) return closeCtx(); return dismiss(); }
+  if (k === 'esc') { if (mover) return mover.end(true); if (ctx.classList.contains('on')) return closeCtx(); return dismiss(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
@@ -737,8 +738,8 @@ function find(next) { const t = $('#findin')?.value || ''; if (!t) { ask('findSt
 /* ---------- the ring: hold the circle, move onto a page or a pinned site, let go ---------- */
 let ringOn = false, spots = [], hit = null, rim = 0, mid = [0, 0];
 /* places n things around a point, on as many rings as it takes, using only the angles that are on the screen */
-function around(cx, cy, n, r, gap, grow, way) { // `way` keeps them on one side: the direction to open in
-  const W = app.clientWidth, H = app.clientHeight, m = 32, out = [];
+function around(cx, cy, n, r, gap, grow, way, m = 32) { // `m` keeps them clear of the screen's edge, `way` keeps them on one side: the direction to open in
+  const W = app.clientWidth, H = app.clientHeight, out = [];
   let far = r;
   for (; n > 0 && r < Math.hypot(W, H); r += grow) {
     const ok = [...Array(180)].map((_, i) => { const a = i * Math.PI / 90, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a); return x >= m && x <= W - m && y >= m && y <= H - m && (way === undefined || Math.cos(a - way) > 0.42); });
@@ -766,6 +767,7 @@ function column(cx, cy, n, r) {
 }
 let lent = false; // the open bar is only a circle while the ring shows
 function openRing() {
+  mover?.end();
   hush(); used(); hit = null; lent = !mini;
   if (lent) { const b = busy; busy = false; shutAll(); mini = true; drawBar(); busy = b; }
   ringOn = true; place();
@@ -1003,10 +1005,12 @@ function linkEnd(x, y, taken) {
 }
 /* a link dragged in from another program */
 const linkIn = (e) => !linkDrag && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
-bar.addEventListener('dragover', (e) => { if (!linkIn(e)) return; e.preventDefault(); linkOver(e.clientX, e.clientY); });
+const fileIn = (e) => !linkDrag && e.dataTransfer?.types.includes('Files'); // a program's icon from the desktop: another browser to move in from
+bar.addEventListener('dragover', (e) => { if (fileIn(e)) return e.preventDefault(); if (!linkIn(e)) return; e.preventDefault(); linkOver(e.clientX, e.clientY); });
 bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); } });
 bar.addEventListener('drop', (e) => {
   e.preventDefault();
+  if (fileIn(e)) return dropped(window.bar.pathOf(e.dataTransfer.files[0]));
   const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).split('\n')[0].trim();
   if (linkDrag || !/^https?:\/\//.test(url)) return;
   linkDrag = { url, name: '' };
@@ -1096,11 +1100,8 @@ addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); i
 let desk = null, asked = 0;
 const load = (src) => new Promise((done) => { const css = src.endsWith('.css'), e = document.createElement(css ? 'link' : 'script'); if (css) { e.rel = 'stylesheet'; e.href = src; } else e.src = src; e.onload = e.onerror = done; document.head.append(e); });
 const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, 46 * big()]; };
-/** `first` greets someone new with the browsers they can move in from. Resolves to false when there are none. */
-async function openSettings(first) {
-  if (desk) return false;
-  const found = first ? await moveFrom() : [];
-  if (desk || (first && !found.length)) return false;
+async function openSettings() {
+  if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
   shutAll(); drawBar(); ask('focusBar');
   if (!window.Settings) for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
@@ -1110,27 +1111,54 @@ async function openSettings(first) {
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); clearTimeout(asked); if (k !== 'size' && k !== 'text') return ask('pref', k, v); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
     opened: () => app.classList.add('flown'),
-    closed: () => { const { guest } = desk; desk = null; app.classList.remove('flown'); ask('settled'); if (S.open && !guest?.after) ask('focusPage'); guest?.left(); },
-    /* moving in from another browser */
-    chip,
-    enter(id) { if (id !== S.cur) { S.cur = id; ask('enter', id, false); } if (room !== 'room') openPop('room'); }, // with its sites in sight
-    async move(st) { const l = await moveFrom(); if (l.length && st.on && !st.leaving) { new window.MoveIn(st, l); st.home(); } return l.length; },
-    settle(came) { // someone new sees their rooms, and then how to search
-      if (came) openPop('room'); else say('You can still bring your things in later: Settings, This PC', 6000);
-      const wait = setInterval(() => { if (room || desk) return; clearInterval(wait); if (came || !S.hinted) hint(); }, came ? 600 : 6200);
-    },
+    closed: () => { const { after } = desk; desk = null; app.classList.remove('flown'); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
+    /** Its window goes, and the other browsers of this PC come out. How many there are. */
+    async move(st) { const l = await others(); if (l.length && st.on) { desk.after = () => moveIn(l); st.close(); } return l.length; },
   });
-  if (first) new window.MoveIn(desk, found, true);
   await desk.open();
-  return true;
 }
 const hint = () => say(`Press ${keyFor('seek', S.keys)} to search or open a site. Drag the round handle to move the bar.`, 12000);
+
+/* ---------- moving in from another browser: it floats around the circle (move.js) ---------- */
+let mover = null;
 /** The other browsers on this PC, each with its own icon. */
-async function moveFrom() {
-  if (!window.MoveIn) for (const f of ['move.css', 'move.js']) await load(`settings/${f}`);
+async function others() {
+  if (!window.MoveIn) await Promise.all(['move.css', 'move.js'].map(load));
   const l = await ask('moveFind');
   for (const b of l) b.icon = b.face ? await paintIcon(b.face) : null;
   return l;
+}
+/** `first` for someone new; `drop` is the one whose own icon was let go on the circle. */
+function moveIn(found, first, drop) {
+  if (mover || desk || !found.length) return false;
+  hush(); shutAll();
+  const wide = !mini; // the bar is only its circle meanwhile
+  mini = true; drawBar(); ask('focusBar');
+  mover = new window.MoveIn({
+    app, bar, ask, chip, face, big, around, get S() { return S; },
+    mid: () => { const [x, y] = spot(S.dock); return [x, y, { left: 0, right: Math.PI, top: Math.PI / 2, bottom: -Math.PI / 2 }[S.dock.e]]; },
+    enter(id) { if (id !== S.cur) { S.cur = id; ask('enter', id, false); drawBar(); } },
+    visit, window: () => openPop('room'),
+    done(came, asked, new_) {
+      mover = null; if (wide) mini = false;
+      if (!asked) return; // whatever comes next draws the bar
+      drawBar();
+      if (!came && new_) say('You can still bring your things in later: Settings, This PC', 6000);
+      if (new_) setTimeout(() => { if (!S.hinted && !mover && !desk) hint(); }, came ? 500 : 6200);
+      if (S.open && asked !== 'left') ask('focusPage');
+    },
+  }, drop ? [] : found, first);
+  if (drop) { mover.draw(); mover.eat(drop); } else mover.start();
+  return true;
+}
+/** A program or a shortcut let go on the bar. */
+async function dropped(path) {
+  if (!path || desk || mover?.busy) return;
+  const l = mover ? null : await others(), w = await ask('moveWhich', path);
+  if (!w) return say('Drop Chrome, Edge, Brave, Firefox, Opera or Vivaldi here to move in', 4000);
+  if (mover) { const b = mover.left.find((x) => x.id === w.id); if (b) mover.eat(b, $(`#mv [data-b="${b.id}"]`)); return; }
+  const b = l.find((x) => x.id === w.id);
+  if (b) moveIn(l, false, b); else say(`There is nothing to bring from ${w.name}`, 3000);
 }
 
 /* ---------- drawing a box for a clip, and picking a colour ---------- */
@@ -1206,6 +1234,9 @@ function fromStrip(what, id, x, y, more) {
   lifted = null; drawBar(); goHome(1200);
 }
 
+/* what came floats until something else is in use; browsers that wait to be dropped stay */
+const left = () => { if (mover?.eaten.length && !mover.busy) mover.end('left'); };
+
 /* ---------- news from the main process ---------- */
 const NEWS = {
   state: (s) => { S = s; desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); },
@@ -1221,10 +1252,10 @@ const NEWS = {
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
   menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return; } if (d.field) return openCtx(CTX.field(d), d.x, d.y); if (d.link) return openCtx(CTX.link(d), d.x, d.y); if (d.text) { sel = d.text; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX.page(d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
-  'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
+  'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); left(); if (!solid) goHome(300); },
   'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { busy = false; left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
 };
@@ -1237,7 +1268,7 @@ ask('ready').then((s) => {
   const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); };
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
-  addEventListener('resize', () => { closeCtx(); drawBar(); });
-  if (!S.hinted) setTimeout(async () => { if (s.welcome && await openSettings(true)) return; if (!S.hinted) hint(); }, 700);
+  addEventListener('resize', () => { closeCtx(); drawBar(); if (mover && !mover.busy) mover.draw(); });
+  if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
 });
 }
