@@ -78,7 +78,7 @@ class Tools {
     this.nightAt = Date.now();
     if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source;
     for (const r of this.B.live.values()) this.darken(r, on);
-    this.B.window.paint();
+    for (const W of this.B.windows.values()) W.paint();
     this.B.changed();
   }
 

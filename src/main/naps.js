@@ -60,8 +60,8 @@ class Naps {
     for (const [id, r] of B.live) if (!r.seen || B.onScreen(id)) r.seen = now;
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
     const last = B.S.nap * 60000; // 0 is never
-    if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.window.visible ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
-    B.window.drop();
+    if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.shows ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
+    B.tidy();
   }
 
   /** What pages drew leaves its mark on the graphics process: the driver in it doesn't give everything back, some 75 MB after
@@ -70,7 +70,7 @@ class Naps {
     const { B } = this, gpu = this.graphics(), g = this.gpu ||= { base: 60 };
     if (!gpu) return;
     if (g.pid !== gpu.pid) { g.pid = gpu.pid; g.used = false; }
-    if (B.live.size || B.window.win) { g.used = true; g.bare = 0; return; }
+    if (B.live.size || [...B.windows.values()].some((W) => W.win)) { g.used = true; g.bare = 0; return; }
     if (!g.used) { g.base = Math.min(g.base, gpu.mb); return; } // this is what it takes for the bar alone
     g.bare ||= now;
     if (now - g.bare < 8000 || now - (g.ended || 0) < REST || this.touched || gpu.mb < g.base + EXTRA) return;
@@ -121,8 +121,8 @@ class Naps {
         if (B.live.get(id) === run) {
           B.live.delete(id);
           this.kept.set(id, rest);
-          B.window.win?.contentView.removeChildView(run.view);
-          if (B.window.visible && B.room().panes.includes(id)) B.present(false);
+          for (const W of B.windows.values()) W.win?.contentView.removeChildView(run.view);
+          if (B.windowOf(id).visible && B.windowOf(id).view?.panes.includes(id)) B.present(false);
           B.changed();
           this.gone();
         }
@@ -132,6 +132,16 @@ class Naps {
       wc.once('destroyed', gone);
       wc.close({ waitForBeforeUnload: true });
     });
+  }
+
+  /** What a second copy of page `id` needs to open at the same place, with the same history. */
+  async like(id) {
+    const run = this.B.live.get(id);
+    if (!run) return this.kept.has(id) ? { ...this.kept.get(id) } : null;
+    if (run.err || run.wc.isDestroyed()) return null;
+    const h = run.wc.navigationHistory, at = { url: this.B.find(id)?.p.url, index: h.getActiveIndex(), entries: h.getAllEntries(), tone: run.tone, thumb: run.thumb, scroll: run.scroll };
+    const x = await Promise.race([run.wc.executeJavaScript(`(${look})(false, true)`).catch(() => null), new Promise((done) => setTimeout(done, 600))]); // a page still loading doesn't answer
+    return { ...at, origin: x?.origin, store: x?.store, video: x?.video };
   }
 
   take(id) { const rest = this.kept.get(id); this.kept.delete(id); return rest; }

@@ -12,6 +12,7 @@ function button(what, label, id = 0) {
 }
 const own = make('div', 'own'), large = button('large', 'Maximise'), swap = button('swap', 'Swap the two pages');
 own.append(button('small', 'Minimise'), large, button('shut', 'Close all pages in this room'));
+const shut = own.lastElementChild;
 strip.append(own, swap);
 
 /* What stands above one page: its arrows and, beside them, the open pages. Two pages side by side have one each: the right page
@@ -157,6 +158,7 @@ window.shell.onPaint((s) => {
   root.style.setProperty('--strip', `${s.strip}px`);
   if (end) { root.style.setProperty('--back', s.two ? (s.night ? '#2b2b2b' : '#d9d9d9') : end.tone); own.style.color = end.ink; }
   large.innerHTML = draw(s.max ? 'less' : 'large'); large.title = s.max ? 'Make it smaller' : 'Maximise'; large.setAttribute('aria-label', large.title);
+  shut.title = s.more ? 'Close this window and its pages' : 'Close all pages in this room'; shut.setAttribute('aria-label', shut.title);
   if (last?.room !== s.room) for (const k of Object.keys(pics)) delete pics[k];
   Object.assign(pics, s.pics);
   const calm = last?.room !== s.room || String(last.panes.map((p) => p.width)) !== String(s.panes.map((p) => p.width)); // another room, or the window changes size: nothing glides

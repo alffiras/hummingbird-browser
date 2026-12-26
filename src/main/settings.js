@@ -76,8 +76,8 @@ class Settings {
   /** The chosen colour is also on the icon near the clock and on the page window in the taskbar. */
   dress() {
     const { tint } = this.B.S, img = nativeImage.createFromPath(path.join(__dirname, `../ui/birds/${tint}.png`));
-    this.B.window.face = tint === 'red' ? null : img;
-    if (tint !== 'red' || this.dressed) { this.tray.setImage(tint === 'red' ? this.picture : img.resize({ width: 32, height: 32, quality: 'best' })); this.B.window.win?.setIcon(tint === 'red' ? this.picture : img); }
+    this.B.face = tint === 'red' ? null : img;
+    if (tint !== 'red' || this.dressed) { this.tray.setImage(tint === 'red' ? this.picture : img.resize({ width: 32, height: 32, quality: 'best' })); for (const W of this.B.windows.values()) W.win?.setIcon(tint === 'red' ? this.picture : img); }
     this.dressed = true;
   }
 

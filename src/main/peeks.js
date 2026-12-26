@@ -14,6 +14,7 @@ class Peeks {
     this.line = []; // page ids, the next one first
     this.asked = new Map(); // page id -> those waiting for its picture
     this.run = null; // the page being drawn now
+    this.where = null; // the window it is drawn in; another may come to the front meanwhile
     B.on('changed', () => this.next());
     B.on('page-gone', (id) => { this.line = this.line.filter((x) => x !== id); this.tell(id); });
   }
@@ -52,6 +53,7 @@ class Peeks {
     const id = this.line.shift(), run = this.B.live.get(id);
     if (!this.wanted(id)) { this.tell(id); return this.next(); }
     this.run = run;
+    this.where = this.B.window;
     try { await this.draw(run, at); } catch {}
     const again = this.run !== run && this.wanted(id); // the pages on screen changed meanwhile
     this.stop();
@@ -61,7 +63,7 @@ class Peeks {
   }
 
   async draw(run, at) {
-    const { win } = this.B.window, { view, wc } = run, end = Date.now() + MOST, mine = () => this.run === run && !wc.isDestroyed();
+    const { win } = this.where, { view, wc } = run, end = Date.now() + MOST, mine = () => this.run === run && !wc.isDestroyed();
     wc.setBackgroundThrottling(false); // or it isn't drawn at all, being covered
     win.contentView.addChildView(view, 0);
     view.setBounds(at);
@@ -80,10 +82,10 @@ class Peeks {
 
   /** Takes the page from under the others again; also at once when those change, or it would lie over the new one. */
   stop() {
-    const { run } = this, { win } = this.B.window;
-    this.run = null;
+    const { run } = this, win = this.where?.win;
+    this.run = this.where = null;
     if (run && !run.wc.isDestroyed()) run.wc.setBackgroundThrottling(true);
-    if (run && win && !win.isDestroyed() && win.contentView.children.includes(run.view) && !this.B.window.shown.includes(this.B.idOf(run.wc))) win.contentView.removeChildView(run.view);
+    if (run && win && !win.isDestroyed() && win.contentView.children.includes(run.view) && !this.B.onScreen(this.B.idOf(run.wc))) win.contentView.removeChildView(run.view);
   }
 }
 

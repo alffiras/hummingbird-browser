@@ -137,6 +137,15 @@ server.listen(0, '127.0.0.1', async () => {
   ok('it goes when the sound stops', await until(async () => await mark(u) === OFF, 8000), await mark(u));
 
   u = `${S}/watch?n=now`; w = await go(u); ok('a page opened on screen plays at once', await plays(w) && !(await muted(u)), await log(w));
+
+  /* a copy, and a window of its own */
+  await main((h) => { h.B.closeOthers(h.B.page().id); }); await until(() => main((h) => h.B.live.size === 1)); const same = () => app.windows().filter((o) => o.url() === u), other = () => same().find((o) => o !== w);
+  await main((h) => h.does.copyPage(h.B.page().id)); await until(other); await wait(1500); const c = other(), t0 = (await at(w))[0];
+  ok('a copy waits, silent', (await at(c)).join() === '0' && await main((h) => h.B.live.get(h.B.room().pages[1].id).wc.isAudioMuted()), await at(c)); await wait(600); ok('while the first plays on', (await at(w))[0] > t0 + 0.3);
+  await main((h) => h.does.show(h.B.room().pages[1].id)); ok('and it plays once it is opened', await plays(c), await log(c));
+  const t1 = (await at(c))[0]; await main((h) => h.does.apart(h.B.page().id)); await wait(900); ok('taken to a window of its own, a film plays on without a break', (await at(c))[0] > t1 + 0.5 && !(await log(c)).includes('pause') && await main((h) => h.B.windows.size === 2), [t1, await at(c), await log(c)]);
+  await main((h) => h.does.close(h.B.page().id)); await until(() => same().length === 1); await main((h) => h.does.apart(h.B.page().id)); await until(other); await wait(1500);
+  ok('the only page of a window opens once more, and does not play twice', (await at(other())).join() === '0' && (await at(w))[0] > 0.3, await at(other()));
   ok('no errors', !L.errors.length, L.errors);
   await app.close(); server.close(); done();
 });

@@ -70,7 +70,7 @@ function start() {
 
   /** The desktop without the taskbar. One pixel short, so Windows never takes it for a full-screen app. */
   function room() { const a = B.display().workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }
-  const refit = () => { over.setBounds(room()); B.window.stretch(); B.changed(); };
+  const refit = () => { over.setBounds(room()); for (const W of B.windows.values()) W.stretch(); B.changed(); };
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, refit);
 
   let solid = false;
@@ -97,14 +97,16 @@ function start() {
   B.on('window-focus', lift);
 
   /* ---------- what the bar draws ---------- */
-  const inBar = (r) => { const w = B.window.win?.getContentBounds(), o = over.getBounds(); return w && { id: r.id, x: w.x - o.x + r.x, y: w.y - o.y + r.y, w: r.width, h: r.height }; };
+  const inBar = (r, W = B.window) => { const w = W.win?.getContentBounds(), o = over.getBounds(); return w && { id: r.id, x: w.x - o.x + r.x, y: w.y - o.y + r.y, w: r.width, h: r.height }; };
+  /** Where page `id` is on screen, in its window or on the desktop. */
+  const rectOf = (id) => (B.onScreen(id) ? B.windowOf(id).rects().find((r) => r.id === id) : null), placeOf = (id) => { const r = rectOf(id); return r && inBar(r, B.windowOf(id)); };
   function picture() {
     const live = {};
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
       ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
-      rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
+      rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
   B.on('changed', () => send('state', picture()));
@@ -117,7 +119,7 @@ function start() {
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
   const closed = (s, where = '') => toast(`${s.n === 1 ? 'The page' : s.n === 2 ? 'Both pages' : `All ${s.n} pages`}${where} ${s.n === 1 ? 'is' : 'are'} closed`, ['Undo', s.undo]);
-  B.on('shut', (s, name) => closed(s, ` in ${name}`));
+  B.on('shut', (s, name) => closed(s, ` in ${name}`)); // a room, or one of its windows
 
   const update = new Update(B, { toast });
   const icons = new Icons(B, send);
@@ -152,9 +154,9 @@ function start() {
   const num = (v) => (Number.isFinite(v) ? v : 0);
   ipcMain.on('page:select', (e, d) => {
     const f = from(e);
-    const r = f && B.onScreen(f.id) && B.window.rects().find((x) => x.id === f.id);
-    if (!r || typeof d?.text !== 'string') return;
-    const z = f.run.wc.getZoomFactor(), o = inBar(r);
+    const o = f && placeOf(f.id);
+    if (!o || typeof d?.text !== 'string') return;
+    const z = f.run.wc.getZoomFactor();
     send('select', { text: d.text.slice(0, 5000), x: o.x + num(d.x) * z, y: o.y + num(d.y) * z, w: num(d.w) * z, h: num(d.h) * z });
   });
   ipcMain.on('page:drag', (e, d) => { if (from(e) && isWeb(d?.url)) send('link-drag', { url: String(d.url), name: String(d.name || '').slice(0, 60) }); });
@@ -165,7 +167,7 @@ function start() {
     if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size) })), B.secret(f.id) ? hidden : undefined);
   });
   B.on('menu', (id, d) => {
-    const r = B.window.rects().find((x) => x.id === id), o = r && inBar(r);
+    const o = placeOf(id);
     if (!o) return;
     B.focusPane(id);
     over.focus();
@@ -176,39 +178,44 @@ function start() {
     });
   });
 
-  const mine = (e) => B.window.win && e.sender === B.window.win.webContents;
-  ipcMain.on('shell:ratio', (e, v) => { if (mine(e)) B.setRatio(num(v)); });
+  const mine = (e) => [...B.windows.values()].find((W) => W.view && W.win && e.sender === W.win.webContents);
+  ipcMain.on('shell:ratio', (e, v) => { const W = mine(e); if (W) { B.toFront(W.w); B.setRatio(num(v)); } });
   ipcMain.on('shell:retry', (e, id) => { if (mine(e)) { const p = B.find(id)?.p; B.live.get(id)?.go(p.url); } });
   ipcMain.on('shell:do', (e, what, id) => { // the buttons in the strip above the pages
-    if (!mine(e)) return;
-    const W = B.window;
-    if (what === 'swap') return B.swap();
+    const W = mine(e);
+    if (!W) return;
     if (what === 'small') return W.win.minimize();
+    if (what === 'shut') return B.shut(W.w);
+    B.toFront(W.w);
+    if (what === 'swap') return B.swap();
     if (what === 'large') return W.toggleMax();
-    if (what === 'shut') return B.shut();
     if (!B.room().pages.some((p) => p.id === id)) return;
     if (what === 'show') return B.show(id);
     if (what === 'close') return B.close(id);
     if (!W.shown.includes(id)) return;
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
   });
+  /** Another window of the room under the pointer, for a page dragged out of window W. */
+  const size = (W) => { const { width, height } = W.win.getContentBounds(); return { width, height }; };
+  const under = (W, c = screen.getCursorScreenPoint()) => { const on = (V) => { const b = V.win.getBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height; }; return on(W) ? null : [...B.windows.values()].find((V) => V !== W && V.view && V.visible && on(V)); };
   /* The pages in the strip: a press there puts away what the bar has open, and the bar's window, which lies over everything,
      draws their previews and menu and carries one that is dragged out. */
   ipcMain.on('shell:tab', (e, what, id, x, y, more) => {
-    if (!mine(e)) return;
-    if (what === 'down') return send('page-down', !!more);
+    const W = mine(e);
+    if (!W) return;
+    if (what === 'down') { B.toFront(W.w); return send('page-down', !!more); }
     if (what !== 'leave' && !B.room().pages.some((p) => p.id === id)) return;
     if (what === 'sort') return B.sort(id, x);
     if (what === 'menu') over.focus();
-    const at_ = inBar({ x: num(x), y: num(y) });
-    send('tab', what, id, at_.x, at_.y, !!more);
+    const at_ = inBar({ x: num(x), y: num(y) }, W), to = ['lift', 'move', 'drop'].includes(what) && under(W);
+    send('tab', what, id, at_.x, at_.y, to ? { win: to.w, ...inBar({ x: 0, y: 0, ...size(to) }, to) } : !!more);
   });
   ipcMain.on('shell:focus', (e, id) => { if (mine(e)) B.focusPane(id); });
 
   /* ---------- what the bar can ask for ---------- */
   const page = () => B.page();
   const wc = () => B.live.get(page()?.id)?.wc;
-  const toWindow = (id, x, y) => { const r = B.window.rects().find((q) => q.id === id), o = r && inBar(r); return o && { x: x - o.x, y: y - o.y }; };
+  const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   const does = {
     ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
     icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
@@ -216,7 +223,7 @@ function start() {
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
-    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
+    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone), moveTo: (id, r) => B.moveTo(id, r),
     swap: () => B.swap(),
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
@@ -240,7 +247,7 @@ function start() {
     find: (text, next) => { if (text) wc()?.findInPage(String(text), { findNext: !next }); }, findStop: () => wc()?.stopFindInPage('clearSelection'),
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
-    clipPicture: async (src) => { const c = await clips.takePicture(src), r = c && B.window.rects().find((x) => x.id === page()?.id), o = r && inBar(r); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
+    clipPicture: async (src) => { const c = await clips.takePicture(src), o = c && placeOf(page()?.id); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
     openClip: (id) => clips.visit(id, (p, y) => tools.scroll(p, y)), copyClip: (id) => clips.copy(id), dropClip: (id) => clips.drop(id), pullClip: (id) => clips.pull(id, over.webContents), clipStay: (hours) => clips.stay(hours),
     editClip: (id) => clips.edit(id), clipDone: async (id, marks, png, hidden, how) => { const c = await clips.done(id, marks, png, hidden, how === 'copy'); if (c && how === 'save') does.saveClip(id); return c; },
     saveClip: (id) => { let to; try { to = clips.save(id); } catch { return toast('That clip could not be saved. Is the folder for downloads still there?'); } toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },

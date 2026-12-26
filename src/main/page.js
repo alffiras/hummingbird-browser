@@ -54,12 +54,12 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
   guard(B, wc, run, secret);
 
-  wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.window.paint(); B.changed(); });
-  wc.on('did-start-loading', () => { run.loading = true; B.window.paint(); B.changed(); });
-  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; if (B.naps.stale) B.naps.gone(); B.window.paint(); B.window.look(p.id); B.peeks.want(p.id); B.changed(); });
-  wc.on('dom-ready', () => { setTimeout(() => B.window.look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
-  wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.window.paint(); B.changed(); });
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.window.layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
+  wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); });
+  wc.on('did-start-loading', () => { run.loading = true; B.windowOf(p.id).paint(); B.changed(); });
+  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; if (B.naps.stale) B.naps.gone(); B.windowOf(p.id).paint(); B.windowOf(p.id).look(p.id); B.peeks.want(p.id); B.changed(); });
+  wc.on('dom-ready', () => { setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
+  wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.windowOf(p.id).paint(); B.changed(); });
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.windowOf(p.id).layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
   const arrived = (url) => {
     if (!isWeb(url)) return;
     if (hostOf(url) !== hostOf(p.url)) p.icon = hosts[hostOf(url)] || '';
@@ -70,7 +70,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     p.trail = { index: h.getActiveIndex() - from, entries: all.slice(from, from + 20) };
     if (p.trail.index >= p.trail.entries.length) p.trail.index = p.trail.entries.length - 1;
     if (!secret && !run.rest) B.past.visit(url, wc.getTitle());
-    B.window.paint();
+    B.windowOf(p.id).paint();
     B.changed();
   };
   wc.on('did-navigate', (e, url) => { arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; wc.setZoomFactor(B.zoomOf(url)); B.emit('page-arrived', p.id); });
@@ -84,11 +84,11 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     if (isWeb(url)) p.url = url;
     const cert = code <= -200 && code > -300;
     run.err = { title: cert ? 'This connection is not private' : "This page didn't open", text: cert ? `${hostOf(url)} can't prove it is the real site, so the page was not opened. Check that your PC's clock is right, or tell the site's owner.` : FAILED[code] || 'Something went wrong while opening it.', code: text };
-    B.window.layout();
+    B.windowOf(p.id).layout();
     B.changed();
   });
-  wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; run.err = { title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }; B.window.layout(); B.changed(); });
-  wc.on('focus', () => { if (B.peeks.run === run) B.window.focusPage(); else B.focusPane(p.id); });
+  wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; run.err = { title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }; B.windowOf(p.id).layout(); B.changed(); });
+  wc.on('focus', () => { if (B.peeks.run === run) B.peeks.where.focusPage(); else B.focusPane(p.id); });
   wc.on('found-in-page', (e, r) => { if (r.finalUpdate) B.emit('found', { n: r.matches, i: r.activeMatchOrdinal }); });
   wc.on('enter-html-full-screen', () => B.fullScreen(p.id, true));
   wc.on('leave-html-full-screen', () => B.fullScreen(p.id, false));
@@ -103,7 +103,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   });
   wc.on('will-prevent-unload', (e) => {
     if (run.napping) return run.stay();
-    const stay = dialog.showMessageBoxSync(B.window.win, { type: 'question', message: `Leave ${hostOf(p.url)}?`, detail: 'Changes you made there may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true });
+    const stay = dialog.showMessageBoxSync(B.windowOf(p.id).win, { type: 'question', message: `Leave ${hostOf(p.url)}?`, detail: 'Changes you made there may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true });
     if (stay === 0) e.preventDefault();
   });
 
@@ -128,7 +128,7 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
     return {
       action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences(secret, disposition === 'background-tab') },
       createWindow: (options) => {
-        const p = B.add(isWeb(url) ? url : 'about:blank', B.find(idOf(B, wc))?.r);
+        const from = B.find(idOf(B, wc)), p = B.add(isWeb(url) ? url : 'about:blank', from?.r, from && { w: from.p.w }); // in the window it was opened from
         const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' });
         B.live.set(p.id, r);
         if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in a new page'); } else B.show(p.id);

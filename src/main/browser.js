@@ -24,6 +24,10 @@ const FRESH = {
 
 const body = (v) => (Number.isFinite(v) ? Math.max(30, Math.min(70, Math.round(v))) : undefined); // how solid a room's glass is; left out, it is the usual
 
+/* A room can have several windows. The room itself says what is in the one in front: `w` is its number, `panes`, `split`, `focus`
+   and `ratio` the pages on screen there. The others wait in `behind`, the one used last at the end. A page says in `w` where it is. */
+const sight = (v) => ({ w: v.w || 0, panes: v.panes || [], split: v.split || null, focus: v.focus || 0, ratio: v.ratio || 50, b: v.b || null, max: !!v.max });
+
 /** The room that remembers nothing. Its pages live in a session of their own that is only ever in memory. */
 const PRIVATE = { id: 'private', name: 'Private', icon: 'lock', color: '#8e6bf2', secret: true, sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] };
 
@@ -36,7 +40,9 @@ class Browser extends EventEmitter {
     this.past = past; // visited pages, for search
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
     this.faces = new Map(); // icons of sites in the private room, which are never saved
-    this.window = new PageWindow(this);
+    this.windows = new Map(); // number -> window; 0 is shared by all rooms
+    this.face = null; // the bird on them, in the colour chosen in the settings
+    this.on('changed', () => { for (const W of this.windows.values()) if (W.visible) W.paint(); });
     this.naps = new Naps(this);
     this.peeks = new Peeks(this);
     this.loads = new Set(); // downloads under way
@@ -48,10 +54,7 @@ class Browser extends EventEmitter {
     if (this.S.rooms.find((r) => r.id === this.S.cur)?.secret) this.S.cur = this.S.rooms[0].id;
     for (const r of this.S.rooms) { // never trust a file blindly
       r.pages = r.pages.filter((p) => isWeb(p.url));
-      r.panes = r.panes.filter((id) => r.pages.some((p) => p.id === id));
-      if (!r.panes.length && r.pages.length) r.panes = [r.pages[0].id];
-      r.focus = Math.min(r.focus, Math.max(0, r.panes.length - 1));
-      if (r.panes.length > 1) r.split = [...r.panes]; else if (!r.split?.every((id) => r.pages.some((p) => p.id === id))) r.split = null;
+      this.mend(r);
       r.clear ??= r.id === 'home' && r.color === '#ff8a3d'; // a room has no colour until one is chosen for it
     }
   }
@@ -69,6 +72,78 @@ class Browser extends EventEmitter {
 
   room(id = this.S.cur) { return this.S.rooms.find((r) => r.id === id) || this.S.rooms[0]; }
   page() { const r = this.room(); return r.pages.find((p) => p.id === r.panes[r.focus]) || null; }
+  /* ---------- the windows of a room ---------- */
+  viewOf(r, w) { return r.w === w ? r : r.behind.find((v) => v.w === w); }
+  pagesIn(r, w = r.w) { return r.pages.filter((p) => p.w === w); }
+  windowAt(w) { if (!this.windows.has(w)) this.windows.set(w, new PageWindow(this, w)); return this.windows.get(w); }
+  /** The window in front: the one the bar and the shortcuts act on. */
+  get window() { return this.windowAt(this.room().w); }
+  /** The window page `id` is in. */
+  windowOf(id) { return this.windowAt(this.find(id)?.p.w ?? this.room().w); }
+  /** Whether any window of pages shows. */
+  get shows() { return [...this.windows.values()].some((W) => W.visible); }
+
+  /** Makes a room whole: every page is in a window that exists, and every window has a page. */
+  mend(r) {
+    Object.assign(r, sight(r));
+    const nums = new Set([r.w]);
+    r.behind = (r.behind || []).map(sight).filter((v) => !nums.has(v.w) && nums.add(v.w));
+    for (const p of r.pages) if (!nums.has(p.w)) p.w = r.w;
+    for (const v of [r, ...r.behind]) {
+      const own = this.pagesIn(r, v.w), has = (id) => own.some((p) => p.id === id);
+      v.panes = v.panes.filter(has);
+      if (!v.panes.length && own.length) v.panes = [own[0].id];
+      v.focus = Math.min(v.focus, Math.max(0, v.panes.length - 1));
+      if (v.panes.length > 1) v.split = [...v.panes]; else if (!v.split?.every(has)) v.split = null;
+    }
+    r.behind = r.behind.filter((v) => v.panes.length);
+    if (!r.panes.length) this.empty(r, r.w);
+  }
+
+  /** Window `w` comes to the front of its room. */
+  front(r, w) {
+    const v = r.w !== w && this.viewOf(r, w);
+    if (!v) return;
+    r.behind = r.behind.filter((x) => x !== v);
+    if (r.panes.length) r.behind.push(sight(r));
+    Object.assign(r, sight(v));
+  }
+
+  /** The person went to window `w`. */
+  toFront(w) {
+    const r = this.room();
+    if (r.w === w || !this.viewOf(r, w)) return;
+    this.walk = null;
+    this.front(r, w);
+    this.page().t = Date.now();
+    this.changed();
+  }
+
+  /** Window `w` of a room has no pages left; the one used before it is in front now. */
+  empty(r, w) {
+    if (r.w !== w) { r.behind = r.behind.filter((v) => v.w !== w); return; }
+    const next = r.behind.findLast((v) => this.windows.get(v.w)?.visible) || r.behind.at(-1);
+    r.behind = r.behind.filter((v) => v !== next);
+    Object.assign(r, sight(next || { ratio: r.ratio }));
+  }
+
+  /** A window was minimised: one that still shows is in front now. */
+  lowered(W) {
+    const r = this.room(), v = r.w === W.w && r.behind.findLast((x) => this.windows.get(x.w)?.visible);
+    if (v) this.toFront(v.w);
+  }
+
+  /** A window came back from the taskbar: pages that fell asleep in it wake up. */
+  raised(W) { if (W.view?.panes.length) this.fill(W, false); }
+
+  /** Windows nobody needs any more are let go. */
+  tidy() {
+    for (const [w, W] of this.windows) {
+      W.drop();
+      if (w && !W.win && !this.S.rooms.some((r) => this.viewOf(r, w))) this.windows.delete(w);
+    }
+  }
+
   find(id) { for (const r of this.S.rooms) { const p = r.pages.find((q) => q.id === id); if (p) return { r, p }; } return null; }
   display() { return screen.getAllDisplays().find((d) => d.id === this.S.dock.d) || screen.getPrimaryDisplay(); }
   secret(id) { return !!this.find(id)?.r.secret; }
@@ -80,11 +155,11 @@ class Browser extends EventEmitter {
   /** A room's downloads go to the folder chosen for it, or else to one with its name. The private room makes none by itself. */
   folderFor(r) { return this.S.byroom && r?.folder ? r.folder : this.usualFolder(r); }
   usualFolder(r) { return this.S.byroom && r && !r.secret ? path.join(this.folder(), r.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'Room') : this.folder(); }
-  onScreen(id) { return this.window.visible && this.window.shown.includes(id); }
+  onScreen(id) { return [...this.windows.values()].some((W) => W.visible && W.shown.includes(id)); }
 
   /* ---------- pages ---------- */
   add(url, r = this.room(), more = {}) {
-    const p = { id: this.S.next++, url, title: '', icon: this.S.hosts[hostOf(url)] || '', t: Date.now(), ...more };
+    const p = { id: this.S.next++, url, title: '', icon: this.S.hosts[hostOf(url)] || '', t: Date.now(), w: r.w, ...more };
     r.pages.push(p);
     return p;
   }
@@ -118,8 +193,54 @@ class Browser extends EventEmitter {
     if (!at) return;
     const { r } = at;
     this.go(r.id);
+    this.front(r, at.p.w);
     this.arrange(r, id);
     this.present();
+  }
+
+  /** Page `id` gets a window of its own, as it is: nothing in it starts again. The only page of a window stays where it is, and a copy opens. */
+  async apart(id) {
+    const at = this.find(id);
+    if (!at || at.r !== this.room()) return;
+    const { r, p } = at, w = this.S.next++, b = this.windowAt(p.w).beside();
+    const q = this.pagesIn(r, p.w).length > 1 ? p : await this.twin(p, true);
+    if (!q || r !== this.room()) return;
+    r.behind.push(sight({ w, panes: [q.id], b }));
+    this.carry(r, q, w);
+    this.show(q.id);
+  }
+
+  /** Page `id` goes to window `w` of its room. */
+  join(id, w) {
+    const at = this.find(id);
+    if (!at || at.p.w === w || !this.viewOf(at.r, w)) return;
+    this.carry(at.r, at.p, w);
+    this.show(id);
+  }
+
+  carry(r, p, w) {
+    const was = p.w, k = this.pagesIn(r, was).indexOf(p);
+    p.w = w;
+    this.leave(r, p.id, was, k);
+  }
+
+  /** The same page once more, right after the first. It waits behind the one on screen and plays nothing until it is opened. */
+  async copy(id) {
+    const at = this.find(id), q = at && await this.twin(at.p);
+    if (!q) return;
+    this.wake(q, { behind: true }).view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
+    this.changed();
+    return q;
+  }
+
+  /** `still` when it is shown at once: what plays in the first page doesn't start in this one too. */
+  async twin(p, still = false) {
+    const rest = await this.naps.like(p.id), r = this.find(p.id)?.r;
+    if (!r) return null; // closed meanwhile
+    const q = this.add(p.url, r, { title: p.title, icon: p.icon, w: p.w, ...(p.trail && { trail: structuredClone(p.trail) }) });
+    r.pages.splice(r.pages.indexOf(p) + 1, 0, r.pages.pop());
+    if (rest) this.naps.kept.set(q.id, { ...rest, fresh: !still });
+    return q;
   }
 
   /** Two pages side by side stay a pair: either one brings both back, and any other page opens on its own. */
@@ -130,18 +251,39 @@ class Browser extends EventEmitter {
 
   /** Put the current room's pages on screen, or only the bar when it has none. */
   present(focus = true) {
-    const r = this.room();
-    if (!r.panes.length) { this.window.hide(); return this.changed(); }
+    const r = this.room(), all = [...this.windows.values()];
+    if (!r.panes.length) { for (const W of all) W.hide(); return this.changed(); }
     this.snapHidden();
-    for (const id of r.panes) this.wake(this.find(id).p);
     if (!this.walk) this.page().t = Date.now();
-    this.window.reveal(focus);
-    for (const id of r.panes) this.live.get(id)?.opened();
+    for (const v of r.behind) { const W = this.windowAt(v.w); if (!W.win?.isMinimized() || W.away) this.fill(W, false); } // one the person minimised stays so
+    this.fill(this.window, focus);
+    this.clear(focus);
     this.changed();
   }
 
+  fill(W, focus) {
+    const { panes } = W.view;
+    for (const id of panes) this.wake(this.find(id).p);
+    W.reveal(focus);
+    for (const id of panes) this.live.get(id)?.opened();
+  }
+
+  /** Windows with nothing of this room in them go out of sight. */
+  clear(calm) {
+    for (const W of this.windows.values()) if (!W.view) W.hide(calm);
+    setImmediate(() => this.tidy());
+  }
+
+  /** A page went from window `w` of a room. When it was the last one there, the other windows stay as they are and none takes the keyboard. */
+  after(r, w, ended) {
+    if (r !== this.room()) return;
+    if (ended && r.pages.length) this.clear(); else if (ended || this.windowAt(w).visible) this.present(w === r.w);
+  }
+
   focusPane(id) {
-    const r = this.room(), i = r.panes.indexOf(id);
+    const r = this.room();
+    if (r.pages.some((p) => p.id === id)) this.toFront(this.find(id).p.w);
+    const i = r.panes.indexOf(id);
     if (i < 0 || i === r.focus) return;
     r.focus = i;
     this.page().t = Date.now();
@@ -152,21 +294,21 @@ class Browser extends EventEmitter {
   close(id) {
     const at = this.find(id);
     if (!at) return;
-    const { r, p } = at, k = r.pages.indexOf(p);
+    const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p);
     r.closed = [...r.closed, { url: p.url, title: p.title, t: Date.now() }].slice(-15);
-    r.pages.splice(k, 1);
-    this.leave(r, id, k);
-    const seen = this.window.visible;
-    if (r === this.room() && (seen || !r.panes.length)) this.present();
+    r.pages.splice(r.pages.indexOf(p), 1);
+    this.after(r, w, this.leave(r, id, w, k));
     this.end(id);
     this.changed();
   }
 
-  /** Page `id`, once number `k` in its room, is gone from it: show the other half of its pair, or a neighbour. */
-  leave(r, id, k) {
-    const seen = r.panes.includes(id), other = r.panes.find((x) => x !== id);
-    if (r.split?.includes(id)) r.split = null;
-    if (seen) this.arrange(r, other ?? r.pages[Math.max(0, k - 1)]?.id);
+  /** Page `id`, once number `k` in window `w`, is gone from it: show the other half of its pair, or a neighbour. True when it was the last one there. */
+  leave(r, id, w, k) {
+    const v = this.viewOf(r, w), left = this.pagesIn(r, w), seen = v.panes.includes(id), other = v.panes.find((x) => x !== id);
+    if (!left.length) { this.empty(r, w); return true; }
+    if (v.split?.includes(id)) v.split = null;
+    if (seen) this.arrange(v, other ?? left[Math.max(0, k - 1)].id);
+    return false;
   }
 
   /** Stop a page for good, with all it was running: the small windows it opened, its site's background worker, and the window
@@ -176,28 +318,31 @@ class Browser extends EventEmitter {
     const run = this.live.get(id);
     this.live.delete(id);
     this.emit('page-gone', id);
-    setImmediate(() => this.window.drop());
+    setImmediate(() => this.tidy());
     if (!run) return;
-    if (this.window.full === id) this.fullScreen(id, false);
-    this.window.layout();
-    this.window.win?.contentView.removeChildView(run.view);
+    for (const W of this.windows.values()) {
+      if (W.full === id) { W.full = null; W.stretch(); }
+      W.layout();
+      W.win?.contentView.removeChildView(run.view);
+    }
     for (const w of run.own) w.destroy();
     run.wc.once('destroyed', () => this.naps.sweep().catch(() => {}));
     if (!run.wc.isDestroyed()) run.wc.close();
   }
 
-  closeOthers(id) { const at = this.find(id); if (at) { for (const q of [...at.r.pages]) if (q.id !== id) this.close(q.id); this.show(id); } }
+  closeOthers(id) { const at = this.find(id); if (at) { for (const q of this.pagesIn(at.r, at.p.w)) if (q.id !== id) this.close(q.id); this.show(id); } }
   reopen() { const c = this.room().closed.pop(); if (c) this.open(c.url, { title: c.title }); }
 
   /** Put a page on the left (0), on the right (1) or on its own (2). */
   put(what, zone) {
     const r = this.room();
-    const id = typeof what === 'number' ? what : (r.pages.find((q) => tidy(q.url) === tidy(what)) || (isWeb(what) ? this.add(what) : null))?.id;
-    if (!r.pages.some((p) => p.id === id)) return;
+    const id = typeof what === 'number' ? what : (this.pagesIn(r).find((q) => tidy(q.url) === tidy(what)) || (isWeb(what) ? this.add(what) : null))?.id, p = r.pages.find((q) => q.id === id);
+    if (!p) return;
+    if (p.w !== r.w) { if (zone === 2) return this.show(id); this.carry(r, p, r.w); } // from another window, to stand beside the page in this one
     if (zone === 2) { if (r.split?.includes(id)) r.split = null; r.panes = [id]; r.focus = 0; }
     else {
       let other = r.panes.length > 1 ? r.panes[1 - zone] : r.panes[0];
-      if (other === id) other = r.panes.length > 1 ? r.panes[zone] : r.pages.filter((p) => p.id !== id).sort((a, b) => b.t - a.t)[0]?.id;
+      if (other === id) other = r.panes.length > 1 ? r.panes[zone] : this.pagesIn(r).filter((q) => q.id !== id).sort((a, b) => b.t - a.t)[0]?.id;
       r.panes = other === undefined ? [id] : zone ? [other, id] : [id, other];
       r.focus = r.panes.indexOf(id);
       r.split = r.panes.length > 1 ? [...r.panes] : null;
@@ -247,11 +392,11 @@ class Browser extends EventEmitter {
 
   /** Alt+Q: to the page before this one, further back while Alt stays down. */
   flick(back) {
-    const r = this.room();
-    if (r.pages.length < 2) return null;
+    const r = this.room(), pages = this.pagesIn(r);
+    if (pages.length < 2) return null;
     if (!this.walk) {
       const now = this.page()?.id;
-      this.walk = { ids: [...r.pages].sort((a, b) => (b.id === now) - (a.id === now) || b.t - a.t).map((p) => p.id), i: this.window.visible ? 0 : -1 };
+      this.walk = { ids: pages.sort((a, b) => (b.id === now) - (a.id === now) || b.t - a.t).map((p) => p.id), i: this.window.visible ? 0 : -1 };
     }
     const w = this.walk, n = w.ids.length;
     w.i = (w.i + (back ? n - 1 : 1)) % n;
@@ -264,36 +409,54 @@ class Browser extends EventEmitter {
   settle() { if (this.walk) { this.walk = null; const p = this.page(); if (p) p.t = Date.now(); this.changed(); } }
 
   fullScreen(id, on) {
-    const { win } = this.window;
-    if (!win || (on ? this.window.full : this.window.full !== id)) return;
-    this.window.full = on ? id : null;
-    this.window.stretch();
-    this.window.layout();
+    const W = this.windowOf(id);
+    if (!W.win || (on ? W.full : W.full !== id)) return;
+    W.full = on ? id : null;
+    W.stretch();
+    W.layout();
     this.changed();
   }
 
-  /** The window's own close button: every page of the room closes. Minimising is what keeps them. */
-  shut() {
-    const r = this.room(), t = Date.now(), closed = [...r.closed, ...r.pages.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15), s = this.sweep([r]);
+  /** A window's own close button: every page in it closes. Minimising is what keeps them. */
+  shut(w = this.room().w) {
+    const r = this.room(), gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15), one = r.behind.length > 0, s = !gone.length ? null : one ? this.sweepOne(r, w, gone) : this.sweep([r]);
     if (!s) return;
     r.closed = closed;
-    if (s.n > 1) this.emit('shut', s, r.name); // one page closes like any other, without a word
+    if (s.n > 1) this.emit('shut', s, one ? 'that window' : r.name); // one page closes like any other, without a word
+  }
+
+  /** The same as sweep() for one of a room's windows. */
+  sweepOne(r, w, gone) {
+    const was = sight(this.viewOf(r, w));
+    r.pages = r.pages.filter((p) => p.w !== w);
+    this.empty(r, w);
+    this.clear();
+    for (const p of gone) this.end(p.id);
+    this.changed();
+    return { n: gone.length, undo: () => {
+      if (!this.S.rooms.includes(r) || (r.secret && r !== this.room())) return;
+      if (!r.pages.length) Object.assign(r, was); else if (!this.viewOf(r, w)) r.behind.push(was);
+      r.pages = [...gone, ...r.pages];
+      this.mend(r);
+      this.front(r, w);
+      if (r === this.room()) this.present(); else this.changed();
+    } };
   }
 
   /** Keep a small picture of pages about to leave the screen, for the previews. */
   snapHidden() {
-    if (!this.window.visible) return;
-    for (const id of this.window.shown) if (!this.room().panes.includes(id)) this.live.get(id)?.snap();
+    const r = this.room(), stay = [r, ...r.behind].flatMap((v) => v.panes);
+    for (const W of this.windows.values()) if (W.visible) for (const id of W.shown) if (!stay.includes(id)) this.live.get(id)?.snap();
   }
 
   /* ---------- rooms ---------- */
   enter(id, focus = true) {
     if (!this.S.rooms.some((r) => r.id === id)) return;
     this.walk = null;
-    if (this.window.visible) for (const v of this.window.shown) this.live.get(v)?.snap();
+    for (const W of this.windows.values()) if (W.visible) for (const v of W.shown) this.live.get(v)?.snap();
     this.go(id);
     this.present(focus);
-    if (!focus && this.window.visible) this.window.win.moveTop(); // over the other apps, while the keyboard stays where it is
+    if (!focus) for (const { w } of [...this.room().behind, this.room()]) if (this.windowAt(w).visible) this.windowAt(w).win.moveTop(); // over the other apps, while the keyboard stays where it is
   }
 
   /** From one room to another. The private one is emptied the moment it is left. */
@@ -315,7 +478,7 @@ class Browser extends EventEmitter {
   makeRoom(o) { this.enter(this.addRoom(o).id); }
 
   addRoom({ name, icon, color, clear, glass }) {
-    const r = { id: `r${Date.now()}${this.S.rooms.length}`, name: clean(name, 24) || 'Room', icon: clean(icon, 12), color: hex(color), clear: !!clear, glass: body(glass), sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] };
+    const r = { id: `r${Date.now()}${this.S.rooms.length}`, name: clean(name, 24) || 'Room', icon: clean(icon, 12), color: hex(color), clear: !!clear, glass: body(glass), sites: [], pages: [], closed: [], ...sight({}), behind: [] };
     this.S.rooms.push(r);
     this.changed();
     return r;
@@ -329,7 +492,6 @@ class Browser extends EventEmitter {
     if (color) { r.color = hex(color); r.clear = false; }
     if (clear) r.clear = true;
     if (glass !== undefined) r.glass = body(glass);
-    this.window.paint();
     this.changed();
   }
 
@@ -337,21 +499,21 @@ class Browser extends EventEmitter {
     const r = this.S.rooms.find((x) => x.id === id);
     if (!r) return;
     const gone = r.pages.map((p) => p.id);
-    r.pages = []; r.panes = []; r.split = null; r.focus = 0; r.closed = [];
-    if (r === this.room()) this.window.hide();
+    Object.assign(r, sight({ ratio: r.ratio }), { behind: [], pages: [], closed: [] });
+    if (r === this.room()) for (const W of this.windows.values()) W.hide();
     for (const p of gone) this.end(p);
     this.changed();
   }
 
   /** Close every page of these rooms, and hand back a way to undo it. Only their addresses are kept for that; nothing goes on running. */
   sweep(rooms = this.S.rooms) {
-    const seen = this.window.visible, full = rooms.filter((r) => r.pages.length).map((r) => [r, { pages: r.pages, panes: r.panes, split: r.split, focus: r.focus, closed: r.closed }]);
+    const seen = this.shows, full = rooms.filter((r) => r.pages.length).map((r) => [r, { ...sight(r), behind: r.behind, pages: r.pages, closed: r.closed }]);
     if (!full.length) return null;
     for (const [r] of full) this.emptyRoom(r.id);
     return { n: full.reduce((n, [, was]) => n + was.pages.length, 0), undo: () => {
       const back = full.filter(([r]) => this.S.rooms.includes(r) && (!r.secret || r === this.room())); // a private room that was left stays forgotten
-      for (const [r, was] of back) Object.assign(r, was, { pages: [...was.pages, ...r.pages] });
-      if (back.some(([r]) => r === this.room()) && (seen || this.window.visible)) this.present(); else this.changed();
+      for (const [r, was] of back) { Object.assign(r, was, { pages: [...was.pages, ...r.pages] }); this.mend(r); }
+      if (back.some(([r]) => r === this.room()) && (seen || this.shows)) this.present(); else this.changed();
     } };
   }
 
@@ -368,13 +530,14 @@ class Browser extends EventEmitter {
   moveTo(id, roomId) {
     const at = this.find(id), to = this.S.rooms.find((r) => r.id === roomId);
     if (!at || !to || at.r === to) return;
-    const { r, p } = at, k = r.pages.indexOf(p);
+    const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p);
     if (r.secret || to.secret) { const q = this.add(p.url, to); if (!to.panes.length) to.panes = [q.id]; return this.close(id); } // the two share no sign-ins, so it opens again there
-    r.pages.splice(k, 1);
-    this.leave(r, id, k);
-    to.pages.push(p);
+    r.pages.splice(r.pages.indexOf(p), 1);
+    const ended = this.leave(r, id, w, k);
+    to.pages.push(p); p.w = to.w;
     if (!to.panes.length) to.panes = [id];
-    if (r === this.room() && this.window.visible) this.present(); else this.changed();
+    this.after(r, w, ended);
+    this.changed();
   }
 
   /* ---------- saved sites ---------- */

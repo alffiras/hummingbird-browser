@@ -28,6 +28,7 @@ let ed = null, sure = false, mixing = false, q = '', cur = 0, palette = null, pa
 /* ---------- names, colours and icons ---------- */
 const room_ = () => S.rooms.find((o) => o.id === S.cur) || S.rooms[0];
 const pages = () => room_().pages;
+const beside = () => { const r = room_(); return r.pages.filter((p) => p.w === r.w); }; // the pages in the window in front
 const last = () => { const r = room_(); return r.pages.find((p) => p.id === r.panes[r.focus]) || null; };
 const page = () => (S.open ? last() : null); // the page on screen, if there is one
 const live = (p) => S.live[p?.id] || {};
@@ -169,7 +170,7 @@ const state = () => (sel ? 'sel' : tool && !quick ? 'drill' : mini ? 'mini' : S.
 const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
-const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && room_().panes.includes(p.id);
+const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && [room_(), ...room_().behind].some((v) => v.panes.includes(p.id));
 const noteHost = () => hostOf(page()?.url);
 const has = (t) => (t === 'note' ? !!S.notes[noteHost()] : t === 'clip' ? S.clips.length > 0 : false);
 const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : false);
@@ -589,7 +590,7 @@ function act(k) {
   if (n) { const o = S.rooms[n[1] - 1]; if (o) { enter(o.id); say(o.name); } return; }
   if (k === 'seek') return seek();
   if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } return use('find'); }
-  if (k === 'flick' || k === 'flick-back') { shutAll(); drawBar(); return ask('flick', k === 'flick-back').then((id) => { if (!id) say(pages().length ? 'Only one page is open here' : 'Nothing is open here'); }); }
+  if (k === 'flick' || k === 'flick-back') { shutAll(); drawBar(); return ask('flick', k === 'flick-back').then((id) => { if (!id) say(beside().length ? 'Only one page is open here' : 'Nothing is open here'); }); }
   if (k === 'settle') { ask('settle'); if (lookId && !look.matches(':hover')) lookOff(500); return; }
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
@@ -955,7 +956,7 @@ function take(it, sx, sy) {
     }
     if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
     if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
-    const a = area(), f = (X_ - a.x) / a.w, one = a.none || !pages().some((p) => p.id !== it.id);
+    const a = area(), f = (X_ - a.x) / a.w, one = a.none || !beside().some((p) => p.id !== it.id);
     z = one ? 2 : f < 0.36 ? 0 : f > 0.64 ? 1 : 2;
     const g = 10, hw = a.w / 2;
     drop.style.display = 'grid';
@@ -1054,16 +1055,18 @@ async function toggle(t) {
   if (tool === t) { tool = null; picking = false; float = null; drawBar(); return again(t); }
   tool = null; use(t); // the others open beside the bar, so the menu makes way
 }
+/* Another window with the page in it, or the page once more. The copy waits beside the first one. */
+const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['copy', 'Make a copy', () => { ask('copyPage', p.id); say('The copy is waiting beside it'); }]];
 const CTX = {
   page: (d = {}) => { const p = page(), L = Object.keys(TOOLS).filter((t) => !S.tools.includes(t)); return [
     ...(d.image ? [['clip', 'Keep this picture in Clips', () => ask('clipPicture', d.image).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['down', 'Download picture', () => ask('picture', 'save', d.image)], '-'] : []),
-    ...(p ? saveRows(asSite(p)) : []), ['reload', 'Reload', () => ask('reload')], p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), '-', ['tools', 'Tools', () => swap(CTX.tools())]]; },
+    ...(p ? [...moreOf(p), ...saveRows(asSite(p))] : []), ['reload', 'Reload', () => ask('reload')], p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), '-', ['tools', 'Tools', () => swap(CTX.tools())]]; },
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...saveRows(x), ['copy', 'Copy link', () => copy(d.link, 'Link')]]; },
   field: (d) => [...d.fix.map((w) => ['tick', w, () => ask('edit', 'fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => ask('edit', 'cut')], d.can.canCopy && ['copy', 'Copy', () => ask('edit', 'copy')], ['note', 'Paste', () => ask('edit', 'paste')], ['read', 'Select all', () => ask('edit', 'selectAll')]],
-  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span>${esc(nameOf(p))}</span>` }, ...saveRows(asSite(p)), o.length && { to: o, label: 'Move to another room', id }, '-', pages().length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
+  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span>${esc(nameOf(p))}</span>` }, ...moreOf(p), ...saveRows(asSite(p)), o.length && { to: o, label: 'Move to another room', id }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
   saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
   room: (o) => [{ who: `${chip(o)}<span>${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
@@ -1325,8 +1328,11 @@ function fromStrip(what, id, x, y, more) {
   if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id), x, y); }
   if (what === 'lift' && p) { if (mini) { mini = false; home = true; } drawBar(); lifted = take({ id, x: asSite(p), p }, -99, -99); freshThumb(id).then(() => { const t = $('.th', carry); if (lifted && t) t.outerHTML = thumb(p); }); }
   if (!lifted) return;
+  const to = what !== 'land' && more?.win !== undefined && !within(bar.getBoundingClientRect(), x, y, 12) ? more : null; // over another window of the room: let go there, the page joins it
   if (what !== 'land') lifted.mv(at);
-  if (what === 'land') lifted.end(); else if (what === 'drop') lifted.up(); else return;
+  if (to) { Object.assign(drop.style, { display: 'grid', left: `${to.x + 10}px`, top: `${to.y + 10}px`, width: `${to.w - 20}px`, height: `${to.h - 20}px` }); drop.firstElementChild.textContent = `Move ${nameOf(p)} here`; }
+  if (what === 'land' || (to && what === 'drop')) lifted.end(); else if (what === 'drop') lifted.up(); else return;
+  if (to) ask('join', id, to.win);
   lifted = null; drawBar(); goHome(1200);
 }
 

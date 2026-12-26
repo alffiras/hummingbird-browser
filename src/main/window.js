@@ -9,12 +9,14 @@ const ROUND = 16; // the corners of a page; Windows itself would only give the w
 const BAR = 84; // room left beside the window for the bar, the first time it opens
 
 /**
- * The window that pages live in. It only exists while there is a page to show;
- * closing it closes the pages of the room, minimising it leaves them waiting: holding the bar's circle shows them.
+ * A window that pages live in. It only exists while there is a page to show;
+ * closing it closes the pages in it, minimising it leaves them waiting: holding the bar's circle shows them.
+ * Number 0 is the one every room uses. The others belong to one room, and are out of sight while another room is open.
  */
 class PageWindow {
-  constructor(browser) {
+  constructor(browser, w = 0) {
     this.browser = browser;
+    this.w = w;
     this.win = null;
     this.shown = []; // page ids on screen, left to right
     this.full = null; // id of the page that asked for full screen
@@ -22,8 +24,11 @@ class PageWindow {
     this.max = false;
     this.before = null; // where the window was before it filled the screen
     this.sent = null; // icons the strip already has; null until it can listen
-    browser.on('changed', () => { if (this.visible) this.paint(); });
+    this.away = false; // put out of sight with its room, not minimised by the person
   }
+
+  /** What is in it, while its room is the one on screen. */
+  get view() { return this.browser.viewOf(this.browser.room(), this.w); }
 
   get visible() { return !!this.win && !this.win.isDestroyed() && this.win.isVisible() && !this.win.isMinimized(); }
 
@@ -35,26 +40,28 @@ class PageWindow {
       webPreferences: { preload: path.join(__dirname, '../preload/shell.js'), sandbox: true, contextIsolation: true },
     });
     this.win = win;
-    if (this.face) win.setIcon(this.face); // the bird in the colour chosen in the settings
+    if (this.browser.face) win.setIcon(this.browser.face); // the bird in the colour chosen in the settings
     win.setMenu(null);
     win.loadFile(path.join(__dirname, '../shell/index.html'));
-    this.max = !!S.win?.max; this.all = false; this.before = null;
+    this.max = !!(this.w ? this.view : S.win)?.max; this.all = false; this.before = null;
     this.stretch();
     const moved = () => { this.freed(); this.layout(); this.remember(); this.browser.changed(); };
     for (const e of ['resize', 'move', 'restore', 'minimize', 'show', 'hide']) win.on(e, moved);
+    win.on('minimize', () => this.browser.lowered(this));
+    win.on('restore', () => this.browser.raised(this));
     win.on('moved', () => this.dropped());
-    win.on('focus', () => { this.browser.emit('window-focus'); this.focusPage(); });
+    win.on('focus', () => { this.browser.toFront(this.w); this.browser.emit('window-focus'); this.focusPage(); });
     /* The setup and Task Manager close every window of the browser at once. That is quitting, and the pages are kept for the
        next start, so it waits a moment to see if the bar was closed too. */
-    win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(); }, 150); } });
+    win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(this.w); }, 150); } });
     const tones = setInterval(() => { if (this.visible) this.lookAll(); }, 1500);
     win.on('closed', () => { clearInterval(tones); if (this.win === win) this.win = this.sent = null; });
     win.on('app-command', (e, cmd) => { // the side buttons of a mouse
       if (cmd === 'browser-backward') this.browser.history(-1);
       if (cmd === 'browser-forward') this.browser.history(1);
     });
-    win.webContents.on('dom-ready', () => win.setBackgroundColor('#00000000')); // said again: the strip shares the bar's process, and its page starts out white there, which showed in the corners
-    win.webContents.on('did-finish-load', () => { this.sent = new Set(); this.sentFor = null; this.paint(); });
+    win.webContents.on('dom-ready', () => { if (!win.isDestroyed()) win.setBackgroundColor('#00000000'); }); // said again: the strip shares the bar's process, and its page starts out white there, which showed in the corners
+    win.webContents.on('did-finish-load', () => { if (this.win !== win) return; /* closed before it was there */ this.sent = new Set(); this.sentFor = null; this.paint(); });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     return win;
@@ -62,8 +69,8 @@ class PageWindow {
 
   /** Remembered size if it still fits a screen, otherwise a large window that leaves the bar uncovered. */
   startBounds() {
-    const { win, dock } = this.browser.S;
-    if (win?.b && !this.tooWide(win.b) && screen.getAllDisplays().some(({ workArea: a }) => win.b.x < a.x + a.width - 80 && win.b.x + win.b.width > a.x + 80 && win.b.y >= a.y - 10 && win.b.y < a.y + a.height - 80)) return win.b;
+    const { win, dock } = this.browser.S, b = this.w ? this.view?.b : win?.b;
+    if (b && (this.w || !this.tooWide(b)) && screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 80)) return b;
     const a = this.browser.display().workArea;
     const m = 14, inset = { left: m, right: m, top: m, bottom: m, [dock.e]: BAR };
     const all = { x: a.x + inset.left, y: a.y + inset.top, width: a.width - inset.left - inset.right, height: a.height - inset.top - inset.bottom };
@@ -71,17 +78,31 @@ class PageWindow {
     return { ...all, width, x: all.x + (dock.e === 'left' ? 0 : dock.e === 'right' ? spare : Math.round(spare / 2)) };
   }
 
+  /** Where a new window opens: in the free space beside this one, or else a step away from it, so both can be seen. */
+  beside() {
+    const { dock } = this.browser.S, b = this.win ? this.before || this.win.getBounds() : this.startBounds(), d = screen.getDisplayMatching(b), a = d.workArea, m = 14, step = 36;
+    const at = (e) => (dock.e === e && d.id === this.browser.display().id ? BAR : m), left = a.x + at('left'), right = a.x + a.width - at('right'), top = a.y + at('top'), low = a.y + a.height - at('bottom');
+    const L = b.x - m - left, R = right - b.x - b.width - m, width = Math.min(b.width, Math.max(L, R));
+    const away = (q) => { const w = Math.min(q.width, right - left - step), h = Math.min(q.height, low - top - step); return { width: w, height: h, x: Math.max(left, Math.min(q.x + step, right - w)), y: Math.max(top, Math.min(q.y + step, low - h)) }; };
+    const covers = (q) => [...this.browser.windows.values()].some((W) => { const o = W.visible && W.win.getBounds(); return o && Math.abs(o.x - q.x) < 20 && Math.abs(o.y - q.y) < 20; });
+    let q = !this.fills && width >= 640 ? { ...b, width, x: R >= L ? b.x + b.width + m : b.x - m - width } : away(b);
+    for (let i = 0; i < 9 && covers(q); i++) q = away(q);
+    return q;
+  }
+
   /** Version 1.0 opened across the whole of an ultrawide screen. That size was never chosen, so it isn't kept. */
   tooWide(b) { return screen.getAllDisplays().some(({ workArea: a }) => a.width > a.height * 2.2 && Math.abs(a.width - BAR - 14 - b.width) < 4 && Math.abs(a.height - 28 - b.height) < 4); }
 
   remember() {
     if (!this.visible) return;
-    this.browser.S.win = { b: this.before || this.win.getBounds(), max: this.max };
+    const at = { b: this.before || this.win.getBounds(), max: this.max };
+    if (!this.w) this.browser.S.win = at; else if (this.view) Object.assign(this.view, at);
     this.browser.save();
   }
 
   reveal(focus = true) {
     if (!this.win) this.create();
+    this.away = false;
     if (this.win.isMinimized()) this.win.restore();
     this.stretch();
     if (!this.win.isVisible()) { if (focus) this.win.show(); else this.win.showInactive(); }
@@ -89,25 +110,28 @@ class PageWindow {
     if (focus) { this.win.focus(); this.focusPage(); }
   }
 
-  /** No page is running any more: the window itself goes too, and is made again when it is needed. Minimised it stays for pages that sleep. */
+  /** None of its pages is running any more: the window itself goes too, and is made again when it is needed. Minimised it stays for pages that sleep. */
   drop() {
-    if (!this.win || this.visible || this.browser.live.size || (this.win.isMinimized() && this.browser.room().panes.length)) return;
+    const B = this.browser;
+    if (!this.win || this.visible || [...B.live.keys()].some((id) => B.find(id)?.p.w === this.w) || (this.win.isMinimized() && !this.away && this.view?.panes.length)) return;
     clearTimeout(this.clearing);
     const { win } = this;
+    for (const v of [...win.contentView.children]) win.contentView.removeChildView(v); // a page that went to another window or room lives on
     this.win = this.sent = null; // before it goes, so nothing takes it for one that is still there
     win.destroy();
   }
 
-  hide() {
-    if (!this.win?.isVisible()) return;
-    const mine = this.win.isFocused();
+  /** `calm` when another window has the keyboard already. */
+  hide(calm = false) {
+    if (!this.win || !(this.win.isVisible() || this.win.isMinimized())) return;
+    const mine = this.win.isFocused() && !calm;
+    this.away = true;
     this.win.hide();
     if (mine) this.browser.emit('alone'); // or Windows would hand the keyboard to whichever app is behind
   }
 
   focusPage() {
-    const p = this.browser.page();
-    const wc = p && this.browser.live.get(p.id)?.wc;
+    const v = this.view, wc = v && this.browser.live.get(v.panes[v.focus])?.wc;
     if (wc && !wc.isDestroyed() && this.visible) wc.focus();
   }
 
@@ -156,11 +180,11 @@ class PageWindow {
     if (loose) this.win.setBounds({ ...loose, x: Math.round(c.x - loose.width * (c.x - now.x) / now.width), y: now.y });
   }
 
-  /** Where each page of the room sits, in the window's own coordinates. */
+  /** Where each page on screen sits, in the window's own coordinates. */
   rects() {
     if (!this.win) return [];
     const [w, h] = this.win.getContentSize();
-    const { panes, ratio } = this.browser.room();
+    const { panes, ratio } = this.view || { panes: [] };
     if (this.full) return [{ id: this.full, x: 0, y: 0, width: w, height: h }];
     const top = STRIP, height = Math.max(0, h - STRIP);
     if (panes.length < 2) return panes.map((id) => ({ id, x: 0, y: top, width: w, height }));
@@ -171,10 +195,11 @@ class PageWindow {
   layout() {
     if (!this.win) return;
     const rects = this.rects(), box = this.win.contentView, { live, peeks } = this.browser, now = JSON.stringify(rects.map((r) => [r, !!live.get(r.id)?.err]));
-    if (now !== this.laid) { this.laid = now; peeks.stop(); }
+    if (now !== this.laid) { this.laid = now; if (peeks.where === this || (peeks.run && rects.some((r) => live.get(r.id) === peeks.run))) peeks.stop(); }
     for (const { id, ...r } of rects) {
       const run = live.get(id);
       if (!run) continue;
+      if (!box.children.includes(run.view)) for (const W of this.browser.windows.values()) if (W !== this) W.win?.contentView.removeChildView(run.view); // it came from another window
       if (!box.children.includes(run.view)) box.addChildView(run.view, 0); // under the page it replaces, which goes once this one has drawn
       run.view.setBounds(r);
       run.view.setBorderRadius(this.corner);
@@ -213,14 +238,15 @@ class PageWindow {
   /** The strip, the messages for pages that failed and the grip between two pages. */
   paint() {
     if (!this.win || this.win.webContents.isDestroyed()) return;
-    const B = this.browser, night = B.S.night, two = this.shown.length > 1, p = B.page(), r = B.room();
+    const B = this.browser, night = B.S.night, two = this.shown.length > 1, r = B.room(), v = this.view, pages = B.pagesIn(r, this.w), p = pages.find((q) => q.id === v?.panes[v.focus]);
+    if (!v) return; // its last page is gone, and so is the window in a moment
     this.win.setTitle(p ? `${p.title || p.url} - Hummingbird Browser` : 'Hummingbird Browser');
     if (!this.sent) return;
     if (this.sentFor !== r.id) { this.sentFor = r.id; this.sent.clear(); } // the strip forgets a room's icons as well when it is left
     const pics = {};
-    for (const { icon } of r.pages) { const i = B.S.icons[icon] || B.faces.get(icon); if (i && !this.sent.has(icon)) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
+    for (const { icon } of pages) { const i = B.S.icons[icon] || B.faces.get(icon); if (i && !this.sent.has(icon)) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
     this.win.webContents.send('paint', {
-      room: r.id, now: p?.id, pics, tabs: r.pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: (B.hostOf(q.url)[0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, sound: !!B.live.get(q.id)?.sound && !this.shown.includes(q.id), duo: !two && !!r.split?.includes(q.id) })),
+      room: r.id, now: p?.id, more: r.behind.length > 0, pics, tabs: pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: (B.hostOf(q.url)[0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, sound: !!B.live.get(q.id)?.sound && !B.onScreen(q.id), duo: !two && !!v.split?.includes(q.id) })),
       night, two, full: !!this.full, max: this.max || this.all, round: this.corner, strip: STRIP,
       panes: this.rects().map((r) => {
         const q = B.find(r.id)?.p, run = B.live.get(r.id), tone = (!run?.err && run?.tone) || (night ? '#141414' : '#ffffff');
