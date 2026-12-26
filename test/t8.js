@@ -91,7 +91,7 @@ server.listen(0, async () => {
   ok('and only the page that is looked at runs', await main((f) => f.B.live.size) === 1);
   await enter('home'); await until(() => view('/guard')); await main((f) => f.B.shut());
   ok('the window\'s x closes this room and no other', await counts() === '0,2,0' && await main((f) => !f.B.window.visible && f.B.live.size) === 1, await counts());
-  ok('and says so', await until(async () => /^All 5 pages in Home are closed/.test(await card()), 1000), await card());
+  await wait(200); ok('without a word', !(await card()), await card());
   await main((f) => f.does.reopen()); ok('the shortcut opens the last one again', !!(await until(() => view('/guard'))));
   await L.bar.evaluate(() => document.querySelector('.card')?.remove()); await main((f) => f.B.shut()); await wait(200); ok('one page closes without a word', await counts() === '0,2,0' && !(await card()));
   await enter('private'); const has = (w) => w.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), w1 = await open('/works'); await until(() => app.evaluate(({ session }) => Object.keys(session.fromPartition('private').serviceWorkers.getAllRunning()).length)); ok('(it has one)', await has(w1) === 1); await main((f) => f.B.close(f.B.page().id)); await wait(300);

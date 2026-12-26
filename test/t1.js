@@ -64,12 +64,14 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   const t = await bar.evaluate(() => { const r = document.querySelector('#ring .page').getBoundingClientRect(); return [r.right - 12, r.y + r.height / 2]; }); ok('with names beside the icons', await bar.evaluate(() => [...document.querySelectorAll('#ring>span')].every((e) => e.querySelector('em').offsetWidth > 10))); await bar.mouse.move(...t, { steps: 4 }); await wait(150); await bar.screenshot({ path: '/tmp/s7.png' }); await bar.mouse.up();
   ok('letting go opens that page', await until(() => main(({ B }) => B.page().url.includes('uni.'))));
   await bar.click('#puck'); await wait(300);
-  // closing the window closes the room's pages, with a way back
+  // closing the window closes the room's pages, without a word
   await main(({ B }) => B.window.win.close());
   ok('closing the window closes the pages of the room and leaves the bar', await until(() => main(({ B, over }) => !B.window.visible && over.isVisible() && B.room().pages.length === 0)));
   ok('the other room keeps its page', await main(({ B }) => B.S.rooms.find((r) => r.id === 'uni').pages.length === 1));
-  await bar.click('.card >> text=Undo'); ok('Undo brings them back', await until(() => main(({ B }) => B.window.visible && B.room().pages.length === 2)));
+  await wait(200); ok('nothing is said about it', !(await bar.$('.card')));
+  await main(({ does }) => { does.reopen(); does.reopen(); }); ok('the shortcut for a closed page brings them back', await until(() => main(({ B }) => B.window.visible && B.room().pages.length === 2)));
   await bar.screenshot({ path: '/tmp/s8.png' });
+  await main(async ({ B }) => { for (const { id } of B.room().pages) { const { wc } = B.live.get(id); while (wc.isLoading()) await new Promise((r) => setTimeout(r, 50)); await wc.loadURL(`${wc.getURL().split('#')[0].split('?')[0]}?on`); } }); await wait(300); // so each has a way back
   ok('no errors', !errors.length, errors);
   // the setup asks every window to close at once: that is quitting, and the pages stay for next time
   const gone = new Promise((r) => app.process().once('exit', r));

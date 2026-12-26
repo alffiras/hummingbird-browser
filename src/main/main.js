@@ -130,8 +130,8 @@ function start() {
   const ask = (text, buttons) => new Promise((done) => { const id = ++card; cards.set(id, (i) => done({ yes: i === 0, dismissed: i < 0 })); send('card', { id, text, buttons, stay: true }); });
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
-  const closed = (s, where = '') => toast(`${s.n === 1 ? 'The page' : s.n === 2 ? 'Both pages' : `All ${s.n} pages`}${where} ${s.n === 1 ? 'is' : 'are'} closed`, ['Undo', s.undo]);
-  B.on('shut', (s, name) => closed(s, ` in ${name}`)); // a room, or one of its windows
+  /* Only the shake says it, as one can shake by accident. The window's x closes what it shows, and that is what was asked for. */
+  const closed = (s) => toast(`${s.n === 1 ? 'The page is' : s.n === 2 ? 'Both pages are' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]);
 
   const news = new News(B, S.version, { send, toast }), update = new Update(B, { toast, news });
   const icons = new Icons(B, send);

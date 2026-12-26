@@ -401,30 +401,19 @@ class Browser extends EventEmitter {
     this.changed();
   }
 
-  /** A window's own close button: every page in it closes. Minimising is what keeps them. */
+  /** A window's own close button: every page in it closes, without a word. Minimising is what keeps them. */
   shut(w = this.room().w) {
-    const r = this.room(), gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15), one = r.behind.length > 0, s = !gone.length ? null : one ? this.sweepOne(r, w, gone) : this.sweep([r]);
-    if (!s) return;
+    const r = this.room(), gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15);
+    if (!gone.length) return;
+    if (!r.behind.length) this.sweep([r]);
+    else {
+      r.pages = r.pages.filter((p) => p.w !== w);
+      this.empty(r, w);
+      this.clear();
+      for (const p of gone) this.end(p.id);
+      this.changed();
+    }
     r.closed = closed;
-    if (s.n > 1) this.emit('shut', s, one ? 'that window' : r.name); // one page closes like any other, without a word
-  }
-
-  /** The same as sweep() for one of a room's windows. */
-  sweepOne(r, w, gone) {
-    const was = sight(this.viewOf(r, w));
-    r.pages = r.pages.filter((p) => p.w !== w);
-    this.empty(r, w);
-    this.clear();
-    for (const p of gone) this.end(p.id);
-    this.changed();
-    return { n: gone.length, undo: () => {
-      if (!this.S.rooms.includes(r) || (r.secret && r !== this.room())) return;
-      if (!r.pages.length) Object.assign(r, was); else if (!this.viewOf(r, w)) r.behind.push(was);
-      r.pages = [...gone, ...r.pages];
-      this.mend(r);
-      this.front(r, w);
-      if (r === this.room()) this.present(); else this.changed();
-    } };
   }
 
   /** Keep a small picture of pages about to leave the screen, for the previews. */

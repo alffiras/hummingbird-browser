@@ -63,7 +63,8 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   // closing
   await main(({ B }, i) => B.show(i), await id('LMS')); await is('two windows', '[LMS],Other | University,[Video]'); await wait(300);
   ok('its x says what it closes', /this window/.test(await (await stripOf('LMS')).getAttribute('.shut', 'title'))); await (await stripOf('LMS')).click('.shut'); await is('the x closes the pages of that window only', 'University,[Video]'); ok('and the window is gone', await until(async () => await wins() === 1));
-  ok('with a way back', /Both pages in that window are closed/.test(await bar.textContent('#cards')), await bar.textContent('#cards')); await bar.click('.card button'); await is('Undo brings the window back', '[LMS],Other | University,[Video]');
+  await wait(200); ok('without a word', !(await bar.textContent('#cards')), await bar.textContent('#cards'));
+  await main(({ B }) => { B.reopen(); B.reopen(); }); await main(({ B }, i) => B.apart(i), await id('LMS')); await main(({ B }, i) => B.join(i, B.window.w), await id('Other')); await main(({ B }, i) => B.show(i), await id('LMS')); await is('two windows again', 'Other,[LMS] | University,[Video]');
   await main(({ B }, i) => B.close(i), await id('Other')); await main(({ B }, i) => B.close(i), await id('LMS')); await is('the last page takes its window along', 'University,[Video]'); ok('nothing of it stays', await until(async () => await wins() === 1 && await main(({ B }) => B.room().pages.length === 2 && [...B.live.keys()].every((i) => B.find(i)) && B.windows.size === 1)), await main(({ B }) => [B.live.size, B.windows.size]));
   ok('one window: its x is for the room again', /in this room/.test(await tops()[0].getAttribute('.shut', 'title')));
 
@@ -81,7 +82,8 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await bar.click('.card button'); await is('Undo brings both windows back', '[Video] | [Video]'); ok('and the other room its page', await main(({ B }) => B.S.rooms[1].pages.length === 1));
 
   // the next start
-  const at = await main(({ B }) => { B.window.toggleMax(); B.window.win.setBounds({ x: 200, y: 90, width: 700, height: 500 }); return B.window.w; }); await wait(500); await main(({ B }, y) => { B.open(y); }, u('lms')); await until(() => id('LMS')); await wait(300); await main(({ B }) => { B.put(B.page().id, 2); });
+  const large = (yes) => until(() => main(({ B }, y) => B.window.win.isMaximized() === y, yes)); await large(true); await wait(200); await main(({ B }) => B.window.toggleMax()); await large(false); await wait(200); // the desktop here takes a moment over each
+  const at = await main(({ B }) => { B.window.win.setBounds({ x: 200, y: 90, width: 700, height: 500 }); return B.window.w; }); await wait(500); await main(({ B }, y) => { B.open(y); }, u('lms')); await until(() => id('LMS')); await wait(300); await main(({ B }) => { B.put(B.page().id, 2); });
   errors(); await app.close(); L = await launch(data); ({ app, bar, main } = L); ok('at the next start only the bar shows', await main(({ B }) => !B.shows && B.live.size === 0));
   await main(({ B }, i) => B.show(i), await id('LMS')); await is('opening a page brings the room back as it was left', 'Video,[LMS] | [Video]'); ok('with its windows in their places', await until(() => main(({ B }, w) => { const q = B.windowAt(w).win.getBounds(); return w > 0 && Math.abs(q.x - 200) < 30 && q.width === 700 && q.height === 500; }, at)), await main(({ B }, w) => B.windowAt(w).win.getBounds(), at));
 
