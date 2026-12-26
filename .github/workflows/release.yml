@@ -40,10 +40,11 @@ jobs:
         if: steps.next.outputs.go == 'yes'
         run: |
           node build/lists.js
-          for n in t1 t2 t4 t5 t6 t7 t8 t9 pages tmove play clip; do xvfb-run -a -s "-screen 0 1440x860x24" node test/$n.js; done
+          for n in t1 t2 t4 t5 t6 t7 t8 t9 pages tmove play clip; do sh test/still.sh test/$n.js; done
           sh test/desk.sh test/rooms.js
           sh test/desk.sh test/clipdrag.js
           sh test/desk.sh test/windows.js
+          sh test/desk.sh test/notes.js
           sh test/desk.sh test/t3.js
       - name: Installer
         if: steps.next.outputs.go == 'yes'
