@@ -48,9 +48,9 @@ class PageWindow {
     const moved = () => { this.freed(); this.layout(); this.remember(); this.browser.changed(); };
     for (const e of ['resize', 'move', 'restore', 'minimize', 'show', 'hide']) win.on(e, moved);
     win.on('minimize', () => this.browser.lowered(this));
-    win.on('restore', () => this.browser.raised(this));
+    win.on('restore', () => { this.browser.toFront(this.w); this.browser.raised(this); });
     win.on('moved', () => this.dropped());
-    win.on('focus', () => { this.browser.toFront(this.w); this.browser.emit('window-focus'); this.focusPage(); });
+    win.on('focus', () => { if (win.isMinimized()) return; /* on its way down it is told so once more */ this.browser.toFront(this.w); this.browser.emit('window-focus'); this.focusPage(); });
     /* The setup and Task Manager close every window of the browser at once. That is quitting, and the pages are kept for the
        next start, so it waits a moment to see if the bar was closed too. */
     win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(this.w); }, 150); } });

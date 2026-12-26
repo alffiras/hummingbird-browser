@@ -282,7 +282,7 @@ class Browser extends EventEmitter {
 
   focusPane(id) {
     const r = this.room();
-    if (r.pages.some((p) => p.id === id)) this.toFront(this.find(id).p.w);
+    if (r.pages.some((p) => p.id === id) && this.windowOf(id).visible) this.toFront(this.find(id).p.w); // a window being minimised hands the keyboard to its page once more
     const i = r.panes.indexOf(id);
     if (i < 0 || i === r.focus) return;
     r.focus = i;
