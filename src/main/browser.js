@@ -84,7 +84,7 @@ class Browser extends EventEmitter {
     return p;
   }
 
-  /** Start a page's view if it isn't running yet. */
+  /** Start a page's view if it isn't running yet. `behind` when it isn't shown now: then nothing plays in it until it is. */
   wake(p, options) {
     if (!this.live.has(p.id)) this.live.set(p.id, openView(this, p, options));
     return this.live.get(p.id);
@@ -93,7 +93,7 @@ class Browser extends EventEmitter {
   open(url, { quiet = false, typed = false, title = '' } = {}) {
     if (!isWeb(url)) return null;
     const p = this.add(url, this.room(), { title });
-    const run = this.wake(p, { typed });
+    const run = this.wake(p, { typed, behind: quiet });
     if (!quiet) this.show(p.id);
     else { run.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); this.changed(); }
     return p;
@@ -131,6 +131,7 @@ class Browser extends EventEmitter {
     for (const id of r.panes) this.wake(this.find(id).p);
     if (!this.walk) this.page().t = Date.now();
     this.window.reveal(focus);
+    for (const id of r.panes) this.live.get(id)?.opened();
     this.changed();
   }
 

@@ -168,7 +168,7 @@ class Settings {
   async nap(id) {
     const { B } = this, p = B.find(id)?.p;
     if (!p) return '';
-    if (!B.live.has(id)) { B.wake(p).view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); return ''; }
+    if (!B.live.has(id)) { B.wake(p, { behind: true }).view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); return ''; }
     return (await B.naps.sleep(id, true)) ? '' : B.naps.why || 'It is busy right now';
   }
 

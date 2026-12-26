@@ -76,7 +76,7 @@ class Naps {
     if (!run || !p) return false;
     this.why = B.onScreen(id) ? 'It is on your screen now' : this.busy(run, p.url, asked);
     if (this.why) return false;
-    const { wc } = run, h = wc.navigationHistory, rest = { tone: run.tone, thumb: run.thumb, scroll: run.scroll };
+    const { wc } = run, h = wc.navigationHistory, rest = { fresh: run.fresh, tone: run.tone, thumb: run.thumb, scroll: run.scroll };
     if (!run.err) {
       const looks = await Promise.all(wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(`(${look})(${!!run.wrote}, ${f === wc.mainFrame})`).catch(() => null)));
       if (looks.some((x) => x?.typed)) { this.why = 'You wrote something in it'; return false; }

@@ -56,6 +56,7 @@ class Shield {
     this.sweep(session.defaultSession).catch(() => {});
     this.guard(session.defaultSession);
     ipcMain.on('veil', (e, href) => { try { e.returnValue = this.veil(e, String(href)); } catch { e.returnValue = null; } });
+    ipcMain.handle('veil:held', (e) => this.B.live.get(this.B.idOf(e.sender))?.held); // answers when the page is opened
     ipcMain.handle('veil:hide', (e, href, seen) => this.hide(e, String(href), seen));
     if (app.isPackaged) { setTimeout(() => this.renew(), 60000); setInterval(() => this.renew(), 6 * 3600000); }
   }
@@ -199,11 +200,11 @@ class Shield {
   /* ---------- what each page is told ---------- */
   veil(e, href) {
     const f = e.senderFrame, top = f && f.parent ? urlOf(f.top) : href, site = siteOf(top), own = isWeb(href) ? href : top;
-    const agent = ownAgent(own), kept = !f?.parent && this.B.live.get(this.B.idOf(e.sender))?.store, store = kept && href.startsWith(`${kept.origin}/`) ? kept.data : undefined;
-    if (!site || this.off(site)) return { agent, store };
+    const agent = ownAgent(own), run = this.B.live.get(this.B.idOf(e.sender)), hold = !!run?.held, kept = !f?.parent && run?.store, store = kept && href.startsWith(`${kept.origin}/`) ? kept.data : undefined;
+    if (!site || this.off(site)) return { agent, store, hold };
     const plain = isPlain(own) || isPlain(top);
     return {
-      agent, store,
+      agent, store, hold,
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
       hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };

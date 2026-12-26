@@ -1,10 +1,12 @@
 'use strict';
 /* Runs before a site's own code, in every frame. It makes this PC look like many others, gives the site a picture
-   reading that is good only here and today, and closes the gaps where ads were. */
+   reading that is good only here and today, and closes the gaps where ads were. In a page that was opened behind the one
+   on screen it also keeps everything from playing until that page is opened. */
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const told = /^(https?|about|blob|data):/.test(location.protocol) ? ipcRenderer.sendSync('veil', location.href) : null;
 if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent] }); } catch {} }
+if (told?.hold) { try { contextBridge.executeInMainWorld({ func: hold, args: [ipcRenderer.invoke('veil:held')] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
 if (told?.store) { try { if (!sessionStorage.length) for (const [k, v] of JSON.parse(told.store)) sessionStorage.setItem(k, v); } catch {} } // the page was asleep
@@ -117,6 +119,55 @@ function veil(seed, mute, agent) {
     getter(win.HTMLIFrameElement.prototype, 'contentDocument', (call) => { const v = call(); if (v) inner(v.defaultView); return v; });
   }
   dress(window);
+}
+
+/** Runs inside the page. What wants to play waits, as if it were still loading, and starts when `opened` resolves. After that
+    every part of the page is the original again. */
+function hold(opened) {
+  const { apply, construct, getOwnPropertyDescriptor: desc, defineProperty } = Reflect, M = HTMLMediaElement.prototype, A = window.AudioContext?.prototype, on = EventTarget.prototype.addEventListener;
+  const { play, pause } = M, { resume, suspend } = A || {}, back = [];
+  const waiting = new Map(); // a video, sound or audio context that wants to play -> the promises the page got for it
+  let held = true;
+  const change = (o, name, part, traps) => {
+    const d = o && desc(o, name);
+    if (!d?.[part]) return;
+    const now = new Proxy(d[part], traps);
+    defineProperty(o, name, { ...d, [part]: now });
+    back.push(() => { if (desc(o, name)?.[part] === now) defineProperty(o, name, d); }); // unless the page has put something of its own there
+  };
+  const later = (x) => new Promise((yes, no) => { waiting.set(x, [...(waiting.get(x) || []), [yes, no]]); });
+  const start = (kind) => ({ apply: (f, x, args) => (held && x instanceof kind ? later(x) : apply(f, x, args)) });
+  const stop = { apply: (f, x, args) => { const l = waiting.get(x); waiting.delete(x); l?.forEach(([, no]) => no(new DOMException('The play() request was interrupted.', 'AbortError'))); return apply(f, x, args); } };
+  change(M, 'play', 'value', start(HTMLMediaElement));
+  change(M, 'pause', 'value', stop);
+  change(M, 'load', 'value', stop);
+  change(M, 'paused', 'get', { apply: (f, x, args) => { const v = apply(f, x, args); return waiting.has(x) ? false : v; } });
+
+  /* autoplay starts without play(), so it is stopped as it starts; the page does not hear of that */
+  const caught = (e) => {
+    const x = e.target;
+    if (!held || !e.isTrusted || !(x instanceof HTMLMediaElement)) return;
+    if (e.type === 'pause') { if (waiting.has(x)) e.stopImmediatePropagation(); return; }
+    if (!waiting.has(x)) waiting.set(x, []);
+    apply(pause, x, []);
+  };
+  const watch = (x) => { for (const t of ['play', 'pause']) apply(on, x, [t, caught, true]); return x; };
+  watch(window);
+  change(Element.prototype, 'attachShadow', 'value', { apply: (f, x, args) => watch(apply(f, x, args)) }); // events in there don't come out
+  change(M, 'autoplay', 'set', { apply: (f, x, args) => { if (held && x instanceof HTMLMediaElement) watch(x); return apply(f, x, args); } }); // nor from a sound that is not in the page
+
+  if (A) {
+    for (const name of ['AudioContext', 'webkitAudioContext']) change(window, name, 'value', { construct: (f, args, as) => { const x = construct(f, args, as); if (held) { waiting.set(x, []); apply(suspend, x, []).catch(() => {}); } return x; } });
+    change(A, 'resume', 'value', start(window.AudioContext));
+    change(A, 'suspend', 'value', stop);
+  }
+
+  opened.then(() => {
+    held = false;
+    for (const f of back) f();
+    for (const [x, l] of waiting) apply(x instanceof HTMLMediaElement ? play : resume, x, []).then(() => l.forEach(([yes]) => yes()), (e) => l.forEach(([, no]) => no(e)));
+    waiting.clear();
+  }, () => {});
 }
 
 /** Asks for the styles that hide what is left of ads: once for the site, then for names that turn up later. */

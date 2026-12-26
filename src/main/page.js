@@ -25,9 +25,9 @@ function small(img) {
 }
 
 /** Gives page `p` a running view and returns the handle the browser keeps for it. */
-function openView(B, p, { typed = false, webContents } = {}) {
+function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   const rest = !webContents && B.naps.take(p.id); // it was asleep
-  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: { ...webPreferences(B.secret(p.id)), ...(rest && { autoplayPolicy: 'document-user-activation-required' }) } });
+  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: { ...webPreferences(B.secret(p.id)), ...(rest && !rest.fresh && { autoplayPolicy: 'document-user-activation-required' }) } });
   const wc = view.webContents;
   view.setBackgroundColor(rest?.tone || (B.S.night ? '#141414' : '#ffffff'));
   const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
@@ -40,6 +40,14 @@ function openView(B, p, { typed = false, webContents } = {}) {
     } catch {}
     return run.thumb;
   };
+
+  /* Behind the page on screen it is silent, and src/preload/veil.js holds back whatever wants to play, until it is opened. */
+  run.fresh = behind && (!rest || rest.fresh); // never opened yet, also if it falls asleep first: then it may play once it is
+  run.opened = () => {};
+  if (behind) {
+    wc.setAudioMuted(true);
+    run.held = new Promise((done) => { run.opened = () => { run.opened = () => {}; run.held = null; run.fresh = false; if (!wc.isDestroyed()) wc.setAudioMuted(false); done(); }; });
+  }
 
   const secret = B.secret(p.id), hosts = secret ? {} : B.S.hosts;
 
@@ -118,7 +126,7 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
       action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences(secret) },
       createWindow: (options) => {
         const p = B.add(isWeb(url) ? url : 'about:blank', B.find(idOf(B, wc))?.r);
-        const r = openView(B, p, { webContents: options.webContents });
+        const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' });
         B.live.set(p.id, r);
         if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in the bar'); } else B.show(p.id);
         r.wc.once('close', () => { if (!r.napping) B.close(p.id); });
