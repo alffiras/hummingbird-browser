@@ -352,7 +352,7 @@ function goItems() {
 const goList = () => { const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
 /* search was left without going anywhere: the keyboard goes back to the page or the app it came from */
 const unseek = () => { dismiss(); ask('leave'); };
-/* Alt S: the bar becomes one search box, in the middle of the page or of the desktop */
+/* Ctrl S: the bar becomes one search box, in the middle of the page or of the desktop */
 function seek(text = '') {
   closeCtx();
   if (tool === 'go' && !text) return unseek();
@@ -1440,7 +1440,8 @@ const NEWS = {
   'link-drop': linkEnd,
   tab: fromStrip,
   key: act,
-  search: () => { if (desk) desk.took?.(keyFor('seek', S.keys)); else if (!mover && !drag) seek(); },
+  /* Windows takes these keys before anything here sees them, so what else they mean is said here: new keys in the settings, saving a drawing */
+  search: () => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek(); },
   say: (t) => say(t, 2400),
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },

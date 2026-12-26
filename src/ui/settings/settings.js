@@ -26,14 +26,14 @@ window.Settings = (() => {
   const ON = [[true, 'On'], [false, 'Off']];
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.', MOST = 40; // circles at once
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
-  const KEYS = { seek: 'Search, in any app', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text', normal: 'Text as usual' };
+  const KEYS = { seek: 'Search, in any app', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text' };
   const SLIDE = { size: { a: 44, z: 84, step: 2, w: (v) => v }, text: { a: 80, z: 150, step: 5, w: () => 46 } };
-  const caps = (s) => s.split(' ').map((k) => `<kbd>${esc({ Left: '←', Right: '→', Up: '↑', Down: '↓', Plus: '+', Minus: '−' }[k] || k)}</kbd>`).join('');
+  const caps = (s) => s.split(' ').map((k) => `<i>${esc({ Left: '←', Right: '→', Up: '↑', Down: '↓', Plus: '+', Minus: '−' }[k] || k)}</i>`).join('');
   const line = (label, control, note = '', id = '') => `<div class="ln" data-row="${label}"><span>${label}${note || id ? `<small${id ? ` id="${id}"` : ''}>${note}</small>` : ''}</span>${control}</div>`;
   const petal = (t) => { const { o, m, d } = TINTS[t]; return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="${m}" stroke="${mix(m, '#ffffff', 0.6)}" stroke-width="1.300" stroke-dasharray="3 2.600" stroke-linecap="round">${[0, 72, 144, 216, 288].map((a) => `<path stroke="none" d="M32 32C20 25 20 5 32 3c12 2 12 22 0 29z" transform="rotate(${a} 32 32)"/><path fill="none" d="M32 26C24.500 21 25 9.500 32 7.500c7 2 7.500 13.500 0 18.500" transform="rotate(${a} 32 32)"/>`).join('')}</g><circle stroke="none" cx="32" cy="32" r="7.500" fill="${d}"/><circle stroke="none" cx="32" cy="31" r="4.200" fill="${o}"/></svg>`; };
 
   /* Circles that lie together without touching, in a box w by h. `size` is how big each wants to be, `was` keeps each near its last place. */
-  const BOX = [536, 176];
+  const BOX = [560, 176];
   const sizeOf = (p) => (p.nap || p.mb === null ? 34 : Math.min(BOX[1] / 2 - 2, 25 + Math.sqrt(p.mb) * 2.5));
   function pack(list, size, was) {
     const [w, h] = BOX;
@@ -77,8 +77,8 @@ window.Settings = (() => {
       this.bird.fit();
     }
     perch() {
-      this.bird.go(this.ox, this.oy + (this.tab ? -232 : -14) * this.k, (this.tab ? 128 : 338) * this.k);
-      Object.assign(this.nest.style, this.tab ? { width: '120px', height: '104px', top: `${Cloth.CY - 288}px` } : { width: '320px', height: '300px', top: `${Cloth.CY - 164}px` });
+      this.bird.go(this.ox, this.oy + (this.tab ? -256 : -14) * this.k, (this.tab ? 122 : 366) * this.k);
+      Object.assign(this.nest.style, this.tab ? { width: '120px', height: '104px', top: `${Cloth.CY - 306}px` } : { width: '340px', height: '320px', top: `${Cloth.CY - 174}px` });
     }
     async open() {
       await Bird.ready(this.S.tint);
@@ -153,7 +153,7 @@ window.Settings = (() => {
           ${line('Night mode', this.pick('nightBy', [['me', 'When I say'], ['sun', 'At sunset'], ['win', 'Like Windows']], 'Night mode'), this.nightNote(), 'dusk')}`,
         search: () => `${line('Search with', this.pick('engine', Object.entries(NAMES), 'Search with'))}
           ${line('Suggest while I type', this.pick('hints', ON, 'Suggest while I type'), this.sends(), 'sends')}
-          <div class="ln top" data-row="Short words"><span>Short words<small>Type one, then what you want</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>`}</div></div>`,
+          <div class="ln top" data-row="Short words"><span>Short words<small>Type one, then what you want</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}`}</div></div>`,
         privacy: () => `<div class="count"><b>${about.stopped.toLocaleString('en')}</b><span>trackers and ads stopped since ${esc(about.since)}</span></div>
           ${line('Keep my history', this.pick('history', [[0, 'Never'], [7, 'A week'], [90, '3 months'], [-1, 'Always']], 'Keep my history'), this.keepNote(), 'kept')}
           <div class="ln" data-row="Forget now"><span>Forget now<small>Press and hold. You stay signed in</small></span><div class="holds">${[['hour', 'Last hour'], ['day', 'Today'], ['all', 'Everything']].map(([k, l]) => `<button class="hold" data-wipe="${k}"><i></i><span>${l}</span></button>`).join('')}</div></div>
@@ -166,7 +166,7 @@ window.Settings = (() => {
           ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
           ${line('A folder for each room', this.pick('byroom', ON, 'A folder for each room'), S.byroom ? 'Click a room to choose its folder' : 'A room keeps its downloads together')}
           ${line('Ask me every time', this.pick('ask', ON, 'Ask me every time'))}`,
-        keys: () => `<div class="kys" data-row="Shortcuts">${Object.entries(KEYS).map(([k, l]) => { const c = keyFor(k, S.keys); return `<div class="ky ${this.hearing === k ? 'on' : ''}" data-row="${l}"><button data-hear="${k}"><span>${l}</span><em>${this.hearing === k ? 'Press the new keys' : c ? caps(c) : 'None'}</em></button>${c && this.hearing !== k ? `<button class="un" data-unhear="${k}" aria-label="Delete the shortcut for ${l}" title="Delete this shortcut">${g('x')}</button>` : ''}</div>`; }).join('')}</div><p class="tip" role="status">${this.clash || (this.hearing ? `${this.hearing === 'seek' ? 'It works in every app. ' : ''}Backspace brings the usual keys back.` : this.about.held ? `Another app holds ${esc(this.about.held.replaceAll(' ', ' + '))}. Click Search and press other keys.` : 'Click one, then press the keys you want. The cross deletes it.')}</p>`,
+        keys: () => `<div class="kys" data-row="Shortcuts">${Object.entries(KEYS).map(([k, l]) => { const c = keyFor(k, S.keys); return `<div class="ky ${this.hearing === k ? 'on' : ''}" data-row="${l}"><button data-hear="${k}"><span>${l}</span>${this.hearing === k ? '<em>Press the new keys</em>' : c ? `<kbd>${caps(c)}</kbd>` : '<kbd class="none">Add key</kbd>'}</button>${c && this.hearing !== k ? `<button class="un" data-unhear="${k}" aria-label="Delete the shortcut for ${l}" title="Delete this shortcut">${g('x')}</button>` : ''}</div>`; }).join('')}</div><p class="tip" role="status">${this.clash || (this.hearing ? `${this.hearing === 'seek' ? 'It works in every app. ' : ''}Backspace brings the usual keys back.` : this.about.held ? `Another app holds ${esc(this.about.held.replaceAll(' ', ' + '))}. Click Search and press other keys.` : 'Click a line, then press the keys you want.')}</p>`,
         pc: () => `${line('Start with Windows', this.pick('login', ON, 'Start with Windows', about.login), 'Only the bar appears')}
           ${line('Default browser', about.main ? '<em class="fine">It is the default browser</em>' : '<button class="do" data-main="1">Make it the default browser</button>')}
           ${line('Text on every site', this.slider('text', 'Text on every site'), `${S.text}%`, 'pct')}
@@ -373,7 +373,7 @@ window.Settings = (() => {
       addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });
       box.addEventListener('contextmenu', (e) => e.preventDefault());
       box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bloom')) this.close(); });
-      this.nest.addEventListener('click', () => { if (this.tab) this.home(); else { this.bird.loop(377 * this.k, 345 * this.k, this.ox, this.oy); this.greet('<b>Whee</b>'); setTimeout(() => { if (!this.tab && !this.query) this.greet(); }, 1600); } });
+      this.nest.addEventListener('click', () => { if (this.tab) this.home(); else { this.bird.loop(410 * this.k, 371 * this.k, this.ox, this.oy); this.greet('<b>Whee</b>'); setTimeout(() => { if (!this.tab && !this.query) this.greet(); }, 1600); } });
       nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { if (b.dataset.tab === this.tab) this.home(); else this.show(b.dataset.tab, this.found?.[0] === b.dataset.tab ? this.found[1] : ''); } });
       for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${TABS.find(([k]) => k === b.dataset.tab)[2]}</b>` : ''); });
       let held = false;

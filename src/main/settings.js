@@ -33,8 +33,9 @@ class Settings {
     B.past.off = () => B.S.history === 0;
     this.trim();
     this.dress();
-    /* Until 1.11 search had one shortcut inside the browser and the bar another for every app. Now it is one, for both. */
-    if (!B.S.oneSeek) { const { call, seek, ...rest } = B.S.keys; B.S.keys = call ? { ...rest, seek: call } : rest; B.S.oneSeek = true; }
+    /* Until 1.11 search had one shortcut inside the browser and the bar another for every app. Now it is one, for both, and
+       everyone starts with the usual keys: the first tests had given search the keys that once called the bar. */
+    if (B.S.oneSeek !== 2) { const { call, seek, ...rest } = B.S.keys; B.S.keys = Object.fromEntries(Object.entries(rest).filter(([, c]) => c !== USUAL.seek)); B.S.oneSeek = 2; }
     this.dial(keyFor('seek', B.S.keys));
     nativeTheme.on('updated', () => this.windows());
     this.night();

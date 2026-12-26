@@ -5,7 +5,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
 
 (async () => {
   /* ---------- the first start after an update ---------- */
-  const data = from({ version: '1.10.0', hinted: true, oneSeek: true, keys: { seek: 'Ctrl Space' } });
+  const data = from({ version: '1.10.0', hinted: true, oneSeek: 2, keys: { seek: 'Ctrl Space' } });
   let L = await launch(data), { bar: b, main } = L;
   b.setDefaultTimeout(6000);
   const head = () => b.evaluate(() => document.querySelector('#nw h1')?.textContent || ''), gone = () => until(() => b.evaluate(() => !document.querySelector('#nw') && !document.querySelector('.flown')));
@@ -30,7 +30,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
     await Promise.all(Object.entries(window.NewsScenes).map(async ([id, s]) => {
       const lay = document.createElement('div'); lay.className = 'lay'; lay.style.opacity = 0;
       document.querySelector('#nw .big').append(lay);
-      const h = new window.News.Hand(lay, { tint: 'red', keys: { seek: 'Alt S', clip: 'Ctrl Shift S' }, calm: false });
+      const h = new window.News.Hand(lay, { tint: 'red', keys: { seek: 'Ctrl S', clip: 'Ctrl Shift S' }, calm: false });
       lay.innerHTML = s.html(h); h.start();
       const t = performance.now(); await s.play(h); out[id] = [Math.round(performance.now() - t), s.time];
     }));
@@ -69,7 +69,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
   const full = JSON.stringify([true, all.items.length, all.more.length]), none = '[false,0,0]', top = await main((f) => f.news.constructor.last);
   ok('someone new is told of nothing', await pick('', '1.11.0') === none);
   ok('the version for everyone tells all of it', await pick('1.10.3', '1.11.0') === full, await pick('1.10.3', '1.11.0'));
-  ok('the first test version with this screen tells all since the last release', await pick('1.11.0-test.3', '1.11.0-test.4') === full, [top, await pick('1.11.0-test.3', '1.11.0-test.4')]);
+  ok('the first test version with this screen tells all since the last release', await pick('1.11.0-test.3', top) === full, [top, await pick('1.11.0-test.3', top)]);
   ok('the next one only what came since', await pick(top, '1.11.0', { told: '1.11.0-test.99' }) === none);
   ok('a version with a newer engine alone has nothing to tell', await pick('1.11.0', '1.11.1', { told: '1.11.0' }) === none);
   await L.app.close();

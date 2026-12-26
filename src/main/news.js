@@ -20,6 +20,7 @@ const MORE = [
   { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },
   { in: '1.11.0-test.1', icon: 'tools', text: 'Two clicks on the circle open the bar with names' },
   { in: '1.11.0-test.3', icon: 'down', text: 'Each room can save its downloads in a folder you choose' },
+  { in: '1.11.0-test.5', icon: 'tools', text: 'The settings have more room, with everything in line' },
   { in: '1.11.0-test.1', icon: 'shut', text: 'The cross closes a window with its pages. Minimise keeps them' },
 ];
 const MOST = 7; // scenes in one go, for someone who skipped a few versions
