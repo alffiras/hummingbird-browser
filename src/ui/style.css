@@ -219,7 +219,7 @@ h1,h2,h3,p{margin:0}
 .app>i>svg:not(.ic){width:52px;height:52px;display:block}
 .app>i.add{background:none;border:1.5px dashed color-mix(in srgb,var(--f) 60%,transparent);box-shadow:none}
 .app>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pop.fresh .app{animation:popin .34s cubic-bezier(.3,1.5,.5,1) calc(40ms*var(--i)) backwards}
+#pop.fresh .app{animation:popin .34s cubic-bezier(.3,1.5,.5,1) calc(40ms*min(var(--i),14)) backwards}
 #pop form{width:min(296px,calc(100vw - 48px));display:grid;gap:8px;padding:4px}
 #pop input,#panel #rname{width:100%;height:48px;border:0;border-radius:16px;padding:0 14px;color:var(--f);font-size:16px;background:color-mix(in srgb,var(--f) 16%,transparent)}
 #pop ::placeholder{color:var(--f);opacity:.7}#pop form p{font-size:14px;line-height:1.4}

@@ -1092,8 +1092,11 @@ addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); i
 let desk = null, asked = 0;
 const load = (src) => new Promise((done) => { const css = src.endsWith('.css'), e = document.createElement(css ? 'link' : 'script'); if (css) { e.rel = 'stylesheet'; e.href = src; } else e.src = src; e.onload = e.onerror = done; document.head.append(e); });
 const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, 46 * big()]; };
-async function openSettings() {
-  if (desk) return;
+/** `first` greets someone new with the browsers they can move in from. Resolves to false when there are none. */
+async function openSettings(first) {
+  if (desk) return false;
+  const found = first ? await moveFrom() : [];
+  if (desk || (first && !found.length)) return false;
   desk = { news() {} }; // so a second press while it loads does nothing
   shutAll(); drawBar(); ask('focusBar');
   if (!window.Settings) for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
@@ -1103,9 +1106,27 @@ async function openSettings() {
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); clearTimeout(asked); if (k !== 'size' && k !== 'text') return ask('pref', k, v); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
     opened: () => app.classList.add('flown'),
-    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); if (S.open) ask('focusPage'); },
+    closed: () => { const { guest } = desk; desk = null; app.classList.remove('flown'); ask('settled'); if (S.open && !guest?.after) ask('focusPage'); guest?.left(); },
+    /* moving in from another browser */
+    chip,
+    enter(id) { if (id !== S.cur) { S.cur = id; ask('enter', id, false); } if (room !== 'room') openPop('room'); }, // with its sites in sight
+    async move(st) { const l = await moveFrom(); if (l.length && st.on && !st.leaving) { new window.MoveIn(st, l); st.home(); } return l.length; },
+    settle(came) { // someone new sees their rooms, and then how to search
+      if (came) openPop('room'); else say('You can still bring your things in later: Settings, This PC', 6000);
+      const wait = setInterval(() => { if (room || desk) return; clearInterval(wait); if (came || !S.hinted) hint(); }, came ? 600 : 6200);
+    },
   });
+  if (first) new window.MoveIn(desk, found, true);
   await desk.open();
+  return true;
+}
+const hint = () => say(`Press ${keyFor('seek', S.keys)} to search or open a site. Drag the round handle to move the bar.`, 12000);
+/** The other browsers on this PC, each with its own icon. */
+async function moveFrom() {
+  if (!window.MoveIn) for (const f of ['move.css', 'move.js']) await load(`settings/${f}`);
+  const l = await ask('moveFind');
+  for (const b of l) b.icon = b.face ? await paintIcon(b.face) : null;
+  return l;
 }
 
 /* ---------- drawing a box for a clip, and picking a colour ---------- */
@@ -1197,6 +1218,6 @@ ask('ready').then((s) => {
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); drawBar(); });
-  if (!S.hinted) setTimeout(() => { if (!S.hinted) say(`Press ${keyFor('seek', S.keys)} to search or open a site. Drag the round handle to move the bar.`, 12000); }, 700);
+  if (!S.hinted) setTimeout(async () => { if (s.welcome && await openSettings(true)) return; if (!S.hinted) hint(); }, 700);
 });
 }

@@ -21,7 +21,8 @@ window.Settings = (() => {
     ['search', 'Search with', 'engine google duckduckgo brave'], ['search', 'Suggest while I type', 'suggestions'], ['search', 'Short words', 'shortcut site yt wiki maps'],
     ['privacy', 'Keep my history', 'visited pages'], ['privacy', 'Forget now', 'delete clear erase history cache'], ['privacy', 'What sites may do', 'permissions camera microphone location notifications trackers allowed blocked'],
     ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
-    ['keys', 'Shortcuts', 'keyboard hotkey keys'], ['keys', 'Bring the bar to me', 'global'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Links from other apps', 'default browser main'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring']];
+    ['keys', 'Shortcuts', 'keyboard hotkey keys'], ['keys', 'Bring the bar to me', 'global'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Links from other apps', 'default browser main'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring'],
+    ['pc', 'Another browser', 'move import bookmarks history chrome edge brave firefox opera switch']];
   const ON = [[true, 'On'], [false, 'Off']];
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.';
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
@@ -56,17 +57,24 @@ window.Settings = (() => {
     constructor(D) {
       this.D = D; this.about = D.about; this.end = new AbortController();
       const box = this.box = Object.assign(document.createElement('div'), { id: 'st' });
-      box.innerHTML = `<div class="veil"></div><div class="bloom" role="dialog" aria-label="Settings" tabindex="-1"><canvas class="cloth"></canvas><nav aria-label="Subjects">${TABS.map(([k, l]) => `<button data-tab="${k}">${g(k)}<span>${l}</span></button>`).join('')}</nav><button class="nest" aria-label="Back to the middle"></button><div class="hello" role="status"></div><section class="leaf"></section></div>`;
+      box.innerHTML = `<div class="veil"></div><div class="bloom" role="dialog" aria-label="Settings" tabindex="-1"><canvas class="cloth"></canvas><nav></nav><button class="nest" aria-label="Back to the middle"></button><div class="hello" role="status"></div><section class="leaf"></section></div>`;
       document.body.append(box);
       this.bloom = $('.bloom', box); this.cv = $('.cloth', box); this.leaf = $('.leaf', box); this.nest = $('.nest', box); this.hello = $('.hello', box);
       this.bird = new Bird.Live(box); this.bird.tint = D.S.tint;
       this.v = { tint: D.S.tint, was: D.S.tint, wash: 1, from: [Cloth.CX, Cloth.CY], open: 0, side: -Math.PI / 2, lift: 0, paper: '#fff8ee' };
       this.tab = ''; this.on = false; this.scale = 0.2; this.turnTo = -Math.PI / 2; this.want = 0; this.pointer = null; this.at = new Map(); this.sizes = new Map(); this.spots = [];
       this.adding = false; this.hearing = ''; this.clash = ''; this.query = ''; this.mem = null; this.news_ = null;
-      $$('nav button', box).forEach((b, i) => { const s = Cloth.seat(i, TABS.length); b.style.left = `${s.x}px`; b.style.top = `${s.y}px`; b.q = s.q; });
+      this.seats(TABS, 'Subjects');
       this.wire();
     }
     get S() { return this.D.S; }
+    /** What lies on the ring: the subjects, or the browsers someone can move in from (move.js, which is then `guest`). */
+    seats(tabs, label) {
+      const nav = $('nav', this.box);
+      this.tabs = tabs; nav.setAttribute('aria-label', label);
+      nav.innerHTML = tabs.map(([k, l, , face]) => `<button data-tab="${k}">${face || g(k)}<span>${esc(l)}</span></button>`).join('');
+      $$('button', nav).forEach((b, i) => { const s = Cloth.seat(i, tabs.length); b.style.left = `${s.x}px`; b.style.top = `${s.y}px`; b.q = s.q; });
+    }
     /* ---------- where it is and how it opens ---------- */
     place() {
       this.k = Math.min(1, (innerHeight - 16) / (Cloth.H - 84), (innerWidth - 16) / (Cloth.W - 84)); this.ox = innerWidth / 2; this.oy = innerHeight / 2;
@@ -101,14 +109,16 @@ window.Settings = (() => {
     }
     /** Something changed elsewhere in the browser. */
     news() { if (!this.on) return; if (this.wore !== this.S.night) { this.wore = this.S.night; this.dress(); } }
-    greet(s) { this.hello.innerHTML = s || '<b>Hummingbird</b><small>Pick one, or type what you are looking for</small>'; }
+    greet(s) { this.hello.innerHTML = s || this.guest?.hello || '<b>Hummingbird</b><small>Pick one, or type what you are looking for</small>'; }
     home(first) {
+      if (this.guest?.busy) return this.guest.hurry();
       this.tab = ''; this.query = ''; this.hearing = ''; this.adding = false; this.want = 0; this.found = null; this.greet(); clearInterval(this.beat);
       if (!first && this.leaf.contains(document.activeElement)) this.bloom.focus({ preventScroll: true });
       this.bird.sleepy = false; this.leaf.classList.remove('in'); this.leaf.inert = true; this.bloom.classList.remove('deep'); this.mark(); if (!first) this.bird.busy++; this.bird.aim = 0; this.perch();
     }
     mark() { for (const b of $$('nav button', this.box)) { b.setAttribute('aria-current', b.dataset.tab === this.tab); b.classList.toggle('dim', !!this.query && !this.hits?.some((x) => x[0] === b.dataset.tab)); b.classList.toggle('hit', this.found?.[0] === b.dataset.tab); } }
     show(k, row) {
+      if (this.guest?.passes(k)) return;
       if (this.tab === k) return;
       const b = $(`[data-tab=${k}]`, this.box), was = this.tab;
       this.tab = k; this.query = ''; this.found = null; this.hearing = this.clash = ''; this.adding = false; this.mark(); clearInterval(this.beat);
@@ -118,6 +128,7 @@ window.Settings = (() => {
       this.bird.busy++; this.bird.aim = 0; this.bird.sleepy = false; this.bloom.classList.add('deep'); this.perch(); this.leaf.classList.remove('in'); this.leaf.inert = false; clearTimeout(this.soon);
       this.soon = setTimeout(async () => {
         if (k === 'memory') await this.weigh(true);
+        if (this.guest) await this.guest.look(k);
         if (this.tab !== k) return;
         this.draw(); this.leaf.classList.add('in');
         if (k === 'memory') this.beat = setInterval(() => this.weigh(), 2000);
@@ -127,6 +138,7 @@ window.Settings = (() => {
 
     /* ---------- finding a setting by typing ---------- */
     seek(q) {
+      if (this.guest) return;
       this.query = q;
       const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
       const rank = ([, name, more]) => (words.every((w) => name.toLowerCase().includes(w)) ? (name.toLowerCase().startsWith(words[0]) ? 0 : 1) : words.every((w) => `${name} ${more}`.toLowerCase().split(' ').some((x) => x.startsWith(w))) ? 2 : 9);
@@ -144,6 +156,7 @@ window.Settings = (() => {
     sends() { const { engine, hints } = this.S; return !hints ? 'Nothing is sent before you press Enter' : engine === 'brave' ? 'From what you have used before' : `Sends what you type to ${NAMES[engine]}`; }
     keepNote() { const n = this.about.kept; return this.S.history === -1 ? `${n.toLocaleString('en')} pages kept so far` : this.S.history ? 'Older pages go when you close this' : 'What is kept now goes when you close this'; }
     leafOf() {
+      if (this.guest) return this.guest.leaf();
       const { S, about } = this;
       return {
         look: () => `<div class="flowers" data-row="Colour" role="radiogroup" aria-label="Colour">${Object.keys(TINTS).map((t) => `<button role="radio" data-tint="${t}" aria-checked="${S.tint === t}" aria-label="${TINTS[t].name}" title="${TINTS[t].name}">${petal(t)}</button>`).join('')}</div>
@@ -169,7 +182,8 @@ window.Settings = (() => {
           ${line('Links from other apps', about.main ? '<em class="fine">They open here</em>' : '<button class="do" data-main="1">Open them here</button>', about.main ? '' : 'Windows asks you to choose it there')}
           ${line('Text on every site', this.slider('text', 'Text on every site'), `${S.text}%`, 'pct')}
           ${line('Version', about.ready ? '<button class="do" data-restart="1">Restart now</button>' : '<button class="do" data-check="1">Check for a newer one</button>', about.ready ? `${esc(about.ready)} is ready` : `${esc(about.version)}, it updates by itself`, 'ver')}
-          ${line('My setup', '<span class="two"><button class="do" data-save="1">Save to a file</button><button class="do" data-bring="1">Bring one in</button></span>', 'Rooms, pins, tools and settings')}`,
+          ${line('My setup', '<span class="two"><button class="do" data-save="1">Save to a file</button><button class="do" data-bring="1">Bring one in</button></span>', 'Rooms, pins, tools and settings')}
+          ${line('Another browser', '<button class="do" data-move="1">Bring my things</button>', 'Its bookmarks and history')}`,
       }[this.tab]();
     }
     path() { const { S, about } = this, room = S.rooms.find((r) => r.id === S.cur); return `<div class="path"><span class="paper"><b>Your file</b></span><svg viewBox="0 0 90 24" aria-hidden="true"><path d="M4 12h74M70 5l9 7-9 7"/></svg><span class="folder">${S.ask ? '<b>You choose</b>' : S.byroom && !room.secret ? `<small>${esc(about.folderName)}</small><b>${esc(room.name)}</b>` : `<b>${esc(about.folderName)}</b>`}</span></div>`; }
@@ -291,14 +305,14 @@ window.Settings = (() => {
       if (!this.on || this.leaving) return;
       e.stopPropagation(); // nothing here is for the bar
       if (this.hearing) return this.listen(e);
-      const field = e.target.matches?.('input'), i = TABS.findIndex(([k]) => k === this.tab), side = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      const field = e.target.matches?.('input'), i = this.tabs.findIndex(([k]) => k === this.tab), side = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (e.key === 'Escape') { e.preventDefault(); if (this.adding) { this.adding = false; return this.draw(); } if (this.query) return this.seek(''); return this.tab ? this.home() : this.close(); }
       const s = e.target.closest?.('.grow'), h = e.target.closest?.('[data-wipe]'), p = e.target.closest?.('.pick');
       if (s && side) { e.preventDefault(); const n = s.dataset.slide, { a, z, step } = SLIDE[n]; this.D.set(n, Bird.clamp(this.S[n] + (/Right|Up/.test(e.key) ? step : -step), a, z)); return this.grow(); }
       if (p && side) { e.preventDefault(); const l = $$('button', p), to = l[(l.indexOf(e.target) + side + l.length) % l.length]; to.focus(); return this.change(to); }
       if (h && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.hold(h); return addEventListener('keyup', () => dispatchEvent(new PointerEvent('pointerup')), { once: true }); }
       if (field || e.ctrlKey || e.altKey || e.metaKey) return;
-      if (side) { e.preventDefault(); return this.show(TABS[(i + side + TABS.length) % TABS.length][0]); }
+      if (side) { e.preventDefault(); const next = (n) => this.tabs.at((i + n * side) % this.tabs.length)[0]; return this.show(next(1) === 'fresh' ? next(2) : next(1)); }
       if (e.key === 'Enter' && this.found && !this.tab) { e.preventDefault(); return this.show(this.found[0], this.found[1]); }
       if (e.key === 'Backspace' && this.query) { e.preventDefault(); return this.seek(this.query.slice(0, -1)); }
       if (e.key.length === 1 && (e.key !== ' ' || this.query)) { e.preventDefault(); if (this.tab) this.home(); this.seek((this.query + e.key).slice(0, 30)); }
@@ -322,6 +336,7 @@ window.Settings = (() => {
     }
     async press(b) {
       const d = b.dataset, { D, S } = this, wait = async (text, f) => { const was = b.textContent; b.disabled = true; b.textContent = text; const r = await f; if (r) { b.textContent = r; await new Promise((q) => setTimeout(q, 2400)); } if (b.isConnected) { b.textContent = was; b.disabled = false; } };
+      if (this.guest) return this.guest.press(b);
       if (d.set) return this.change(b);
       if (d.tint) return this.tint(d.tint, b);
       if (d.unword) { await D.set('words', S.words.filter((x) => x.w !== d.unword)); return this.draw(); }
@@ -330,6 +345,7 @@ window.Settings = (() => {
       if (d.hear) { this.hearing = this.hearing === d.hear ? '' : d.hear; this.clash = ''; this.draw(); return $(`[data-hear=${d.hear}]`, this.leaf).focus({ preventScroll: true }); }
       if (d.folder) { const name = await D.ask('pickFolder'); if (name) { this.about.folderName = name; this.draw(); } return; }
       if (d.main) { await D.ask('makeMain'); clearInterval(this.beat); this.beat = setInterval(async () => { if (await D.ask('isMain')) { clearInterval(this.beat); this.about.main = true; this.draw(); } }, 2000); return; }
+      if (d.move) return wait('Looking', D.move(this).then((some) => (some ? '' : 'None found on this PC')));
       if (d.save) return wait('Saving', D.ask('saveSetup'));
       if (d.bring) { const said = await D.ask('bringSetup'); this.v.tint === S.tint || (await Bird.ready(S.tint), Object.assign(this.v, { was: this.v.tint, tint: S.tint, wash: 0 }), this.bird.tint = S.tint, this.dress()); if (said) await wait(said, Promise.resolve(said)); return; }
       if (d.restart) return D.ask('restartNew');
@@ -345,7 +361,7 @@ window.Settings = (() => {
       box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bloom')) this.close(); });
       this.nest.addEventListener('click', () => { if (this.tab) this.home(); else { this.bird.loop(377 * this.k, 345 * this.k, this.ox, this.oy); this.greet('<b>Whee</b>'); setTimeout(() => { if (!this.tab && !this.query) this.greet(); }, 1600); } });
       nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { if (b.dataset.tab === this.tab) this.home(); else this.show(b.dataset.tab, this.found?.[0] === b.dataset.tab ? this.found[1] : ''); } });
-      for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${TABS.find(([k]) => k === b.dataset.tab)[2]}</b>` : ''); });
+      for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${esc(this.tabs.find(([k]) => k === b.dataset.tab)[2])}</b>` : ''); });
       let held = false;
       leaf.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.wipe) return; if (b.dataset.page) { if (!held) this.touch(+b.dataset.page); return; } this.press(b); });
       leaf.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; if (await this.D.ask('addWord', f.w.value, f.site.value)) { this.adding = false; setTimeout(() => this.draw(), 60); } else (/^[^\s./:]{1,12}$/.test(f.w.value.trim()) ? f.site : f.w).focus(); });

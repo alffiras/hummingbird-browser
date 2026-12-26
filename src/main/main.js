@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const { Store } = require('./store');
@@ -9,6 +10,7 @@ const { Tools } = require('./tools');
 const { Suggest } = require('./suggest');
 const { setRules } = require('./rules');
 const { Settings } = require('./settings');
+const { MoveIn } = require('./movein');
 const { short } = require('./words');
 const { Shield } = require('./shield');
 const { Update } = require('./update');
@@ -35,6 +37,7 @@ const PICTURE = path.join(__dirname, process.platform === 'win32' ? '../ui/icon.
 function start() {
   if (app.isPackaged && app.getLoginItemSettings({ path: path.join(process.env.LOCALAPPDATA || '', 'Programs/Floating Bar/Floating Bar.exe').replaceAll('/', '\\') }).openAtLogin) app.setLoginItemSettings({ openAtLogin: true }); // started with Windows under its first name
   const file = (n) => path.join(app.getPath('userData'), n);
+  const fresh = !fs.existsSync(file('browser.json'));
   const store = new Store(file('browser.json'), structuredClone(FRESH));
   const pastStore = new Store(file('history.json'), { list: [] });
   const past = new Past(pastStore);
@@ -99,7 +102,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, ...c }) => c), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, ...c }) => c), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map(inBar) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -192,7 +195,7 @@ function start() {
   const wc = () => B.live.get(page()?.id)?.wc;
   const toWindow = (id, x, y) => { const r = B.window.rects().find((q) => q.id === id), o = r && inBar(r); return o && { x: x - o.x, y: y - o.y }; };
   const does = {
-    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons }; },
+    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
     icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
     visit: (url) => B.visit(url),
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
@@ -243,6 +246,7 @@ function start() {
   ipcMain.handle('bar', async (e, name, args) => {
     if (e.sender !== over.webContents) throw new Error('Not allowed');
     if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
+    if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
     return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
@@ -255,6 +259,7 @@ function start() {
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', findBar);
   const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, call: findBar });
+  const moving = new MoveIn(B, { icons, settings, fresh });
   app.on('will-quit', () => globalShortcut.unregisterAll());
 
   const fromArgs = (argv) => argv.slice(1).find((a) => isWeb(a));
@@ -263,7 +268,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, does, settings, tray, shield, update }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, does, settings, tray, shield, update, moving }; // for the tests
 }
 
 /** The nearest edge to a point, and how far along it. */

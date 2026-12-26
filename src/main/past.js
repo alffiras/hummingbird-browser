@@ -29,6 +29,16 @@ class Past {
     return this.list.map((x) => [score(x), x]).filter(([s]) => s).sort((a, b) => b[0] - a[0]).slice(0, n).map(([, x]) => ({ url: x.url, title: x.title || hostOf(x.url) }));
   }
 
+  /** Pages from elsewhere that are not known here, as many as there is room for. */
+  lacks(list) { const seen = new Set(this.list.map((x) => tidy(x.url))); return list.filter((x) => !seen.has(tidy(x.url)) && seen.add(tidy(x.url))).slice(0, Math.max(0, 3000 - this.list.length)); }
+
+  /** Adds those, and hands them back. What is here already stays as it is. */
+  bring(list) {
+    const add = this.lacks(list);
+    if (add.length) { this.list = this.store.data.list = [...this.list, ...add].sort((a, b) => b.t - a.t); this.store.save(); }
+    return add;
+  }
+
   /** Takes out what `gone` says, and hands it back. */
   drop(gone) { const out = this.list.filter(gone); if (out.length) { this.list = this.store.data.list = this.list.filter((x) => !out.includes(x)); this.store.save(); } return out; }
 }

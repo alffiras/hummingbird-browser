@@ -1,0 +1,30 @@
+/* Moving in from another browser (move.js), on the same sheets as the settings. */
+.bloom nav .from{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;overflow:hidden;font-weight:650;font-size:21px;font-style:normal;filter:drop-shadow(0 2px 3px rgb(60 10 20/.28))}
+.bloom nav .from.lt{background:#fff}.bloom nav .from img{width:46px;height:46px;display:block}.bloom nav .from img.light{background:#3d3d3d}
+.bloom nav .from svg{width:32px;height:32px}
+.bloom nav button span{max-width:104px;overflow:hidden;text-overflow:ellipsis}
+.bloom nav.come button{animation:mvcome .42s cubic-bezier(.3,1.5,.5,1) calc(55ms*var(--i,0)) backwards}@keyframes mvcome{from{opacity:0;scale:.5}}
+.bloom nav button.over{opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+.bloom nav button.sip .from{animation:sip .5s}
+.mv-h{text-align:center}.mv-h b{display:block;font-size:25px;font-weight:650;letter-spacing:-.015em;line-height:1.2}.mv-h small{display:block;margin-top:4px;font-size:15px;font-weight:450;color:var(--soft)}
+.mv-folds{display:flex;flex-wrap:wrap;justify-content:center;align-content:safe center;gap:8px;height:176px;overflow:auto;padding:3px}
+.mv-fold{display:flex;align-items:center;gap:8px;height:44px;padding:0 15px 0 6px!important;border-radius:22px;background:var(--field)!important;font-size:15px!important;white-space:nowrap;transition:background .2s,scale .25s cubic-bezier(.3,1.6,.5,1),box-shadow .2s}
+.mv-fold .rm{width:32px;height:32px;transition:opacity .2s,filter .2s}.mv-fold .rm .ic{width:18px;height:18px}.mv-fold u{text-decoration:none;max-width:190px;overflow:hidden;text-overflow:ellipsis}.mv-fold em{font-style:normal;font-size:13.500px;color:var(--soft)}
+.mv-fold[aria-pressed=true]{background:var(--o)!important;color:var(--ink)!important;box-shadow:0 2px 5px rgb(60 10 20/.2)}.mv-fold[aria-pressed=true] em{color:inherit}
+.mv-fold[aria-pressed=false] .rm{opacity:.5;filter:saturate(.35)}.mv-fold:active{scale:.95}
+.mv-fold:disabled{cursor:default;opacity:.75}
+#st .rm.glass{background:rgb(255 255 255/.55);color:#3a2426}#st .rm.past{background:var(--m);color:#fff}
+.mv-go{display:flex;justify-content:center;gap:8px;min-height:50px}.mv-go .hot{height:50px;padding:0 30px!important;border-radius:25px;background:var(--m)!important;color:var(--ink)!important;font-size:16px!important;font-weight:650!important;box-shadow:0 3px 8px rgb(60 10 20/.24);transition:scale .25s cubic-bezier(.3,1.6,.5,1),opacity .2s}
+.mv-go .hot:hover{background:var(--o)!important;scale:1.03}.mv-go .hot:disabled{background:var(--field)!important;color:var(--soft)!important;box-shadow:none;scale:1;cursor:default}.mv-go .do{height:50px;border-radius:25px}
+.mv-go,.mv-end{transition:opacity .3s}.busy .mv-go,.busy .mv-end{opacity:0;pointer-events:none}
+.mv-rooms{display:flex;flex-wrap:wrap;justify-content:center;align-content:safe center;gap:8px 6px;height:222px;overflow:auto;padding-top:4px}
+.mv-room{width:98px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px!important;font-weight:600!important;border-radius:20px}
+.mv-room .rm{width:58px;height:58px;margin-bottom:4px;transition:translate .25s cubic-bezier(.3,1.7,.5,1),scale .25s cubic-bezier(.3,1.7,.5,1);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.4),0 4px 9px rgb(60 10 20/.22)}.mv-room .rm .ic{width:29px;height:29px}
+.mv-room:hover .rm{translate:0 -3px;scale:1.05}.mv-room u{text-decoration:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mv-room em{font-style:normal;font-size:13px;font-weight:450;color:var(--soft)}
+.mv-room.not{pointer-events:none}.mv-room.not .rm{scale:0}.mv-room.not::before{content:"";position:absolute;width:54px;height:54px;margin-top:2px;border-radius:50%;border:2px dashed color-mix(in srgb,var(--m) 65%,transparent)}.mv-room.not u,.mv-room.not em{opacity:0}.mv-room u,.mv-room em{transition:opacity .3s}
+.mv-rooms.many .mv-room{width:80px;font-size:13px!important}.mv-rooms.many .mv-room .rm{width:46px;height:46px}.mv-rooms.many .mv-room .rm .ic{width:24px;height:24px}.mv-rooms.many .mv-room.not::before{width:42px;height:42px}.mv-rooms.many .mv-room u{max-width:78px}
+.mv-load{position:absolute;left:0;top:0;pointer-events:none;z-index:3;transition:opacity .15s}.mv-load .rm{width:30px;height:30px;translate:-50% -20%;box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.4),0 3px 7px rgb(60 10 20/.3)}.mv-load .rm .ic{width:17px;height:17px}
+/* a longer list fades out below, until its end is in sight */
+@property --mvf{syntax:"<length>";inherits:false;initial-value:0px}@keyframes mvmore{from{--mvf:28px}85%,to{--mvf:0px}}
+.mv-folds,.mv-rooms{mask-image:linear-gradient(#000 calc(100% - var(--mvf)),transparent);animation:mvmore linear both;animation-timeline:scroll(self)}
+.mv-wait{display:grid;place-items:center;height:100%;margin:0;font-size:17px;font-weight:600}

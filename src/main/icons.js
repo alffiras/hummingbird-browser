@@ -5,6 +5,12 @@ const { hostOf } = require('./address');
 
 const TYPES = { '89504e47': 'image/png', '00000100': 'image/x-icon', ffd8ffe0: 'image/jpeg', ffd8ffe1: 'image/jpeg', 47494638: 'image/gif', 52494646: 'image/webp' };
 
+/** A picture's bytes as an address an <img> can show, or null when it is no picture. */
+function picture(b) {
+  const type = TYPES[b.subarray(0, 4).toString('hex')] || (/<svg[\s>]/i.test(b.subarray(0, 2000).toString('utf8')) ? 'image/svg+xml' : null);
+  return type && `data:${type};base64,${b.toString('base64')}`;
+}
+
 /**
  * Finds a site's icon. Pictures are fetched here and handed to the bar, which draws them
  * to one size and works out the site's colour; the result comes back through `done`.
@@ -20,8 +26,7 @@ class Icons {
       if (!r.ok) return null;
       const b = Buffer.from(await r.arrayBuffer());
       if (!b.length || b.length > 600000) return null;
-      const type = TYPES[b.subarray(0, 4).toString('hex')] || (/<svg[\s>]/i.test(b.subarray(0, 2000).toString('utf8')) ? 'image/svg+xml' : null);
-      return type && `data:${type};base64,${b.toString('base64')}`;
+      return picture(b);
     } catch { return null; }
   }
 
@@ -60,4 +65,4 @@ class Icons {
   }
 }
 
-module.exports = { Icons };
+module.exports = { Icons, picture };

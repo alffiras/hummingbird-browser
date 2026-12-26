@@ -58,7 +58,7 @@
 .folder{background:var(--o);color:var(--ink);border-radius:8px 18px 18px 18px;position:relative;transition:background .4s}.folder::before{content:"";position:absolute;left:0;top:-9px;width:58px;height:18px;border-radius:8px 8px 0 0;background:inherit}.folder small{font-size:13px;font-weight:500}
 .kys{display:flex;flex-direction:column;gap:5px}.kys button{display:flex!important;justify-content:space-between;align-items:center;height:48px;padding:0 10px 0 20px!important;border-radius:24px;transition:background .15s}.kys button:hover{background:var(--field)!important}.kys button.on{background:var(--o)!important}
 .kys em{font-style:normal;font-size:15px;display:flex;gap:5px;color:var(--soft);padding-right:6px}.kys .on em{color:inherit}kbd{font:600 14px Onest,sans-serif;color:var(--text);background:var(--card);border-radius:10px;padding:7px 12px;box-shadow:0 2px 0 rgb(60 10 20/.22),0 0 0 1px rgb(120 60 50/.16)}
-.r-keys .tip{margin:0}.r-keys{height:112%}
+.r-pc{height:92%;margin-top:-6px}.r-keys .tip{margin:0}.r-keys{height:112%}
 @media(prefers-reduced-motion:reduce){#st *{transition:none!important;animation:none!important}}
 .veil{position:absolute;inset:0;background:rgb(20 6 10/.24);opacity:0;transition:opacity .3s;visibility:visible;pointer-events:none}#st.on .veil{opacity:1;pointer-events:auto}
 .bloom:focus{outline:none}#st .bloom:focus-visible{outline:none}.leaf :focus-visible{outline-color:var(--text)!important}
