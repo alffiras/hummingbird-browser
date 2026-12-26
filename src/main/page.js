@@ -15,7 +15,8 @@ const FAILED = {
   '-310': 'The site keeps sending the page in circles. Clearing it from another tab or signing in again may help.',
 };
 
-const webPreferences = (secret) => ({ ...(secret && { partition: 'private' }), preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
+const webPreferences = (secret, behind) => ({ ...(secret && { partition: 'private' }), ...(behind && { focusOnNavigation: false }), // the keyboard stays with the page on screen
+  preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
 
 /** The small picture of a page: its top left part in the shape of a preview (16:11, 256 wide), drawn at twice that size so it is sharp.
     Shrinking the whole page instead left a very wide one too low to fill the preview, and it was blown up again. */
@@ -27,16 +28,16 @@ function small(img) {
 /** Gives page `p` a running view and returns the handle the browser keeps for it. */
 function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   const rest = !webContents && B.naps.take(p.id); // it was asleep
-  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: { ...webPreferences(B.secret(p.id)), ...(rest && !rest.fresh && { autoplayPolicy: 'document-user-activation-required' }) } });
+  const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: { ...webPreferences(B.secret(p.id), behind), ...(rest && !rest.fresh && { autoplayPolicy: 'document-user-activation-required' }) } });
   const wc = view.webContents;
   view.setBackgroundColor(rest?.tone || (B.S.night ? '#141414' : '#ffffff'));
   const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
 
   run.go = (url) => { if (wc.isDestroyed()) return; run.err = null; wc.loadURL(url).catch(() => {}); };
-  run.snap = async () => {
+  run.snap = async (still = () => true) => {
     try {
       const img = await wc.capturePage();
-      if (!img.isEmpty()) run.thumb = small(img);
+      if (!img.isEmpty() && still()) run.thumb = small(img);
     } catch {}
     return run.thumb;
   };
@@ -55,8 +56,9 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
   wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.window.paint(); B.changed(); });
   wc.on('did-start-loading', () => { run.loading = true; B.window.paint(); B.changed(); });
-  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; if (B.naps.stale) B.naps.gone(); B.window.paint(); B.window.look(p.id); B.changed(); });
-  wc.on('dom-ready', () => setTimeout(() => B.window.look(p.id), 250));
+  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; if (B.naps.stale) B.naps.gone(); B.window.paint(); B.window.look(p.id); B.peeks.want(p.id); B.changed(); });
+  wc.on('dom-ready', () => { setTimeout(() => B.window.look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
+  wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.window.paint(); B.changed(); });
   wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.window.layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
   const arrived = (url) => {
     if (!isWeb(url)) return;
@@ -86,7 +88,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     B.changed();
   });
   wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; run.err = { title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }; B.window.layout(); B.changed(); });
-  wc.on('focus', () => B.focusPane(p.id));
+  wc.on('focus', () => { if (B.peeks.run === run) B.window.focusPage(); else B.focusPane(p.id); });
   wc.on('found-in-page', (e, r) => { if (r.finalUpdate) B.emit('found', { n: r.matches, i: r.activeMatchOrdinal }); });
   wc.on('enter-html-full-screen', () => B.fullScreen(p.id, true));
   wc.on('leave-html-full-screen', () => B.fullScreen(p.id, false));
@@ -123,7 +125,7 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
     // Sign-in and payment pop-ups ask for their own small window, and need to talk to the page that opened them.
     if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences(secret) } };
     return {
-      action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences(secret) },
+      action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences(secret, disposition === 'background-tab') },
       createWindow: (options) => {
         const p = B.add(isWeb(url) ? url : 'about:blank', B.find(idOf(B, wc))?.r);
         const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' });

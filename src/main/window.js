@@ -170,7 +170,8 @@ class PageWindow {
 
   layout() {
     if (!this.win) return;
-    const rects = this.rects(), box = this.win.contentView, live = this.browser.live;
+    const rects = this.rects(), box = this.win.contentView, { live, peeks } = this.browser, now = JSON.stringify(rects.map((r) => [r, !!live.get(r.id)?.err]));
+    if (now !== this.laid) { this.laid = now; peeks.stop(); }
     for (const { id, ...r } of rects) {
       const run = live.get(id);
       if (!run) continue;
@@ -179,7 +180,7 @@ class PageWindow {
       run.view.setBorderRadius(this.corner);
       run.view.setVisible(!run.err); // a page that failed shows its message instead
     }
-    const gone = box.children.filter((v) => ![...live].some(([id, run]) => run.view === v && rects.some((r) => r.id === id)));
+    const gone = box.children.filter((v) => v !== peeks.run?.view && ![...live].some(([id, run]) => run.view === v && rects.some((r) => r.id === id)));
     this.shown = rects.map((r) => r.id);
     clearTimeout(this.clearing);
     if (gone.length) this.clearing = setTimeout(() => { if (this.win) for (const v of gone) if (box.children.includes(v)) box.removeChildView(v); }, 70);
@@ -219,7 +220,7 @@ class PageWindow {
     const pics = {};
     for (const { icon } of r.pages) { const i = B.S.icons[icon] || B.faces.get(icon); if (i && !this.sent.has(icon)) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
     this.win.webContents.send('paint', {
-      room: r.id, now: p?.id, pics, tabs: r.pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: (B.hostOf(q.url)[0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, duo: !two && !!r.split?.includes(q.id) })),
+      room: r.id, now: p?.id, pics, tabs: r.pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: (B.hostOf(q.url)[0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, sound: !!B.live.get(q.id)?.sound && !this.shown.includes(q.id), duo: !two && !!r.split?.includes(q.id) })),
       night, two, full: !!this.full, max: this.max || this.all, round: this.corner, strip: STRIP,
       panes: this.rects().map((r) => {
         const q = B.find(r.id)?.p, run = B.live.get(r.id), tone = (!run?.err && run?.tone) || (night ? '#141414' : '#ffffff');

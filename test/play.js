@@ -1,6 +1,6 @@
 // A page opened behind the one on screen plays nothing until it is opened; one that plays already is left alone.
 const https = require('https'), { execFileSync } = require('child_process'), os = require('os'), fs = require('fs'), path = require('path');
-const { launch, fresh, ok, until, wait, done } = require('./kit');
+const { launch, fresh, ok, until, wait, topOf, done } = require('./kit');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'play-')), file = (n) => path.join(dir, n);
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=test', '-keyout', file('k'), '-out', file('c')], { stdio: 'ignore' });
 execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=160x90:r=10:d=60', '-f', 'lavfi', '-i', 'sine=d=60', '-c:v', 'libvpx', '-deadline', 'realtime', '-auto-alt-ref', '0', '-lag-in-frames', '0', '-b:v', '40k', '-g', '20', '-c:a', 'libvorbis', file('v.webm')]);
@@ -18,6 +18,8 @@ const PAGES = {
   '/embed': '<iframe id=i src="https://film.example/watch"></iframe>',
   '/list': '<a id=l href="/watch?from=list">a film</a><div style="height:900px"></div>',
   '/plain': 'nothing here',
+  '/later': `<body style="margin:0;background:#00f"><div id=d style="height:2000px"></div><script>new IntersectionObserver(([e])=>{if(e.isIntersecting)d.style.background='#0f0'}).observe(d)</script>`, // blue until it is drawn
+  '/type': '<input id=i autofocus>',
 };
 const server = https.createServer({ key: fs.readFileSync(file('k')), cert: fs.readFileSync(file('c')) }, (q, r) => {
   if (q.url === '/v.webm') { r.setHeader('content-type', 'video/webm'); r.setHeader('accept-ranges', 'bytes'); const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''); if (!m) return r.end(film); const to = m[2] ? +m[2] : film.length - 1; r.statusCode = 206; r.setHeader('content-range', `bytes ${m[1]}-${to}/${film.length}`); return r.end(film.subarray(+m[1], to + 1)); }
@@ -91,6 +93,48 @@ server.listen(0, '127.0.0.1', async () => {
   await w.evaluate(() => v.pause()); await show(`${YT}/list`); await until(async () => !(await audible(u))); await pass(6); await pass(6);
   ok('and falls asleep like any other', await until(async () => !(await main((h, i) => h.B.live.has(i), await id(u))))); await show(u); w = await view(u); await wait(1200);
   ok('after that, waking it does not start it', (await at(w)).join() === '0', await at(w));
+
+  /* the preview of a page that was never opened */
+  const kids = () => main((h) => h.B.window.win.contentView.children.length), thumb = async (u) => main((h, i) => h.does.thumb(i), await id(u));
+  const dot = (t, x = 0.5, y = 0.5) => L.bar.evaluate(async ([t, x, y]) => { const i = new Image(); i.src = t; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(i.width * x, i.height * y, 1, 1).data].slice(0, 3); }, [t, x, y]);
+  const typing = await go(`${S}/type`); await wait(600);
+  u = `${S}/later`; await main((h, x) => h.does.quiet(x), u); await until(() => main((h) => !!h.B.peeks.run));
+  ok('a page opened behind is drawn under the one on screen', await main((h) => { const { win, shown } = h.B.window, [a, b] = win.contentView.children, r = b?.getBounds(), q = a?.getBounds(); return a === h.B.peeks.run.view && b === h.B.live.get(shown[0]).view && q.x > r.x && q.y > r.y && q.x + q.width < r.x + r.width && q.y + q.height < r.y + r.height; }));
+  await typing.keyboard.type('abc');
+  const [, green, blue] = await dot(await thumb(u));
+  ok('its preview shows it as it looks once drawn', green > 240 && blue < 20, [green, blue]);
+  ok('and it is taken away again, while the keyboard stays with the page on screen', await until(async () => await kids() === 1) && await typing.evaluate(() => i.value === 'abc') && !(await main((h, i) => h.B.onScreen(i), await id(u))));
+  u = `${S}/watch?n=look`; w = await quiet(u); const film_ = await dot(await thumb(u), 0.03, 0.1);
+  ok('a film is seen in the preview, and has not played', film_.some((v) => v < 200) && (await at(w)).join() === '0' && await muted(u) && await log(w) === '', [film_, await at(w)]);
+  u = `${S}/later?2`; await main((h, x) => h.does.quiet(x), u); await until(() => main((h) => !!h.B.peeks.run)); await show(`${YT}/list`); await wait(200);
+  ok('going to another page meanwhile leaves only that one in the window', await main((h) => { const { win, shown } = h.B.window, l = win.contentView.children; return l.at(-1) === h.B.live.get(shown[0]).view && (l.length === 1 || l[0] === h.B.peeks.run?.view); }));
+  ok('and the picture is taken after that', (await dot(await thumb(u)))[1] > 240 && await until(async () => await kids() === 1));
+  u = `${S}/later?3`; await main((h, x) => h.does.quiet(x), u); await until(() => main((h) => !!h.B.peeks.run)); await show(u); await wait(400);
+  ok('one that is opened while it is drawn just shows', await main((h, i) => { const { win } = h.B.window, l = win.contentView.children, r = h.B.window.rects()[0], v = h.B.live.get(i).view, b = v.getBounds(); return l.length === 1 && l[0] === v && b.x === r.x && b.width === r.width && !h.B.peeks.run; }, await id(u)));
+  u = `${S}/later?4`; await main((h) => h.B.window.hide()); await main((h, x) => h.does.quiet(x), u); await wait(1500);
+  const none = await thumb(u); await show(`${YT}/list`);
+  ok('without a window there is none, and it follows when the window is back', none === '' && await until(async () => (await main((h, i) => h.B.live.get(i).thumb, await id(u))).length > 100, 8000), none.length);
+
+  /* where the sound comes from */
+  const mark = async (u) => topOf(app).evaluate((i) => { const t = document.querySelector(`.tab[data-id="${i}"]`); return [t.classList.contains('sound'), getComputedStyle(t.querySelector('u')).display !== 'none', t.getAttribute('aria-label').includes('playing sound')].join(); }, await id(u));
+  const OFF = 'false,false,false', ON = 'true,true,true';
+  await main((h) => { for (const r of h.B.S.rooms) for (const p of [...r.pages]) if (!p.url.endsWith('/list')) h.B.close(p.id); });
+  u = `${S}/watch?n=loud`; w = await quiet(u); ok('a page that waits has no sound icon', await mark(u) === OFF, await mark(u));
+  await show(u); await until(() => audible(u)); await wait(500); ok('nor has the one on screen while it plays', await mark(u) === OFF, await mark(u));
+  await show(`${YT}/list`); ok('playing out of sight it has one in the strip', await until(async () => await mark(u) === ON), await mark(u));
+  const { bar } = L, marks = (css) => bar.$$eval(css, (l) => l.map((e) => !!e.querySelector('.snd')).join());
+  await topOf(app).evaluate((i) => window.shell.tab('hover', i, 300, 28), await id(u));
+  ok('in its preview', await until(() => bar.$('#look.on .th .snd')));
+  await topOf(app).evaluate(() => window.shell.tab('leave', 0, 0, 0, true));
+  const b = await (await bar.$('#puck')).boundingBox(); await bar.mouse.move(b.x + 24, b.y + 24); await bar.mouse.down();
+  ok('around the held circle', await until(async () => await marks('#ring .page') === 'false,true'), await marks('#ring .page')); await bar.mouse.up();
+  await main((h) => h.does.enter('uni')); await wait(400); await bar.click('[data-pop=room]');
+  ok('on its room, when that is another one', await until(async () => await marks('#pop [data-enter]') === 'true,false,false'), await marks('#pop [data-enter]'));
+  await bar.keyboard.press('Escape'); await main((h) => { h.does.enter('home'); h.B.window.hide(); h.B.changed(); h.does.set('mode', 'menu'); });
+  ok('and in the bar when no window shows', await until(async () => await marks('#panel .pg') === 'false,true'), await marks('#panel .pg'));
+  await main((h) => h.does.set('mode', 'rail'));
+  await w.evaluate(() => v.pause()); await show(`${YT}/list`);
+  ok('it goes when the sound stops', await until(async () => await mark(u) === OFF, 8000), await mark(u));
 
   u = `${S}/watch?n=now`; w = await go(u); ok('a page opened on screen plays at once', await plays(w) && !(await muted(u)), await log(w));
   ok('no errors', !L.errors.length, L.errors);

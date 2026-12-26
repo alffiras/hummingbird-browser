@@ -100,7 +100,7 @@ function start() {
   const inBar = (r) => { const w = B.window.win?.getContentBounds(), o = over.getBounds(); return w && { id: r.id, x: w.x - o.x + r.x, y: w.y - o.y + r.y, w: r.width, h: r.height }; };
   function picture() {
     const live = {};
-    for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
+    for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
       ...S, icons: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
@@ -244,7 +244,7 @@ function start() {
     editClip: (id) => clips.edit(id), clipDone: (id, marks, png, hidden) => clips.done(id, marks, png, hidden),
     saveClip: (id) => { const to = clips.save(id); toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
     palette: () => tools.palette(), pick: (id, x, y) => { const o = toWindow(id, x, y); return o ? tools.pick(id, o.x, o.y) : null; },
-    thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : run.thumb) : B.naps.kept.get(id)?.thumb || ''; },
+    thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : B.peeks.see(id)) : B.naps.kept.get(id)?.thumb || ''; },
     copy: (text) => clipboard.writeText(String(text)),
     edit: (what, word) => { const w = wc(); B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
     picture: (what, src, at_) => { if (what === 'copy') wc()?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc()?.downloadURL(src); },

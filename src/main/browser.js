@@ -6,6 +6,7 @@ const { isWeb, hostOf, siteName, tidy } = require('./address');
 const { PageWindow } = require('./window');
 const { openView, idOf } = require('./page');
 const { Naps } = require('./naps');
+const { Peeks } = require('./peeks');
 const { WORDS } = require('./words');
 
 const FRESH = {
@@ -37,6 +38,7 @@ class Browser extends EventEmitter {
     this.faces = new Map(); // icons of sites in the private room, which are never saved
     this.window = new PageWindow(this);
     this.naps = new Naps(this);
+    this.peeks = new Peeks(this);
     this.loads = new Set(); // downloads under way
     this.walk = null;
     this.quitting = false;

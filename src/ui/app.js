@@ -57,7 +57,10 @@ const pic = (x) => (icons[x.icon] ? `<img class="${icons[x.icon].kind || ''}" sr
 const face = (x) => { const c = tintOf(x); return icons[x.icon] ? `<i class="pict">${pic(x)}</i>` : `<i style="background:${c};color:${ink(c)}">${letter(x)}</i>`; };
 const face2 = (x) => (icons[x.icon] ? `<i class="pin pict">${pic(x)}</i>` : face(x).replace('<i ', '<i class="pin" '));
 const sheet = (x) => { const c = tintOf(x); return `<span class="sheet ${live(x).load ? 'busy' : ''}" style="--tn:${c};--tk:${ink(c)}">${pic(x) || `<b>${letter(x)}</b>`}</span>`; };
-const thumb = (p) => { const c = tintOf(p), t = thumbs.get(p.id); return `<div class="th" style="--tn:${c};--tk:${ink(c)}" aria-hidden="true">${t ? `<img src="${t}" alt="">` : `<span>${pic(p) || letter(p)}</span>`}</div>`; };
+/* a page out of sight that can be heard */
+const heard = (p) => !!live(p).sound && !isShown(p), loud = (o) => o.pages.some(heard);
+const SND = '<svg class="snd" viewBox="0 0 24 24" role="img" aria-label="Playing sound"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg>';
+const thumb = (p) => { const c = tintOf(p), t = thumbs.get(p.id); return `<div class="th" style="--tn:${c};--tk:${ink(c)}" aria-hidden="true">${t ? `<img src="${t}" alt="">` : `<span>${pic(p) || letter(p)}</span>`}${heard(p) ? SND : ''}</div>`; };
 
 /* Every icon a site offers is drawn onto one 96px square, and its strongest colour becomes the site's colour.
    White paper around a logo is cut away, so a logo stands on the bar by itself. `kind` says how to show the result:
@@ -163,7 +166,7 @@ const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools'
 const state = () => (sel ? 'sel' : tool ? 'drill' : mini ? 'mini' : S.mode);
 const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
-const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
+const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
 const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && room_().panes.includes(p.id);
 const noteHost = () => hostOf(page()?.url);
 const has = (t) => (t === 'note' ? !!S.notes[noteHost()] : t === 'clip' ? S.clips.length > 0 : false);
@@ -240,7 +243,7 @@ const SUB = {
   note: () => (page() ? `On ${esc(noteHost())}` : 'From every site'), find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
-const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span></button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
+const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span>${heard(p) ? SND : ''}</button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
 /* while a page window shows, the strip in it has the open pages; the bar lists them only when there is none */
 const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to<kbd>${esc(keyFor('seek', S.keys))}</kbd></button>
   ${roomGrid()}
@@ -314,7 +317,7 @@ function guess(x) {
 }
 function goItems() {
   const t = q.trim(), low = t.toLowerCase(), m = (s) => String(s).toLowerCase().includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => String(s).toLowerCase().startsWith(low));
-  const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: face(p) }));
+  const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: `${face(p)}${heard(p) ? SND : ''}` }));
   const saved = [...room_().sites, ...S.pins, ...(t ? S.rooms.filter((o) => o.id !== S.cur).flatMap((o) => o.sites) : [])].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
   /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
   const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
@@ -784,7 +787,7 @@ function openRing() {
   const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), more = Math.max(0, HALF * (big() - 1)), Q = around(cx, cy, S.pins.length, 100 + more, 68, 72), P = column(cx, cy, L.length, S.pins.length ? Q.far + 78 : 100 + more);
   spots = [...P.map((o, i) => ({ ...o, p: L[i], n: brief(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: S.pins[i], n: S.pins[i].name }))];
   ring.style.cssText = `--cx:${cx}px;--cy:${cy}px`;
-  ring.innerHTML = `${S.pins.length ? `<u style="left:${cx}px;top:${cy}px;width:${Q.far * 2 + 84}px;height:${Q.far * 2 + 84}px"></u>` : ''}${spots.map((o, i) => `<span class="${o.p ? `page ${o.way < 0 ? 'left' : ''} ${isShown(o.p) ? 'now' : ''}` : 'site'}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? face(o.p) : face2(o.s)}<em dir="auto">${esc(o.n)}</em></span>`).join('')}<b hidden></b>`;
+  ring.innerHTML = `${S.pins.length ? `<u style="left:${cx}px;top:${cy}px;width:${Q.far * 2 + 84}px;height:${Q.far * 2 + 84}px"></u>` : ''}${spots.map((o, i) => `<span class="${o.p ? `page ${o.way < 0 ? 'left' : ''} ${isShown(o.p) ? 'now' : ''}` : 'site'}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? face(o.p) : face2(o.s)}<em dir="auto">${esc(o.n)}</em>${o.p && heard(o.p) ? SND : ''}</span>`).join('')}<b hidden></b>`;
   ring.className = 'on';
   $$('.page', ring).forEach((e, i) => { const o = spots[i], w = e.offsetWidth; o.l = o.way < 0 ? o.x + 21 - w : o.x - 21; o.r_ = o.l + w; });
 }
@@ -795,7 +798,7 @@ function openRooms(b) {
   const P = around(cx, cy, S.rooms.length, Math.max(104, 31 * (Math.min(S.rooms.length, 7) - 1)), 66, 70, way);
   spots = P.out.map((o, i) => ({ ...o, r: S.rooms[i], n: S.rooms[i].name })); rim = P.far + 36;
   ring.style.cssText = `--cx:${cx}px;--cy:${cy}px`;
-  ring.innerHTML = `${spots.map((o, i) => `<span class="${o.r.id === S.cur ? 'now' : ''}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${chip(o.r)}</span>`).join('')}<b hidden></b>`;
+  ring.innerHTML = `${spots.map((o, i) => `<span class="${o.r.id === S.cur ? 'now' : ''}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${chip(o.r)}${loud(o.r) ? SND : ''}</span>`).join('')}<b hidden></b>`;
   ring.className = 'on';
 }
 function aim(x, y) {
