@@ -216,9 +216,9 @@ class Settings {
   }
 
   /** Where each room's downloads go, for the settings. */
-  folders() { const { B } = this; return B.S.rooms.map((r) => { const to = B.usualFolder(r); return { id: r.id, name: path.basename(r.folder || to) || r.folder || to, full: r.folder || to, own: !!r.folder }; }); }
+  folders() { const { B } = this; return B.S.rooms.map((r) => { const to = B.folder(); return { id: r.id, name: path.basename(r.folder || to) || r.folder || to, full: r.folder || to, own: !!r.folder }; }); }
 
-  /** The person picks a folder for one room, or with `back` gives it its usual one again. */
+  /** The person picks a folder for one room, or with `back` takes it back to the one of all rooms. */
   async roomFolder(id, back) {
     const { B } = this, r = B.S.rooms.find((x) => x.id === id);
     if (!r) return this.folders();
@@ -228,7 +228,7 @@ class Settings {
       if (canceled || !one) return this.folders();
       to = one;
     }
-    if (to && to !== B.usualFolder(r)) r.folder = to; else delete r.folder;
+    if (to && to !== B.folder()) r.folder = to; else delete r.folder;
     B.changed();
     return this.folders();
   }

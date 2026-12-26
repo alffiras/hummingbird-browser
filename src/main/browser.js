@@ -151,9 +151,8 @@ class Browser extends EventEmitter {
   rezoom() { for (const [id, r] of this.live) { r.text = this.zoomOf(this.find(id)?.p.url); r.size(); } }
   /** Where downloads go. */
   folder() { return this.S.folder || app.getPath('downloads'); }
-  /** A room's downloads go to the folder chosen for it, or else to one with its name. The private room makes none by itself. */
-  folderFor(r) { return this.S.byroom && r?.folder ? r.folder : this.usualFolder(r); }
-  usualFolder(r) { return this.S.byroom && r && !r.secret ? path.join(this.folder(), r.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'Room') : this.folder(); }
+  /** Every download goes to the Downloads folder until the person chooses another one, for all rooms or for one. */
+  folderFor(r) { return (this.S.byroom && r?.folder) || this.folder(); }
   onScreen(id) { return [...this.windows.values()].some((W) => W.visible && W.shown.includes(id)); }
 
   /* ---------- pages ---------- */
