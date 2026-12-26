@@ -4,6 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 node build/lists.js
 sh build/clip/make.sh "$PWD/build/bin"
+sh build/setup/make.sh
 VERSION=$(node -p "require('./package.json').version")
 rm -rf dist
 npx electron-builder --win dir --x64 --publish never
@@ -13,5 +14,5 @@ if command -v makensis >/dev/null; then MAKE=makensis; else
   chmod +x "$MAKE"
   export NSISDIR="$NSIS"
 fi
-"$MAKE" -V2 -DVERSION="$VERSION" -DNUMBERS="${VERSION%%-*}" -DFROM="$PWD/dist/win-unpacked" -DOUT="$PWD/dist/Hummingbird-Browser-Setup-$VERSION.exe" build/installer.nsi
+"$MAKE" -V2 -DVERSION="$VERSION" -DNUMBERS="${VERSION%%-*}" -DFROM="$PWD/dist/win-unpacked" -DBYTES="$(find dist/win-unpacked -type f -exec cat {} + | wc -c | tr -d " ")" -DOUT="$PWD/dist/Hummingbird-Browser-Setup-$VERSION.exe" build/installer.nsi
 ls -la dist

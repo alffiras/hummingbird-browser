@@ -35,12 +35,13 @@ jobs:
         if: steps.next.outputs.go == 'yes'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy xvfb openbox picom xdotool ffmpeg imagemagick nsis gcc-mingw-w64-x86-64 fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+          sudo apt-get install -qy xvfb openbox picom xdotool ffmpeg imagemagick nsis gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
       - name: Tests
         if: steps.next.outputs.go == 'yes'
         run: |
           node build/lists.js
-          for n in t1 t2 t4 t5 t6 t7 t8 t9 pages tmove play clip news; do sh test/still.sh test/$n.js; done
+          for n in t1 t2 t4 t5 t6 t7 t8 t9 pages tmove play clip news arrive; do sh test/still.sh test/$n.js; done
+          sh test/setup.sh
           sh test/desk.sh test/rooms.js
           sh test/desk.sh test/clipdrag.js
           sh test/desk.sh test/windows.js

@@ -41,3 +41,5 @@ A Windows browser that is only a floating bar. Pages get a window when one is op
 
 If `npm start` says Electron is missing behind a proxy: `ELECTRON_GET_USE_PROXY=1 node node_modules/electron/install.js`.
 The installer is not signed, so Windows SmartScreen warns the first time.
+
+Someone who opens the installer sees no window of NSIS, but the icon on the desktop: the hummingbird sews its thread as the files arrive, lands in it, and the icon flies to where the bar opens. `build/setup/scene.h` draws that and is plain C, so `sh test/setup.sh <folder>` leaves its frames to look at on any computer; `build/setup/setup.c` is the Windows side, a small DLL that `installer.nsi` calls; `src/main/arrive.js` is where the browser says where its circle is. The pictures in `build/setup/art` come from `art.py`. When the DLL can't draw, NSIS shows its own window. An update by itself (`/S`) shows nothing at all. The files are not packed `/SOLID`: that writes everything to the disk twice, and nobody could see how far it is. On Linux the installer runs in Wine when it is started with a clean environment (`env -i`).

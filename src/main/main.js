@@ -17,6 +17,7 @@ const { short } = require('./words');
 const { Shield } = require('./shield');
 const { News } = require('./news');
 const { Update } = require('./update');
+const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
 const { moved, own } = require('./move');
 const { isWeb, hostOf, shortName, toAddress } = require('./address');
@@ -64,8 +65,16 @@ function start() {
   over.loadFile(path.join(__dirname, '../ui/index.html'));
   over.webContents.on('will-navigate', (e) => e.preventDefault());
   over.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  over.once('ready-to-show', () => { if (process.argv.includes('--quiet')) return over.showInactive(); over.show(); over.focus(); }); // focused, so its keys work straight away; after an update by itself it takes nothing over
+  over.once('ready-to-show', async () => { if (process.argv.includes('--quiet')) return over.showInactive(); if (process.argv.includes('--arrive')) await arrive(circleAt, app.getPath('temp')); if (over.isDestroyed()) return; over.show(); over.focus(); }); // focused, so its keys work straight away; after an update by itself it takes nothing over
   over.on('close', () => { if (!B.quitting) app.quit(); });
+  /** The middle of the bar's circle and its size, in the screen's own pixels, once it stays where it is. */
+  async function circleAt() {
+    for (let was = '';;) {
+      const p = await over.webContents.executeJavaScript(`(() => { const r = document.querySelector('#track .t') && document.querySelector('#puck').getBoundingClientRect(); return r?.width ? [r.left + r.width / 2, r.top + r.height / 2, r.width * 46 / 48] : null; })()`).catch(() => null), o = over.getContentBounds(), k = screen.getDisplayMatching(o).scaleFactor;
+      if (p && String(p) === was) { const c = { x: o.x + p[0], y: o.y + p[1] }, q = screen.dipToScreenPoint?.(c) || { x: c.x * k, y: c.y * k }; return [q.x, q.y, p[2] * k]; }
+      was = String(p); await new Promise((r) => setTimeout(r, 40));
+    }
+  }
   over.on('blur', () => send('blur'));
 
   const send = (...a) => { if (!over.isDestroyed()) over.webContents.send('bar', ...a); };

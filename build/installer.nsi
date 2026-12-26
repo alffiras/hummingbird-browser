@@ -12,7 +12,11 @@ Icon "icon.ico"
 UninstallIcon "icon.ico"
 InstallDir "$LOCALAPPDATA\Programs\Hummingbird Browser"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor lzma ; file by file, straight into its place: /SOLID writes everything to the disk twice, and nobody could see how far it is
+SetCompressorDictSize 64
+!addplugindir /x86-unicode "setup/bin"
+ReserveFile /plugin hummingbird-setup.dll
+ManifestDPIAware true
 AutoCloseWindow true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
@@ -24,7 +28,7 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Firas"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
-!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_INSTFILES ; only seen when our own window (setup/setup.c) can't be drawn
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -38,16 +42,32 @@ VIAddVersionKey "LegalCopyright" "Firas"
   Sleep 400
 !macroend
 
+Var Ours ; 1 while our own window shows
+Var Loud ; 1 when a person opened this file, 0 when the browser updates itself
+
 Function .onInit ; two at once would trip over each other
   System::Call 'kernel32::CreateMutex(p 0, i 0, t "HummingbirdBrowserSetup") p .r1 ?e'
   Pop $0
   StrCmp $0 183 0 +2
     Abort
+  StrCpy $Ours 0
+  StrCpy $Loud 0
+  IfSilent quiet
+  StrCpy $Loud 1
+  StrCpy $1 0
+  IfFileExists "$INSTDIR\${EXE}" 0 +2
+    StrCpy $1 1
+  hummingbird-setup::show /NOUNLOAD "$INSTDIR.new" "${BYTES}" "$1"
+  Pop $Ours
+  StrCmp $Ours 1 0 quiet
+    SetSilent silent ; so NSIS keeps its own window to itself
+  quiet:
 FunctionEnd
 
 ; The new files are unpacked beside the old ones first, and the two folders then change places. The browser is closed only
 ; for that moment, and a PC that is switched off halfway still has a whole browser.
 Section
+  StrCpy $2 0 ; what went wrong: 0 the disk, 1 a browser that won't close
   RMDir /r "$INSTDIR.new"
   SetOutPath "$INSTDIR.new"
   ClearErrors
@@ -59,6 +79,7 @@ Section
   !insertmacro CloseApp
   RMDir /r "$INSTDIR.old"
   StrCpy $1 0
+  StrCpy $2 1
   IfFileExists "$INSTDIR\${EXE}" move
     RMDir "$INSTDIR"
     Goto place
@@ -78,7 +99,12 @@ Section
   failed:
     RMDir /r "$INSTDIR.new"
     SetErrorLevel 2
-    Goto open
+    StrCmp $Ours 1 0 open
+    IfFileExists "$INSTDIR\${EXE}" 0 +2
+      Exec '"$INSTDIR\${EXE}"'
+    hummingbird-setup::fail /NOUNLOAD $2
+    hummingbird-setup::wait
+    Goto done
   placed:
   RMDir /r "$INSTDIR.old"
   RMDir /r "$LOCALAPPDATA\Programs\${OLD}"
@@ -95,7 +121,7 @@ Section
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   open: ; a quiet install must not take the screen from what the person is doing, so it opens the bar only when asked, and quietly
-  IfSilent 0 loud
+  StrCmp $Loud 1 loud
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/RUN" $1
@@ -103,6 +129,12 @@ Section
   Exec '"$INSTDIR\${EXE}" --quiet'
   Goto done
   loud:
+  StrCmp $Ours 1 0 plain
+  hummingbird-setup::done /NOUNLOAD
+  Exec '"$INSTDIR\${EXE}" --arrive' ; it says where its circle is, and the icon flies there
+  hummingbird-setup::wait
+  Goto done
+  plain:
   Exec '"$INSTDIR\${EXE}"'
   done:
 SectionEnd
