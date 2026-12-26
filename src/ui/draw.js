@@ -1,7 +1,7 @@
 'use strict';
 /* Drawing on a clip: it comes out of the little picture at the circle and lies in the middle of the screen. Pen, arrow, box, text,
    and a blur that knows what is in the picture: one click on a name, a text or a picture blurs all of it, and one more brings it back.
-   Above the clip stand the choices of the tool in use, and the cross that leaves without keeping anything.
+   Right above the tools stand the choices of the one in use; above the clip, the cross that leaves without keeping anything.
    Everything is kept as marks beside the untouched clip, so it can be changed again later. `D` is what it needs of the bar (app.js),
    `clip` is what the main process knows: src, words, pics, boxes, marks, and w and h, the clip's size in the page's own pixels. */
 window.Draw = class Draw {
@@ -18,6 +18,7 @@ window.Draw = class Draw {
   /** What was chosen last, kept for the next clip. `k` and `v` are the kind of blur and its strength, from 0 to 100. */
   static look = { shape: 'rect', fill: false, edge: true, k: 'smooth', v: 50, ...(() => { try { return JSON.parse(localStorage.getItem('draw')); } catch { return null; } })() };
   static choose(o) { Object.assign(Draw.look, o); try { localStorage.setItem('draw', JSON.stringify(Draw.look)); } catch {} }
+  static LOW = 76; // from the clip down to the tools, with the choices between them
   static COLOURS = { '#ff3b30': 'Red', '#ffcc00': 'Yellow', '#34c759': 'Green', '#0a84ff': 'Blue', '#ffffff': 'White', '#161616': 'Black' };
 
   constructor(D, clip, from) {
@@ -25,22 +26,23 @@ window.Draw = class Draw {
     this.was = JSON.stringify(this.marks);
     const box = this.box = Object.assign(document.createElement('div'), { id: 'draw', tabIndex: -1 }), svg = Draw.svg;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Draw on the clip');
-    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="note" title="Keep it in Notes for good">Save to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div><p class="say" role="status"></p><div class="top"><div class="with" role="group"></div><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
-    [this.dim, this.board, this.kit, this.word, this.top] = box.children;
-    [this.canvas, this.hit, this.dots] = this.board.children;
-    this.with = this.top.firstChild;
+    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" title="Remove this (Del)" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="note" title="Keep it in Notes for good">Save to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div></div><p class="say" role="status"></p><div class="top"><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
+    [this.dim, this.board, this.low, this.word, this.top] = box.children;
+    [this.canvas, this.hit, this.dots, this.bin] = this.board.children;
+    [this.with, this.kit] = this.low.children;
     this.pen = this.canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.keys = (e) => this.key(e); this.fit_ = () => this.fit();
-    for (const l of [this.kit, this.top]) l.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b.dataset); });
+    for (const l of [this.low, this.top]) l.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b.dataset); });
     this.with.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // a text being typed goes on
     this.with.addEventListener('input', (e) => this.dial({ v: +e.target.value }, true));
     this.with.addEventListener('change', (e) => this.dial({ v: +e.target.value }));
     this.board.addEventListener('wheel', (e) => { if (Draw.tool !== 'blur' || this.held) return; e.preventDefault(); this.more(e.deltaY < 0 ? 1 : -1, this.at(e)); }, { passive: false });
+    this.bin.addEventListener('pointerdown', (e) => e.preventDefault()); this.bin.addEventListener('click', () => this.drop());
     this.board.addEventListener('pointerdown', (e) => this.down(e));
     this.board.addEventListener('pointermove', (e) => { if (!this.held) this.over(e); });
     this.board.addEventListener('pointerleave', () => this.show(null));
-    this.dim.addEventListener('click', (e) => { const r = this.board.getBoundingClientRect(), m = 40; if (this.input) return this.typed(); if (e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + m) this.close(); }); // a slip just off the edge closes nothing
+    this.dim.addEventListener('click', (e) => { const r = this.board.getBoundingClientRect(), m = 40; if (this.input) return this.typed(); if (e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + Draw.LOW) this.close(); }); // a slip just off the edge or beside the choices closes nothing
   }
 
   async open() {
@@ -60,18 +62,18 @@ window.Draw = class Draw {
 
   /* ---------- the window ---------- */
   fit() {
-    const W = this.box.clientWidth, H = this.box.clientHeight, { w, h } = this.clip, z = this.z = Math.min((W - 120) / w, (H - 250) / h, Math.max(1, Math.min(2.5, 640 / w))), x = (W - w * z) / 2, y = (H - 34 - h * z) / 2;
+    const W = this.box.clientWidth, H = this.box.clientHeight, { w, h } = this.clip, z = this.z = Math.min((W - 120) / w, (H - 270) / h, Math.max(1, Math.min(2.5, 640 / w))), x = (W - w * z) / 2, y = (H - 100 - h * z) / 2;
     Object.assign(this.board.style, { left: `${x}px`, top: `${y}px`, width: `${w * z}px`, height: `${h * z}px` });
-    this.kit.style.top = `${y + h * z + 22}px`;
-    this.word.style.top = `${y + h * z + 92}px`;
-    this.top.style.top = `${y - 66}px`; this.top.style.minWidth = `${w * z}px`;
+    this.low.style.top = `${y + h * z + 16}px`;
+    this.word.style.top = `${y + h * z + Draw.LOW + 70}px`;
+    this.top.style.top = `${y - 66}px`; this.top.style.width = `${w * z}px`;
     this.frame();
     if (this.input) this.dress();
   }
   /** The picture between its place at the circle and the middle. */
   fly(r, away) {
     const c = this.board.getBoundingClientRect(), calm = this.calm.matches, small = r && { transform: `translate(${r.left - c.left}px,${r.top - c.top}px) scale(${r.width / c.width},${r.height / c.height})` }, o = { duration: calm ? 1 : away ? 260 : 340, easing: 'cubic-bezier(.3,1,.4,1)', fill: away ? 'forwards' : 'backwards' }, way = away ? 'reverse' : 'normal';
-    for (const e of [this.dim, this.kit, this.word, this.top]) e.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way });
+    for (const e of [this.dim, this.low, this.word, this.top]) e.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way });
     return this.board.animate(small ? [small, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way }).finished.catch(() => {});
   }
   /** What was drawn is kept, unless `how` is 'leave'. It is 'save' for a file as well, 'copy' to have it ready to paste, 'note' for a card in Notes too, or nothing. */
@@ -108,7 +110,7 @@ window.Draw = class Draw {
     this.word.textContent = t === 'blur' ? 'Click to blur. Scroll to take more or less, or draw a box over anything.' : '';
     this.show(null); this.refresh();
   }
-  /** The choices of the tool in use, above the clip. A drawn thing that is chosen shows its own. */
+  /** The choices of the tool in use, right above the tools; their row stays when there are none, so the tools never move. A drawn thing that is chosen shows its own. */
   options() {
     const t = Draw.tool, m = this.marks[this.sel], L = Draw.look, two = (k, on, a, b, label) => `<span class="two" role="group" aria-label="${label}">${[a, b].map(([v, n, i]) => `<button data-${k}="${v}" aria-pressed="${v === on}">${i || ''}${n}</button>`).join('')}</span>`;
     const sw = (f) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4" ${f ? 'fill="currentColor"' : ''}/></svg>`;
@@ -165,8 +167,28 @@ window.Draw = class Draw {
   /** Marks are never changed in place, so every earlier state can simply be kept. */
   change(marks) { this.back.push(this.marks); this.ahead = []; this.marks = marks; this.refresh(); }
   step(from, to) { if (this.input) return this.typed(); if (!from.length) return; to.push(this.marks); this.marks = from.pop(); this.sel = -1; this.show(null); this.refresh(); }
-  /** Corners to pull a shape by. */
-  frame() { const m = this.held ? null : this.marks[this.sel]; this.dots.innerHTML = m?.t === 'box' ? Draw.corners(m.r).map(([x, y]) => `<i style="left:${x * this.z}px;top:${y * this.z}px"></i>`).join('') : ''; }
+  /** Dots to pull a thing by, and the cross that removes what is chosen. */
+  frame() {
+    const m = this.input ? (this.old || this.text.v) && this.text : this.held ? null : this.marks[this.sel], at = m && this.beyond(m);
+    this.bin.hidden = !at;
+    if (at) Object.assign(this.bin.style, { left: `${at[0]}px`, top: `${at[1]}px` });
+    this.dots.innerHTML = m && !this.input ? Draw.ends(m).map(([x, y]) => `<i style="left:${x * this.z}px;top:${y * this.z}px"></i>`).join('') : '';
+  }
+  /** Where the cross stands: just off the top right of a thing, or behind the tail of an arrow, and never under the cross above the clip. */
+  beyond(m) {
+    const { z } = this, side = ([x, y], dx, dy) => (y * z + dy < 4 ? [x * z + 26, Math.max(4, y * z)] : [x * z + dx, y * z + dy]);
+    if (m.t === 'arrow') { const [x, y] = [m.a[0] - m.b[0], m.a[1] - m.b[1]], l = Math.hypot(x, y) || 1; return side(m.a, 26 * x / l, 26 * y / l); }
+    const [x, y, w] = m.t === 'text' ? this.size(m.v ? m : { ...m, v: ' ' }) : m.t === 'pen' ? Draw.around(m.p) : m.r;
+    return side([x + w + (this.input ? m.s : 0), y], 18, -18);
+  }
+  /** Takes away what is chosen, also a text while it is being typed. */
+  drop() {
+    const m = this.input ? this.old : this.marks[this.sel];
+    if (this.input) this.untype();
+    this.sel = -1;
+    if (m) this.change(this.marks.filter((x) => x !== m)); else this.refresh();
+    this.box.focus({ preventScroll: true });
+  }
   key(e) {
     e.stopImmediatePropagation();
     if (e.target.type === 'range' && /^(Arrow|Home|End|Page)/.test(e.key)) return;
@@ -177,7 +199,7 @@ window.Draw = class Draw {
     if (cmd && k === 'z') { e.preventDefault(); return this.step(this.back, this.ahead); }
     if (cmd || e.altKey) return;
     if (k === 'escape') { e.preventDefault(); return this.close(); }
-    if ((k === 'delete' || k === 'backspace') && this.marks[this.sel]) { e.preventDefault(); const m = this.marks[this.sel]; this.sel = -1; return this.change(this.marks.filter((x) => x !== m)); }
+    if ((k === 'delete' || k === 'backspace') && this.marks[this.sel]) { e.preventDefault(); return this.drop(); }
     const t = Object.keys(Draw.TOOLS).find((x) => Draw.TOOLS[x][1].toLowerCase() === k);
     if (t) { e.preventDefault(); this.pick(t); }
   }
@@ -188,10 +210,12 @@ window.Draw = class Draw {
   over(e) {
     const p = this.at(e);
     if (Draw.tool === 'blur') return this.show(this.find(p));
-    this.board.classList.toggle('grab', this.grab(p) >= 0);
+    const g = this.grab(p), i = g >= 0 && g === this.sel ? this.end(this.marks[g], p) : -1;
+    this.board.classList.toggle('grab', g >= 0);
+    this.board.style.cursor = i < 0 ? '' : this.marks[g].t === 'arrow' ? 'crosshair' : i % 2 ? 'nesw-resize' : 'nwse-resize';
   }
   down(e) {
-    if (e.button || this.closing || e.target.closest('textarea,.size')) return;
+    if (e.button || this.closing || e.target.closest('textarea,.size,.bin')) return;
     if (this.input) { this.typed(); if (Draw.tool === 'text') return e.preventDefault(); }
     e.preventDefault();
     this.box.focus({ preventScroll: true });
@@ -207,7 +231,7 @@ window.Draw = class Draw {
       far ||= Math.hypot(p[0] - p0[0], p[1] - p0[1]) * this.z > 5;
       if (mark?.t === 'pen') { for (const q of m.getCoalescedEvents?.() || [m]) mark.p.push(this.at(q)); if (mark.p.length < 3) mark.p.push(p); return this.paint(mark); }
       if (!far) return;
-      if (was) { mark = this.move(was, p0, p); this.marks = old.map((x) => (x === was ? mark : x)); return this.paint(); }
+      if (was) { mark = this.move(was, p0, p, m.shiftKey); this.marks = old.map((x) => (x === was ? mark : x)); return this.paint(); }
       if (t === 'arrow') mark = { t, c, s: s * 1.2, a: p0, b: m.shiftKey ? this.straight(p0, p) : p };
       if (t === 'box') { const [w, h] = [p[0] - p0[0], p[1] - p0[1]], d = Math.max(Math.abs(w), Math.abs(h)); mark = { t, c, s, r: this.rect(p0, m.shiftKey ? [p0[0] + d * Math.sign(w || 1), p0[1] + d * Math.sign(h || 1)] : p), shape: Draw.look.shape, fill: Draw.look.fill }; }
       if (t === 'blur') return this.show({ rects: [this.rect(this.inside(p0), this.inside(p))], free: true });
@@ -220,6 +244,7 @@ window.Draw = class Draw {
       if (was) { this.marks = old; if (far) this.change(old.map((x) => (x === was ? mark : x))); else if (was.t === 'text') this.type(was); else this.refresh(); return; }
       if (t === 'text') return this.type(null, p0);
       if (t === 'blur') { const hit = far ? this.cover(this.rect(this.inside(p0), this.inside(p))) : this.find(p0); if (hit) this.blur(hit); else if (!far) this.tell('Nothing to blur right there. Draw a box over it instead.'); return this.show(null); }
+      if (t === 'pen' && !far && (this.sel = this.grab(p0, true)) >= 0) { this.fresh = null; Draw.colour = old[this.sel].c; return this.refresh(); } // a click on something drawn chooses it
       if (!mark || !(t === 'pen' || far)) return this.refresh();
       { if (t === 'pen') mark = { ...mark, p: this.thin(mark.p) }; this.change([...this.marks, mark]); this.sel = t === 'pen' ? -1 : this.marks.length - 1; this.fresh = mark; this.refresh(); }
     };
@@ -233,25 +258,33 @@ window.Draw = class Draw {
   thin(p) { const out = [p[0]]; for (const q of p) if (Math.hypot(q[0] - out.at(-1)[0], q[1] - out.at(-1)[1]) * this.z > 2.5) out.push(q); if (out.length < 2) out.push(p.at(-1)); return out.map((q) => q.map((v) => Math.round(v * 10) / 10)); }
 
   /* ---------- taking hold of something already drawn ---------- */
-  grab(p) {
-    if (Draw.tool === 'pen') return -1; // so one stroke can cross another
+  grab(p, any) {
+    const chosen = this.marks[this.sel];
+    if (chosen && this.end(chosen, p) >= 0) return this.sel;
     const d = 9 / this.z, near = (a, b) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, f = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l)) : 0; return Math.hypot(p[0] - a[0] - f * (b[0] - a[0]), p[1] - a[1] - f * (b[1] - a[1])) < d; };
     return this.marks.findLastIndex((m) => {
+      if (Draw.tool === 'pen' && !any && m !== chosen) return false; // so one stroke can cross another
       if (m.t === 'arrow') return near(m.a, m.b);
       if (m.t === 'pen') return m.p.some((q, i) => i && near(m.p[i - 1], q));
-      if (m.t === 'box') { const g = this.pen, path = Draw.path(m); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.lineWidth = 2 * d; const on = g.isPointInStroke(path, ...p) || (m.fill && g.isPointInPath(path, ...p)) || (m === this.marks[this.sel] && Draw.corners(m.r).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.1 * d)); g.restore(); return on; }
+      if (m.t === 'box') { const g = this.pen, path = Draw.path(m); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.lineWidth = 2 * d; const on = g.isPointInStroke(path, ...p) || (m.fill && g.isPointInPath(path, ...p)); g.restore(); return on; }
       if (m.t === 'text') { const [x, y, w, h] = this.size(m); return p[0] > x - d && p[0] < x + w + d && p[1] > y && p[1] < y + h; }
       return false;
     });
   }
-  /** An end of an arrow or a corner of a box follows the pointer; anywhere else the whole thing moves. */
-  move(m, a, b) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], by = ([x, y]) => [x + dx, y + dy], close = (q) => Math.hypot(q[0] - a[0], q[1] - a[1]) * this.z < 14;
-    if (m.t === 'pen') return { ...m, p: m.p.map(by) };
+  /** What a thing can be pulled by: the corners around it, or the two ends of an arrow. A text has a dot of its own while it is open. */
+  static ends(m) { return m.t === 'arrow' ? [m.a, m.b] : m.t === 'box' ? Draw.corners(m.r) : m.t === 'pen' ? Draw.corners(Draw.around(m.p)) : []; }
+  static around(p) { const X = p.map((q) => q[0]), Y = p.map((q) => q[1]), x = Math.min(...X), y = Math.min(...Y); return [x, y, Math.max(...X) - x, Math.max(...Y) - y]; }
+  /** Which of those is at `p`. One just drawn holds on less far, so the next can start close by. */
+  end(m, p) { const l = Draw.ends(m).map((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) * this.z), n = Math.min(...l); return n < (m === this.fresh ? 10 : 14) ? l.indexOf(n) : -1; }
+  /** An end of an arrow or a corner follows the pointer, with Shift in the same proportions; anywhere else the whole thing moves. */
+  move(m, a, b, even) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], by = ([x, y]) => [x + dx, y + dy], i = this.end(m, a);
     if (m.t === 'text') return { ...m, x: m.x + dx, y: m.y + dy };
-    if (m.t === 'arrow') return close(m.b) ? { ...m, b } : close(m.a) ? { ...m, a: b } : { ...m, a: by(m.a), b: by(m.b) };
-    const [x, y, w, h] = m.r, c = Draw.corners(m.r), i = c.findIndex(close);
-    return { ...m, r: i < 0 ? [x + dx, y + dy, w, h] : this.rect(c[(i + 2) % 4], b) };
+    if (m.t === 'arrow') return i === 1 ? { ...m, b } : i === 0 ? { ...m, a: b } : { ...m, a: by(m.a), b: by(m.b) };
+    const R = m.t === 'pen' ? Draw.around(m.p) : m.r, [x, y, w, h] = R;
+    if (i < 0) return m.t === 'pen' ? { ...m, p: m.p.map(by) } : { ...m, r: [x + dx, y + dy, w, h] };
+    const c = Draw.corners(R), o = c[(i + 2) % 4], [fx, fy] = [0, 1].map((k) => (R[k + 2] ? (c[i][k] + b[k] - a[k] - o[k]) / (c[i][k] - o[k]) : 1)), f = Math.max(Math.abs(fx), Math.abs(fy)), [X, Y] = even ? [f * Math.sign(fx || 1), f * Math.sign(fy || 1)] : [fx, fy], to = (q) => [o[0] + (q[0] - o[0]) * X, o[1] + (q[1] - o[1]) * Y];
+    return m.t === 'pen' ? { ...m, p: m.p.map(to) } : { ...m, r: this.rect(o, to(c[i])) };
   }
 
   /* ---------- text ---------- */
@@ -277,15 +310,17 @@ window.Draw = class Draw {
     Object.assign(b.style, { left: `${x * z}px`, top: `${y * z}px`, width: `${(w + m.s) * z}px`, height: `${h * z + 2}px`, font: Draw.font(m.s * z), lineHeight: 1.25, color: m.c, '-webkit-text-stroke': '0' });
     b.style.setProperty('--edge', m.bare ? 'transparent' : Draw.edge(m.c));
     this.dot.style.left = `${(x + w + m.s) * z}px`; this.dot.style.top = `${(y + h) * z}px`;
+    this.frame();
   }
   typed() {
     if (!this.input) return;
     const { text: m, old } = this;
-    this.input.remove(); this.dot.remove(); this.input = this.dot = null; this.old = null;
+    this.untype();
     m.v = m.v.replace(/\s+$/, '');
     if (JSON.stringify(m) !== JSON.stringify(old) && (m.v || old)) this.change(old ? (m.v ? this.marks.map((x) => (x === old ? m : x)) : this.marks.filter((x) => x !== old)) : [...this.marks, m]), this.sel = this.marks.indexOf(m), this.refresh();
     else this.refresh();
   }
+  untype() { this.input.remove(); this.dot.remove(); this.input = this.dot = this.old = null; }
   static font(px) { return `600 ${px}px Onest, "Segoe UI", system-ui, sans-serif`; }
   static edge(c) { return c === '#161616' ? '#ffffff' : c === '#ffffff' || c === '#ffcc00' ? 'rgb(0 0 0/.75)' : '#ffffff'; }
   size(m) { const g = this.pen; g.save(); g.font = Draw.font(m.s); const L = m.v.split('\n'), w = Math.max(...L.map((l) => g.measureText(l).width)); g.restore(); return [m.x, m.y, w, L.length * m.s * 1.25]; }
