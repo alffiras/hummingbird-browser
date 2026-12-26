@@ -98,7 +98,15 @@ server.listen(0, async () => {
   ok('in the private room a background worker goes with its last page', await has(await open('/v')) === 0); // the test holds on to these workers, so it can't watch them stop
   await open('/v2'); await main((f) => f.does.sweep()); await enter('home'); await L.bar.click('.card >> text=Undo'); await wait(300);
   ok('Undo doesn\'t bring back a private room that was left', await counts() === '0,2,0', await counts());
+  const heap = () => L.bar.evaluate(() => performance.memory.usedJSHeapSize / 1e6), full = await main(async (f) => { f.cleaned = 0; const d = f.over.webContents.debugger, s = d.sendCommand.bind(d); d.sendCommand = (c, ...a) => { if (c === 'HeapProfiler.collectGarbage') f.cleaned++; return s(c, ...a); }; for (let i = 0; i < 150; i++) { f.B.changed(); await new Promise((r) => setTimeout(r, 4)); } return f.B.naps.drawn; });
+  ok('the bar clears away what it drew before', full > 100 && await until(() => main((f) => f.cleaned > 0 && f.B.naps.drawn < 100), 14000), [full, await heap()]);
   await main((f) => f.does.sweep()); ok('and at the end only the bar is left', await until(async () => await left() === nothing, 1000), await left());
+  const pid = () => main((f) => f.B.naps.graphics()?.pid), pid0 = await pid(), renew = (mb, late) => main((f, [m, l]) => { const real = f.B.naps.graphics(); f.B.naps.graphics = () => real && { ...real, mb: m }; f.B.naps.renew(Date.now() + l); delete f.B.naps.graphics; }, [mb, late]);
+  await renew(500, 0); await wait(300); ok('the graphics process is not ended at once', await pid() === pid0);
+  await renew(40, 20000); await wait(300); ok('nor when it holds little', await pid() === pid0);
+  await renew(500, 20000); const pid1 = await until(async () => { const p = await pid(); return p !== pid0 && p; }); ok('one that kept a lot from pages that are gone is renewed', !!pid1, [pid0, pid1]);
+  ok('the bar draws on', await L.bar.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r(true))); })) && await L.bar.isVisible('#puck'));
+  await open('/last'); await renew(500, 40000); await main((f) => f.does.sweep()); await renew(500, 60000); await renew(500, 80000); await wait(300); ok('and not again soon', await pid() === pid1);
   ok('no errors', !L.errors.length, L.errors);
   await app.close(); done();
 });

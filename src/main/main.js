@@ -75,7 +75,7 @@ function start() {
   let solid = false;
   ipcMain.on('bar:solid', (e, on) => {
     if (e.sender !== over.webContents || on === solid) return;
-    solid = !!on;
+    solid = B.naps.touched = !!on;
     over.setIgnoreMouseEvents(!solid, { forward: true });
   });
   /* Windows forwards the pointer to a see-through window, but not over every other app, so its place is also checked here. */

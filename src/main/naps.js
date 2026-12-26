@@ -1,12 +1,15 @@
 'use strict';
 /* A page that is out of sight for a while is put to sleep: its process ends and its memory goes back to the PC. Where it was,
    its history, what was filled in and how far a video had played are kept, and it comes back like that when it is shown. */
-const { session } = require('electron');
+const { app, session } = require('electron');
 const { isWeb, hostOf } = require('./address');
 
 /* Parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
 const AWAY = 0.4; // the same page when the whole window is minimised or put away
 const OTHERS = 0.3;
+const MANY = 100; // drawings of the bar and the strip
+const EXTRA = 30; // MB the graphics process may keep from pages that are gone
+const REST = 10 * 60000; // between two new graphics processes; the engine takes several in a few minutes for a fault
 
 class Naps {
   constructor(B) {
@@ -14,9 +17,12 @@ class Naps {
     this.kept = new Map(); // page id -> what is needed to bring it back; only ever in memory
     this.bar = null; // the bar's own page, through which background workers are reached
     this.stale = false; // a page went, and may have left its worker behind
-    B.on('page-gone', () => this.gone());
+    this.touched = false; // the pointer is on the bar
+    this.drawn = 0; // how often the bar drew itself since what that left behind was cleared away
+    B.on('changed', () => { this.drawn++; });
+    B.on('page-gone', () => { this.gone(); if (this.gpu) this.gpu.used = true; });
     B.on('page-left', () => this.gone());
-    setInterval(() => { this.round(); if (this.stale) this.gone(); }, 10000);
+    setInterval(() => { this.round(); this.renew(); if (this.stale || this.drawn > MANY) this.gone(); }, 10000);
   }
 
   /** A site's background worker lives on after its last page and holds the whole process, 220 MB for YouTube. It is stopped
@@ -35,9 +41,12 @@ class Naps {
     };
     const hidden = session.fromPartition('private'), idle = unused(bar.session);
     for (const [, origin] of unused(hidden)) hidden.clearStorageData({ origin, storages: ['serviceworkers'] }).catch(() => {}); // the bar can't reach these to stop them; the site sets its worker up again on the next visit
-    if (!idle.length) return;
+    const full = this.drawn > (open.length ? MANY : 0); // the bar holds on to what it drew before, some 40 MB, until it is told to let go
+    if (!idle.length && !full) return;
     bar.debugger.attach();
     try {
+      if (full) { this.drawn = 0; await bar.debugger.sendCommand('HeapProfiler.collectGarbage'); }
+      if (!idle.length) return;
       await bar.debugger.sendCommand('ServiceWorker.enable');
       for (const [versionId] of idle) await bar.debugger.sendCommand('ServiceWorker.stopWorker', { versionId });
     } finally { bar.debugger.detach(); }
@@ -51,6 +60,22 @@ class Naps {
     if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.window.visible ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
     B.window.drop();
   }
+
+  /** What pages drew leaves its mark on the graphics process: the driver in it doesn't give everything back, some 75 MB after
+      YouTube. Once no page runs any more it is ended, and the engine starts a new one for the bar at once. */
+  renew(now = Date.now()) {
+    const { B } = this, gpu = this.graphics(), g = this.gpu ||= { base: 60 };
+    if (!gpu) return;
+    if (g.pid !== gpu.pid) { g.pid = gpu.pid; g.used = false; }
+    if (B.live.size || B.window.win) { g.used = true; g.bare = 0; return; }
+    if (!g.used) { g.base = Math.min(g.base, gpu.mb); return; } // this is what it takes for the bar alone
+    g.bare ||= now;
+    if (now - g.bare < 8000 || now - (g.ended || 0) < REST || this.touched || gpu.mb < g.base + EXTRA) return;
+    g.ended = now;
+    try { process.kill(gpu.pid); } catch {}
+  }
+
+  graphics() { const x = app.getAppMetrics().find((m) => m.type === 'GPU'); return x && { pid: x.pid, mb: Math.min(x.memory.workingSetSize, x.memory.privateBytes || Infinity) / 1024 }; }
 
   /** The person wants this site awake always. */
   keeps(p) { return !!p && (!!p.keep || !!this.B.S.awake[hostOf(p.url)]); }

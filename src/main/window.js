@@ -48,11 +48,12 @@ class PageWindow {
        next start, so it waits a moment to see if the bar was closed too. */
     win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(); }, 150); } });
     const tones = setInterval(() => { if (this.visible) this.lookAll(); }, 1500);
-    win.on('closed', () => { clearInterval(tones); this.win = this.sent = null; });
+    win.on('closed', () => { clearInterval(tones); if (this.win === win) this.win = this.sent = null; });
     win.on('app-command', (e, cmd) => { // the side buttons of a mouse
       if (cmd === 'browser-backward') this.browser.history(-1);
       if (cmd === 'browser-forward') this.browser.history(1);
     });
+    win.webContents.on('dom-ready', () => win.setBackgroundColor('#00000000')); // said again: the strip shares the bar's process, and its page starts out white there, which showed in the corners
     win.webContents.on('did-finish-load', () => { this.sent = new Set(); this.sentFor = null; this.paint(); });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -92,7 +93,9 @@ class PageWindow {
   drop() {
     if (!this.win || this.visible || this.browser.live.size || (this.win.isMinimized() && this.browser.room().panes.length)) return;
     clearTimeout(this.clearing);
-    this.win.destroy();
+    const { win } = this;
+    this.win = this.sent = null; // before it goes, so nothing takes it for one that is still there
+    win.destroy();
   }
 
   hide() {
