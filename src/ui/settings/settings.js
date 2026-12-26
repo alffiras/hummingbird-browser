@@ -21,7 +21,7 @@ window.Settings = (() => {
     ['search', 'Search with', 'engine google duckduckgo brave'], ['search', 'Suggest while I type', 'suggestions'], ['search', 'Short words', 'shortcut site yt wiki maps'],
     ['privacy', 'Keep my history', 'visited pages'], ['privacy', 'Forget now', 'delete clear erase history cache'], ['privacy', 'What sites may do', 'permissions camera microphone location notifications trackers allowed blocked'],
     ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
-    ['keys', 'Shortcuts', 'keyboard hotkey keys screenshot clip'], ['keys', 'Search, in any app', 'global find open'], ['keys', 'Larger text', 'zoom size bigger in'], ['keys', 'Smaller text', 'zoom size out'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Default browser', 'main links from other apps'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring'],
+    ['keys', 'Shortcuts', 'keyboard hotkey keys screenshot clip'], ['keys', 'Search, in any app', 'global find open'], ['keys', 'Larger text', 'zoom size bigger in'], ['keys', 'Smaller text', 'zoom size out'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Default browser', 'main links from other apps'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new what’s news release notes'], ['pc', 'My setup', 'backup export import save bring'],
     ['pc', 'Another browser', 'move import bookmarks history chrome edge brave firefox opera switch']];
   const ON = [[true, 'On'], [false, 'Off']];
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.', MOST = 40; // circles at once
@@ -170,7 +170,7 @@ window.Settings = (() => {
         pc: () => `${line('Start with Windows', this.pick('login', ON, 'Start with Windows', about.login), 'Only the bar appears')}
           ${line('Default browser', about.main ? '<em class="fine">It is the default browser</em>' : '<button class="do" data-main="1">Make it the default browser</button>')}
           ${line('Text on every site', this.slider('text', 'Text on every site'), `${S.text}%`, 'pct')}
-          ${line('Version', about.ready ? '<button class="do" data-restart="1">Restart now</button>' : '<button class="do" data-check="1">Check for a newer one</button>', about.ready ? `${esc(about.ready)} is ready` : `${esc(about.version)}, it updates by itself`, 'ver')}
+          ${line('Version', `<span class="two"><button class="do" data-news="1">What’s new</button>${about.ready ? '<button class="do" data-restart="1">Restart now</button>' : '<button class="do" data-check="1">Check for a newer one</button>'}</span>`, about.ready ? `${esc(about.ready)} is ready` : `${esc(about.version)}, updates itself`, 'ver')}
           ${line('My setup', '<span class="two"><button class="do" data-save="1">Save to a file</button><button class="do" data-bring="1">Bring one in</button></span>', 'Rooms, pins, tools and settings')}
           ${line('Another browser', '<button class="do" data-move="1">Bring my things</button>', 'Its bookmarks and history')}`,
       }[this.tab]();
@@ -361,6 +361,7 @@ window.Settings = (() => {
       if (d.move) return wait('Looking', D.move(this).then((some) => (some ? '' : 'None found on this PC')));
       if (d.save) return wait('Saving', D.ask('saveSetup'));
       if (d.bring) { const said = await D.ask('bringSetup'); this.v.tint === S.tint || (await Bird.ready(S.tint), Object.assign(this.v, { was: this.v.tint, tint: S.tint, wash: 0 }), this.bird.tint = S.tint, this.dress()); if (said) await wait(said, Promise.resolve(said)); return; }
+      if (d.news) return D.news(this);
       if (d.restart) return D.ask('restartNew');
       if (d.check) return wait('Looking', D.ask('checkNew').then(async (r) => { if (r === 'ready') { this.about = await D.ask('about'); this.draw(); return ''; } return { same: 'You have the newest', new: 'Fetching a newer one', off: 'No connection' }[r] || 'You have the newest'; }));
     }

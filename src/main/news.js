@@ -1,0 +1,56 @@
+'use strict';
+/* What is new, shown once after an update. A change people can see gets a line here, with the version it first came in:
+   NEWS is walked through one by one, each with a small scene of its own (src/ui/news/scenes.js, by its id), MORE is the list
+   at the end. A version with nothing here only says that it was updated. {seek} and {clip} become the person's own shortcuts. */
+const { app } = require('electron');
+const { newer, said } = require('./version');
+const { keyFor } = require('./keys');
+
+const NEWS = [
+  { id: 'pages', in: '1.11.0-test.1', name: 'Pages', title: 'Switch pages with one click', text: 'Your open pages stand above the page. Point at one to see it first, click to go there.' },
+  { id: 'notes', in: '1.11.0-test.3', name: 'Notes', title: 'Keep anything you find', text: 'Words, pictures, clips and whole pages become cards. A word, a colour or a day brings them back.' },
+  { id: 'clips', in: '1.11.0-test.3', name: 'Clips', title: 'Clip it, blur it, paste it', text: '{clip} draws a box. One click hides a name. Once you have pasted the clip, it clears itself away.' },
+  { id: 'search', in: '1.11.0-test.3', name: 'Search', title: 'Search from any app', text: 'Press {seek} wherever you are, also outside the browser.' },
+  { id: 'move', in: '1.11.0-test.2', name: 'Moving in', title: 'Bring your old browser along', text: 'Drop it on the circle. Its bookmarks become rooms, and its history comes too. Start it in Settings, This PC.' },
+  { id: 'close', in: '1.11.0-test.1', name: 'Closing', title: 'Shake the circle, and all is closed', text: 'Each white dot is an open page. A shake closes them in every room, with nothing left running.' },
+];
+const MORE = [
+  { in: '1.11.0-test.3', icon: 'neww', text: 'Right-click a page to open it in a window of its own, or to copy it' },
+  { in: '1.11.0-test.3', icon: 'sound', text: 'A small speaker shows which page you are hearing' },
+  { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },
+  { in: '1.11.0-test.1', icon: 'tools', text: 'Two clicks on the circle open the bar with names' },
+  { in: '1.11.0-test.3', icon: 'down', text: 'Each room can save its downloads in a folder you choose' },
+  { in: '1.11.0-test.1', icon: 'shut', text: 'The cross closes a window with its pages. Minimise keeps them' },
+];
+const MOST = 7; // scenes in one go, for someone who skipped a few versions
+
+class News {
+  /** `was` is the version that ran here last, empty on a new PC: someone new has seen nothing yet, so nothing is new. */
+  constructor(B, was, { send, toast }, now = app.getVersion()) {
+    Object.assign(this, { B, send, toast, now });
+    /* the first time this exists, a test version shows everything since the last one for everyone */
+    this.from = B.S.told || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
+    this.waiting = this.since(this.from).length > 0;
+    if (!this.waiting) this.told();
+  }
+
+  since(v, list = [...NEWS, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }
+
+  /** What to show: all that came since the last time, or, when asked for from the settings, all of the newest version that has any. */
+  get(again) {
+    const had = [...NEWS, ...MORE].filter((x) => !newer(x.in, this.now)), last = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0').split('.').slice(0, 2).join('.'), key = (n) => keyFor(n, this.B.S.keys).replace(/ /g, ' + ');
+    const from = again ? `${last}.0-test.0` : this.from, words = (t) => t.replace(/\{(\w+)\}/g, (_, n) => key(n) || 'The Clip icon');
+    const items = this.since(from, NEWS).slice(0, MOST).map((x) => ({ ...x, text: x.id === 'search' && !key('seek') ? 'Give it a shortcut in Settings, Keys. It works in every app.' : words(x.text) }));
+    return { version: again ? last : this.now.replace(/-test\.\d+$/, '').replace(/\.0$/, ''), items, more: this.since(from, MORE), keys: { seek: keyFor('seek', this.B.S.keys), clip: keyFor('clip', this.B.S.keys) } };
+  }
+
+  told() { this.waiting = false; if (this.B.S.told !== this.now) { this.B.S.told = this.now; this.B.save(); } }
+  /** The person is in the middle of something: a card beside the bar offers it instead. */
+  later() { if (this.waiting) this.toast(`Updated to ${said(this.now)}`, ['See what’s new', () => this.send('news')]); }
+
+  /** The newest version that has something to tell. */
+  static get last() { return [...NEWS, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
+  get does() { return { news: (again) => this.get(!!again), newsTold: () => this.told(), newsLater: () => this.later() }; }
+}
+
+module.exports = { News };

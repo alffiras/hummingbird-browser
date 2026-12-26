@@ -15,6 +15,7 @@ const { Settings } = require('./settings');
 const { MoveIn } = require('./movein');
 const { short } = require('./words');
 const { Shield } = require('./shield');
+const { News } = require('./news');
 const { Update } = require('./update');
 const { plainAgent } = require('./agent');
 const { moved } = require('./move');
@@ -106,7 +107,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => c), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.wc.getZoomFactor() || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -122,7 +123,7 @@ function start() {
   const closed = (s, where = '') => toast(`${s.n === 1 ? 'The page' : s.n === 2 ? 'Both pages' : `All ${s.n} pages`}${where} ${s.n === 1 ? 'is' : 'are'} closed`, ['Undo', s.undo]);
   B.on('shut', (s, name) => closed(s, ` in ${name}`)); // a room, or one of its windows
 
-  const update = new Update(B, { toast });
+  const news = new News(B, S.version, { send, toast }), update = new Update(B, { toast, news });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
@@ -218,7 +219,7 @@ function start() {
   const wc = () => B.live.get(page()?.id)?.wc;
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   const does = {
-    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
+    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet'), news: !news.waiting ? '' : fromArgs(process.argv) ? 'later' : process.argv.includes('--quiet') ? 'seen' : 'now' }; },
     icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
     visit: (url) => B.visit(url),
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
@@ -272,6 +273,7 @@ function start() {
     if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
     if (Object.hasOwn(notes.does, name)) return notes.does[name](...args);
+    if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
     return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
@@ -311,7 +313,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news }; // for the tests
 }
 
 /** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */

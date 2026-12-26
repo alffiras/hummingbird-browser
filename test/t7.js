@@ -32,7 +32,7 @@ server.listen(0, '127.0.0.1', async () => {
 
   process.env.HUMMINGBIRD_UPDATES = `http://127.0.0.1:${server.address().port}/latest`;
   const data = fresh();
-  fs.writeFileSync(path.join(data, 'browser.json'), JSON.stringify({ version: '0.9.0' }));
+  fs.writeFileSync(path.join(data, 'browser.json'), JSON.stringify({ version: '0.9.0', told: require('../package.json').version }));
   const { bar, main, app, errors } = await launch(data);
   const says = (t) => until(() => bar.evaluate((x) => document.body.innerText.includes(x), t));
   await main((f) => { f.runs = []; f.update.run = (file, args) => f.runs.push([file, args]); });

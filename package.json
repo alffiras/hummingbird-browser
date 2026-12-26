@@ -1,14 +1,14 @@
 {
   "name": "hummingbird-browser",
   "productName": "Hummingbird Browser",
-  "version": "1.11.0-test.3",
+  "version": "1.11.0-test.4",
   "description": "A browser that is just a floating bar.",
   "author": "Firas",
   "private": true,
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/t1.js && node test/t2.js && node test/t3.js && node test/t4.js && node test/t5.js && node test/t6.js && node test/t7.js && node test/t8.js && node test/t9.js && node test/rooms.js && node test/tmove.js && node test/play.js && node test/pages.js && node test/clip.js && node test/windows.js && node test/notes.js",
+    "test": "node test/t1.js && node test/t2.js && node test/t3.js && node test/t4.js && node test/t5.js && node test/t6.js && node test/t7.js && node test/t8.js && node test/t9.js && node test/rooms.js && node test/tmove.js && node test/play.js && node test/pages.js && node test/clip.js && node test/windows.js && node test/notes.js && node test/news.js",
     "lists": "node build/lists.js",
     "dist": "sh build/make.sh"
   },

@@ -1127,13 +1127,13 @@ addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); i
 
 /* ---------- the settings: drawn in this same window, which already lies over the desktop, and gone again when they close ---------- */
 let desk = null, asked = 0;
-const load = (src) => new Promise((done) => { const css = src.endsWith('.css'), e = document.createElement(css ? 'link' : 'script'); if (css) { e.rel = 'stylesheet'; e.href = src; } else e.src = src; e.onload = e.onerror = done; document.head.append(e); });
+const loads = {}, load = (src) => loads[src] ||= new Promise((done) => { const css = src.endsWith('.css'), e = document.createElement(css ? 'link' : 'script'); if (css) { e.rel = 'stylesheet'; e.href = src; } else e.src = src; e.onload = e.onerror = done; document.head.append(e); });
 const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, 46 * big()]; };
 async function openSettings() {
   if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
   shutAll(); drawBar(); ask('focusBar');
-  if (!window.Settings) for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
+  for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
   const about = await ask('about');
   desk = new window.Settings({
     about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf, chip,
@@ -1142,7 +1142,26 @@ async function openSettings() {
     opened: () => app.classList.add('flown'),
     closed: () => { const { after } = desk; desk = null; app.classList.remove('flown'); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
     /** Its window goes, and the other browsers of this PC come out. How many there are. */
+    news(st) { desk.after = () => openNews(true); st.close(); },
     async move(st) { const l = await others(); if (l.length && st.on) { desk.after = () => moveIn(l); st.close(); } return l.length; },
+  });
+  await desk.open();
+}
+
+/* ---------- what is new, once after an update: a screen that opens out of the circle (news/news.js) ---------- */
+/** `again` from the settings. By itself it never comes over something the person is doing: then a card offers it. */
+async function openNews(again) {
+  if (desk) return;
+  if (!again && (room || tool || notes || sel || mover || drag || linkDrag || drawing || ctxOn() || S.full)) return ask('newsLater');
+  desk = { news() {} };
+  shutAll(); drawBar(); ask('focusBar');
+  await Promise.all(['news/news.css', 'settings/bird.js', 'settings/cloth.js', 'news/scenes.js', 'news/news.js'].map(load));
+  const what = await ask('news', !!again);
+  if (!what.items.length && !what.more.length) { desk = null; return; }
+  desk = new window.News({
+    what, get S() { return S; }, home: puckAt, ic,
+    opened: () => { app.classList.add('flown'); if (!again) ask('newsTold'); },
+    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); if (S.open) ask('focusPage'); },
   });
   await desk.open();
 }
@@ -1415,6 +1434,7 @@ const NEWS = {
   'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
   blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  news: () => openNews(),
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
   'clip-gone': (id, pasted) => {
@@ -1434,6 +1454,7 @@ ask('ready').then((s) => {
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); drawBar(); if (mover && !mover.busy) mover.draw(); });
-  if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
+  if (s.news === 'now') setTimeout(openNews, 500); else if (s.news) addEventListener('focus', () => setTimeout(() => (s.news === 'later' ? ask('newsLater') : openNews()), 800), { once: true });
+  else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
 });
 }
