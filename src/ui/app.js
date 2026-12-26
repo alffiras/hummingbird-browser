@@ -476,7 +476,7 @@ function place() {
   const a = area();
   cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? H - cards.offsetHeight - 24 : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
 }
-let tt, tipY = null, tipX;
+let tt, tipY = null, tipX, named = false; // `named`: it is the name of what the pointer is on, not news
 function tipAt() {
   const W = app.clientWidth, w = tip.offsetWidth, h = tip.offsetHeight, d = dots.matches('.on:has(i)') ? 20 : 10; // clear of the dots
   let x = (tipX ?? R.x + R.w / 2) - w / 2, y = R.y - h - d;
@@ -485,7 +485,8 @@ function tipAt() {
   if (R.side === 'right') { x = R.x - w - d; y = tipY ?? R.y; }
   tip.style.left = `${clamp(x, 12, W - w - 12)}px`; tip.style.top = `${clamp(y, 8, app.clientHeight - h - 8)}px`;
 }
-function say(t, ms = 1900, cx, cy) { clearTimeout(tt); tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
+/* News goes by itself after `ms`, wherever the pointer went meanwhile. A name (0) stays until the pointer leaves what it names. */
+function say(t, ms = 1900, cx, cy) { clearTimeout(tt); named = !ms; tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
 /* the name of a button, just above it */
 function nameTip(b) {
   const c = b.getBoundingClientRect();
@@ -493,7 +494,8 @@ function nameTip(b) {
   tip.style.left = `${clamp(c.left + c.width / 2 - tip.offsetWidth / 2, 12, app.clientWidth - tip.offsetWidth - 12)}px`;
   tip.style.top = `${c.top > 60 ? c.top - tip.offsetHeight - 6 : c.bottom + 6}px`;
 }
-const hush = () => { lookOff(); clearTimeout(tt); tip.classList.remove('on'); };
+const untip = () => { clearTimeout(tt); tip.classList.remove('on'); }, unname = () => { if (named) untip(); };
+const hush = () => { lookOff(); untip(); };
 const copy = (t, l) => { ask('copy', t); say(`${l || t} copied`); };
 const used = () => { if (!S.hinted) { S.hinted = true; ask('set', 'hinted', true); } };
 
@@ -623,16 +625,16 @@ track.addEventListener('pointerover', (e) => {
   const b = e.target.closest('.t');
   if (b && !room && !tool && b.closest('.rail')) { const r = b.getBoundingClientRect(); say(b.getAttribute('aria-label'), 0, r.left + 22, r.top + 3); }
 });
-track.addEventListener('pointerleave', () => { clearTimeout(tt); tip.classList.remove('on'); lookOff(220); });
+track.addEventListener('pointerleave', () => { unname(); lookOff(220); });
 
 panel.addEventListener('pointerover', (e) => {
   if ((e.clientX === hx && e.clientY === hy) || e.buttons || state() !== 'menu') return;
   const g = e.target.closest('.ops .pg'), b = e.target.closest('.t[data-url]');
-  if (g) { clearTimeout(tt); tip.classList.remove('on'); const n = $('[data-show]', g); return lookAt(+n.dataset.show, n.getBoundingClientRect()); }
+  if (g) { untip(); const n = $('[data-show]', g); return lookAt(+n.dataset.show, n.getBoundingClientRect()); }
   if (lookId) lookOff(120);
-  if (b) nameTip(b); else { clearTimeout(tt); tip.classList.remove('on'); }
+  if (b) nameTip(b); else unname();
 });
-panel.addEventListener('pointerleave', () => { if (state() === 'menu') { clearTimeout(tt); tip.classList.remove('on'); lookOff(220); } });
+panel.addEventListener('pointerleave', () => { if (state() === 'menu') { unname(); lookOff(220); } });
 
 pop.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -1270,7 +1272,7 @@ function probe(x, y) {
   solid = on;
   window.bar.solid(on);
   if (on) clearTimeout(going); else goHome(document.hasFocus() ? 4000 : 700);
-  if (!on && !busy) { clearTimeout(tt); if (lookId) lookOff(160); }
+  if (!on && !busy) { unname(); if (lookId) lookOff(160); }
 }
 addEventListener('mousemove', (e) => probe(e.clientX, e.clientY), true);
 addEventListener('pointerdown', () => { busy = true; }, true);

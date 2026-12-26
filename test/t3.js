@@ -37,6 +37,15 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   ok('the x closes them, and the window with them', await open() === 0 && await main(({ B }) => !B.live.size && !B.window.win));
   x('mousemove', ...(await box('.card button'))); await wait(200); x('click', 1); ok('Undo brings them back', await until(async () => await open() === n && main(({ B }) => B.window.visible))); await wait(500);
   await press('small'); await main(({ B }) => { for (const p of [...B.room().pages]) B.close(p.id); }); ok('closed while minimised, no empty window stays in the taskbar', await until(() => main(({ B }) => !B.window.win), 1000));
+  // short messages go away by themselves, wherever the pointer went meanwhile; a button's name stays until the pointer leaves it
+  const says = () => bar.evaluate(() => (document.querySelector('#tip').classList.contains('on') ? document.querySelector('#tip').textContent : '')), away = () => x('mousemove', 900, 600);
+  away(); await wait(2600); await main(({ B }) => { for (const r of B.S.rooms) B.emptyRoom(r.id); }); await wait(300);
+  const [px, py] = await box('#puck'); x('mousemove', px, py); await wait(200); x('click', 1); await wait(900); x('mousedown', 1); for (let i = 0; i < 9; i++) { x('mousemove', px + 220 + (i % 2 ? -90 : 90), py + 30); await wait(45); } await wait(100);
+  ok('a shake with nothing open says so', /No pages are open/.test(await says()), await says()); x('mouseup', 1); await wait(150); away(); await wait(150);
+  ok('it is still there right after letting go', !!(await says())); await wait(2200); ok('and goes by itself', !(await says()), await says());
+  x('mousemove', px, py); await wait(200); x('click', 1); await wait(700); x('mousemove', ...(await box('#track .pz .t'))); await wait(2600); ok('the name of a button stays as long as the pointer is on it', /YouTube/.test(await says()), await says());
+  away(); await wait(400); ok('and goes with it', !(await says()), await says());
+  x('mousemove', px, py); await wait(200); await main(({ B }) => B.emit('say', 'Opened in the bar')); away(); await wait(300); ok('news outlasts the pointer leaving the bar', !!(await says())); await wait(2600); ok('and then goes too', !(await says()), await says());
   ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });
 function await0(v) { return v; }
