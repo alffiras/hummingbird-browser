@@ -19,7 +19,7 @@ window.Draw = class Draw {
     this.was = JSON.stringify(this.marks);
     const box = this.box = Object.assign(document.createElement('div'), { id: 'draw', tabIndex: -1 }), svg = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${Draw.ICONS[n]}</svg>`;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Draw on the clip');
-    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="done">Done</button></div></div><p class="say" role="status"></p>`; // a second button can stand beside Done in .end
+    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div><p class="say" role="status"></p>`; // one more button can stand beside these two in .end
     [this.dim, this.board, this.kit, this.word] = box.children;
     [this.canvas, this.hit] = this.board.children;
     this.pen = this.canvas.getContext('2d');
@@ -61,7 +61,8 @@ window.Draw = class Draw {
     for (const e of [this.dim, this.kit, this.word]) e.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way });
     return this.board.animate(small ? [small, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way }).finished.catch(() => {});
   }
-  async close() {
+  /** What was drawn is always kept. `how` is 'save' for a file as well, 'copy' to have it ready to paste, or nothing. */
+  async close(how) {
     if (this.closing) return;
     this.closing = true;
     this.typed(); this.show(null);
@@ -70,10 +71,10 @@ window.Draw = class Draw {
     this.sel = -1; this.paint();
     const png = !same && this.marks.length ? this.canvas.toDataURL('image/png') : '', L = this.marks.filter((m) => m.t === 'blur').flatMap((m) => m.r);
     const hidden = this.clip.words.flatMap(({ r: [x, y, w, h] }, i) => (L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) ? [i] : [])); // touched at all counts, so no half-hidden word can be found by a search
-    const saved = this.D.save(same ? null : this.marks, png, hidden);
-    await this.fly(this.D.home(this.clip.w / this.clip.h), true);
+    const saved = this.D.save(same ? null : this.marks, png, hidden, how);
+    await this.fly(how === 'save' ? null : this.D.home(this.clip.w / this.clip.h), true); // a saved one is in its folder, so it doesn't go to the circle
     this.box.remove();
-    this.D.closed(await saved, !same);
+    this.D.closed(await saved, how);
   }
 
   /* ---------- tools, colours and going back ---------- */
@@ -82,7 +83,7 @@ window.Draw = class Draw {
     if (d.hue) this.hue(d.hue);
     if (d.do === 'undo') this.step(this.back, this.ahead);
     if (d.do === 'redo') this.step(this.ahead, this.back);
-    if (d.do === 'done') this.close();
+    if (d.do === 'save' || d.do === 'copy') this.close(d.do);
   }
   pick(t) {
     Draw.tool = t; this.sel = -1;
@@ -109,6 +110,7 @@ window.Draw = class Draw {
   key(e) {
     e.stopImmediatePropagation();
     const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey;
+    if (cmd && (k === 's' || (k === 'c' && !this.input))) { e.preventDefault(); return this.close(k === 's' ? 'save' : 'copy'); }
     if (this.input) { if (k === 'escape' || (k === 'enter' && cmd)) { e.preventDefault(); this.typed(); } return; }
     if (cmd && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); return this.step(this.ahead, this.back); }
     if (cmd && k === 'z') { e.preventDefault(); return this.step(this.back, this.ahead); }

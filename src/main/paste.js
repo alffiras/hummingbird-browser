@@ -51,6 +51,21 @@ class Paste {
   /** The clip is gone from Clips; its picture stays on the clipboard, but nobody needs to know about pastes any more. */
   leave(id) { if (this.now?.id !== id) return; this.now.id = ''; this.now.run.stdin.end(); }
   end() { this.now?.run.stdin.end(); }
+
+  /** Whether the drag that begins now ends where it is taken. The one who drags isn't told, so the small program looks at the
+      pointer as the button is let go. Not known counts as no. */
+  taken() {
+    if (!HELPER) return Promise.resolve(false);
+    return new Promise((done) => {
+      let text = '';
+      try {
+        const run = spawn(HELPER, ['drop'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+        run.on('error', () => done(false));
+        run.stdout.on('data', (d) => { text += d; });
+        run.on('close', () => done(text.trim() === 'taken'));
+      } catch { done(false); }
+    });
+  }
 }
 
 /** Copied the ordinary way. */

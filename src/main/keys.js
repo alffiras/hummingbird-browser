@@ -2,7 +2,7 @@
 /* The browser's own shortcuts. Anything else a key does belongs to the page. */
 
 /* the ones the person can change; 'call' works in every app and is empty until they choose it */
-const USUAL = { seek: 'Ctrl R', flick: 'Alt Q', find: 'Ctrl F', close: 'Ctrl W', reopen: 'Ctrl Shift T', call: '' };
+const USUAL = { seek: 'Ctrl R', flick: 'Alt Q', find: 'Ctrl F', close: 'Ctrl W', reopen: 'Ctrl Shift T', clip: 'Ctrl Shift S', call: '' };
 /* the ones that stay */
 const FIXED = { F5: 'Reload', 'Ctrl F5': 'Reload', 'Ctrl Shift R': 'Reload', F11: 'Full screen', 'Ctrl P': 'Print', 'Ctrl C': 'Copy', 'Ctrl X': 'Cut', 'Ctrl V': 'Paste', 'Ctrl Z': 'Undo', 'Ctrl A': 'Select all', 'Alt Left': 'Back', 'Alt Right': 'Forward', 'Alt F4': 'Close the window', 'Alt Tab': 'Windows', 'Ctrl 0': 'Text size', 'Ctrl Plus': 'Text size', 'Ctrl Minus': 'Text size' };
 
@@ -31,7 +31,7 @@ function usual({ type, key, code, control, meta, alt, shift, isAutoRepeat }) {
     return n ? `room-${n[1]}` : null;
   }
   if (!ctrl || alt) return null;
-  if (shift) return is('KeyT', 't') ? 'reopen' : is('KeyR', 'r') ? 'reload-hard' : is('Equal', '+') ? 'bigger' : null;
+  if (shift) return is('KeyT', 't') ? 'reopen' : is('KeyS', 's') ? 'clip' : is('KeyR', 'r') ? 'reload-hard' : is('Equal', '+') ? 'bigger' : null;
   if (is('KeyR', 'r') || is('KeyK', 'k') || is('KeyT', 't') || is('KeyL', 'l')) return isAutoRepeat ? 'none' : 'seek';
   if (is('KeyF', 'f')) return 'find';
   if (is('KeyW', 'w')) return isAutoRepeat ? 'none' : 'close';
@@ -48,7 +48,7 @@ function actionFor(i, own = {}) {
   if (i.type === 'keyUp') return (i.key === 'Alt' && /Alt/.test(flick)) || (i.key === 'Control' && !/Alt/.test(flick)) ? 'settle' : null;
   if (i.type !== 'keyDown') return null;
   const c = chordOf(i);
-  for (const n of ['seek', 'flick', 'find', 'close', 'reopen']) if (own[n] !== undefined && own[n] === c) return i.isAutoRepeat && n !== 'flick' && n !== 'find' ? 'none' : n;
+  for (const n of ['seek', 'flick', 'find', 'close', 'reopen', 'clip']) if (own[n] !== undefined && own[n] === c) return i.isAutoRepeat && n !== 'flick' && n !== 'find' ? 'none' : n;
   if (own.flick !== undefined && i.shift && c.replace('Shift ', '') === own.flick) return 'flick-back';
   const does = usual(i), name = does === 'flick-back' ? 'flick' : does;
   if (own[name] === undefined) return does;

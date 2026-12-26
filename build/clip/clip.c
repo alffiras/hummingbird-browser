@@ -7,7 +7,12 @@
    while it waits this program holds no picture in memory.
 
    It writes one line at a time: "ready", then "pasted" or "gone" (something else was copied). It ends by itself after either,
-   and when its input is closed. A picture that was pasted, or was still waiting when it ends, stays on the clipboard. */
+   and when its input is closed. A picture that was pasted, or was still waiting when it ends, stays on the clipboard.
+
+   hummingbird-clip.exe drop
+
+   While a clip is dragged into another program: waits until the mouse button is let go, and writes "taken" when the pointer
+   showed, up to then, that the program under it would take the clip. Otherwise it writes "kept". */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -114,9 +119,65 @@ static DWORD WINAPI hear(void *x) {
   return 0;
 }
 
+/* The size, hot spot and shape of a pointer, as one number. The pointers of two programs can only be told apart by looking. */
+static DWORD64 look(HCURSOR c, int *w, int *h) {
+  ICONINFO i;
+  BITMAP b;
+  DWORD64 sum = 14695981039346656037ull;
+  if (!c || !GetIconInfo(c, &i)) return 0;
+  sum = (sum ^ (i.xHotspot << 16 | i.yHotspot)) * 1099511628211ull;
+  HBITMAP all[] = { i.hbmMask, i.hbmColor };
+  HDC dc = GetDC(NULL);
+  for (int k = 0; k < 2; k++) {
+    if (!all[k] || !GetObjectW(all[k], sizeof b, &b)) continue;
+    *w = b.bmWidth; *h = i.hbmColor ? b.bmHeight : b.bmHeight / 2;
+    BITMAPINFO d = { { sizeof(BITMAPINFOHEADER), b.bmWidth, b.bmHeight, 1, 32, BI_RGB } };
+    DWORD n = (DWORD)b.bmWidth * b.bmHeight, *p = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, n * 4);
+    if (p && GetDIBits(dc, all[k], 0, b.bmHeight, p, &d, DIB_RGB_COLORS)) for (DWORD j = 0; j < n; j++) sum = (sum ^ p[j]) * 1099511628211ull;
+    if (p) HeapFree(GetProcessHeap(), 0, p);
+  }
+  ReleaseDC(NULL, dc);
+  if (i.hbmMask) DeleteObject(i.hbmMask);
+  if (i.hbmColor) DeleteObject(i.hbmColor);
+  return sum;
+}
+
+/* Windows has the pointers for dragging in ole32.dll: 1 for "not here", then move, copy and link. */
+static BOOL takes(HCURSOR c) {
+  int w = 0, h = 0;
+  DWORD64 is = look(c, &w, &h);
+  HMODULE ole = LoadLibraryW(L"ole32.dll");
+  BOOL yes = FALSE;
+  for (int n = 1; is && ole && n < 5; n++) {
+    int x, y;
+    HCURSOR o = LoadImageW(ole, MAKEINTRESOURCEW(n), IMAGE_CURSOR, w, h, 0);
+    if (o && look(o, &x, &y) == is) { yes = n > 1; n = 5; }
+    if (o) DestroyCursor(o);
+  }
+  return yes;
+}
+
+static int drop(void) {
+  SetProcessDPIAware(); /* the pointers as large as the browser sees them */
+  int key = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
+  HCURSOR was = NULL;
+  BOOL yes = FALSE;
+  for (;;) {
+    CURSORINFO c = { sizeof c };
+    BOOL got = GetCursorInfo(&c);
+    if (GetAsyncKeyState(key) >= 0) break; /* let go: what the pointer showed before this counts */
+    if (GetAsyncKeyState(VK_ESCAPE) < 0) { yes = FALSE; break; } /* called off */
+    if (got && c.hCursor != was) { was = c.hCursor; yes = takes(was); }
+    Sleep(8);
+  }
+  say(yes ? "taken\n" : "kept\n");
+  return 0;
+}
+
 int WINAPI wWinMain(HINSTANCE app, HINSTANCE was, wchar_t *line, int show) {
   int n;
   wchar_t **arg = CommandLineToArgvW(GetCommandLineW(), &n);
+  if (n == 2 && !lstrcmpW(arg[1], L"drop")) return drop();
   if (n < 3) return 2;
   dib = arg[1]; png = arg[2];
   PNG = RegisterClipboardFormatW(L"PNG");

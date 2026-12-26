@@ -240,9 +240,9 @@ function start() {
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
     clipPicture: async (src) => { const c = await clips.takePicture(src), r = c && B.window.rects().find((x) => x.id === page()?.id), o = r && inBar(r); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
-    openClip: (id) => clips.visit(id, (p, y) => tools.scroll(p, y)), copyClip: (id) => clips.copy(id), dropClip: (id) => clips.drop(id), clipStay: (hours) => clips.stay(hours),
-    editClip: (id) => clips.edit(id), clipDone: (id, marks, png, hidden) => clips.done(id, marks, png, hidden),
-    saveClip: (id) => { const to = clips.save(id); toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
+    openClip: (id) => clips.visit(id, (p, y) => tools.scroll(p, y)), copyClip: (id) => clips.copy(id), dropClip: (id) => clips.drop(id), pullClip: (id) => clips.pull(id, over.webContents), clipStay: (hours) => clips.stay(hours),
+    editClip: (id) => clips.edit(id), clipDone: async (id, marks, png, hidden, how) => { const c = await clips.done(id, marks, png, hidden, how === 'copy'); if (c && how === 'save') does.saveClip(id); return c; },
+    saveClip: (id) => { let to; try { to = clips.save(id); } catch { return toast('That clip could not be saved. Is the folder for downloads still there?'); } toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
     palette: () => tools.palette(), pick: (id, x, y) => { const o = toWindow(id, x, y); return o ? tools.pick(id, o.x, o.y) : null; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : B.peeks.see(id)) : B.naps.kept.get(id)?.thumb || ''; },
     copy: (text) => clipboard.writeText(String(text)),
@@ -265,7 +265,7 @@ function start() {
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
+    return ['ready', 'flick', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'pick', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */

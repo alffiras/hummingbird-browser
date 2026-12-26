@@ -21,12 +21,12 @@ window.Settings = (() => {
     ['search', 'Search with', 'engine google duckduckgo brave'], ['search', 'Suggest while I type', 'suggestions'], ['search', 'Short words', 'shortcut site yt wiki maps'],
     ['privacy', 'Keep my history', 'visited pages'], ['privacy', 'Forget now', 'delete clear erase history cache'], ['privacy', 'What sites may do', 'permissions camera microphone location notifications trackers allowed blocked'],
     ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
-    ['keys', 'Shortcuts', 'keyboard hotkey keys'], ['keys', 'Bring the bar to me', 'global'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Links from other apps', 'default browser main'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring'],
+    ['keys', 'Shortcuts', 'keyboard hotkey keys screenshot clip'], ['keys', 'Bring the bar to me', 'global'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Links from other apps', 'default browser main'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring'],
     ['pc', 'Another browser', 'move import bookmarks history chrome edge brave firefox opera switch']];
   const ON = [[true, 'On'], [false, 'Off']];
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.';
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
-  const KEYS = { seek: 'Search or go to', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', call: 'Bring the bar to me, from any app' };
+  const KEYS = { seek: 'Search or go to', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', call: 'Bring the bar to me, from any app' };
   const SLIDE = { size: { a: 44, z: 84, step: 2, w: (v) => v }, text: { a: 80, z: 150, step: 5, w: () => 46 } };
   const caps = (s) => s.split(' ').map((k) => `<kbd>${esc({ Left: '←', Right: '→', Up: '↑', Down: '↓', Plus: '+', Minus: '-' }[k] || k)}</kbd>`).join('');
   const line = (label, control, note = '', id = '') => `<div class="ln" data-row="${label}"><span>${label}${note || id ? `<small${id ? ` id="${id}"` : ''}>${note}</small>` : ''}</span>${control}</div>`;

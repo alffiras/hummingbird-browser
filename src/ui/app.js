@@ -20,7 +20,9 @@ let S = null, icons = {};
 const thumbs = new Map(), clipThumbs = new Map();
 /* what is open right now; none of this is remembered */
 let mini = false, tool = null, room = null, adding = false, err = '', sel = '', float = null, drag = null, picking = false;
-let staying = false; // the hours a clip stays are being chosen
+let staying = false, copied = ''; // the clip settings are open; the clip that was just copied
+let quick = false; // the clip tool came from its shortcut: only the page waits for a box, Clips stays shut
+let pulling = ''; // the clip whose picture is being dragged out
 let ed = null, sure = false, mixing = false, q = '', cur = 0, palette = null, palettePage = 0;
 
 /* ---------- names, colours and icons ---------- */
@@ -135,7 +137,7 @@ async function drawIcon(key, data) { const i = await paintIcon(data); if (i) ask
 
 /* ---------- drawing the bar ---------- */
 /* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
-const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'run', 'copy', 'web']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
+const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
 function match(old, now) {
   const known = new Map([...old.childNodes].map((n) => [mark(n), n]));
   let at = old.firstChild;
@@ -163,7 +165,7 @@ function put(el, html, fresh) {
 }
 /* what is popped out: 'room' for the rooms, 'more' for tools that did not fit */
 const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools' } : room ? room_() : null);
-const state = () => (sel ? 'sel' : tool ? 'drill' : mini ? 'mini' : S.mode);
+const state = () => (sel ? 'sel' : tool && !quick ? 'drill' : mini ? 'mini' : S.mode);
 const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
@@ -203,7 +205,7 @@ function drawDots() {
 }
 let was = '', busy = false, late = false;
 function drawBar() {
-  if (busy) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
+  if (busy || pulling) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
   const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
   paintGlass(tool === 'room' && ed ? ed : r, st);
   app.style.display = S.full ? 'none' : '';
@@ -216,7 +218,7 @@ function drawBar() {
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
   puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
   puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Double-click, or Shift and Enter, for ${S.mode === 'menu' ? 'icons only' : 'the names'}. Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
-  put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' ? `<button id="stay" aria-label="How long clips stay" aria-expanded="${staying}" title="How long clips stay">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
+  put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : staying ? 'Clip settings' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' && !staying ? `<button id="stay" aria-label="Clip settings" title="Clip settings">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
   put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
@@ -239,7 +241,7 @@ function drawBar() {
 
 const SUB = {
   go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(room_().name)}`),
-  clip: () => (!page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
+  clip: () => (staying ? 'How long they wait to be pasted' : !page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
   note: () => (page() ? `On ${esc(noteHost())}` : 'From every site'), find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
@@ -264,7 +266,7 @@ const PANEL = {
     <label class="see"><span>Transparency<b id="seen">${100 - bodyOf(ed)}%</b></span><input type="range" id="rsee" min="${100 - MOST}" max="${100 - LEAST}" value="${100 - bodyOf(ed)}"></label>
     <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
-  clip: () => `${staying ? `<div class="hours"><p id="stayl">Clips you haven't pasted stay for</p><div role="group" aria-labelledby="stayl">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}</button>`).join('')}</div></div>` : ''}${(S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" style="object-fit:contain"></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>')}`,
+  clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="tiles">${S.clips.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false" style="object-fit:contain"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
   colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? '<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button></div>' : ''}`),
   note: () => { const h = noteHost(), o = Object.keys(S.notes).filter((k) => k !== h); return `${h ? `<textarea id="notein" aria-label="Notes on ${esc(h)}" placeholder="They stay with this site and come back when you do">${esc(S.notes[h] || '')}</textarea>` : o.length ? '' : '<p>Open a page to write notes that stay with it.</p>'}${o.length ? `<div class="list">${o.map((k) => `<button class="li" data-visit="https://${esc(k)}/"><i>${ic('note')}</i><span><b>${esc(k)}</b><small>${esc(S.notes[k].slice(0, 60))}</small></span></button>`).join('')}</div>` : ''}`; },
   find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
@@ -273,7 +275,7 @@ const PANEL = {
 let drawn = '';
 function drawPanel(st, again) {
   if (st === 'menu') { const y = drawn === 'menu' ? panel.scrollTop : 0; put(panel, menu(), drawn !== 'menu'); panel.scrollTop = y; if (drawn.startsWith('find')) ask('findStop'); drawn = 'menu'; return; }
-  const k = st === 'drill' ? tool + (tool === 'note' ? noteHost() : '') : '';
+  const k = st === 'drill' ? tool + (tool === 'note' ? noteHost() : staying ? ' stay' : '') : '';
   if (drawn === 'find' && k !== 'find') ask('findStop');
   if (!k) { put(panel, ''); drawn = ''; return; }
   if (k === drawn && !again && /^(go|find|note|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } return; } // someone may be typing here
@@ -538,7 +540,7 @@ look.addEventListener('click', (e) => {
 });
 
 /* ---------- doing things ---------- */
-function shutAll() { mover?.end(); room = null; adding = false; tool = null; staying = false; float = null; sel = ''; picking = false; }
+function shutAll() { mover?.end(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; }
 function dismiss() { if (room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 /* from the rooms window under the pointer, a page or site opens behind it and the window stays */
 const fromRoom = () => room === 'room' && !!been;
@@ -559,7 +561,7 @@ function use(t) {
   if (!page() && ['read', 'find', 'zoom'].includes(t)) { drawBar(); return say('Open a page first'); }
   if (t === 'read') { drawBar(); return ask('read').then((ok) => { if (!ok) say('There is no article to read on this page'); }); }
   picking = false;
-  tool = tool === t ? null : t;
+  tool = tool === t && !quick ? null : t; quick = false;
   float = null;
   drawBar();
 }
@@ -589,14 +591,15 @@ function act(k) {
   if (k === 'settle') { ask('settle'); if (lookId && !look.matches(':hover')) lookOff(500); return; }
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
+  if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
   if (k === 'esc') { if (mover) return mover.end(true); if (ctx.classList.contains('on')) return closeCtx(); return dismiss(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
 /* ---------- clicks ---------- */
-ttl.addEventListener('click', (e) => { if (e.target.closest('#stay')) { staying = !staying; drawBar(); } });
-$('#bk').addEventListener('click', () => { if (picking) { picking = false; return drawBar(); } tool = null; drawBar(); });
+ttl.addEventListener('click', (e) => { if (e.target.closest('#stay')) { staying = true; drawBar(); $('[aria-pressed=true]', panel)?.focus({ preventScroll: true }); } });
+$('#bk').addEventListener('click', () => { if (picking || staying) { picking = staying = false; return drawBar(); } tool = null; drawBar(); });
 track.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || carried) return;
@@ -692,6 +695,7 @@ panel.addEventListener('click', (e) => {
   else if (d.pick) { picking = d.pick === '1'; redo(); }
   else if (d.clip) { shutAll(); ask('openClip', d.clip); drawBar(); }
   else if (d.unclip) ask('dropClip', d.unclip);
+  else if (d.copyclip) copyClip(d.copyclip);
   else if (d.stay) { S.clipStay = +d.stay; staying = false; ask('clipStay', S.clipStay); drawBar(); say(`Clips stay for ${b.textContent.toLowerCase()}`); }
   else if (d.z) step(+d.z);
   else if (d.next) find(true);
@@ -916,7 +920,6 @@ function itemOf(b) {
 }
 /* a press anywhere else puts the pop-out away */
 addEventListener('pointerdown', (e) => { if (room && !pop.contains(e.target) && !ctx.contains(e.target) && !e.target.closest('[data-pop],[data-addsite]')) { room = null; adding = false; err = ''; late = true; } }, true);
-app.addEventListener('dragstart', (e) => e.preventDefault());
 const pinsNow = () => $$('.pz', bar).find((e) => e.offsetParent); // the strip or the one in the menu, whichever is showing
 const within = (r, x, y, m) => x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m;
 for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown', (e) => {
@@ -1018,8 +1021,8 @@ function linkEnd(x, y, taken) {
   if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in a new page'); } else ask('put', d.url, to);
 }
 /* a link dragged in from another program */
-const linkIn = (e) => !linkDrag && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
-const fileIn = (e) => !linkDrag && e.dataTransfer?.types.includes('Files'); // a program's icon from the desktop: another browser to move in from
+const linkIn = (e) => !linkDrag && !pulling && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
+const fileIn = (e) => !linkDrag && !pulling && e.dataTransfer?.types.includes('Files'); // a program's icon from the desktop: another browser to move in from
 bar.addEventListener('dragover', (e) => { if (fileIn(e)) return e.preventDefault(); if (!linkIn(e)) return; e.preventDefault(); linkOver(e.clientX, e.clientY); });
 bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); } });
 bar.addEventListener('drop', (e) => {
@@ -1062,7 +1065,7 @@ const CTX = {
   saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
   room: (o) => [{ who: `${chip(o)}<span>${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
-  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['copy', 'Copy picture', () => ask('copyClip', id).then((ok) => say(ok ? 'Ready to paste' : 'That could not be copied'))], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
 function openCtx(items, x, y, calm) {
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
@@ -1091,7 +1094,7 @@ app.addEventListener('contextmenu', (e) => {
   const at = (i) => openCtx(i, e.clientX || R.x + 30, e.clientY || R.y + 30), get = (k) => t.closest(`[data-${k}]`)?.dataset[k];
   const id = +(get('show') || t.closest('.tile,.pg')?.querySelector('[data-show]')?.dataset.show || 0);
   if (id && pages().some((p) => p.id === id)) return at(CTX.open(id));
-  if (get('clip')) return at(CTX.clip(get('clip')));
+  if (get('pull')) return at(CTX.clip(get('pull')));
   const m = t.closest('[data-url]');
   if (m) { const i = itemOf(m); return at(i.where ? CTX.saved(i.x, i.where) : [{ who: `${face(i.x)}<span>${esc(nameOf(i.x))}</span>` }, ...saveRows(i.x)]); }
   if (get('enter')) return at(CTX.room(S.rooms.find((o) => o.id === get('enter'))));
@@ -1177,8 +1180,8 @@ async function dropped(path) {
 
 /* ---------- drawing a box for a clip, and picking a colour ---------- */
 function drawCover() {
-  const on = !!page() && (tool === 'clip' || picking), a = area();
-  cover.classList.toggle('on', on);
+  const on = !!page() && ((tool === 'clip' && !staying && !pulling) || picking), a = area();
+  cover.classList.toggle('on', on); cover.classList.toggle('quick', on && quick);
   if (on) Object.assign(cover.style, { inset: `${a.y}px auto auto ${a.x}px`, width: `${a.w}px`, height: `${a.h}px` });
 }
 cover.addEventListener('pointerdown', (e) => {
@@ -1191,7 +1194,7 @@ cover.addEventListener('pointerdown', (e) => {
   cover.setPointerCapture(e.pointerId);
   bar.style.visibility = 'hidden';
   const mv = (m) => { const x = clamp(m.clientX, P.x, P.x + P.w), y = clamp(m.clientY, P.y, P.y + P.h); r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; Object.assign(lasso.style, { display: 'block', left: `${r.x - a.x}px`, top: `${r.y - a.y}px`, width: `${r.w}px`, height: `${r.h}px` }); };
-  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); shutAll(); drawBar(); ask('clip', P.id, r).then((c) => { if (c) snap(c, r); else say('That could not be clipped'); if (S.open) ask('focusPage'); }); };
+  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); shutAll(); hush(); drawBar(); ask('clip', P.id, r).then((c) => { if (c) snap(c, r); else say('That could not be clipped'); if (S.open) ask('focusPage'); }); };
   cover.addEventListener('pointermove', mv);
   cover.addEventListener('lostpointercapture', up, { once: true });
 });
@@ -1213,7 +1216,8 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   hush(); used();
   const b = document.createElement('button'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   b.id = 'snap'; b.setAttribute('aria-label', 'New clip. Open it to draw, write or blur');
-  b.innerHTML = `<span class="pc"><img src="${c.thumb}" alt="">${ic('pen')}</span><em></em>`;
+  b.draggable = true; b.dataset.pull = c.id;
+  b.innerHTML = `<span class="pc"><img src="${c.thumb}" alt="" draggable="false">${ic('pen')}</span><em></em>`;
   const state_ = c.ready ? 'Ready to paste' : 'Kept in Clips';
   $('em', b).textContent = state_;
   app.append(b);
@@ -1221,7 +1225,7 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   Object.assign(b.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px` }); pc.style.height = `${to.height}px`;
   if (r && !calm) pc.animate([{ transform: `translate(${r.x - to.left}px,${r.y - to.top}px) scale(${r.w / to.width},${r.h / to.height})` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.4,.1,.2,1)' });
   $('em', b).animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 650 });
-  const me = snapped = { id: c.id, b, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); me.wait = setTimeout(() => unsnap(true), ms); } };
+  const me = snapped = { id: c.id, b, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
   me.rest();
   b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
   b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });
@@ -1239,6 +1243,21 @@ function unsnap(soft) {
   const c = b.getBoundingClientRect(), [cx, cy] = spot(S.dock);
   b.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${cx - c.left - c.width / 2}px,${cy - c.top - c.height / 2}px) scale(.1)`, opacity: 0.2 }], { duration: 300, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' }).finished.finally(() => b.remove());
 }
+async function copyClip(id) {
+  if (!await ask('copyClip', id)) return say('That could not be copied');
+  copied = id; drawBar();
+  setTimeout(() => { if (copied === id) { copied = ''; drawBar(); } }, 1600);
+}
+
+/* ---------- a clip dragged into another program or a folder. The browser drags its file, because other browsers and the
+   programs built like them take no file from a page. Taken there, it counts as pasted. ---------- */
+app.addEventListener('dragstart', (e) => {
+  e.preventDefault();
+  const id = e.target.closest?.('[data-pull]')?.dataset.pull;
+  if (!id || pulling) return;
+  pulling = id; busy = false; clearTimeout(snapped?.wait); hush(); drawCover(); // the pointer must reach what lies under the bar
+  ask('pullClip', id).catch(() => {}).then(() => { pulling = ''; late = false; if (snapped?.id === id) snapped.rest(2500); drawBar(); });
+});
 async function draw(id, thumb_, from) {
   if (drawing || desk || mover) return;
   drawing = { id };
@@ -1249,8 +1268,8 @@ async function draw(id, thumb_, from) {
   const e = c && new window.Draw({
     app,
     home: (v) => { shape = v; return snapAt(Math.max(0.5, Math.min(3, v))); },
-    save: (marks, png, hidden) => ask('clipDone', id, marks, png, hidden),
-    closed(now) { drawing = null; if (now) snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
+    save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
+    closed(now, how) { drawing = null; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how !== 'save') snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
   }, c, from);
   if (e && await e.open()) { drawing = e; return; }
   drawing = null; ask('clipDone', id, null);

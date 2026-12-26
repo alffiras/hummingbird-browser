@@ -13,7 +13,8 @@ const STAY = [1, 5, 24]; // hours
     leaves after the hours chosen in Clips.
     In S.clips each has: id, at (when it was taken, or last put on the clipboard), url, title, y (how far down the page), box
     (its place in the page, with the page's width W), words (the text in it, without what was blurred) and thumb.
-    In the clips folder: <id>.png as it was taken, <id>-done.png with what was drawn on it, <id>.json with the pieces and marks. */
+    In the clips folder: <id>.png as it was taken, <id>-done.png with what was drawn on it, <id>.json with the pieces and marks;
+    in out/ the copies that were dragged into other programs, which may still read them a while after. */
 class Clips {
   constructor(B) {
     this.B = B;
@@ -83,7 +84,21 @@ class Clips {
     return this.paste.put(id, this.now(id));
   }
 
-  save(id) { const to = freeName(this.B.folder(), 'Clip.png'); fs.copyFileSync(this.now(id), to); return to; }
+  save(id) { const dir = this.B.folderFor(this.B.room()); fs.mkdirSync(dir, { recursive: true }); const to = freeName(dir, 'Clip.png'); fs.copyFileSync(this.now(id), to); return to; }
+
+  /** The picture is dragged out of the bar, as a file any program takes. Where one took it, it counts as pasted. */
+  async pull(id, wc) {
+    const c = this.get(id);
+    if (!c) return;
+    const t = new Date(+id || c.at), two = (n) => String(n).padStart(2, '0'), dir = path.join(this.dir, 'out', `${id}-${c.rev || 0}`), file = path.join(dir, `Clip ${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())} ${two(t.getHours())}.${two(t.getMinutes())}.${two(t.getSeconds())}.png`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(this.now(id), file);
+    const img = nativeImage.createFromPath(file), { width: w, height: h } = img.getSize(), k = Math.min(1, 170 / w, 130 / h), taken = this.paste.taken();
+    wc.startDrag({ file, icon: img.resize({ width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)), quality: 'best' }) }); // comes back when the button is let go
+    if (!await taken || !this.get(id)) return;
+    this.paste.leave(id);
+    this.drop(id, true);
+  }
 
   drop(id, pasted) {
     const { S } = this.B;
@@ -95,7 +110,11 @@ class Clips {
   }
 
   /** What was never pasted leaves when its time is up. */
-  tidy() { const { S } = this.B, end = Date.now() - S.clipStay * 36e5; for (const c of [...S.clips]) if (c.at <= end && c.id !== this.open) this.drop(c.id); }
+  tidy() {
+    const { S } = this.B, end = Date.now() - S.clipStay * 36e5, out = path.join(this.dir, 'out');
+    for (const c of [...S.clips]) if (c.at <= end && c.id !== this.open) this.drop(c.id);
+    try { for (const f of fs.readdirSync(out)) if (fs.statSync(path.join(out, f)).mtimeMs < Date.now() - 36e5 && !S.clips.some((c) => f.startsWith(c.id))) fs.rmSync(path.join(out, f), { recursive: true, force: true }); } catch {}
+  }
   stay(hours) { if (!STAY.includes(hours)) return; this.B.S.clipStay = hours; this.tidy(); this.B.changed(); }
 
   /* the editor */
@@ -107,8 +126,8 @@ class Clips {
     try { return { id, src: `data:image/png;base64,${(await fs.promises.readFile(this.file(id))).toString('base64')}`, words: [], pics: [], marks: [], ...more }; } catch { this.open = ''; return null; }
   }
 
-  /** Closes the editor. `marks` is what was drawn, `png` the picture with it (nothing when there are no marks), `hidden` the words that were blurred. */
-  async done(id, marks, png, hidden) {
+  /** Closes the editor. `marks` is what was drawn, `png` the picture with it (nothing when there are no marks), `hidden` the words that were blurred, `copy` whether to put it on the clipboard even if nothing changed. */
+  async done(id, marks, png, hidden, copy) {
     this.open = '';
     const c = this.get(id);
     if (!c) return null;
@@ -122,8 +141,8 @@ class Clips {
       if (more.words) c.words = said(more.words.filter((w, i) => !gone.has(i)));
       c.thumb = jpeg(nativeImage.createFromPath(this.now(id)), 320);
       c.rev = (c.rev || 0) + 1;
-      ready = await this.copy(id);
     }
+    if (marks || copy) ready = await this.copy(id);
     this.B.changed();
     return { id, thumb: c.thumb, ready };
   }
