@@ -1141,7 +1141,7 @@ async function others() {
 }
 /** `first` for someone new; `drop` is the one whose own icon was let go on the circle. */
 function moveIn(found, first, drop) {
-  if (mover || desk || !found.length) return false;
+  if (mover || desk || !(first ? found.some((b) => !b.none) : found.length)) return false; // nobody new is met with only empty ones
   hush(); shutAll();
   const wide = !mini; // the bar is only its circle meanwhile
   mini = true; drawBar(); ask('focusBar');
@@ -1166,10 +1166,10 @@ function moveIn(found, first, drop) {
 async function dropped(path) {
   if (!path || desk || mover?.busy) return;
   const l = mover ? null : await others(), w = await ask('moveWhich', path);
-  if (!w) return say('Drop Chrome, Edge, Brave, Firefox, Opera or Vivaldi here to move in', 4000);
+  if (!w) return say('Drop another browser here to move in', 4000);
   if (mover) { const b = mover.left.find((x) => x.id === w.id); if (b) mover.eat(b, $(`#mv [data-b="${b.id}"]`)); return; }
   const b = l.find((x) => x.id === w.id);
-  if (b) moveIn(l, false, b); else say(`There is nothing to bring from ${w.name}`, 3000);
+  if (b && !b.none) moveIn(l, false, b); else say(b?.none === 'shut' ? `${w.name} can’t be read from here` : `There is nothing to bring from ${w.name}`, 4000);
 }
 
 /* ---------- drawing a box for a clip, and picking a colour ---------- */

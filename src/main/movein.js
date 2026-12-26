@@ -35,8 +35,8 @@ class MoveIn {
   met() { delete this.B.S.welcome; this.B.save(); }
 
   async find() {
-    this.found = (await others.find(this.pc)).slice(0, 6);
-    return Promise.all(this.found.map(async (o, i) => ({ id: `from${i}`, name: o.name, who: o.who, face: await this.face(o) })));
+    this.found = (await others.find(this.pc)).slice(0, 8);
+    return Promise.all(this.found.map(async (o, i) => ({ id: `from${i}`, name: o.name, who: o.who, none: o.none || '', face: await this.face(o) })));
   }
 
   async face({ exe, logo }) {
@@ -49,7 +49,7 @@ class MoveIn {
   which(file) {
     let exe = String(file), args = '';
     if (/\.lnk$/i.test(exe)) try { ({ target: exe, args = '' } = shell.readShortcutLink(exe)); } catch { return null; }
-    const name = others.nameOf(exe), who = args.match(/--profile-directory=(?:"([^"]+)"|([^\s"]+))/), dir = who?.[1] || who?.[2];
+    const same = (o) => o.exe && o.exe.toLowerCase() === exe.toLowerCase(), name = this.found.find(same)?.name || others.nameOf(exe), who = args.match(/--profile-directory=(?:"([^"]+)"|([^\s"]+))/), dir = who?.[1] || who?.[2];
     if (!name) return null;
     const mine = this.found.filter((o) => o.name === name), o = mine.find((x) => path.basename(x.at) === dir) || mine[0];
     return { name, id: o ? `from${this.found.indexOf(o)}` : '' };
@@ -78,6 +78,7 @@ class MoveIn {
   async take(id) {
     const from = this.found[+String(id).slice(4)], { B } = this;
     if (!from) return null;
+    if (from.none) return { rooms: [], sites: 0, pages: 0, none: from.none };
     const h = await others.read(from, this.room), did = { rooms: [], sites: [], pages: new Map(), hosts: new Set(), on: true }, out = [];
     for (const f of this.plan(h)) {
       let r = this.known(f.name);
@@ -92,7 +93,7 @@ class MoveIn {
     const sites = did.sites.reduce((n, [, l]) => n + l.size, 0), pages = did.pages.size;
     if (sites || pages) this.did.push(did);
     this.dress(from, did).catch(() => {});
-    return { rooms: out, sites, pages, held: h.held };
+    return { rooms: out, sites, pages, held: h.held, none: !h.held && !h.loose.length && !h.folders.length && !h.past.length ? 'empty' : '' };
   }
 
   /** The sites' pictures come from the other browser too, so no site hears of it. The first ones of each room go first. */

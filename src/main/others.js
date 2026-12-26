@@ -3,17 +3,23 @@
    Their databases are read from a copy, which works while that browser is open and is thrown away straight after. */
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 const { isWeb, hostOf, siteName, tidy } = require('./address');
 
-/* name, where its profiles are, its program; all but Firefox are built on Chromium and keep things the same way */
+/* name, where its profiles are, its program, and whether it is built on Firefox; the others are built on Chromium. Browsers that are
+   not here are found through Windows' own list of browsers and by the way one of these two keeps its things */
 const BROWSERS = [
   ['Chrome', 'local', 'Google/Chrome/User Data', 'Google/Chrome/Application/chrome.exe'],
   ['Edge', 'local', 'Microsoft/Edge/User Data', 'Microsoft/Edge/Application/msedge.exe'],
   ['Brave', 'local', 'BraveSoftware/Brave-Browser/User Data', 'BraveSoftware/Brave-Browser/Application/brave.exe'],
-  ['Firefox', 'roaming', 'Mozilla/Firefox', 'Mozilla Firefox/firefox.exe'],
+  ['Firefox', 'roaming', 'Mozilla/Firefox', 'Mozilla Firefox/firefox.exe', true],
   ['Opera', 'roaming', 'Opera Software/Opera Stable', 'Programs/Opera/opera.exe'],
   ['Opera GX', 'roaming', 'Opera Software/Opera GX Stable', 'Programs/Opera GX/opera.exe'],
+  ['Opera Air', 'roaming', 'Opera Software/Opera Air Stable', 'Programs/Opera Air/opera.exe'],
   ['Vivaldi', 'local', 'Vivaldi/User Data', 'Vivaldi/Application/vivaldi.exe'],
+  ['Comet', 'local', 'Perplexity/Comet/User Data', 'Perplexity/Comet/Application/comet.exe'],
+  ['Zen', 'roaming', 'zen', 'Zen Browser/zen.exe', true],
+  ['LibreWolf', 'roaming', 'librewolf', 'LibreWolf/librewolf.exe', true],
 ];
 const MARKS = ['Bookmarks', 'AccountBookmarks']; // Chrome keeps those of a signed-in account in a file of their own
 const MOST = 4000; // pages of history worth looking at; the best ones come first
@@ -30,21 +36,97 @@ const json = async (file) => { try { return JSON.parse(await fs.promises.readFil
 const age = async (...files) => Math.max(0, ...(await Promise.all(files.map((f) => fs.promises.stat(f).then((s) => s.mtimeMs, () => 0)))));
 const list = async (dir) => { try { return await fs.promises.readdir(dir); } catch { return []; } };
 
-/** Every browser profile that holds something, the one used last first. */
+/** Every browser profile that holds something, the one used last first, but one of each browser before the second of any. Browsers
+    with nothing to bring come last, and `none` says why: 'empty', or 'shut' when only that browser can read what it keeps. */
 async function find(pc) {
   const at = folders(pc);
   if (!at) return [];
-  const found = [];
-  for (const [name, where, data, exe] of BROWSERS) {
-    let dirs = [path.join(at[where], data)];
-    if (name === 'Firefox') for (const p of await list(path.join(at.local, 'Packages'))) if (p.startsWith('Mozilla.Firefox_')) dirs.push(path.join(at.local, 'Packages', p, 'LocalCache/Roaming', data)); // from the Microsoft Store
-    const mine = [];
-    for (const dir of dirs) mine.push(...await (name === 'Firefox' ? foxes : chromes)(dir));
-    if (!mine.length) continue;
-    const logo = await program(at.programs, exe);
-    for (const p of mine) found.push({ name, ...logo, ...p, who: mine.length > 1 ? p.who : '' });
+  const { listed, apps } = await registered(at, pc), stores = await list(path.join(at.local, 'Packages')), found = [], seen = new Set();
+  const add = async (name, exe, mine, none) => {
+    const fresh = mine.filter((p) => !seen.has(p.at.toLowerCase()) && seen.add(p.at.toLowerCase())), more = { name, exe: exe || '', logo: exe ? await logoOf(exe) : '' };
+    for (const p of fresh) found.push({ ...more, ...p, who: fresh.length > 1 ? p.who : '' });
+    if (!mine.length && none) found.push({ ...more, none, used: 0, who: '' });
+  };
+  for (const [name, where, data, exe, fox] of BROWSERS) {
+    const dirs = [path.join(at[where], data)], store = name === 'Firefox' && stores.filter((p) => p.startsWith('Mozilla.Firefox_'));
+    for (const p of store || []) dirs.push(path.join(at.local, 'Packages', p, 'LocalCache/Roaming', data));
+    const file = at.programs.map((root) => path.join(root, exe)).find((f) => fs.existsSync(f)) || listed.find((x) => nameOf(x.exe) === name)?.exe;
+    await add(name, file, (await Promise.all(dirs.map(fox ? foxes : chromes))).flat(), (file || store?.length) && 'empty');
   }
-  return found.sort((a, b) => b.used - a.used);
+  for (const { name, exe } of listed) {
+    if (nameOf(exe)) continue;
+    const dir = await homeOf(at, name, exe);
+    await add(name, exe, dir ? await (dir.fox ? foxes : chromes)(dir.at) : [], dir ? 'empty' : 'shut');
+  }
+  for (const p of stores) {
+    if (p.startsWith('TheBrowserCompany.Arc_')) await add('Arc', '', await arcs(path.join(at.local, 'Packages', p, 'LocalCache/Local/Arc')), 'empty');
+    else if (p.startsWith('DuckDuckGo.DesktopBrowser_')) await add('DuckDuckGo', '', [], 'shut');
+    else if (apps.has(p) && !/^(Microsoft|Mozilla)\./.test(p)) { // any other browser from the Microsoft Store
+      const cache = path.join(at.local, 'Packages', p, 'LocalCache'), homes = await homesIn(path.join(cache, 'Local'), path.join(cache, 'Roaming'));
+      if (!homes.length) await add(short(p.split('_')[0].split('.').pop()), '', [], 'shut');
+      for (const h of homes) await add(short(h.name), '', await (h.fox ? foxes : chromes)(h.at), 'empty');
+    }
+  }
+  for (const h of await homesIn(at.local, at.roaming)) await add(short(h.name), '', await (h.fox ? foxes : chromes)(h.at)); // those Windows was never told about
+  found.sort((a, b) => b.used - a.used);
+  const first = new Set(), turn = (o) => (o.none ? 2 : first.has(o.name) ? 1 : (first.add(o.name), 0));
+  return found.map((o) => [turn(o), o]).sort((a, b) => a[0] - b[0]).map(([, o]) => o);
+}
+
+const short = (name) => name.replace(/^(Google|Microsoft|Mozilla|The) (?=.)/, '').replace(/ ?-?(Desktop|Web)?-?Browser$/i, '').slice(0, 24) || name.slice(0, 24);
+
+/** The browsers that told Windows they are one: `listed` are programs, `apps` the packages from the Microsoft Store that open web links. */
+async function registered(at, pc) {
+  const ask = (...args) => new Promise((done) => { execFile('reg.exe', ['query', ...args], { windowsHide: true, encoding: 'latin1', timeout: 6000, maxBuffer: 8e6 }, (_, text) => done(text || '')); });
+  const store = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages';
+  const text = pc ? await fs.promises.readFile(path.join(pc, 'registry.txt'), 'utf8').catch(() => '') : (await Promise.all([...['HKCU', 'HKLM'].map((h) => ask(`${h}\\Software\\Clients\\StartMenuInternet`, '/s')), ask(store, '/s', '/v', 'https')])).join('\n'), out = new Map(), apps = new Set(), names = {};
+  let key = '', app = '';
+  for (const line of text.split(/\r?\n/)) {
+    if (/^HK/.test(line)) { key = line.split(/\\StartMenuInternet\\/i)[1] || ''; app = line.match(/\\Repository\\Packages\\([^\\]+)/i)?.[1] || ''; continue; }
+    if (app) { if (/^\s+https\s/i.test(line)) { const x = app.split('_'); apps.add(`${x[0]}_${x.at(-1)}`); } continue; }
+    const value = key && line.match(/^\s+\(.+?\)\s+REG_(?:EXPAND_)?SZ\s+(.+)$/)?.[1].trim(); // the unnamed value; its label is in the language of Windows
+    if (!value) continue;
+    const [id, ...rest] = key.split('\\');
+    if (!rest.length) names[id] = value;
+    if (rest.join('\\').toLowerCase() !== 'shell\\open\\command') continue;
+    let exe = (value.match(/^"([^"]+)"/)?.[1] || value.match(/^.+?\.exe/i)?.[0] || '').replace(/%([^%]+)%/g, (all, k) => process.env[k] || all);
+    if (pc) exe = path.join(pc, exe.replace(/^C:/i, '').replaceAll('\\', '/')); else exe = exe.replace(/^.*?\\AppData\\Local(?=\\)/i, () => at.local); // a user name in other letters arrives broken
+    if (/iexplore\.exe$|hummingbird/i.test(exe) || exe === process.execPath || !fs.existsSync(exe) || out.has(exe.toLowerCase())) continue;
+    const name = short(names[id] || id.replace(/[.-][0-9A-Z]{12,}$/, ''));
+    out.set(exe.toLowerCase(), { name, exe });
+  }
+  return { listed: [...out.values()], apps };
+}
+
+/** Where a browser that is not in the table keeps its profiles, going by where its program is. */
+async function homeOf(at, name, exe) {
+  const parts = path.dirname(exe).split(/[\\/]/), is = (...p) => fs.existsSync(path.join(...p));
+  if (/^application$/i.test(parts.at(-1))) for (const n of [2, 1]) { const dir = path.join(at.local, ...parts.slice(-1 - n, -1), 'User Data'); if (is(dir, 'Local State')) return { at: dir }; }
+  for (const d of [name, path.basename(exe, '.exe'), parts.at(-1)]) if (is(at.roaming, d, 'profiles.ini')) return { at: path.join(at.roaming, d), fox: true };
+  return null;
+}
+
+/** Every folder up to two deep that looks like the home of a browser. Many programs are built on Chromium inside, but only browsers keep bookmarks. */
+async function homesIn(local, roaming) {
+  const out = [], look = async (root, deep, test) => { await Promise.all((await list(root)).map(async (d) => { if (/^(Packages|Temp|Microsoft|Thunderbird|Betterbird)$/i.test(d)) return; const dir = path.join(root, d); if (!await test(dir, d) && deep) await look(dir, deep - 1, test); })); };
+  await Promise.all([
+    look(local, 1, async (dir, name) => {
+      const at = path.join(dir, 'User Data'), known = (await json(path.join(at, 'Local State')))?.profile?.info_cache;
+      if (known === undefined && !fs.existsSync(path.join(at, 'Default'))) return false;
+      if (['Default', ...Object.keys(known || {})].some((d) => MARKS.some((f) => fs.existsSync(path.join(at, d, f))))) out.push({ name, at });
+      return true;
+    }),
+    look(roaming, 1, async (dir, name) => { if (!fs.existsSync(path.join(dir, 'profiles.ini'))) return false; out.push({ name, at: dir, fox: true }); return true; }),
+  ]);
+  return out;
+}
+
+/** Arc keeps what stays in its sidebar in a file of its own, for all profiles together. */
+async function arcs(dir) {
+  const sidebar = path.join(dir, 'StorableSidebar.json'), used = await age(sidebar), out = (await chromes(path.join(dir, 'User Data'))).sort((a, b) => b.used - a.used);
+  if (used && !out.length) out.push({ kind: 'chrome', at: path.join(dir, 'User Data/Default'), used, who: '' });
+  if (used) out[0].sidebar = sidebar;
+  return out;
 }
 
 async function chromes(dir) {
@@ -71,16 +153,11 @@ async function foxes(dir) {
   return out;
 }
 
-/** Its program, and the large logo Windows shows for it on the Start menu. */
-async function program(roots, exe) {
-  for (const root of roots) {
-    const file = path.join(root, exe), dir = path.dirname(file);
-    if (!fs.existsSync(file)) continue;
-    const sheet = (await list(dir)).find((f) => f.toLowerCase() === `${path.basename(exe, '.exe')}.visualelementsmanifest.xml`);
-    const logo = sheet && (await fs.promises.readFile(path.join(dir, sheet), 'utf8').catch(() => '')).match(/Square150x150Logo\s*=\s*["']([^"']+)/)?.[1];
-    return { exe: file, logo: logo ? path.join(dir, ...logo.split(/[\\/]/)) : '' };
-  }
-  return {};
+/** The large logo Windows shows for a program on the Start menu. */
+async function logoOf(exe) {
+  const dir = path.dirname(exe), sheet = (await list(dir)).find((f) => f.toLowerCase() === `${path.basename(exe).slice(0, -4).toLowerCase()}.visualelementsmanifest.xml`);
+  const logo = sheet && (await fs.promises.readFile(path.join(dir, sheet), 'utf8').catch(() => '')).match(/Square150x150Logo\s*=\s*["']([^"']+)/)?.[1];
+  return logo ? path.join(dir, ...logo.split(/[\\/]/)) : '';
 }
 
 /* ---------- bookmarks ---------- */
@@ -96,6 +173,19 @@ async function chromeMarks(at) {
     for (const root of [r.bookmark_bar, r.other, r.synced, ...Object.values(own)]) kids.push(...chromeTree(root));
   }
   return kids;
+}
+
+/** Arc's spaces, each with what is pinned in it. With only one space its folders count instead. Its row of favourites is in no folder. */
+async function arcMarks(file) {
+  const box = (await json(file))?.sidebar?.containers?.find((c) => Array.isArray(c?.spaces) && Array.isArray(c.items));
+  if (!box) return [];
+  const items = new Map(box.items.filter((x) => x?.id).map((x) => [x.id, x])), after = (l, is) => (l || []).flatMap((x, i) => (is(x) && typeof l[i + 1] === 'string' ? [l[i + 1]] : []));
+  const tree = (id, deep = 0) => (deep > 40 ? [] : (items.get(id)?.childrenIds || []).flatMap((c) => {
+    const x = items.get(c), tab = x?.data?.tab;
+    return tab ? [link(String(tab.savedURL || ''), x.title || tab.savedTitle)] : x ? [{ name: String(x.title || ''), kids: tree(c, deep + 1) }] : [];
+  }));
+  const spaces = box.spaces.filter((x) => x?.id).map((x, i) => ({ name: String(x.title || `Space ${i + 1}`), kids: after(x.newContainerIDs || x.containerIDs, (k) => k === 'pinned' || !!k?.pinned).flatMap((id) => tree(id)) }));
+  return [...(box.topAppsContainerIDs || []).filter((x) => typeof x === 'string').flatMap((id) => tree(id)), ...(spaces.length === 1 ? spaces[0].kids : spaces)];
 }
 
 function foxMarks(db) {
@@ -140,12 +230,12 @@ const foxPast = (db) => db.prepare(`SELECT url, title, visit_count AS n, last_vi
 const pages = (rows) => rows.filter((x) => isWeb(x.url) && x.url.length < 2000).map((x) => ({ url: x.url, title: String(x.title || '').slice(0, 200), n: x.n, t: Math.min(x.t, Date.now()) }));
 
 /** What one profile holds. `held` says its history could not be read, usually because that browser is saving right now. */
-async function read({ kind, at }, room) {
+async function read({ kind, at, sidebar }, room) {
   await fs.promises.mkdir(room, { recursive: true });
   if (kind === 'firefox') {
     try { return await twice(() => open(path.join(at, 'places.sqlite'), room, (db) => ({ ...sorted(foxMarks(db)), past: pages(foxPast(db)), held: false }))); } catch { return { loose: [], folders: [], past: [], held: true }; }
   }
-  const marks = sorted(await chromeMarks(at)), file = path.join(at, 'History');
+  const marks = sorted([...await chromeMarks(at), ...(sidebar ? await arcMarks(sidebar) : [])]), file = path.join(at, 'History');
   if (!fs.existsSync(file)) return { ...marks, past: [], held: false };
   try { return { ...marks, past: pages(await twice(() => open(file, room, chromePast))), held: false }; } catch { return { ...marks, past: [], held: true }; }
 }
@@ -171,11 +261,12 @@ async function faces({ kind, at }, urls, room) {
   return out;
 }
 
-/** The browser a program is, by the name and the folder of its file. */
+/** The browser of the table a program is, by the name and the folder of its file. */
 function nameOf(exe) {
-  const p = exe.toLowerCase().replaceAll('\\', '/');
-  if (/\/opera( gx)?[^/]*\/(.*\/)?(opera|launcher)\.exe$/.test(p)) return /\/opera gx/.test(p) ? 'Opera GX' : 'Opera';
-  return BROWSERS.find(([, , , file]) => p.endsWith(`/${file.toLowerCase()}`))?.[0] || '';
+  const p = exe.toLowerCase().replaceAll('\\', '/'), opera = p.match(/\/opera( gx| air| \w+)?[^/]*\/(?:.*\/)?(?:opera|launcher)\.exe$/);
+  if (opera) return { '': 'Opera', ' gx': 'Opera GX', ' air': 'Opera Air' }[opera[1] || ''] || (/ (x64|browser|stable)/.test(opera[1]) ? 'Opera' : '');
+  if (/\/tor browser\//.test(p)) return '';
+  return BROWSERS.find(([, , , file, fox]) => p.endsWith(`/${(fox ? path.basename(file) : file).toLowerCase()}`))?.[0] || ''; // those built on Firefox can be installed anywhere
 }
 
 module.exports = { find, read, faces, nameOf };

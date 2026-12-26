@@ -102,6 +102,7 @@ window.MoveIn = class {
   /** The circle takes one in: `b` is a browser, `e` its icon when it was one of those floating here. */
   async eat(b, e) {
     if (this.busy || this.over) return;
+    if (b.none) return this.nothing(b);
     const { D } = this, { bar } = D, { count } = MoveIn;
     this.busy = true; this.open = null; this.box.classList.remove('lean'); D.ask('focusBar');
     const slow = setTimeout(() => this.over || this.tell(`Looking through ${b.name}`), 700), taking = D.ask('moveTake', b.id).catch(() => null);
@@ -129,6 +130,7 @@ window.MoveIn = class {
     const came = [...this.box.querySelectorAll('.room')], fresh = came.filter((x) => got?.rooms.includes(x.dataset.r)), returned = this.box.querySelector(`[data-b="${b.id}"]`);
     const history = this.pages ? ' and your history' : '', all = this.sites ? `${count(this.sites, 'saved site')}${history} came along` : 'Your history came along';
     if (some) this.tell(all, got.held ? `${b.name} is using its history. Close it, then drop it here again` : 'Sign in once to each site as you go');
+    else if (got?.none) this.nothing(b);
     else this.tell(!got || got.held ? `${b.name} is using its files` : `You already have everything from ${b.name}`, !got || got.held ? 'Close it, then drop it here again' : '');
     if (returned) this.out([returned]);
     this.busy = true;
@@ -138,6 +140,12 @@ window.MoveIn = class {
     this.word.querySelector('[data-undo]').hidden = !this.eaten.length;
     this.news();
     if (document.activeElement === document.body) this.box.focus({ preventScroll: true });
+  }
+
+  /** It was found, but has nothing to bring: this says why, while its icon swings back. */
+  nothing(b) {
+    if (b.none === 'shut') this.tell(`${b.name} can’t be read from here`, 'Its bookmarks and history stay where they are');
+    else this.tell(`${b.name} has nothing to bring`, 'It has no bookmarks and no history on this PC');
   }
 
   async undo() {
@@ -165,10 +173,10 @@ window.MoveIn = class {
   /* ---------- an icon that can be thrown at the circle ---------- */
   browser(b) {
     const { D } = this, name = b.who || b.name, face = b.icon ? `<i class="${b.icon.kind}"><img src="${b.icon.png}" alt="" draggable="false"></i>` : `<i class="lt">${MoveIn.esc(b.name[0])}</i>`, e = this.orb('from', name, face, (c) => { if (!c.detail) eat(); });
-    e.dataset.b = b.id; e.setAttribute('aria-label', `${b.who ? `${b.who}, ` : ''}${b.name}. Drag it onto the circle, or press Enter`);
+    e.dataset.b = b.id; e.classList.toggle('none', !!b.none); e.setAttribute('aria-label', `${b.who ? `${b.who}, ` : ''}${b.name}. Drag it onto the circle, or press Enter`);
     let sx = 0, sy = 0, tx = 0, ty = 0, x = 0, y = 0, vx = 0, vy = 0, held = false, far = false, raf = 0, last = 0;
     const gap = () => { const [cx, cy] = D.mid(); return [e.at.x + x - cx, e.at.y + y - cy]; }, stop = () => { cancelAnimationFrame(raf); raf = 0; };
-    const eat = () => { if (this.busy) return; stop(); held = false; this.eat(b, e); };
+    const eat = () => { if (this.busy) return; stop(); held = false; this.eat(b, e); if (b.none) { lean(); raf = requestAnimationFrame(step); } };
     const lean = () => { // the circle comes a little towards it
       const [dx, dy] = gap(), d = Math.hypot(dx, dy) || 1, k = held ? Math.max(0, 1 - d / 190) : 0;
       this.halo.classList.toggle('on', held && d < this.reach); D.bar.style.transform = k ? `translate(${dx / d * 9 * k}px,${dy / d * 9 * k}px) scale(${1 + 0.2 * k})` : '';
