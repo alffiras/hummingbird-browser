@@ -14,7 +14,7 @@ const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
 
 const app = $('#app'), bar = $('#bar'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
 const tip = $('#tip'), flip = $('#flip'), cover = $('#cover'), lasso = $('#lasso'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
-const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards'), head = $('#head');
+const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards'), head = $('#head'), dots = $('#dots');
 
 let S = null, icons = {};
 const thumbs = new Map(), clipThumbs = new Map();
@@ -35,6 +35,7 @@ const tidy = (url) => { try { const u = new URL(url); if (!/^#[/!]/.test(u.hash)
 const same = (a, b) => tidy(a.url) === tidy(b.url);
 /* a page being saved: a site's front page takes the site's own short name */
 const asSite = (p) => ({ url: p.url, name: front(p.url) ? '' : (p.title || '').slice(0, 40), icon: p.icon });
+const openAll = () => S.rooms.reduce((n, o) => n + o.pages.length, 0); // in every room
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -187,6 +188,14 @@ function paintGlass(o, st, live_) {
   if (glass && !live_ && hue !== paintGlass.hue) bar.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
   paintGlass.hue = hue; glass = fill;
 }
+/* The shrunk circle has a small white dot around it for each open page in any room, spread evenly. Twelve make the ring full. */
+const FULL = 12;
+function drawDots() {
+  const n = Math.min(FULL, openAll()), L = $$('i:not(.out)', dots);
+  for (const e of L.slice(n)) { e.className = 'out'; setTimeout(() => e.remove(), 260); }
+  for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
+  L.slice(0, n).forEach((e, i) => { e.style.rotate = `${i * 360 / n}deg`; });
+}
 let was = '', drawnRoom = '', busy = false, late = false;
 function drawBar() {
   if (busy) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
@@ -201,7 +210,7 @@ function drawBar() {
   face_.className = p ? '' : 'mark';
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
   puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
-  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? 'Press and hold to pick a page or pinned site. ' : ''}Drag, or use arrow keys, to move it.`);
+  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}${mini ? 'Press and hold to pick a page or pinned site. ' : ''}Drag, or use arrow keys, to move it.`);
   put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
   const pgs = $('.pgs', track), keep = [track.scrollLeft, track.scrollTop], keepP = pgs && drawnRoom === S.cur ? [pgs.scrollLeft, pgs.scrollTop] : [0, 0];
   drawnRoom = S.cur;
@@ -211,6 +220,7 @@ function drawBar() {
   track.scrollLeft = keep[0]; track.scrollTop = keep[1];
   drawPanel(st);
   drawCover();
+  drawDots();
   const o = st !== 'rail', key = st + (tool || '');
   flip.setAttribute('aria-label', o ? 'Fold the bar' : 'Open the bar with names');
   if (key !== was) {
@@ -433,6 +443,8 @@ function place(keep) {
   bar.style.scale = K === 1 ? '' : K;
   bar.style.transformOrigin = float && !drag ? '0 0' : `${gx === 'r' && !drag ? 'calc(100% - 30px)' : '30px'} ${gy === 'b' && !drag ? 'calc(100% - 30px)' : '30px'}`;
   R = { x: float && !drag ? x : drag ? drag.x - HALF * K : gx === 'r' ? cx + (HALF - w) * K : cx - HALF * K, y: float && !drag ? y : drag ? drag.y - HALF * K : gy === 'b' ? cy + (HALF - h) * K : cy - HALF * K, w: w * K, h: h * K, side: O === 'v' ? side : 'bottom' };
+  dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
+  dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
   /* the round arrow stands by the circle and points the way the bar opens or folds */
   const under = across && !free, rt = gx === 'r' || (side === 'right' && !float), edge = wide && along && !free, { x: X_, y: Y_, w: W_, h: H_ } = R;
   flip.classList.toggle('off', !!drag || st === 'mini' || st === 'sel' || st === 'drill');
@@ -445,11 +457,11 @@ function place(keep) {
 }
 let tt, tipY = null, tipX;
 function tipAt() {
-  const W = app.clientWidth, w = tip.offsetWidth, h = tip.offsetHeight;
-  let x = (tipX ?? R.x + R.w / 2) - w / 2, y = R.y - h - 10;
-  if (y < 8) y = R.y + R.h + 10;
-  if (R.side === 'left') { x = R.x + R.w + 10; y = tipY ?? R.y; }
-  if (R.side === 'right') { x = R.x - w - 10; y = tipY ?? R.y; }
+  const W = app.clientWidth, w = tip.offsetWidth, h = tip.offsetHeight, d = dots.matches('.on:has(i)') ? 20 : 10; // clear of the dots
+  let x = (tipX ?? R.x + R.w / 2) - w / 2, y = R.y - h - d;
+  if (y < 8) y = R.y + R.h + d;
+  if (R.side === 'left') { x = R.x + R.w + d; y = tipY ?? R.y; }
+  if (R.side === 'right') { x = R.x - w - d; y = tipY ?? R.y; }
   tip.style.left = `${clamp(x, 12, W - w - 12)}px`; tip.style.top = `${clamp(y, 8, app.clientHeight - h - 8)}px`;
 }
 function say(t, ms = 1900, cx, cy) { clearTimeout(tt); tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }

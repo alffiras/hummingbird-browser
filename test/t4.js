@@ -48,6 +48,28 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   await bar.click('#puck'); await wait(300); await bar.mouse.move(600, 600); const m = await box('#puck'); await bar.mouse.move(m.x, m.y, { steps: 3 }); await wait(400);
   ok('no hint over the circle', !(await bar.evaluate(() => document.querySelector('#tip').classList.contains('on')))); await bar.click('#puck'); await wait(300);
 
+  // a small white dot around the circle for each open page, in every room
+  const dots = () => bar.evaluate(() => { const c = document.querySelector('#puck').getBoundingClientRect(), o = document.querySelector('#dots'), l = [...o.querySelectorAll('i:not(.out)')]; return { on: +getComputedStyle(o).opacity > 0.99, n: l.length, turns: l.map((e) => Math.round(parseFloat(e.style.rotate))), far: Math.hypot(o.getBoundingClientRect().x - c.x - c.width / 2, o.getBoundingClientRect().y - c.y - c.height / 2) }; });
+  const other = await main(({ B }) => B.S.rooms.find((r) => r.id !== B.S.cur && !r.secret).id), add = (n, id) => main(({ B }, [k, r, x]) => { for (let i = 0; i < k; i++) B.add(`${x}${i}`, r ? B.S.rooms.find((o) => o.id === r) : B.room()); B.changed(); }, [n, id, u('uni', '/d')]);
+  ok('no dots while the bar is open', !(await dots()).on); await bar.click('#puck'); await wait(700);
+  let o = await dots(); ok('one page, one dot', o.on && o.n === 1 && o.far < 1, o);
+  await add(2); await add(1, other); await wait(500); o = await dots(); ok('a page in another room counts too', o.n === 4 && String(o.turns) === '0,90,180,270', o);
+  ok('and it is said aloud', /4 pages open/.test(await bar.getAttribute('#puck', 'aria-label')), await bar.getAttribute('#puck', 'aria-label'));
+  await bar.screenshot({ path: '/tmp/dots-4.png', omitBackground: true });
+  for (const px of [44, 60, 84]) for (const [e, p] of [['left', 0], ['top', 0.5], ['right', 1], ['bottom', 0.3]]) {
+    await main(({ B }, v) => { B.S.size = v; B.changed(); }, px); await at(e, p); o = await dots();
+    const c = await box('#puck'), r = await bar.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#dots')).getPropertyValue('--r')) + 2.5);
+    ok(`dots around it at ${e} ${p}, size ${px}`, o.on && o.far < 1 && r > px / 2 + 5 && c.x - r >= 0 && c.y - r >= 0 && c.x + r <= size[0] && c.y + r <= size[1], { o, c, r });
+  }
+  await main(({ B }) => { B.S.size = 60; B.changed(); }); await at('left', 0.25);
+  const k = await box('#puck'); ok('they never catch the pointer', await bar.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id === 'app', [k.x, k.y - 36.5]));
+  await bar.mouse.move(k.x, k.y); await bar.mouse.down(); await wait(500); o = await dots(); ok('holding the circle shows the pages instead of the dots', !o.on && await bar.evaluate(() => document.querySelector('#ring').classList.contains('on')), o);
+  await bar.mouse.move(k.x + 20, k.y); await bar.mouse.up(); await wait(700); ok('and letting go brings the dots back', (await dots()).on);
+  await bar.mouse.move(k.x, k.y); await bar.mouse.down(); await bar.mouse.move(k.x + 300, k.y + 60, { steps: 6 }); await wait(250); o = await dots(); ok('they go along when it is dragged', o.on && o.far < 1, o); await bar.mouse.move(k.x, k.y, { steps: 6 }); await bar.mouse.up(); await wait(500);
+  await add(14); await wait(500); o = await dots(); ok('twelve make the ring full', o.n === 12, o); await bar.screenshot({ path: '/tmp/dots-12.png', omitBackground: true });
+  await main(({ B }, [keep, id]) => { B.S.rooms.find((r) => r.id === id).pages = []; B.closeOthers(keep); }, [await main(({ B }) => B.room().pages[0].id), other]); await wait(600); ok('and closed pages take theirs along', (await dots()).n === 1 && await bar.evaluate(() => !document.querySelector('#dots .out')));
+  await bar.click('#puck'); await wait(300); ok('they are gone when the bar opens', !(await dots()).on); await at('left', 0.25);
+
   // 6: right-click again closes
   const menu = () => bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'));
   await bar.click('#track .pz .t', { button: 'right' }); ok('right-click opens', await menu()); await bar.click('#track .pz .t', { button: 'right' }); await wait(100); ok('again closes', !(await menu())); await bar.click('#track .pz .t', { button: 'right' }); ok('and a third time opens', await menu());
