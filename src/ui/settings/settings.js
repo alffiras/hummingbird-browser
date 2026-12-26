@@ -23,6 +23,7 @@ window.Settings = (() => {
     ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
     ['keys', 'Shortcuts', 'keyboard hotkey keys'], ['keys', 'Bring the bar to me', 'global'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Links from other apps', 'default browser main'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new'], ['pc', 'My setup', 'backup export import save bring']];
   const ON = [[true, 'On'], [false, 'Off']];
+  const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.';
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
   const KEYS = { seek: 'Search or go to', flick: 'Back to the last page', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', call: 'Bring the bar to me, from any app' };
   const SLIDE = { size: { a: 44, z: 84, step: 2, w: (v) => v }, text: { a: 80, z: 150, step: 5, w: () => 46 } };
@@ -30,12 +31,13 @@ window.Settings = (() => {
   const line = (label, control, note = '', id = '') => `<div class="ln" data-row="${label}"><span>${label}${note || id ? `<small${id ? ` id="${id}"` : ''}>${note}</small>` : ''}</span>${control}</div>`;
   const petal = (t) => { const { o, m, d } = TINTS[t]; return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="${m}" stroke="${mix(m, '#ffffff', 0.6)}" stroke-width="1.300" stroke-dasharray="3 2.600" stroke-linecap="round">${[0, 72, 144, 216, 288].map((a) => `<path stroke="none" d="M32 32C20 25 20 5 32 3c12 2 12 22 0 29z" transform="rotate(${a} 32 32)"/><path fill="none" d="M32 26C24.500 21 25 9.500 32 7.500c7 2 7.500 13.500 0 18.500" transform="rotate(${a} 32 32)"/>`).join('')}</g><circle stroke="none" cx="32" cy="32" r="7.500" fill="${d}"/><circle stroke="none" cx="32" cy="31" r="4.200" fill="${o}"/></svg>`; };
 
-  /* Circles that lie together without touching, in a box w by h. `was` keeps each near its last place. */
+  /* Circles that lie together without touching, in a box w by h. `size` is how big each wants to be, `was` keeps each near its last place. */
   const BOX = [536, 176];
-  function pack(list, was) {
+  const sizeOf = (p) => (p.nap ? 27 : Math.min(BOX[1] / 2 - 2, 25 + Math.sqrt(p.mb) * 2.5));
+  function pack(list, size, was) {
     const [w, h] = BOX;
     for (let k = 1; k > 0.3; k *= 0.93) {
-      const c = list.map((p, i) => ({ id: p.id, r: k * (p.nap ? 27 : Math.min(h / 2 - 2, 25 + Math.sqrt(p.mb) * 2.5)), ...(was.get(p.id) || { x: w / 2 + (i % 2 ? 1 : -1) * (i + 1) * 26, y: h / 2 + ((i * 37) % 60) - 30 }) }));
+      const c = list.map((p, i) => ({ id: p.id, r: k * size.get(p.id), ...(was.get(p.id) || { x: w / 2 + (i % 2 ? 1 : -1) * (i + 1) * 26, y: h / 2 + ((i * 37) % 60) - 30 }) }));
       for (let n = 0; n < 260; n++) {
         const pull = n < 200 ? 0.03 : 0;
         for (const a of c) { a.x += (w / 2 - a.x) * pull; a.y += (h / 2 - a.y) * pull * 1.6; }
@@ -59,8 +61,8 @@ window.Settings = (() => {
       this.bloom = $('.bloom', box); this.cv = $('.cloth', box); this.leaf = $('.leaf', box); this.nest = $('.nest', box); this.hello = $('.hello', box);
       this.bird = new Bird.Live(box); this.bird.tint = D.S.tint;
       this.v = { tint: D.S.tint, was: D.S.tint, wash: 1, from: [Cloth.CX, Cloth.CY], open: 0, side: -Math.PI / 2, lift: 0, paper: '#fff8ee' };
-      this.tab = ''; this.on = false; this.scale = 0.2; this.turnTo = -Math.PI / 2; this.want = 0; this.pointer = null; this.at = new Map();
-      this.adding = false; this.hearing = ''; this.clash = ''; this.trying = ''; this.query = ''; this.mem = null; this.news_ = '';
+      this.tab = ''; this.on = false; this.scale = 0.2; this.turnTo = -Math.PI / 2; this.want = 0; this.pointer = null; this.at = new Map(); this.sizes = new Map(); this.spots = [];
+      this.adding = false; this.hearing = ''; this.clash = ''; this.query = ''; this.mem = null; this.news_ = null;
       $$('nav button', box).forEach((b, i) => { const s = Cloth.seat(i, TABS.length); b.style.left = `${s.x}px`; b.style.top = `${s.y}px`; b.q = s.q; });
       this.wire();
     }
@@ -148,8 +150,7 @@ window.Settings = (() => {
           ${line('Size of the bar', this.slider('size', 'Size of the bar'), 'Its circle, as big as it will be')}
           ${line('When I stop using the bar', this.pick('rest', [['stay', 'It stays open'], ['circle', 'It shrinks']], 'When I stop using the bar'))}
           ${line('Night mode', this.pick('nightBy', [['me', 'When I say'], ['sun', 'At sunset'], ['win', 'Like Windows']], 'Night mode'), this.nightNote(), 'dusk')}`,
-        search: () => `<label class="try"><input id="try" placeholder="Type here to try your search" autocomplete="off" spellcheck="false" aria-label="Try a search" value="${esc(this.trying)}"><span id="said">${this.guess(this.trying)}</span></label>
-          ${line('Search with', this.pick('engine', Object.entries(NAMES), 'Search with'))}
+        search: () => `${line('Search with', this.pick('engine', Object.entries(NAMES), 'Search with'))}
           ${line('Suggest while I type', this.pick('hints', ON, 'Suggest while I type'), this.sends(), 'sends')}
           <div class="ln top" data-row="Short words"><span>Short words<small>Type one, then what you want</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>`}</div></div>`,
         privacy: () => `<div class="count"><b>${about.stopped.toLocaleString('en')}</b><span>trackers and ads stopped since ${esc(about.since)}</span></div>
@@ -157,7 +158,7 @@ window.Settings = (() => {
           <div class="ln" data-row="Forget now"><span>Forget now<small>Press and hold. You stay signed in</small></span><div class="holds">${[['hour', 'Last hour'], ['day', 'Today'], ['all', 'Everything']].map(([k, l]) => `<button class="hold" data-wipe="${k}"><i></i><span>${l}</span></button>`).join('')}</div></div>
           <div class="ln top" data-row="What sites may do"><span>What sites may do<small>The cross makes them ask again</small></span><div class="yes">${about.allowed.length ? about.allowed.map((a) => `<span class="wd"><b>${esc(a.site)}</b>${esc([a.can, a.not && `no ${a.not}`].filter(Boolean).join(', '))}<button data-unallow="${esc(a.site)}" aria-label="Make ${esc(a.site)} ask again">${g('x')}</button></span>`).join('') : '<em>No site asked for anything yet</em>'}</div></div>`,
         memory: () => `<div class="count"><b id="mb">${this.mem.total}</b><span id="base">MB in use, ${this.mem.base} of it the browser itself</span></div>
-          <div class="bubs">${this.mem.pages.length ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about">Click a page to put it to sleep. Hold it to keep it awake always.</p>
+          <div class="bubs">${this.mem.pages.length ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"><span>${HOW}</span></p>
           ${line('Pages out of sight sleep after', this.pick('nap', [[2, '2 min'], [5, '5 min'], [15, '15 min'], [0, 'Never']], 'Pages out of sight sleep after'), 'Those you left earlier go sooner')}`,
         files: () => `${this.path()}
           ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
@@ -172,13 +173,6 @@ window.Settings = (() => {
       }[this.tab]();
     }
     path() { const { S, about } = this, room = S.rooms.find((r) => r.id === S.cur); return `<div class="path"><span class="paper"><b>Your file</b></span><svg viewBox="0 0 90 24" aria-hidden="true"><path d="M4 12h74M70 5l9 7-9 7"/></svg><span class="folder">${S.ask ? '<b>You choose</b>' : S.byroom && !room.secret ? `<small>${esc(about.folderName)}</small><b>${esc(room.name)}</b>` : `<b>${esc(about.folderName)}</b>`}</span></div>`; }
-    guess(q) { // what the search box would do with it
-      const { S } = this, [w, ...rest] = q.trim().split(/\s+/), x = S.words.find((o) => o.w === w?.toLowerCase());
-      if (!w) return S.words[0] ? `Such as <b>${esc(S.words[0].w)} birds</b>, for birds on ${esc(S.words[0].name)}` : 'Such as <b>birds</b> or <b>archdaily.com</b>';
-      if (x) return rest.length ? `Looks for <b>${esc(rest.join(' '))}</b> on ${esc(x.name)}` : `Opens ${esc(x.name)}`;
-      if (!rest.length && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(w)) return `Goes to <b>${esc(w)}</b>`;
-      return `Looks for <b>${esc(q.trim())}</b> with ${NAMES[S.engine]}`;
-    }
     draw() { if (!this.tab) return; const y = $('.yes', this.leaf)?.scrollTop || 0; this.leaf.innerHTML = `<div class="rows r-${this.tab}">${this.leafOf()}</div>`; this.slide(true); this.grow(); if (this.tab === 'memory') this.bubbles(); if (this.adding) $('#add input', this.leaf)?.focus(); const l = $('.yes', this.leaf); if (l) l.scrollTop = y; }
     slide(still) { for (const p of $$('.pick', this.leaf)) { const b = $('[aria-checked=true]', p), i = $('i', p); if (!b) continue; if (still) i.style.transition = 'none'; Object.assign(i.style, { left: `${b.offsetLeft}px`, width: `${b.offsetWidth}px` }); if (still) { void i.offsetWidth; i.style.transition = ''; } } }
     grow() {
@@ -211,7 +205,11 @@ window.Settings = (() => {
     bubbles() {
       const box = $('.bubs', this.leaf);
       if (!box || !this.mem.pages.length) return;
-      const list = [...this.mem.pages].sort((a, b) => a.nap - b.nap || b.mb - a.mb).slice(0, 40), spots = pack(list, this.at) || [];
+      const list = [...this.mem.pages].sort((a, b) => a.nap - b.nap || b.mb - a.mb).slice(0, 40), was = this.sizes;
+      // a page's MB go up and down all the time. The circles hold still through that, and move only when a page comes, goes, sleeps, wakes or really grows
+      this.sizes = new Map(list.map((p) => { const now = sizeOf(p), old = was.get(p.id); return [p.id, Math.abs(now - old) < 6 ? old : now]; }));
+      if (was.size !== list.length || list.some((p) => was.get(p.id) !== this.sizes.get(p.id))) this.spots = pack(list, this.sizes, this.at) || [];
+      const { spots } = this;
       for (const b of $$('.bub', box)) if (!spots.some((c) => c.id === +b.dataset.page)) b.remove();
       for (const c of spots) {
         const p = list.find((x) => x.id === c.id), name = this.D.name(p); this.at.set(c.id, { x: c.x, y: c.y });
@@ -225,13 +223,17 @@ window.Settings = (() => {
       }
       this.bird.sleepy = list.every((p) => p.nap);
     }
-    tell(p) { const e = $('#about', this.leaf); if (e) e.textContent = this.news_ || (p ? `${this.D.name(p)} in ${p.room}. ${p.nap ? 'Asleep, click to wake it.' : `${p.mb} MB${p.shown ? ', on your screen' : ''}.`}${p.keep ? ' Always awake, hold to change that.' : ''}` : 'Click a page to put it to sleep. Hold it to keep it awake always.'); }
-    say(t) { this.news_ = t; this.tell(); clearTimeout(this.hush); this.hush = setTimeout(() => { this.news_ = ''; this.tell(); }, 3200); }
+    /** The line under the circles. It stays one line: a long page name is cut short, what is said about it is not. */
+    tell(p) {
+      const e = $('#about', this.leaf), [name, more] = this.news_ || (p ? [this.D.name(p), ` in ${p.room}. ${p.nap ? 'Asleep, click to wake it.' : `${p.mb} MB${p.shown ? ', on your screen' : ''}.`}${p.keep ? ' Always awake, hold to change that.' : ''}`] : ['', HOW]);
+      if (e) e.innerHTML = `<b>${esc(name)}</b><span>${esc(more)}</span>`;
+    }
+    say(name, more) { this.news_ = [name, more]; this.tell(); clearTimeout(this.hush); this.hush = setTimeout(() => { this.news_ = null; this.tell(); }, 3200); }
     async touch(id, hold) {
       const p = this.mem.pages.find((x) => x.id === id);
       if (!p) return;
       const name = this.D.name(p);
-      if (hold) { await this.D.ask('keepAwake', id); this.say(p.keep ? `${name} may sleep again` : `${name} stays awake from now on`); } else { const no = await this.D.ask('napPage', id); if (no) this.say(`${name} stays awake. ${no}.`); else if (!p.nap) this.say(`${name} is asleep, and comes back as you left it`); }
+      if (hold) { await this.D.ask('keepAwake', id); this.say(name, p.keep ? ' may sleep again' : ' stays awake from now on'); } else { const no = await this.D.ask('napPage', id); if (no) this.say(name, ` stays awake. ${no}.`); else if (!p.nap) this.say(name, ' is asleep, and comes back as you left it'); }
       this.touching = false; await this.weigh();
     }
     count() {
@@ -264,7 +266,7 @@ window.Settings = (() => {
       const no = await this.D.set(k, v);
       if (no) { if (k === 'login') this.about.login = was; else S[k] = was; return this.draw(); }
       const put = (id, text) => { const e = $(id, leaf); if (e) e.textContent = text; };
-      if (k === 'engine' || k === 'hints') { put('#sends', this.sends()); const s = $('#said', leaf); if (s) s.innerHTML = this.guess(this.trying); }
+      if (k === 'engine' || k === 'hints') put('#sends', this.sends());
       if (k === 'nightBy') put('#dusk', this.nightNote());
       if (k === 'history') put('#kept', this.keepNote());
       if (k === 'byroom' || k === 'ask') { const p = $('.path', leaf); if (p) p.outerHTML = this.path(); }
@@ -346,7 +348,6 @@ window.Settings = (() => {
       for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${TABS.find(([k]) => k === b.dataset.tab)[2]}</b>` : ''); });
       let held = false;
       leaf.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.wipe) return; if (b.dataset.page) { if (!held) this.touch(+b.dataset.page); return; } this.press(b); });
-      leaf.addEventListener('input', (e) => { if (e.target.id === 'try') { this.trying = e.target.value; $('#said', leaf).innerHTML = this.guess(this.trying); } });
       leaf.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; if (await this.D.ask('addWord', f.w.value, f.site.value)) { this.adding = false; setTimeout(() => this.draw(), 60); } else (/^[^\s./:]{1,12}$/.test(f.w.value.trim()) ? f.site : f.w).focus(); });
       leaf.addEventListener('pointerdown', (e) => {
         if (e.button) return;
@@ -355,7 +356,7 @@ window.Settings = (() => {
         if (h) this.hold(h);
         if (p) { held = false; const id = setTimeout(() => { held = true; this.touch(+p.dataset.page, true); }, 480); addEventListener('pointerup', () => clearTimeout(id), { once: true }); }
       });
-      for (const ev of ['pointerover', 'focusin']) leaf.addEventListener(ev, (e) => { if (this.tab === 'memory') { const b = e.target.closest('[data-page]'); this.tell(b && this.mem.pages.find((x) => x.id === +b.dataset.page)); } });
+      for (const ev of ['pointerover', 'focusin']) leaf.addEventListener(ev, (e) => { if (this.tab === 'memory') { const b = e.target.closest('[data-page]'); if (!b && e.target.closest('.bubs')) return; this.tell(b && this.mem.pages.find((x) => x.id === +b.dataset.page)); } });
     }
   }
   return Settings;

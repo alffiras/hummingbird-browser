@@ -37,8 +37,6 @@
 .grow::before,.grow>i{content:"";position:absolute;left:0;top:50%;height:10px;margin-top:-5px;border-radius:5px;background:var(--field);width:100%}.grow>i{background:var(--o);transition:background .4s}
 .knob{position:absolute;top:50%;translate:0 -50%;display:grid;place-items:center;border-radius:50%}.knob img{width:100%;height:100%}
 .grow.text{height:46px;width:236px}.grow.text .knob{background:var(--o);font-weight:650;box-shadow:0 2px 5px rgb(60 10 20/.25)}
-.try{display:block;text-align:center}.try input{width:100%;height:54px;border-radius:27px!important;background:var(--field)!important;padding:0 24px!important;font-size:19px!important;text-align:center;user-select:text}.try input::placeholder{color:var(--soft);opacity:1}#st .try input:focus{outline:2.5px solid var(--m);outline-offset:0}
-.try span{display:block;margin-top:9px;font-size:15px;font-weight:450}.try b{font-weight:650}
 .words,.yes{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:390px}
 .wd{display:flex;align-items:center;gap:7px;height:40px;padding:0 4px 0 15px;border-radius:20px;background:var(--field);font-size:14.500px;font-weight:450;white-space:nowrap}.wd b{font-weight:650}
 .wd button,.plus{width:32px;height:32px;border-radius:50%!important;display:grid!important;place-items:center}.wd svg{width:16px;height:16px;stroke-width:2.2}.wd button:hover{background:var(--o)!important}
@@ -68,4 +66,6 @@
 .here{animation:here 1.5s}@keyframes here{0%,60%{background:var(--field);box-shadow:0 0 0 10px var(--field)}}.ln{border-radius:12px}
 .plus,#add button,.kys button.on,.wd button:hover{color:var(--ink)!important}.kys button.on span{color:var(--ink)}
 .count b{color:var(--text)}
+.r-memory .count,.bub span{font-variant-numeric:tabular-nums}#mb{min-width:4ch;text-align:right}
+#about{display:flex;justify-content:center;white-space:pre}#about b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}#about span{flex:none}
 .deep nav button[aria-current=true]{color:var(--text)!important}
