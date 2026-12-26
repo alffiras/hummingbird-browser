@@ -145,7 +145,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
 /** Rules for anything that shows a website: where it may go, and what may open from it. */
 function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = false) {
-  wc.on('input-event', (e, i) => { if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) { run.input = Date.now(); if (/key/i.test(i.type)) run.wrote = true; if (i.type === 'mouseDown') B.emit('page-down', i.button === 'right'); } });
+  wc.on('input-event', (e, i) => { if (!/^mouse(Move|Enter|Leave)$/.test(i.type)) B.naps.stir(); if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) { run.input = Date.now(); if (/key/i.test(i.type)) run.wrote = true; if (i.type === 'mouseDown') B.emit('page-down', i.button === 'right'); } });
   wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (url && url !== 'about:blank' && !isWeb(url) && !url.startsWith('blob:')) return { action: 'deny' };

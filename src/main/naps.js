@@ -9,6 +9,7 @@ const AWAY = 0.4; // the same page when the whole window is minimised or put awa
 const OTHERS = 0.3;
 const MANY = 100; // drawings of the bar and the strip
 const EXTRA = 30; // MB the graphics process may keep from pages that are gone
+const STILL = 15000; // nothing moved in the pages for this long: they are being read or watched
 const REST = 10 * 60000; // between two new graphics processes; the engine takes several in a few minutes for a fault
 
 class Naps {
@@ -18,11 +19,13 @@ class Naps {
     this.bar = null; // the bar's own page, through which background workers are reached
     this.stale = false; // a page went, and may have left its worker behind
     this.touched = false; // the pointer is on the bar
+    this.stirred = 0; // when a page or the bar was last used, unless what that left behind was let go since
     this.drawn = 0; // how often the bar drew itself since what that left behind was cleared away
     B.on('changed', () => { this.drawn++; });
     B.on('page-gone', () => { this.gone(); if (this.gpu) this.gpu.used = true; });
     B.on('page-left', () => this.gone());
-    setInterval(() => { this.round(); this.renew(); if (this.stale || this.drawn > MANY) this.gone(); }, 10000);
+    for (const e of ['page-arrived', 'page-gone']) B.on(e, () => this.stir());
+    setInterval(() => { this.round(); this.renew(); this.relieve().catch(() => {}); if (this.stale || this.drawn > MANY) this.gone(); }, 10000);
   }
 
   /** A site's background worker lives on after its last page and holds the whole process, 220 MB for YouTube. It is stopped
@@ -31,7 +34,25 @@ class Naps {
   gone() { this.stale = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.sweep().catch(() => {}), 1500); }
 
   /** The settings were drawn in the bar, and leave some 100 MB behind when they close. */
-  clear() { this.drawn = MANY + 1; this.gone(); }
+  clear() { this.drawn = MANY + 1; this.stir(); this.gone(); }
+
+  stir() { this.stirred = Date.now(); }
+
+  /** Pictures stay unpacked long after they were scrolled past, 170 MB for 40 photos, and the engine only lets go of them when
+      the whole PC runs short of memory. So it is told that this is so, for a moment, whenever the pages come to rest. What is
+      on screen stays as it is, and a picture that is scrolled to again is unpacked again. The two calls around it take the
+      word back: otherwise the engine would go on saving, and keep too little ready. */
+  async relieve(now = Date.now()) {
+    const { bar } = this;
+    if (!this.stirred || now - this.stirred < STILL || !bar || bar.isDestroyed() || bar.debugger.isAttached()) return false;
+    this.stirred = 0;
+    bar.debugger.attach();
+    try {
+      await bar.debugger.sendCommand('Memory.setPressureNotificationsSuppressed', { suppressed: true });
+      try { await bar.debugger.sendCommand('Memory.simulatePressureNotification', { level: 'critical' }); } finally { await bar.debugger.sendCommand('Memory.setPressureNotificationsSuppressed', { suppressed: false }); }
+    } finally { bar.debugger.detach(); }
+    return true;
+  }
 
   async sweep() {
     const { B, bar } = this, open = [...B.live.values()].flatMap((r) => [r.wc, ...[...r.own].map((w) => w.webContents)]).filter((wc) => !wc.isDestroyed());
