@@ -139,6 +139,19 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     B.changed();
   });
   wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; B.fullScreen(p.id, false); run.fail({ title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }); B.changed(); });
+  /* Whether it still hears. The engine tells after 15 s, but says nothing where the bar's window covers the page, so each press also asks for a
+     sign of life. A press while the one before has been waiting for 5 s means that the page hangs. While its own question is open (alert, print)
+     it is silent as well, but can't be pressed. */
+  let since = 0;
+  const alive = () => { since = 0; B.emit('unstuck', run); };
+  run.heard = () => {
+    if (since) { if (Date.now() - since > 5000) B.emit('stuck', run); return; }
+    const mine = since = Date.now(), over = () => { if (since === mine) alive(); };
+    wc.mainFrame.executeJavaScript('0').then(over, over);
+  };
+  wc.on('did-navigate', alive);
+  wc.on('unresponsive', () => B.emit('stuck', run));
+  wc.on('responsive', alive);
   wc.once('close', () => { if (!run.napping) B.close(p.id); }); // it closed itself, as pages do after a sign-in
   wc.on('focus', () => { if (B.peeks.run === run) B.peeks.where.focusPage(); else B.focusPane(p.id); });
   wc.on('found-in-page', (e, r) => { if (r.finalUpdate) B.emit('found', { n: r.matches, i: r.activeMatchOrdinal }); });
@@ -169,7 +182,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
 /** Rules for anything that shows a website: where it may go, and what may open from it. */
 function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = false) {
-  const heard = (key) => { B.naps.stir(); run.input = Date.now(); if (key) run.wrote = true; };
+  const heard = (key) => { B.naps.stir(); run.input = Date.now(); if (key) run.wrote = true; run.heard?.(); };
   wc.on('input-event', (e, i) => { if (!/^mouse(Move|Enter|Leave)$/.test(i.type)) B.naps.stir(); if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) heard(/key/i.test(i.type)); });
   /* That one hears nothing of a frame from another site, such as Google's sign-in button. These two hear every press. */
   wc.on('before-mouse-event', (e, i) => { if (i.type === 'mouseDown') { heard(); B.emit('page-down', i.button === 'right'); } });

@@ -142,6 +142,7 @@ function start() {
   const ask = (text, buttons, wc, fields, name) => new Promise((done) => {
     const id = ++card, host = hostOf(wc?.getURL()), over_ = () => { cards.get(id)?.(-1); send('card-gone', id); }, on = (e, url) => { if (fields || hostOf(url) !== host) over_(); }, off = (e) => { if (fields && e.isMainFrame && !e.isSameDocument) over_(); } /* it is loaded again, and asks anew */, front = !!fields && B.idOf(wc) === B.page()?.id;
     cards.set(id, (i, values) => { cards.delete(id); if (wc && !wc.isDestroyed()) { wc.off('destroyed', over_); wc.off('did-navigate', on); wc.off('did-start-navigation', off); } done({ yes: i === 0, dismissed: i < 0, values: Array.isArray(values) ? values.map(String) : [] }); if (front) does.focusPage(); });
+    if (fields) cards.get(id).from = wc;
     if (wc) { wc.once('destroyed', over_); wc.on('did-navigate', on); wc.on('did-start-navigation', off); }
     cards.get(id).asks = name;
     const film = front && B.window.full;
@@ -157,6 +158,22 @@ function start() {
     unask(text);
     return (await ask(text, [go, 'Wait'], undefined, undefined, text)).yes;
   };
+  /** A page that hangs: say so, as nothing on it moves any more. `Wait` asks again after a while, if it still hangs then. */
+  const stuck = new Map(); // page -> what takes its question away
+  B.on('stuck', (run) => {
+    const { wc } = run, at = B.find(B.idOf(wc));
+    if (!at || stuck.has(run) || [...cards.values()].some((f) => f.from === wc)) return; // it waits for an answer the person is about to write
+    let again = 0;
+    const put = async () => {
+      const said = ask(`${(at.p.title || hostOf(at.p.url)).slice(0, 60)} isn't answering`, ['Close it', 'Wait'], wc), id = card;
+      stuck.set(run, () => { stuck.delete(run); clearTimeout(again); wc.off('destroyed', off); if (cards.has(id)) { cards.get(id)(-1); send('card-gone', id); } });
+      const { yes, dismissed } = await said;
+      if (yes) B.close(at.p.id); else if (dismissed) off(); else if (stuck.has(run)) again = setTimeout(put, 30000);
+    }, off = () => stuck.get(run)?.();
+    wc.once('destroyed', off);
+    put();
+  });
+  B.on('unstuck', (run) => stuck.get(run)?.());
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
   /* Only the shake says it, as one can shake by accident. The window's x closes what it shows, and that is what was asked for. */

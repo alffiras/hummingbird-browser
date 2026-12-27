@@ -89,6 +89,9 @@ const MORE = [
     ['It didn’t finish', 'Try it again from the list'],
     ['The x', 'Takes a file off the list, but never deletes it'],
   ] },
+  { in: '1.11.5', icon: 'pages', name: 'Pages', lines: [
+    ['A page that is frozen', 'The browser tells you, and you can wait or close it'],
+  ] },
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
   ] },
