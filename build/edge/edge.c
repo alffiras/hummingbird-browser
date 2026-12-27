@@ -1,6 +1,7 @@
-/* hummingbird-edge.node: gives the one pixel of window frame left, right and below a page the colour of that page.
-   A window that Windows can snap keeps a sliver of its ordinary frame there, painted in the title bar's colour (nearly white
-   with the light theme). Electron can only colour the border around it, so this asks Windows for the title bar's colour too.
+/* hummingbird-edge.node: no light line around a page.
+   Beside a window that Windows can snap, one pixel of its frame is seen left, right and below. Windows fills it with the backdrop
+   it puts behind every window with a title bar: nearly white with the light theme, dark grey with the dark one, whatever colours
+   the window asks for. So the window says that it has no backdrop, and a border, where Windows draws one, takes the page's colour.
    Loaded by src/main/edge.js. Node's functions are looked up while running, so nothing of Node is needed to build it. */
 #include <windows.h>
 #include <dwmapi.h>
@@ -17,7 +18,7 @@ static int (*get_uint)(env_t, value_t, uint32_t *);
 static int (*make_bool)(env_t, char, value_t *);
 static int (*make_function)(env_t, const char *, size_t, call_t, void *, value_t *);
 
-enum { BORDER = 34, CAPTION = 35 }; /* DWMWA_BORDER_COLOR and DWMWA_CAPTION_COLOR, from Windows 11 on; Windows 10 says no and keeps its own */
+enum { BORDER = 34, BACKDROP = 38, NO_BACKDROP = 1 }; /* DWMWA_BORDER_COLOR and DWMWA_SYSTEMBACKDROP_TYPE, from Windows 11 on; Windows 10 has no backdrop and says no */
 
 /* paint(handle, colour): the handle as BrowserWindow.getNativeWindowHandle() gives it, the colour as 0xRRGGBB. True when Windows took it. */
 static value_t paint(env_t env, info_t info) {
@@ -30,7 +31,8 @@ static value_t paint(env_t env, info_t info) {
     HWND win = *(HWND *)at;
     COLORREF tone = RGB(c >> 16 & 255, c >> 8 & 255, c & 255);
     if (IsWindow(win)) {
-      ok = SUCCEEDED(DwmSetWindowAttribute(win, CAPTION, &tone, sizeof tone));
+      const int none = NO_BACKDROP;
+      ok = SUCCEEDED(DwmSetWindowAttribute(win, BACKDROP, &none, sizeof none));
       DwmSetWindowAttribute(win, BORDER, &tone, sizeof tone);
     }
   }

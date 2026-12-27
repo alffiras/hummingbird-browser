@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes hummingbird-edge.node, which colours the thin edge of the page window on Windows, in the folder given or in build/bin. Needs gcc-mingw-w64-x86-64.
+# Makes hummingbird-edge.node, which keeps the light line away from the page window on Windows, in the folder given or in build/bin. Needs gcc-mingw-w64-x86-64.
 set -e
 cd "$(dirname "$0")"
 to="${1:-../bin}"
