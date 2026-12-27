@@ -58,7 +58,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   ok('a name goes to its card', Math.abs(await top(1 + all.items.findIndex((x) => x.id === 'notes')) - 28) < 6 && await part() === 'Notes', await part());
   await b.mouse.move(900, 500); await b.mouse.wheel(0, -9000); await wait(600); ok('scrolling moves the mark along', await part() === 'What changed', await part());
   await b.mouse.wheel(0, 20000); await wait(600); ok('down to the last one', await part() === all.more.at(-1).name, await part());
-  await b.click('#nw aside nav button:has-text("Pages")'); await wait(1300);
+  await b.click('#nw aside nav button:nth-child(2)'); await wait(1300);
   const film = await b.evaluate(() => { const r = document.querySelector('#nw section .film').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), plays = () => b.evaluate(() => document.querySelectorAll('#nw .plays').length);
   await b.mouse.move(...film); ok('pointing at a picture plays its film', await until(plays, 2000)); await wait(700);
   await b.mouse.move(film[0], film[1] + 260); ok('and leaving it stops it', await until(async () => !(await plays()), 1500));

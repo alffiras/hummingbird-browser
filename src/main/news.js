@@ -11,19 +11,22 @@ const { app } = require('electron');
 const { newer } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.8';
+const V = '1.11.0-test.9';
 const NEWS = [
+  { id: 'circle', in: V, name: 'Circle', title: 'Click the circle once, or twice', text: 'One click opens the bar, and another closes it. Two quick clicks open the wide bar, with your rooms, sites and tools.', lines: [
+    ['Two quick clicks on the wide bar', 'Back to the narrow one'],
+    ['A line that fills up around the circle', 'Something is downloading. A tick means that the file is there'],
+  ] },
   { id: 'pages', in: V, name: 'Pages', title: 'Your open pages moved to the top', text: 'They are no longer in the bar. Point at one to see it, click to go there, and close it with its small x.', lines: [
     ['The picture of a page', 'The link icon on it copies the link'],
     ['Drag a page left or right', 'Change the order'],
-    ['Right-click a page', 'Duplicate it, open it in a new window, or add it to Notes'],
+    ['Right-click a page', 'Open it in a new window, duplicate it, or add it to Notes'],
     ['A small speaker', 'A page you don’t see is playing sound'],
     ['A page opened behind the others', 'It stays silent until you go to it'],
     ['No window on the screen?', 'Hold the circle for the open pages of this room'],
   ] },
   { id: 'close', in: V, name: 'Closing', title: 'The x now closes your pages', text: 'Minimise keeps them. Shake the circle to close every page in every room. White dots around the small circle are your open pages.', lines: [
     ['More than one window open?', 'The x closes only the pages of its own window'],
-    ['Something not saved yet?', 'The x asks first, on sites that can tell. A shake never asks'],
     ['Closed by a shake?', 'Undo is there for 9 seconds and opens all of them again'],
     ['Closed one by mistake?', '{reopen} opens it again. Press it again for the one before'],
   ] },
@@ -42,7 +45,7 @@ const NEWS = [
     ['The Clip icon in the bar', 'See your clips. Drag one into any app or folder'],
     ['Not pasted?', 'Deleted after a day, or after 1 or 5 hours: the icon above your clips. Clips from 1.10 stay until you choose a time there'],
   ] },
-  { id: 'notes', in: V, name: 'Notes', title: 'Notes keep anything, and find it again', text: 'Right-click a picture, a page or a link to keep it. It gets tags by itself, words such as “house” or “ocean”. In Notes, “See all” finds everything with that tag.', lines: [
+  { id: 'notes', in: V, name: 'Notes', title: 'Notes keep anything, and find it again', text: 'Right-click a picture, a page or a link to keep it. It gets tags by itself, such as #house or #ocean. In Notes, “See all” finds everything with that tag.', lines: [
     ['Selected text', 'Right-click it to keep it too'],
     ['The Notes icon', 'Write a note, search, and see what you kept from this site'],
     ['See all', 'Every card. Find one by kind, site, tag, colour or day'],
@@ -74,7 +77,7 @@ const HABITS = [
   { in: V, was: 'Clips stayed until you removed them', now: 'New ones are deleted once pasted, or after a day. Add a clip to Notes to keep it' },
   { in: V, was: 'Notes was one text for each site', now: 'Notes are cards. Your old ones: Notes icon, then “See all”' },
   { in: V, was: 'The small arrow beside the circle opened the wide bar', now: 'Double-click the circle' },
-  { in: V, was: 'A page could move to another room', now: 'Right-click it, “Save to”: its site is saved there. The page does not move' },
+  { in: V, was: 'A page could move to another room', now: 'Right-click it to save its site in that room. The page does not move' },
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [

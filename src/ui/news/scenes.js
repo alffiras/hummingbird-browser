@@ -19,7 +19,7 @@ window.NewsScenes = (() => {
   const win = (n, tabs, style) => `<div class="wn" data-w="${n}" style="--c:${PAGES[n][3]};--k:${PAGES[n][4]};${style}"><div class="st">${tabs.map((t) => tab(t, t === n)).join('')}${BTN}</div><div class="bd">${tabs.map((t) => svg(ART[t], t === n ? 'on' : '').replace('<svg', `<svg data-pg="${t}"`)).join('')}</div></div>`;
   const room = (icon, c, k = '#fff') => `<span class="rm" style="--rc:${c};--rk:${k}">${ic(RI[icon][1])}</span>`;
   const puck = (w, style = '', c = '') => `<span class="pk ${c}" style="${style}"><img src="birds/${w.tint}.png" alt=""></span>`;
-  const rail = (w, x, y) => `<div class="rail" style="left:${x}px;top:${y}px">${puck(w)}${room('home', '#e8edee', '#161616')}<hr><u style="background:#ec5fa0">M</u><u style="background:#f7c62f;color:#161616">G</u><hr>${ic(I.clip)}${ic(I.colour)}${ic(I.note)}</div>`;
+  const rail = (w, x, y) => `<div class="rail" style="left:${x}px;top:${y}px">${puck(w)}${room('home', '#0e0f10')}<hr><u style="background:#ec5fa0">M</u><u style="background:#f7c62f;color:#161616">G</u><hr>${ic(I.clip)}${ic(I.colour)}${ic(I.note)}</div>`;
   /* the tools of the clip editor (src/ui/draw.js, which is not there yet when this plays) */
   const DRAW = {
     pen: '<path d="M4 17c2.500-7 5-11 7-10.500 2.500.7-2.500 9 .2 9.700 2.200.5 3.300-4.700 5.300-4.200 1.600.4.500 3.500 3.500 3.500"/>', arrow: '<path d="M5 19 19 5M9.500 5H19v9.500"/>', box: '<rect x="4" y="6" width="16" height="12" rx="2.500"/>', text: '<path d="M5.500 7.500V5h13v2.500M12 5v14M9.500 19h5"/>',
@@ -31,9 +31,27 @@ window.NewsScenes = (() => {
   const IN = 'cubic-bezier(.16,1,.3,1)', POP = 'cubic-bezier(.3,1.5,.5,1)', OUT = 'cubic-bezier(.7,0,.84,0)';
 
   return {
+    circle: {
+      tint: 'mint', time: 11800,
+      html: (w) => `<div class="cbar" style="left:430px;top:28px"><div class="nar">${room('home', '#0e0f10')}<hr><u style="background:#ec5fa0">M</u><u style="background:#f7c62f;color:#161616">G</u><hr>${ic(I.clip)}${ic(I.colour)}${ic(I.note)}</div>
+          <div class="wide_"><b>Home<small>Nothing on screen</small></b><div class="fi">${ic(I.go)}Search or go to${w.keys.seek ? `<em>${w.keys.seek}</em>` : ''}</div><div class="rms">${[['Home', 'home', '#0e0f10'], ['University', 'cap', '#f7c62f', '#161616'], ['Travel', 'plane', '#ec5fa0'], ['New room', '', '']].map(([n, i, c, k]) => `<span>${i ? room(i, c, k) : `<span class="rm new_">${ic(I.plus)}</span>`}${n}</span>`).join('')}</div>
+            <small>Pinned in every room</small><div class="pns"><u style="background:#ec5fa0">M</u><u style="background:#f7c62f;color:#161616">G</u></div><small>Pinned tools</small><div class="tls"><span>${ic(I.clip)}Clip</span><span>${ic(I.colour)}Colours</span><span>${ic(I.note)}Notes</span></div></div>${puck(w)}</div>
+        ${[['One click', 1], ['Two quick clicks', 2]].map(([t, n]) => `<div class="pill tap" data-n="${n}">${'<i></i>'.repeat(n)}${t}</div>`).join('')}`,
+      async play(w) {
+        const bar = w.$('.cbar'), nar = w.$('.nar'), wide = w.$('.wide_'), SIZE = { mini: [74, 74], rail: [74, nar.offsetHeight + 74], wide: [400, wide.offsetHeight] }, fade = (e, on, ms = 160) => w.do(e, [{ opacity: on ? 1 : 0 }], ms, 'ease-out', on ? 90 : 0);
+        const to = (st) => { const [x, y] = SIZE[st]; fade(nar, st === 'rail'); fade(wide, st === 'wide'); bar.classList.toggle('full', st === 'wide'); return w.do(bar, [{ width: `${x}px`, height: `${y}px` }], st === 'mini' ? 240 : 380, IN); };
+        const tap = (n) => { for (const e of w.$$('.tap')) fade(e, +e.dataset.n === n); }, twice = async (a, b) => { await w.click(); to(a); await w.wait(70); await w.click(); return to(b); };
+        w.mouse(760, 330); tap(1); await w.wait(500); await w.to(474, 78, 760); await w.wait(300);
+        /* one opens it, and the next one closes it */
+        await w.click(); await to('rail'); await w.wait(1200); await w.click(); await to('mini'); await w.wait(700);
+        /* two quick ones open it wide, and two more make it narrow again */
+        tap(2); await w.wait(900); await twice('rail', 'wide'); w.best(); await w.wait(2500); await w.click(); await w.wait(70); await w.click(); await to('rail'); await w.wait(1300);
+      },
+    },
+
     pages: {
       tint: 'blue', time: 10300,
-      html: (w) => `<div class="rail" style="left:44px;top:34px">${puck(w)}${room('home', '#e8edee', '#161616')}<hr><u style="background:#ec5fa0">M</u><span class="mv">${['house', 'lamp', 'soup', 'hill'].map((n) => `<u data-mv="${n}" style="background:${PAGES[n][2]};${n === 'hill' ? 'color:#14213f' : ''}">${PAGES[n][1]}</u>`).join('')}</span><hr>${ic(I.clip)}<span class="mt">${ic(I.colour)}${ic(I.note)}</span></div>${win('house', ['house', 'lamp', 'soup', 'hill'], 'left:146px;top:56px;width:930px;height:410px')}<div class="peek" style="left:0;top:112px"><div></div><b></b></div>`,
+      html: (w) => `<div class="rail" style="left:44px;top:34px">${puck(w)}${room('home', '#0e0f10')}<hr><u style="background:#ec5fa0">M</u><span class="mv">${['house', 'lamp', 'soup', 'hill'].map((n) => `<u data-mv="${n}" style="background:${PAGES[n][2]};${n === 'hill' ? 'color:#14213f' : ''}">${PAGES[n][1]}</u>`).join('')}</span><hr>${ic(I.clip)}<span class="mt">${ic(I.colour)}${ic(I.note)}</span></div>${win('house', ['house', 'lamp', 'soup', 'hill'], 'left:146px;top:56px;width:930px;height:410px')}<div class="peek" style="left:0;top:112px"><div></div><b></b></div>`,
       async play(w) {
         const wn = w.$('.wn'), peek = w.$('.peek'), T = (n) => w.$(`[data-tb=${n}]`), at = (n) => 146 + T(n).offsetLeft + T(n).offsetWidth / 2;
         const over = (n) => { for (const e of w.$$('.tb')) e.classList.toggle('at', e.dataset.tb === n); }, look = (n) => { peek.style.left = `${at(n) - 150}px`; peek.firstChild.innerHTML = svg(ART[n]); peek.lastChild.textContent = PAGES[n][0]; };
@@ -80,13 +98,13 @@ window.NewsScenes = (() => {
         const small = (n) => svg(ART[n]), C = (id, x, y, h, tags, inside) => `<div class="cd" data-c="${id}" data-x="${x}" data-y="${y}" data-t="${tags}" style="height:${h}px">${inside}</div>`, pic = (n, h, t) => `<div style="height:${h}px">${small(n)}</div>${t ? `<div class="in"><b>${t}</b></div>` : ''}`;
         const facet = (n) => `<span class="fc" data-f="${n}">${n}${ic('<path d="m6 9.500 6 6 6-6"/>')}</span>`, place = (icon, n, c = '') => `<span class="${c}"><i>${ic(icon)}</i>${n}</span>`;
         return `<div class="scr">${rail(w, 44, 62)}${win('house', ['house'], 'left:480px;top:36px;width:610px;height:420px')}
-            <div class="menu" style="left:800px;top:196px"><span data-m="note">${ic(I.note)}Add picture to Notes</span><span>${ic(I.copy)}Copy picture</span><span>${ic(I.save)}Download picture</span></div>
-            <div class="kept" style="left:138px;top:196px"><div><i>${small('house')}</i><b>Picture saved in Home</b></div><p>${['house', 'ocean', 'summer', 'ship'].map((t) => `<span class="tg" data-tg="${t}">${t}${ic(I.shut)}</span>`).join('')}<span class="tg new_">Add a tag</span></p></div>
+            <div class="menu" style="left:800px;top:196px"><span>${ic(I.copy)}Copy picture</span><span data-m="note">${ic(I.note)}Add to Notes</span><span>${ic(I.clip)}Keep in Clips</span><span>${ic(I.down)}Download</span></div>
+            <div class="kept" style="left:138px;top:196px"><div><i>${small('house')}</i><b>Picture saved in Home</b></div><p>${['house', 'ocean', 'summer', 'ship'].map((t) => `<span class="tg" data-tg="${t}">#${t}${ic(I.shut)}</span>`).join('')}<span class="tg new_">Add a tag</span></p></div>
             <div class="col_"><div class="fi">Search notes<em>See all</em></div><i>${small('house')}</i><i>${small('soup')}</i></div></div>
           <div class="nb"><div class="side_">${place(I.pages, 'Everything', 'lit')}<small>Rooms</small>${place(RI.home[1], 'Home')}${place(RI.cap[1], 'University')}<small>Collections</small>${place(I.plus, 'New')}</div>
             <div class="seekbar"><span class="fs"></span><span class="hintt">Search a word, a colour, a day</span>${ic(I.shut)}</div>
             <div class="fcs">${['Kind', 'Site', 'Tag', 'Colour', 'Day'].map(facet).join('')}</div>
-            <div class="tags_">${[['ocean', 3], ['food', 2], ['sky', 2], ['drawing', 2], ['house', 1], ['night', 1]].map(([t, n]) => `<span data-v="${t}">${t}<em>${n}</em></span>`).join('')}</div>
+            <div class="tags_">${[['ocean', 3], ['food', 2], ['sky', 2], ['drawing', 2], ['house', 1], ['night', 1], ['summer', 1], ['market', 1], ['sail', 1], ['window', 1], ['hills', 1]].map(([t, n]) => `<span data-v="${t}">#${t}<em>${n}</em></span>`).join('')}<span class="every">All 57 tags</span></div>
             <div class="cds">${C('house', 0, 0, 176, 'sea blue', pic('house', 126, 'House by the sea'))}${C('list', 0, 192, 130, 'food', '<div class="in"><b>Market</b><label>Fennel</label><label>Lemons</label></div>')}
               ${C('soup', 241, 0, 166, 'food', pic('soup', 116, 'Carrot soup'))}${C('mark', 241, 182, 126, 'sea', '<div class="in"><mark>The long window looks out over the water.</mark></div>')}
               ${C('boat', 482, 0, 176, 'sea blue', pic('boat', 126, 'White sail'))}${C('hill', 482, 192, 150, 'night', pic('hill', 150))}</div>
@@ -109,9 +127,9 @@ window.NewsScenes = (() => {
         const only = (t, z) => { const L = all.filter((e) => e.dataset.t.split(' ').includes(t)); for (const e of all) if (!L.includes(e) && !e.out) { e.out = true; w.do(e, [{ opacity: 1, transform: pos(e) }, { opacity: 0, transform: `${pos(e)} scale(.86)` }], 180, OUT); } L.forEach((e, i) => { const was = pos(e), [c, d] = [e.z || 1, z]; Object.assign(e.dataset, { x: i * 241 * z, y: 0 }); e.z = z; w.do(e, [{ transform: `${was} scale(${c})` }, { transform: `${pos(e)} scale(${d})` }], 480, 'cubic-bezier(.5,0,.15,1)', 100); }); };
         const chip = (html) => { w.$('.hintt').style.display = 'none'; fs.insertAdjacentHTML('beforeend', `<span class="chp">${html}${ic(I.shut)}</span>`); w.do(fs.lastElementChild, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], 260, POP); };
         const sea = w.$('[data-v=ocean]'), col = w.$('[data-f=Colour]'), drop = w.$('.drop'), blue = w.$('[data-h="#2f7fc0"]');
-        await goto(sea, 700); await w.wait(160); await w.click(); sea.classList.add('lit'); chip('ocean'); only('sea', 1); await w.wait(1500);
+        await goto(sea, 700); await w.wait(160); await w.click(); sea.classList.add('lit'); chip('#ocean'); only('sea', 1); await w.wait(1500);
         await goto(col, 620); await w.click(); col.classList.add('lit'); drop.style.left = `${col.offsetLeft + 244}px`; await w.do(drop, pop, 180, IN); await goto(blue, 460); blue.classList.add('lit'); await w.wait(180); await w.click(); w.do(drop, [{ opacity: 1 }, { opacity: 0 }], 110);
-        chip('<u style="background:#2f7fc0"></u>Blue'); only('blue', 1.45); w.to(1010, 420, 600); await w.wait(700); w.best(); await w.wait(1600);
+        chip('<u style="background:#2f7fc0"></u>Blue'); only('blue', 1.15); w.to(1010, 420, 600); await w.wait(700); w.best(); await w.wait(1600);
       },
     },
 
@@ -178,7 +196,7 @@ window.NewsScenes = (() => {
       tint: 'mint', time: 8700,
       html: (w) => `<div class="halo" style="left:230px;top:240px"></div>${puck(w, 'left:230px;top:240px;width:124px;height:124px;z-index:3', 'solo')}<div class="orb old" style="opacity:0"><i style="background:#fff;color:#2f6bff">${ic(RI.globe[1])}</i><span>Chrome</span></div><div class="pill start" style="left:640px;top:200px"><em>Bring my things</em></div>
         ${[['University', 'cap', '#f7c62f', '#161616'], ['Travel', 'plane', '#ec5fa0'], ['Recipes', 'food', '#2f6bff'], ['Music', 'music', '#8e6bf2'], ['Films', 'film', '#e5484d'], ['Shopping', 'cart', '#ff8a3d', '#161616']].map(([n, i, c, k = '#fff']) => `<div class="orb new" style="opacity:0"><i style="background:${c};color:${k}">${ic((RI[i] || RI.star)[1])}</i><span>${n}</span></div>`).join('')}
-        <div class="pill" style="left:690px;top:404px">42 saved sites and your history came along</div>`,
+        <div class="pill msg" style="left:690px;top:404px">42 saved sites and your history came along</div>`,
       async play(w) {
         const old = w.$('.old'), pk = w.$('.pk'), halo = w.$('.halo'), at = [[470, 80], [470, 232], [470, 384], [680, 130], [680, 300], [890, 215]], from = [830, 230], hub = [230, 240], T = ([x, y], s = 1, r = 0) => `translate(${x}px,${y}px) scale(${s}) rotate(${r}deg)`;
         const start = w.$('.start'); w.do(start, [{ opacity: 0 }, { opacity: 1 }], 200); w.mouse(960, 400); await w.wait(500); await w.to(790, 238, 560); await w.wait(250); await w.click(); w.do(start, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], 160);
@@ -188,14 +206,14 @@ window.NewsScenes = (() => {
         w.do(old, [{ opacity: 1, transform: T(hub, 1.05) }, { opacity: 0, transform: T(hub, 0.1) }], 170, OUT); w.do(halo, [{ opacity: 1 }, { opacity: 0 }], 260);
         await w.do(pk, [{ transform: 'none' }, { transform: 'scale(1.3,.74)' }, { transform: 'scale(.84,1.22)' }, { transform: 'scale(1.12,.93)' }, { transform: 'none' }], 520, 'ease-out'); w.to(330, 420, 500);
         await Promise.all(w.$$('.new').map((e, i) => w.do(e, [{ opacity: 0, transform: T(hub, 0.15) }, { opacity: 1, transform: T([(hub[0] + at[i][0]) / 2, (hub[1] + at[i][1]) / 2 - 34], 1.15, -12), offset: 0.5 }, { opacity: 1, transform: T(at[i]) }], 640, 'cubic-bezier(.35,.1,.3,1.12)', i * 80)));
-        w.do(w.$('.pill:not(.start)'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], 260, IN);
+        w.do(w.$('.pill.msg'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], 260, IN);
         w.best(); await w.wait(2200);
       },
     },
 
     close: {
       tint: 'pink', time: 11700,
-      html: (w) => `${win('house', ['house', 'lamp'], 'left:50px;top:70px;width:500px;height:330px')}${[['soup', 50], ['hill', 262]].map(([n, y]) => win(n, [n], `left:745px;top:${y}px;width:330px;height:192px`)).join('')}<div class="hub" style="position:absolute;left:648px;top:236px;z-index:6">${puck(w, 'left:0;top:0;width:150px;height:150px', 'solo')}<div class="dots">${[-1.5, -0.5, 0.5, 1.5].map((n) => `<b style="rotate:${180 + n * 14}deg"></b>`).join('')}</div></div><div class="pill" style="left:480px;top:396px">Both pages are closed<em>Undo</em></div>`,
+      html: (w) => `${win('house', ['house', 'lamp'], 'left:50px;top:70px;width:500px;height:330px')}${[['soup', 50], ['hill', 262]].map(([n, y]) => win(n, [n], `left:745px;top:${y}px;width:330px;height:192px`)).join('')}<div class="hub" style="position:absolute;left:648px;top:236px;z-index:6">${puck(w, 'left:0;top:0;width:150px;height:150px', 'solo')}<div class="dots">${[-1.5, -0.5, 0.5, 1.5].map((n) => `<b style="rotate:${180 + n * 14}deg"></b>`).join('')}</div></div><div class="pill msg" style="left:480px;top:396px">Both pages are closed<em>Undo</em></div>`,
       async play(w) {
         const hub = w.$('.hub'), [one, ...wins] = w.$$('.wn'), dots = w.$$('.dots b'), off = (L) => L.forEach((e, i) => w.do(e, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.8 }], 280, OUT, i * 40));
         dots.forEach((e, i) => w.do(e, [{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], 260, POP, 200 + i * 160)); w.mouse(700, 420); await w.wait(1300); w.best();
