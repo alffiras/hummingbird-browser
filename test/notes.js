@@ -147,6 +147,8 @@ const watch = {};
   c = await main(({ B, notes }) => notes.does.notePage(B.page().id)); ok('a page without a picture of its own is kept as it looks', c.w > 300 && /songs about the sea/.test(c.x), c);
   await main(({ B }, u) => { B.open(u); }, `${tube}/first`); const moves = await until(() => app.windows().find((w) => w.url().endsWith('/first'))); await moves.waitForLoadState(); await moves.evaluate(() => { history.pushState({}, '', '/second'); document.title = 'The second song'; }); await wait(300);
   c = await main(({ B, notes }) => notes.does.notePage(B.page().id)); ok('what a page said about the one before it is not believed', c.url.endsWith('/second') && c.t === 'The second song' && c.w !== 168, c);
+  await main(({ B }) => { B.open('http://127.0.0.1:9/gone'); }); await until(() => main(({ B }) => B.live.get(B.page().id)?.err));
+  c = await main(async ({ B, notes }) => { const id = B.page().id, r = await notes.does.notePage(id); if (r) notes.does.dropNote?.(r.id); B.close(id); return r; }); ok('a page that did not open can be kept too', c?.url === 'http://127.0.0.1:9/gone', c);
   await main(({ notes }) => { const o = notes.data.cards.find((x) => x.url?.endsWith('/channel')); for (const k of ['file', 'small', 'v']) delete o[k]; o.tags = []; });
 
   ok('the eye closes when there is nothing more to see', await until(() => main(({ notes }) => !notes.sight.eye), 20000));

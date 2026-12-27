@@ -296,7 +296,7 @@ class Notes {
   /** A page that isn't open, from a link to it. Its card is there at once; its name and picture come a moment later. */
   fromLink(url, name) {
     if (!isWeb(url)) return null;
-    const open = this.B.room().pages.find((p) => tidy(p.url) === tidy(url) && this.B.live.has(p.id));
+    const open = this.B.room().pages.find((p) => tidy(p.url) === tidy(url) && this.B.live.has(p.id) && !this.B.live.get(p.id).err);
     return open ? this.fromPage(open.id) : this.put({ k: 'page', url, t: text(name, 200).trim() || siteName(url), bare: 1 }, (c) => tidy(c.url) === tidy(url));
   }
   async fill(c) {
