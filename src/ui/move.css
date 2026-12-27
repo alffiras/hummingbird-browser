@@ -2,13 +2,13 @@
 #mv{position:absolute;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;transition:opacity .2s}
 #mv:focus{outline:none}#mv.home>:not(.room){opacity:0;transition:opacity .2s}#mv.home *{pointer-events:none}
 #mv .orb{position:absolute;z-index:22;width:84px;margin:-29px 0 0 -42px;display:grid;justify-items:center;pointer-events:auto;font-size:13px;font-weight:600;line-height:20px;transition:left .45s cubic-bezier(.3,1.2,.4,1),top .45s cubic-bezier(.3,1.2,.4,1),opacity .2s;-webkit-user-drag:none}
-#mv .orb>:first-child{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;overflow:hidden;font:600 24px Onest,sans-serif;box-shadow:0 12px 24px -8px rgb(0 0 0/.5),0 2px 6px rgb(0 0 0/.18);transition:scale .22s cubic-bezier(.3,1.7,.5,1)}
+#mv .orb>.rm,#mv .orb>i{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;overflow:hidden;font:600 24px Onest,sans-serif;box-shadow:0 12px 24px -8px rgb(0 0 0/.5),0 2px 6px rgb(0 0 0/.18);transition:scale .22s cubic-bezier(.3,1.7,.5,1)}
 #mv .orb:hover>:first-child{scale:1.08}
 #mv .orb .rm .ic{width:27px;height:27px}#mv .orb .rm.glass{background:#e8edee;color:#161616}
-#mv .now>.rm{outline:3px solid #fff;outline-offset:2px}
+#mv .room>b{position:absolute;left:50%;top:-6px;margin-left:5px;display:flex}#mv .room>b>*{flex:none;width:22px;height:22px;margin-right:-9px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#fff;color:#161616;font:600 11px Onest,sans-serif;text-decoration:none;box-shadow:0 0 0 2px #fff,0 3px 8px rgb(0 0 0/.35)}#mv .room>b img{width:15px;height:15px}#mv .room>b img.solid{border-radius:4px}#mv .room>b img.light{width:22px;height:22px;padding:4px;background:#3d3d3d}#mv .room>b u{background:#161616;color:#fff;font-size:10px}
 #mv .orb>span:last-child{position:relative;margin-top:-7px;max-width:94px;padding:0 8px;border-radius:10px;background:#fff;color:#161616;box-shadow:0 3px 8px -2px rgb(0 0 0/.4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mv .orb:hover{z-index:23}#mv .orb:hover>span:last-child{max-width:none}
-#mv .orb.site>i{border-radius:20px;background:#fff}#mv .site>i img{width:58px;height:58px}#mv .site>i img.clear{padding:9px}#mv .site>i img.light{padding:9px;background:#3d3d3d}#mv .more>i{color:#161616;font-size:18px}
+
 #mv .from{cursor:grab;touch-action:none;z-index:24}#mv .orb.from>i{border-radius:0;box-shadow:none;overflow:visible;filter:drop-shadow(0 9px 12px rgb(0 0 0/.38))}
 #mv .from>i img{width:58px;height:58px}#mv .from>i.solid img{border-radius:18px}#mv .from>i.light img{border-radius:18px;background:#3d3d3d;padding:8px}#mv .from>i.lt{border-radius:18px;background:#fff;color:#161616}
 #mv .none>i{opacity:.55}#mv .none>span:last-child{color:#5c5c5c}
@@ -22,7 +22,5 @@
 #mv .word{position:absolute;z-index:23;display:flex;align-items:center;gap:4px;width:max-content;max-width:min(490px,calc(100vw - 24px));padding:7px 7px 7px 20px;border-radius:30px;background:#fff;color:#161616;box-shadow:0 14px 34px -8px rgb(0 0 0/.45),0 2px 6px rgb(0 0 0/.14);pointer-events:auto;transition:left .35s cubic-bezier(.3,1,.4,1),top .35s cubic-bezier(.3,1,.4,1)}
 #mv .word p{flex:1;margin-right:12px;font-size:15px;font-weight:600;line-height:1.3}#mv .word small{display:block;font-size:13px;font-weight:400}
 #mv .word button{flex:none;height:44px;border-radius:22px;font-size:15px;font-weight:600}#mv .word [data-undo]{padding:0 18px;background:#161616;color:#fff}
-#mv .word .end{width:44px;display:grid;place-items:center}#mv .word .end:hover{background:#ececee}#mv .word .end{position:relative}#mv .word .end>*{grid-area:1/1}#mv .word .end svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+#mv .word .end{width:44px;display:grid;place-items:center}#mv .word .end:hover{background:#ececee}#mv .word .end svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 #mv :focus-visible{outline:3px solid #0a5cff;outline-offset:2px;border-radius:20px}
-#mv .word .end .rest{position:absolute;inset:0;width:44px;height:44px;rotate:-90deg;stroke-width:2.5;opacity:0}#mv .rest circle{stroke-dasharray:1;stroke-dashoffset:0}
-#mv.going .word .end .rest{opacity:1}#mv.going .rest circle{animation:mvrest var(--rest) linear both}@keyframes mvrest{to{stroke-dashoffset:1}}

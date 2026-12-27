@@ -941,7 +941,9 @@ puck.addEventListener('click', (e) => {
   if (moved) return;
   if (e.detail === 2 && first) { names(first); first = null; return; }
   first = { st: state(), back: home };
-  hush(); used(); setMini(!mini);
+  hush(); used();
+  if (mover) { mover.end(); return setMini(false); } // from moving in straight to the open bar
+  setMini(!mini);
 });
 puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return names({ st: state(), back: home }); } const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
 
@@ -1228,18 +1230,17 @@ function moveIn(found, first, drop) {
   const wide = !mini; // the bar is only its circle meanwhile
   mini = true; drawBar(); ask('focusBar');
   mover = new window.MoveIn({
-    app, bar, ask, chip, face, big, around, get S() { return S; },
+    app, bar, ask, chip, face, pic, big, around, get S() { return S; },
     mid: () => { const [x, y] = spot(S.dock); return [x, y, { left: 0, right: Math.PI, top: Math.PI / 2, bottom: -Math.PI / 2 }[S.dock.e]]; },
     enter(id) { if (id !== S.cur) { S.cur = id; ask('enter', id, false); drawBar(); } },
-    visit, window: () => openPop('room'),
     done(came, asked, new_) {
       mover = null; if (wide) mini = false;
       if (!asked) return; // whatever comes next draws the bar
       drawBar();
       if (!came && new_) say('You can still bring your things in later: Settings, This PC', 6000);
-      if (came && asked !== 'left') say('The first icon in the bar opens your rooms', 5000);
-      if (new_) setTimeout(() => { if (!S.hinted && !mover && !desk) hint(); }, came && asked === 'left' ? 500 : 6200);
-      if (S.open && asked !== 'left') ask('focusPage');
+      if (came) say('The first icon in the bar opens your rooms', 3500);
+      if (new_) setTimeout(() => { if (!S.hinted && !mover && !desk) hint(); }, came ? 3700 : 6200);
+      if (S.open) ask('focusPage');
     },
   }, drop ? [] : found, first);
   if (drop) { mover.draw(); mover.eat(drop); } else mover.start();
@@ -1463,8 +1464,6 @@ function fromStrip(what, id, x, y, more) {
   lifted = null; drawBar(); goHome(1200);
 }
 
-/* what came floats until something else is in use; browsers that wait to be dropped stay a minute */
-const left = () => { if (mover?.eaten.length && !mover.busy) mover.end('left'); };
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
@@ -1484,10 +1483,10 @@ const NEWS = {
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
   menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return; } if (d.field) return openCtx(CTX.field(d), d.x, d.y); if (d.link) return openCtx(CTX.link(d), d.x, d.y); if (d.text) { sel = d.text; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX.page(d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
-  'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); left(); if (!solid) goHome(300); },
+  'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); left(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   news: () => openNews(), 'note-seen': (l) => notes?.seen(l),
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
