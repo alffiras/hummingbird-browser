@@ -13,7 +13,7 @@ const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room' 
 const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
 
 const app = $('#app'), bar = $('#bar'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
-const tip = $('#tip'), cover = $('#cover'), lasso = $('#lasso'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
+const tip = $('#tip'), cover = $('#cover'), lasso = $('#lasso'), lensBox = $('#lens'), lensDots = $('#lens canvas'), lensCode = $('#lens b'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
 const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards'), head = $('#head'), dots = $('#dots');
 
 let S = null, icons = {};
@@ -265,7 +265,9 @@ function rowsOf(l) {
   for (const c of l) { const s = shapeOf(c); if (sum >= 2 || sum + s > 3.2) { rows.push([]); sum = 0; } rows.at(-1).push(c); sum += s; }
   return rows;
 }
-const strips = (a) => `<div class="strips">${a.map((c) => `<button data-copy="${c}" aria-label="Copy ${c}" style="background:${c};color:${ink(c)}"><span>${c}</span></button>`).join('')}</div>`;
+/* colours with their codes, all upright and in the middle: up to four side by side, more in two rows */
+const codeInk = (c) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#161616' : '#ffffff'; };
+const strips = (a, first = a.length > 4 ? Math.ceil(a.length / 2) : a.length) => `<div class="strips">${[a.slice(0, first), a.slice(first)].filter((l) => l.length).map((l) => `<div>${l.map((c) => `<button data-copy="${c}" aria-label="Copy ${c}" style="background:${c};color:${codeInk(c)}">${c}</button>`).join('')}</div>`).join('')}</div>`;
 const PANEL = {
   go: () => `<input type="text" id="goin" placeholder="Search, or type an address" aria-label="Search or type an address" autocomplete="off" spellcheck="false" value="${esc(q)}"><div class="list" id="golist">${goList()}</div>`,
   room: () => { const [h, sat, v] = hsv(ed.color), own = !ed.clear && !RC.includes(ed.color); return `<div class="edit" style="${rv(ed)}"><div class="top">${chip(ed)}<input type="text" id="rname" maxlength="24" placeholder="Room name" aria-label="Room name" autocomplete="off" value="${esc(ed.name)}"></div>
@@ -276,7 +278,7 @@ const PANEL = {
     <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
   clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="clips">${rowsOf(S.clips).map((l) => `<div>${l.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}" style="--s:${shapeOf(c)}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
-  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-7)).replace('class="strips"', 'class="strips" style="height:84px"')}` : ''}${page() ? `<div class="btns"><button class="b hot" data-pick="1">Pick from the page</button>${palette?.length ? '<button class="b" data-keepcols="1">Save to Notes</button>' : ''}</div>` : ''}`),
+  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-6))}` : ''}${page() ? `<div class="btns even"><button class="b hot" data-pick="1">Pick a colour</button>${palette?.length ? '<button class="b" data-keepcols="1">Save to Notes</button>' : ''}</div>` : ''}`),
   find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
   zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
 };
@@ -1261,12 +1263,67 @@ function drawCover() {
   const on = !!page() && ((tool === 'clip' && !staying && !pulling) || picking), a = area();
   cover.classList.toggle('on', on); cover.classList.toggle('quick', on && quick);
   if (on) Object.assign(cover.style, { inset: `${a.y}px auto auto ${a.x}px`, width: `${a.w}px`, height: `${a.h}px` });
+  if (!on || !picking) lensOff();
 }
+const rectAt = (x, y) => S.rects.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+
+/* While a colour is picked, a circle goes along with the pointer: the dots of the page around it, enlarged, with the one that a click takes in
+   the middle, its colour around them and its code below. `patch` is the piece of the page around the pointer, asked for again and again, so
+   that a film or a moving picture is shown as it is now. */
+const DOTS = 11, DOT = 11;
+let target = null, patch = null, eyeing = false; // target: the page and the place under the pointer
+const inNear = (x, y) => !!patch && x >= patch.x && x < patch.x + patch.w && y >= patch.y && y < patch.y + patch.h;
+const dotOf = (x, y) => [Math.floor((x - patch.x) * patch.pw / patch.w), Math.floor((y - patch.y) * patch.ph / patch.h)];
+const dotColour = (i, j) => { if (i < 0 || j < 0 || i >= patch.pw || j >= patch.ph) return ''; const n = (j * patch.pw + i) * 4; return `#${[2, 1, 0].map((k) => patch.px[n + k].toString(16).padStart(2, '0')).join('')}`; };
+function lensTo(P, x, y) {
+  if (patch && patch.id !== P.id) patch = null;
+  target = { P, x, y };
+  drawLens();
+  if (!eyeing) eye();
+}
+function lensOff() { target = patch = null; lensBox.classList.remove('on'); cover.classList.remove('eyed'); }
+async function eye() {
+  eyeing = true;
+  while (target) {
+    const { P, x, y } = target, n = await ask('near', P.id, x, y).catch(() => null);
+    if (target?.P.id === P.id) { patch = n && { ...n, id: P.id }; drawLens(); }
+    if (target && target.x === x && target.y === y) await new Promise((r) => setTimeout(r, 90));
+  }
+  eyeing = false;
+}
+function drawLens() {
+  const { x, y } = target, seen = inNear(x, y), W = app.clientWidth, H = app.clientHeight, half = lensBox.offsetWidth / 2;
+  lensBox.classList.toggle('low', y + half + 48 > H);
+  Object.assign(lensBox.style, { left: `${x}px`, top: `${y}px` });
+  lensCode.style.left = `${clamp(half, 50 - x + half, W - 50 - x + half)}px`; // the code stays on the screen when the circle is half off it
+  if (!patch) { lensBox.classList.remove('on'); cover.classList.remove('eyed'); }
+  if (!seen) return; // the pointer was faster: the next piece is on its way
+  const k = devicePixelRatio, side = Math.round(DOTS * DOT * k), c = lensDots.getContext('2d'), [i0, j0] = dotOf(x, y), mid = (DOTS - 1) / 2, at = (n) => Math.round(n * side / DOTS);
+  if (lensDots.width !== side) lensDots.width = lensDots.height = side;
+  c.clearRect(0, 0, side, side);
+  for (let j = 0; j < DOTS; j++) for (let i = 0; i < DOTS; i++) { const v = dotColour(i0 + i - mid, j0 + j - mid); if (v) { c.fillStyle = v; c.fillRect(at(i), at(j), at(i + 1) - at(i), at(j + 1) - at(j)); } }
+  const v = dotColour(i0, j0), a = at(mid), s = at(mid + 1) - a, w = Math.max(1, Math.round(k * 1.5));
+  c.lineWidth = w;
+  for (const [o, l] of [[w * 1.5, '#161616'], [w / 2, '#ffffff']]) { c.strokeStyle = l; c.strokeRect(a - o, a - o, s + o * 2, s + o * 2); }
+  lensBox.style.setProperty('--c', v); lensCode.textContent = v;
+  lensBox.classList.add('on'); cover.classList.add('eyed');
+}
+/* what the circle showed is what they get */
+async function pickAt(P, x, y) {
+  if (patch?.id !== P.id || !inNear(x, y)) { const n = await ask('near', P.id, x, y).catch(() => null); patch = n && { ...n, id: P.id }; }
+  const c = inNear(x, y) ? dotColour(...dotOf(x, y)) : '';
+  picking = false;
+  if (c) await ask('pick', c);
+  redo();
+  say(c ? `${c} copied` : 'That colour could not be read');
+}
+cover.addEventListener('pointermove', (e) => { if (!picking) return; const P = rectAt(e.clientX, e.clientY); if (P) lensTo(P, e.clientX, e.clientY); else lensOff(); });
+cover.addEventListener('pointerleave', lensOff);
 cover.addEventListener('pointerdown', (e) => {
   if (e.button) return;
-  const P = S.rects.find((r) => e.clientX >= r.x && e.clientX < r.x + r.w && e.clientY >= r.y && e.clientY < r.y + r.h), a = area();
+  const P = rectAt(e.clientX, e.clientY), a = area();
   if (!P) return;
-  if (picking) { picking = false; cover.classList.remove('on'); ask('pick', P.id, e.clientX, e.clientY).then((c) => { redo(); say(c ? `${c} copied` : 'That colour could not be read'); }); return; }
+  if (picking) return void pickAt(P, e.clientX, e.clientY);
   const x0 = e.clientX, y0 = e.clientY;
   let r = null;
   cover.setPointerCapture(e.pointerId);

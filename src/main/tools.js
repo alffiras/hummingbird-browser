@@ -4,6 +4,7 @@ const { clipboard, nativeTheme } = require('electron');
 const { hostOf } = require('./address');
 
 const READABILITY = fs.readFileSync(require.resolve('@mozilla/readability/Readability.js'), 'utf8');
+const AROUND = 240; // how much of the page around the pointer is looked at while a colour is picked
 const WORLD = 1207; // the reading view runs apart from the page's own scripts
 
 /** The tools that act on a page: colours, reading view, text size and night mode. */
@@ -24,14 +25,25 @@ class Tools {
     return !img || img.isEmpty() ? [] : colours(img, 6);
   }
 
-  async pick(id, x, y) {
-    const img = await this.run(id)?.wc.capturePage({ x: Math.floor(x), y: Math.floor(y), width: 1, height: 1 }).catch(() => null);
+  /** The piece of page `id` around a place on it, with every dot as the screen shows it, for the circle that goes along while a colour is picked. */
+  async near(id, x, y) {
+    const run = this.run(id);
+    if (!run) return null;
+    /* it starts and ends on a whole dot at every usual size of the screen (125%, 150%), or its dots would be blended with their neighbours */
+    const { width, height } = run.view.getBounds(), cut = (v, all) => { const a = Math.max(0, Math.min(Math.floor(v / 4) * 4 - AROUND / 2, Math.floor((all - AROUND) / 4) * 4)); return [a, v < a + AROUND ? Math.min(AROUND, all - a) : all - a]; };
+    const [l, w] = cut(x, width), [t, h] = cut(y, height), img = await run.wc.capturePage({ x: l, y: t, width: w, height: h }).catch(() => null);
     if (!img || img.isEmpty()) return null;
-    const b = img.toBitmap(), c = toHex([b[2], b[1], b[0]]), { S } = this.B;
+    const { width: pw, height: ph } = img.getSize(), px = img.toBitmap();
+    return px.length === pw * ph * 4 ? { x: l, y: t, w, h, pw, ph, px } : null;
+  }
+
+  /** Keeps a colour that was picked, and copies it. */
+  pick(c) {
+    if (!/^#[0-9a-f]{6}$/.test(c)) return;
+    const { S } = this.B;
     S.picked = [...S.picked.filter((v) => v !== c), c].slice(-14);
     clipboard.writeText(c);
     this.B.changed();
-    return c;
   }
 
   /* reading view: the article is laid over the page, so closing it leaves the page as it was */

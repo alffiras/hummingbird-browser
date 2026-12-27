@@ -15,6 +15,7 @@ const NEWS = [
   { id: 'close', in: '1.11.0-test.1', name: 'Closing', title: 'Shake the circle, and all is closed', text: 'Each white dot is an open page. A shake closes them in every room, with nothing left running.' },
 ];
 const MORE = [
+  { in: '1.11.0-test.6', icon: 'colour', text: 'Picking a colour shows it in a circle first, enlarged, with its code' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Rooms you bring along go into the bar by themselves' },
   { in: '1.11.0-test.5', icon: 'neww', text: 'Windows Snap works: drag a window to an edge, or press the Windows key with an arrow' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },
