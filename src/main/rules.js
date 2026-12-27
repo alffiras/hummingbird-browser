@@ -81,17 +81,19 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
     let file = freeName(dir, item.getFilename() || 'download'), name = path.basename(file);
     if (B.S.ask) item.setSaveDialogOptions({ title: 'Save', defaultPath: file }); else item.setSavePath(file); // it shows on the circle from here on
     B.loads.add(item); B.loaded = null; B.emit('loads');
+    const d = B.downs.add(item, { site: hostOf(wc?.getURL()) || hostOf(item.getURL()), secret });
     /* The connection broke. The engine tried some more by itself, and then waits for ever, without a word. */
     const broken = async () => {
-      B.loads.delete(item); B.emit('loads');
-      const { yes } = await ask(`${name} didn't finish downloading`, ['Try again', 'Leave it']);
-      if (item.getState() !== 'interrupted') return;
-      if (yes) { B.loads.add(item); item.resume(); B.emit('loads'); } else item.cancel();
+      B.loads.delete(item); B.downs.tell(d, 'failed'); B.emit('loads');
+      const { yes } = await ask(`${name} didn't finish downloading`, ['Try again', 'Leave it'], undefined, undefined, `down${d.id}`);
+      if (d.is !== 'failed' || item.getState() !== 'interrupted') return; // it was tried again from the list
+      if (yes) B.downs.again(d); else item.cancel();
     };
     let still = 0;
-    item.on('updated', (_, state) => { B.emit('loads'); clearTimeout(still); if (state === 'interrupted') still = setTimeout(() => { if (item.getState() === 'interrupted') broken(); }, 1500); });
+    item.on('updated', (_, state) => { B.downs.tell(d); B.emit('loads'); clearTimeout(still); if (state === 'interrupted') still = setTimeout(() => { if (item.getState() === 'interrupted') broken(); }, 1500); });
     item.once('done', (_, state) => {
-      B.loads.delete(item);
+      B.loads.delete(item); clearTimeout(still);
+      B.downs.tell(d, state === 'completed' ? 'done' : state === 'cancelled' && d.is !== 'failed' && !B.quitting ? 'stopped' : 'failed');
       if (item.getSavePath()) { file = item.getSavePath(); name = path.basename(file); }
       const tell = () => toast(`${name} is in ${path.basename(path.dirname(file)) || 'your folder'}`, ['Show it', () => shell.showItemInFolder(file)]);
       if (state === 'completed') { B.loaded = { at: Date.now(), tell }; tell(); } else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);

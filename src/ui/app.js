@@ -8,7 +8,7 @@ const ask = window.bar.ask;
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
 const mark_ = () => `<img src="birds/${S.tint}.png" alt="" draggable="false">`;
-const TOOLS = { clip: 'Clip', colour: 'Colours', note: 'Notes', read: 'Reading view', find: 'Find on page', zoom: 'Text size', night: 'Night mode' };
+const TOOLS = { clip: 'Clip', colour: 'Colours', note: 'Notes', read: 'Reading view', find: 'Find on page', zoom: 'Text size', night: 'Night mode', down: 'Downloads' };
 const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room', post: 'Report a bug or idea' };
 const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
 
@@ -140,7 +140,7 @@ async function drawIcon(key, all) {
 
 /* ---------- drawing the bar ---------- */
 /* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
-const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
+const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['down', 'show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
 function match(old, now) {
   const known = new Map([...old.childNodes].map((n) => [mark(n), n]));
   let at = old.firstChild;
@@ -259,6 +259,7 @@ function drawBar() {
 const SUB = {
   go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(apart(room_().name))}`),
   clip: () => (staying ? 'How long they wait to be pasted' : !page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
+  down: () => { const n = downs.filter((d) => d.is === 'going' || d.is === 'held').length; return n ? `${n} on the way` : downs.length ? plural(downs.length, 'file') : 'Nothing here yet'; },
   find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), post: () => esc(posting?.t?.part || ''), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
@@ -270,6 +271,33 @@ const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to$
   ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(apart(room_().name))}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
   <div class="sh"><span>Saved in ${esc(apart(room_().name))}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
   ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="pt">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}<span>${ALL[t]}</span>${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
+
+/* ---------- downloads: the newest first, under the day they came ---------- */
+let downs = [], downMost = 60; // a long list grows as one scrolls down
+const downThumbs = new Map();
+const plainName = (n) => n.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''); // marks that turn the writing around could make a program look like a picture
+const sizeOf = (n) => { let i = 0; while (n >= 999.5 && i < 3) { n /= 1024; i++; } return [n < 9.95 && i ? n.toFixed(1) : Math.round(n), ['B', 'KB', 'MB', 'GB'][i]]; }; // as Windows counts
+const sized = (n) => sizeOf(n).join(' ');
+const soonOf = (s) => (s < 60 ? `${s} s left` : s < 3600 ? `${Math.round(s / 60)} min left` : `${Math.round(s / 3600)} h left`);
+function dayOf(t) {
+  const day = (d) => new Date(d).setHours(0, 0, 0, 0), n = Math.round((day(Date.now()) - day(t)) / 864e5);
+  return n < 1 ? 'Today' : n < 2 ? 'Yesterday' : new Date(t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+const saysOf = (d) => {
+  if (d.is === 'going' || d.is === 'held') { const [a, u] = sizeOf(d.size), so = d.size ? `${sized(d.got).replace(` ${u}`, '')} of ${a} ${u}` : sized(d.got); return d.is === 'held' ? `Paused, ${so}` : d.left ? `${so}, ${soonOf(d.left)}` : so; }
+  if (d.is === 'failed') return 'Didn’t finish';
+  if (d.is === 'stopped') return 'Cancelled';
+  return d.gone ? 'Moved or deleted' : [d.size && sized(d.size), d.site && esc(d.site)].filter(Boolean).join(', ');
+};
+const downRow = (d) => {
+  const n = plainName(d.name), e = esc(n), dot = n.lastIndexOf('.'), kind = dot > 0 && n.length - dot < 6 ? n.slice(dot + 1).toUpperCase() : '', on = d.is === 'going' || d.is === 'held', done = d.is === 'done' && !d.gone, small = done && downThumbs.get(d.id);
+  const b = (k, i, l) => `<button class="do" data-${k}="${d.id}" aria-label="${l}: ${e}" title="${l}">${i}</button>`;
+  return `<div class="dl ${on || done ? '' : 'off'}" data-down="${d.id}" ${done ? `draggable="true" data-lug="${d.id}"` : ''}><button class="mi" ${done ? `data-opendown="${d.id}"` : 'disabled'} title="${done && d.runs ? 'Show in its folder' : e}"><i class="kd ${small ? 'pic' : ''}">${small ? `<img src="${small}" alt="" draggable="false">` : kind ? `<b class="${kind.length > 3 ? 'long' : ''}">${esc(kind)}</b>` : ic('down')}</i><span class="nm"><span dir="auto">${e}</span><small>${saysOf(d)}</small></span></button>${
+    on ? b('hold', d.is === 'held' ? ic('play') : ic('pause'), d.is === 'held' ? 'Go on' : 'Pause') : done ? (d.runs ? '' : b('showdown', ic('folder'), 'Show in its folder')) : d.is !== 'done' && !d.once ? b('againdown', ic('reload'), 'Try again') : ''}${b('dropdown', X, on ? 'Cancel' : 'Take off the list')}${
+    on ? `<u class="${d.size ? '' : 'wait'} ${d.is === 'held' ? 'rests' : 'going'}"><s style="width:${d.size ? Math.min(100, d.got / d.size * 100).toFixed(1) : 30}%"></s></u>` : ''}</div>`;
+};
+const downList = () => { let day = ''; return downs.slice(0, downMost).map((d) => { const x = dayOf(d.at), h = x === day ? '' : `<div class="lab">${x}</div>`; day = x; return h + downRow(d); }).join(''); };
+const drawDowns = (l) => { if (!l) return; downs = l; if (tool === 'down') drawBar(); };
 
 /* how much longer a clip that isn't pasted stays */
 const leftOf = (c) => { if (!c.at) return 'Stays here'; const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
@@ -296,6 +324,7 @@ const PANEL = {
   clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="clips">${rowsOf(S.clips).map((l) => `<div>${l.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}" style="--s:${shapeOf(c)}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
   colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-6))}` : ''}${page() ? `<div class="btns even"><button class="b hot" data-pick="1">Pick a colour</button>${palette?.length ? '<button class="b" data-keepcols="1">Add to Notes</button>' : ''}</div>` : ''}`),
   post: () => '<div id="post"></div>',
+  down: () => (downs.length ? `<div class="dls">${downList()}</div><p style="margin-top:10px">Click a file to open it, or drag it into any app.</p>` : `<p>Files you download are listed here${S.history ? ' for 30 days' : ' until you close the browser'}, from every room.</p>`),
   find: () => '<input type="text" id="findin" dir="auto" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
   zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
 };
@@ -313,6 +342,10 @@ function drawPanel(st, again) {
   if (tool === 'clip') for (const c of S.clips) if (!clipThumbs.has(c.id + c.rev)) { clipThumbs.set(c.id + c.rev, ''); ask('clipThumb', c.id).then((t) => { clipThumbs.set(c.id + c.rev, t || ''); const i = $(`[data-clipimg="${c.id}"]`, panel); if (i && t) i.src = t; }); }
   if (tool === 'colour' && page() && (drawn !== k || palettePage !== page().id + page().url)) { const at = page().id + page().url; if (at !== palettePage) palette = null; palettePage = at; ask('palette').then((a) => { if (at !== palettePage || `${a}` === `${palette}`) return; palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); } // each time it opens, as the page may look different by now
   if (tool === 'pages') for (const p of pages()) freshThumb(p.id);
+  if (tool === 'down') {
+    if (drawn !== k) { downMost = 60; ask('downs').then(drawDowns); } // whether each is still there
+    for (const d of downs.slice(0, downMost)) if (d.seen && d.is === 'done' && !d.gone && !downThumbs.has(d.id)) { downThumbs.set(d.id, ''); ask('downThumb', d.id).then((t) => { if (t) { downThumbs.set(d.id, t); if (tool === 'down') drawBar(); } }); }
+  }
   if (drawn !== k) { const i = $('#goin,#findin', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); } }
   if (tool === 'post' && drawn !== k) { ask('focusBar'); posting.open($('#post')); }
   drawn = k;
@@ -822,12 +855,18 @@ panel.addEventListener('click', (e) => {
   else if (d.pick) { picking = d.pick === '1'; redo(); }
   else if (d.clip) { shutAll(); ask('openClip', d.clip); drawBar(); }
   else if (d.unclip) ask('dropClip', d.unclip);
+  else if (d.opendown) ask('openDown', d.opendown);
+  else if (d.showdown) ask('showDown', d.showdown);
+  else if (d.hold) ask('holdDown', d.hold);
+  else if (d.againdown) ask('againDown', d.againdown);
+  else if (d.dropdown) ask('dropDown', d.dropdown);
   else if (d.copyclip) copyClip(d.copyclip);
   else if (d.stay) { S.clipStay = +d.stay; staying = false; ask('clipStay', S.clipStay); drawBar(); say(`Clips stay for ${b.textContent.toLowerCase()}`); }
   else if (d.z) step(+d.z);
   else if (d.next) find(true);
   else if (d.url) visit(d.url);
 });
+panel.addEventListener('scroll', () => { if (tool === 'down' && downMost < downs.length && panel.scrollTop + panel.clientHeight > panel.scrollHeight - 300) { downMost += 60; drawBar(); } }, { passive: true });
 panel.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'rname') { ed.name = t.value; if (ed.id && t.value.trim()) ask('editRoom', ed.id, { name: t.value }); }
@@ -1612,7 +1651,8 @@ async function copyClip(id) {
    programs built like them take no file from a page. Taken there, it counts as pasted. ---------- */
 app.addEventListener('dragstart', (e) => {
   e.preventDefault();
-  const id = e.target.closest?.('[data-pull]')?.dataset.pull;
+  const { pull: id, lug } = e.target.closest?.('[data-pull],[data-lug]')?.dataset || {};
+  if (lug && !pulling) { pulling = `down ${lug}`; busy = false; hush(); drawCover(); return void ask('pullDown', lug).catch(() => {}).then(() => { pulling = ''; late = false; drawBar(); }); }
   if (!id || pulling) return;
   pulling = id; busy = false; clearTimeout(snapped?.wait); hush(); drawCover(); // the pointer must reach what lies under the bar
   ask('pullClip', id).catch(() => {}).then(() => { pulling = ''; late = false; if (snapped?.id === id) snapped.rest(2500); drawBar(); });
@@ -1769,6 +1809,7 @@ const NEWS = {
   search: (outside) => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek('', outside); },
   say: (t) => say(t, 2400),
   loads: (l) => { S.loads = l; drawLoads(); },
+  downs: drawDowns,
   'card-gone': (id) => { $(`.card[data-id="${id}"]`, cards)?.remove(); place(); },
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; selOn = d.id; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },

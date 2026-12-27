@@ -8,6 +8,7 @@ const { Browser, FRESH } = require('./browser');
 const { Icons } = require('./icons');
 const { Tools } = require('./tools');
 const { Clips } = require('./clips');
+const { Downloads } = require('./downloads');
 const { Notes } = require('./notes');
 const { Suggest } = require('./suggest');
 const { setRules, setQuestions } = require('./rules');
@@ -48,6 +49,7 @@ function start() {
   const fresh = !fs.existsSync(file('browser.json'));
   const store = new Store(file('browser.json'), structuredClone(FRESH));
   const pastStore = new Store(file('history.json'), { list: [] });
+  const downStore = new Store(file('downloads.json'), { list: [] });
   const past = new Past(pastStore);
   const B = new Browser(store, past);
   const { S } = B;
@@ -137,22 +139,23 @@ function start() {
   let card = 0;
   /* A question goes with the page `wc` that asked it: once that is closed or shows another site there is nothing left to answer. */
   /* `fields` are lines to fill in, {label, value, secret}; what was written comes back in `values`. */
-  const ask = (text, buttons, wc, fields) => new Promise((done) => {
+  const ask = (text, buttons, wc, fields, name) => new Promise((done) => {
     const id = ++card, host = hostOf(wc?.getURL()), over_ = () => { cards.get(id)?.(-1); send('card-gone', id); }, on = (e, url) => { if (fields || hostOf(url) !== host) over_(); }, off = (e) => { if (fields && e.isMainFrame && !e.isSameDocument) over_(); } /* it is loaded again, and asks anew */, front = !!fields && B.idOf(wc) === B.page()?.id;
     cards.set(id, (i, values) => { cards.delete(id); if (wc && !wc.isDestroyed()) { wc.off('destroyed', over_); wc.off('did-navigate', on); wc.off('did-start-navigation', off); } done({ yes: i === 0, dismissed: i < 0, values: Array.isArray(values) ? values.map(String) : [] }); if (front) does.focusPage(); });
     if (wc) { wc.once('destroyed', over_); wc.on('did-navigate', on); wc.on('did-start-navigation', off); }
+    cards.get(id).asks = name;
     const film = front && B.window.full;
     if (film) { B.live.get(film)?.wc.executeJavaScript('document.exitFullscreen()').catch(() => {}); B.fullScreen(film, false); } // the bar is hidden over it, and the question with it; a page that waits for its answer hears of it only then
     if (front) for (const ms of [0, 350]) setTimeout(() => { if (cards.has(id)) over.focus(); }, ms); // the page's window may only just be opening, and takes the keyboard when it is there
     const put = () => { if (cards.has(id)) send('card', { id, text, buttons, stay: true, fields, front, site: !!wc }); };
     if (film) setImmediate(put); else put(); // after the bar has heard that it is seen again
   });
+  /** Takes back the question with that name: it was answered elsewhere. */
+  const unask = (name) => { for (const [k, answer] of cards) if (answer.asks === name) { answer(-1); send('card-gone', k); } };
   /** Before something ends that is still going. Asked for twice, the later question takes the place of the first. */
   const sure = async (text, go) => {
-    for (const [k, answer] of cards) if (answer.sure === text) { answer(-1); send('card-gone', k); }
-    const said = ask(text, [go, 'Wait']);
-    cards.get(card).sure = text;
-    return (await said).yes;
+    unask(text);
+    return (await ask(text, [go, 'Wait'], undefined, undefined, text)).yes;
   };
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
@@ -166,6 +169,7 @@ function start() {
   icons.tidy();
   B.naps.bar = over.webContents;
   const anew = B.naps.anew = new Anew(over, { send, load: draw });
+  const downs = B.downs = new Downloads(B, downStore, { send, say: (t) => send('say', t), unask }), downDoes = downs.does(over.webContents);
   setRules(B, { ask, toast, bar: over.webContents });
   setQuestions(B, ask);
   /* Asking for every font takes the bar some 20 MB, so it is done once a week. */
@@ -346,6 +350,7 @@ function start() {
     if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
     if (Object.hasOwn(notes.does, name)) return notes.does[name](...args);
+    if (Object.hasOwn(downDoes, name)) return downDoes[name](...args);
     if (Object.hasOwn(posts.does, name)) return posts.does[name](...args);
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
@@ -401,7 +406,7 @@ function start() {
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
   if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { B.quitting = true; settings.trim(); store.flush(); pastStore.flush(); notes.flush(); });
+  app.on('before-quit', () => { B.quitting = true; settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); notes.flush(); });
 
   if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons }; // for the tests
 }

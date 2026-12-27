@@ -4,7 +4,7 @@
    address goes along only when it is ticked. A clip that is being drawn on can be sent too, just as it looks, from a line right under it. Loaded by app.js on first need; it fills the bar's panel, or that line. */
 {
 /* what is personal in the bar's own windows, and in the trees of Notes */
-const OWN = '#pop header b,[data-clipimg],.tile .th,.tile>span,.pg,.li,[data-url],[data-enter] span[dir],#puck>i:not(.mark),#ttl>*,#look .th,#look .nm,#goin,#findin,.pc,#st .yes .wd,#st .words .wd,#st .rfs,#st .path b,#st [data-row="Save to"] small,#st .bub,#st .lns span,#st #about b,#st #about bdi';
+const OWN = '#pop header b,[data-clipimg],.dl .kd.pic,.dl .nm>span,.tile .th,.tile>span,.pg,.li,[data-url],[data-enter] span[dir],#puck>i:not(.mark),#ttl>*,#look .th,#look .nm,#goin,#findin,.pc,#st .yes .wd,#st .words .wd,#st .rfs,#st .path b,#st [data-row="Save to"] small,#st .bub,#st .lns span,#st #about b,#st #about bdi';
 const OWN_NOTES = '.sheet textarea,.card,.mini,#often,#side,#facets,#shelf,#drop,#q,#open>*';
 const EDGE = 14, BLOCK = 11, PAPER = '#8b94a1'; // room around it; how coarse the blur is; what stands behind the glass
 

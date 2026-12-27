@@ -130,6 +130,7 @@ class Settings {
   /** Pages older than the person wants to keep. It runs when the settings close, so trying a choice costs nothing. */
   trim() {
     const { S } = this.B, { history: days } = S, from = Date.now() - days * DAY;
+    this.B.downs.trim();
     if (days < 0) return;
     for (const r of S.rooms) if (r.closed.some((c) => (c.t || 0) <= from)) { r.closed = r.closed.filter((c) => (c.t || 0) > from); this.B.changed(); }
     this.lose((x) => !days || x.t < from, !days);
@@ -152,6 +153,7 @@ class Settings {
     const { S } = this.B, from = what === 'hour' ? Date.now() - 3600000 : what === 'day' ? new Date().setHours(0, 0, 0, 0) : what === 'all' ? 0 : NaN;
     if (Number.isNaN(from)) return 0;
     for (const r of S.rooms) r.closed = r.closed.filter((c) => (c.t || 0) < from);
+    this.B.downs.forget(from);
     const n = this.lose((x) => x.t >= from, !from);
     if (!from) await Promise.all([session.defaultSession.clearCache(), session.defaultSession.clearHostResolverCache()]).catch(() => {});
     this.B.changed();

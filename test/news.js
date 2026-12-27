@@ -11,7 +11,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   b.setDefaultTimeout(6000);
   const head = () => b.evaluate(() => document.querySelector('#nw h1')?.textContent || ''), gone = () => until(() => b.evaluate(() => !document.querySelector('#nw') && !document.querySelector('.flown')));
   const names = () => b.$$eval('#nw .line button', (l) => l.map((x) => x.textContent)), now = () => b.evaluate(() => document.querySelector('#nw .line [aria-current=step]')?.textContent || '');
-  ok('after an update the screen with what is new opens by itself', !!(await b.waitForSelector('#nw.on').catch(() => null)) && /^What’s new in 1\.11/.test(await head()), await head());
+  ok('after an update the screen with what is new opens by itself', !!(await b.waitForSelector('#nw.on').catch(() => null)) && /^What’s new in \d/.test(await head()), await head());
   const all = await main((f) => f.news.get(true));
   ok('with a name for each new thing, and the rest', (await names()).join() === [...all.items.map((x) => x.name), 'All details'].join() && all.items.length > 0, await names());
   await wait(900);

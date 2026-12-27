@@ -81,6 +81,14 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
+  { in: '1.12.0-test.1', icon: 'down', name: 'Downloads', lines: [
+    ['Right-click, Tools, Downloads', 'Every file you downloaded in the last 30 days. Pin it to keep it in the bar'],
+    ['Click a file', 'It opens. A program is only shown in its folder'],
+    ['Drag a file', 'Drop it into any app or folder'],
+    ['While it downloads', 'See how far it is, pause it or cancel it'],
+    ['It didn’t finish', 'Try it again from the list'],
+    ['The x', 'Takes a file off the list, but never deletes it'],
+  ] },
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
   ] },
@@ -129,7 +137,7 @@ class News {
       it belongs to, and what came after that one stands first, each with its version (`in`). */
   get(again) {
     again = !!again || (this.waiting && !this.since(this.from, NEWS).length);
-    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...MORE].filter((x) => !newer(x.in, this.now)), top = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), last = top.split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
+    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...MORE].filter((x) => !newer(x.in, this.now)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = newest(had.filter((x) => NEWS.includes(x))).split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
     const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), from = again ? `${last}.0-test.0` : this.from;
