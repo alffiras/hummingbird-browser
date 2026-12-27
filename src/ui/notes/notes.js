@@ -228,6 +228,7 @@ window.Notes = {
 
     /* ---------- everything ---------- */
     const grid = $('#grid'), page_ = $('#all'), els = new Map(), heads = new Map(), stood = new Map(), MORE = 90; // stood: the place of a card that is drawn anew, or it would come flying over the others when its picture or tags arrive
+    const late = new Set(); // cards that got a picture or tags meanwhile
     let blank = null, most = MORE; // how many cards are drawn; more come while scrolling
     function everything(words = '') {
       S.all = true; column(false); q.value = words;
@@ -318,6 +319,7 @@ window.Notes = {
 
     function draw() {
       if (!S.all) return;
+      if (!box.classList.contains('lifting')) { for (const id of late) redo({ id }); late.clear(); } // drawn anew at once, so that no card is gone for a moment, and none under the pointer that drags it
       if (S.place.t === 'col' && !col_(S.place.id)) S.place = { t: 'all' };
       box.classList.toggle('gone', S.place.t === 'gone');
       side();
@@ -645,7 +647,7 @@ window.Notes = {
     function seen(l) {
       let any = false;
       const anew = new Set();
-      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); redo(c); anew.add(c.id); if (S.open === c.id) op.tags?.(); }
+      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); late.add(c.id); anew.add(c.id); if (S.open === c.id) op.tags?.(); }
       if (!any) return;
       if (deck) { $$('.card', deck).forEach((e, i) => { const c = anew.has(e.dataset.id) && get(e.dataset.id); if (!c) return; const n = paper(c); n.append(strip(c, !i)); e.replaceWith(n); }); stack(true); }
       L.unlearn(); clearTimeout(seen.t); seen.t = setTimeout(() => { if (S.all && !box.classList.contains('lifting')) draw(); }, 60);
