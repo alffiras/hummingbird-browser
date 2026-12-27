@@ -81,6 +81,9 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
+  { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
+    ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
+  ] },
   { in: '1.11.3', icon: 'gear', name: 'Updates', lines: [
     ['Settings, This PC, Version', 'The button shows how far a new version has come, says if it could not be fetched, and then offers the restart'],
   ] },

@@ -130,7 +130,7 @@ window.News = class {
     back();
   }
   /** Which part is being read: its name is marked, and the bird sits beside it. */
-  mark(i) { this.part = i; this.spots.forEach((e, n) => { if (n === i) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }); }
+  mark(i) { this.part = i; this.spots.forEach((e, n) => { if (n === i) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }); const e = this.spots[i], n = e.parentNode, y = e.offsetTop - n.offsetTop; n.scrollTop = Math.max(y + e.offsetHeight - n.clientHeight, Math.min(y, n.scrollTop)); } // on a low screen the names scroll too
   read() {
     if (this.sent != null) return;
     const { scrollTop: t, clientHeight: h, scrollHeight: all } = this.roll, i = t + h >= all - 2 && t > 0 ? this.cards.length - 1 : this.cards.findLastIndex((e) => e.offsetTop <= t + h * 0.35);
@@ -148,7 +148,7 @@ window.News = class {
   perch(jumped) {
     const { k, ox, oy } = this, id = this.steps[this.at].id;
     if (id === 'hello') return this.bird.go(ox + 450 * k, oy + 190 * k, 240 * k, 0.8);
-    if (id === 'guide') { const e = this.spots[this.part]; return this.bird.go(ox + 34 * k, oy + (e.offsetTop + e.offsetHeight / 2 - 3) * k, 46 * k, 1.4); }
+    if (id === 'guide') { const e = this.spots[this.part]; return this.bird.go(ox + 34 * k, oy + (e.offsetTop - e.parentNode.scrollTop + e.offsetHeight / 2 - 3) * k, 46 * k, 1.4); }
     const c = this.cell(this.named_), x = c.x + c.w * this.filled();
     this.bird.go(ox + Math.min(728, x) * k, oy + 477 * k, 42 * k, jumped ? 1.2 : this.bird.haste);
   }
