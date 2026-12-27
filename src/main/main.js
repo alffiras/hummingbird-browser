@@ -17,6 +17,7 @@ const { short } = require('./words');
 const { Shield } = require('./shield');
 const { News } = require('./news');
 const { Update } = require('./update');
+const { said } = require('./version');
 const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
 const { moved, own } = require('./move');
@@ -117,7 +118,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting ? { is: 'news', version: said(app.getVersion()) } : null, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -139,7 +140,7 @@ function start() {
   /* Only the shake says it, as one can shake by accident. The window's x closes what it shows, and that is what was asked for. */
   const closed = (s) => toast(`${s.n === 1 ? 'The page is' : s.n === 2 ? 'Both pages are' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]);
 
-  const news = new News(B, S.version, { send, toast }), update = new Update(B, { toast, news });
+  const news = new News(B, S.version), update = new Update(B, { toast, news });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
@@ -256,7 +257,8 @@ function start() {
   const wc = () => B.live.get(page()?.id)?.wc;
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   const does = {
-    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet'), news: !news.waiting ? '' : fromArgs(process.argv) ? 'later' : process.argv.includes('--quiet') ? 'seen' : 'now' }; },
+    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
+    updateNow: async () => { if (!update.ready || (B.loads.size && !(await ask('A download is still going. Updating stops it.', ['Update', 'Wait'])).yes)) return false; update.install(true); return true; },
     icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
     visit: (url) => B.visit(url),
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
@@ -313,7 +315,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'updateNow'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */

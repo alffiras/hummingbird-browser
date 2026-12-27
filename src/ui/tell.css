@@ -1,0 +1,19 @@
+/* The button beside the circle that says there is a new version, or what is new in it (tell.js). It has the bar's own two colours, turned around. */
+#tell{position:absolute;z-index:21;display:flex;align-items:center;height:36px;min-width:36px;padding:0 8px;border-radius:18px;background:var(--h);color:var(--k);font-weight:600;font-size:15px;line-height:36px;white-space:nowrap;
+  translate:0 -50%;transform-origin:0 50%;box-shadow:0 0 0 1px rgb(0 0 0/.1),0 8px 22px -6px rgb(0 0 0/.5);visibility:hidden;opacity:0;transform:scale(.6);transition:opacity .12s,transform .12s,visibility .12s}
+#tell[data-way=r]{transform-origin:100% 50%}#tell[data-way=c]{translate:-50% -50%;transform-origin:50% 50%}
+#tell.on{visibility:visible;opacity:1;transform:none;transition:opacity .2s .18s,transform .34s .18s cubic-bezier(.3,1.5,.5,1),visibility 0s .18s}
+#tell::before{content:"";position:absolute;inset:-4px;border-radius:22px}
+#tell .ic{width:20px;height:20px;stroke-width:2}
+#tell span{display:grid;grid-template-columns:0fr;transition:grid-template-columns .26s cubic-bezier(.3,1,.4,1)}#tell span u{overflow:hidden;text-decoration:none;padding:0}
+#tell span u::before,#tell span u::after{content:"";display:inline-block;width:7px}
+#tell:is(.says,.in,.busy,:hover,:focus-visible) span{grid-template-columns:1fr}
+#tell:hover{background:color-mix(in srgb,var(--h) 88%,var(--k))}#tell:active{transform:scale(.96);transition-duration:.08s;transition-delay:0s}
+#tell.in{box-shadow:none}#tell:focus-visible{outline-offset:2px}
+#tell.busy{cursor:default}#tell.busy .ic{animation:tell .9s ease-in infinite}
+@keyframes tell{0%{translate:0 -5px;opacity:0}40%{opacity:1}100%{translate:0 5px;opacity:0}}
+/* room for it at the end of the first line */
+#app:has(#tell.on.in) .menu #ttl{padding-right:var(--told)}#app:has(#tell.on.in) .menu[data-gx=r] #ttl{padding:0 0 0 calc(var(--told) + 6px)}
+/* what opens from the circle, or shows there for a moment, goes first */
+#app:has(#snap,#mv,#ctx.on,#look.on)>#tell:not(.in){visibility:hidden;opacity:0;transition:none}
+@media(prefers-reduced-motion:reduce){#tell,#tell.on,#tell span{transition:none}#tell.busy .ic{animation:none}}

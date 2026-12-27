@@ -1,13 +1,13 @@
 'use strict';
 /* Keeps the browser new without anyone doing anything. A new version is fetched in the background and put in place when
-   the browser is closed, when the person presses Restart, or while nobody is at the PC and nothing would be lost. */
+   the browser is closed, when the person presses Update, or while nobody is at the PC and nothing would be lost. */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
-const { app, powerMonitor, session } = require('electron');
+const { app, BrowserWindow, powerMonitor, session } = require('electron');
 const { newer, said } = require('./version');
 
 const FROM = (!app.isPackaged && process.env.HUMMINGBIRD_UPDATES) || 'https://api.github.com/repos/alffiras/hummingbird-browser/releases/latest';
@@ -15,10 +15,10 @@ const HOUR = 3600000, AWAY = 20 * 60; // seconds without a key or the mouse
 
 class Update {
   constructor(B, { toast, news }) {
-    this.B = B; this.toast = toast; this.ready = null; this.busy = false; this.started = false;
+    this.B = B; this.toast = toast; this.ready = null; this.told = false; /* the button beside the circle says it (src/ui/tell.js) */ this.busy = false; this.started = false;
     this.dir = path.join(app.getPath('userData'), 'updates');
     const was = B.S.version, now = app.getVersion();
-    if (was !== now) { B.S.version = now; B.save(); if (was && newer(now, was) && !news.waiting) this.whenSeen(() => toast(`Updated to ${said(now)}`)); } // with something new to see, its own screen says so (news.js)
+    if (was !== now) { B.S.version = now; B.save(); if (was && newer(now, was) && !news.waiting) this.whenSeen(() => toast(`Updated to ${said(now)}`)); } // with something new to see, a button beside the circle offers it (news.js)
     try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch {} // the one that brought this version; still open for a moment, it goes next time
     if (!app.isPackaged || process.platform !== 'win32') return;
     setTimeout(() => this.look(), 60000);
@@ -28,7 +28,7 @@ class Update {
   }
 
   /** Waits until the person is using the browser, so nothing appears over a game or a film. */
-  whenSeen(f) { app.once('browser-window-focus', () => setTimeout(f, 800)); }
+  whenSeen(f) { if (BrowserWindow.getFocusedWindow()) f(); else app.once('browser-window-focus', () => setTimeout(f, 800)); }
 
   /** Looks for a newer version, and says what it found: 'new' while it is being fetched, 'same', 'off' without a connection. */
   async look() {
@@ -57,7 +57,7 @@ class Update {
       await pipeline(Readable.fromWeb(got.body), async function* (parts) { for await (const p of parts) { hash.update(p); yield p; } }, fs.createWriteStream(to));
       if (hash.digest('hex') !== sum) { fs.rmSync(to, { force: true }); return; } // cut short or changed on the way
       this.ready = { version, file: to };
-      this.whenSeen(() => { if (this.ready?.version === version) this.toast(`Version ${version} is ready`, ['Restart now', () => this.install(true)]); });
+      this.whenSeen(() => { if (this.ready?.version === version) { this.told = true; this.B.changed(); } });
     } catch {} finally { this.busy = this.fetching = false; } // cut off: it looks again later
   }
 
@@ -74,7 +74,7 @@ class Update {
   }
 
   /** The installer unpacks first, then closes the browser, so it is away for only a moment. */
-  run(file, args) { spawn(file, args, { detached: true, stdio: 'ignore', cwd: this.dir /* not the folder that is about to be replaced */ }).on('error', () => { this.started = false; }).unref(); }
+  run(file, args) { spawn(file, args, { detached: true, stdio: 'ignore', cwd: this.dir /* not the folder that is about to be replaced */ }).on('error', () => { this.started = this.told = false; this.ready = null; this.B.changed(); /* gone or blocked: it is fetched again later */ }).unref(); }
 }
 
 module.exports = { Update };

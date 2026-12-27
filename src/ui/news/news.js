@@ -166,9 +166,11 @@ window.News.Hand = class {
   add(c, html, style) { const e = Object.assign(document.createElement('div'), { className: c, innerHTML: html }); e.style.cssText = style; this.lay.append(e); return e; }
   mouse(x, y) { this.cur = this.add('mouse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#161616" stroke="#fff" stroke-width="1.600" stroke-linejoin="round" d="M4 2.500v16.200l4.300-3.900 2.800 6.400 3-1.300-2.800-6.300h5.900z"/></svg>', ''); this.x = x; this.y = y; this.cur.style.transform = `translate(${x}px,${y}px)`; if (this.calm) this.cur.style.opacity = 0; }
   /** The pointer goes there in a slight arc, as a hand does. */
+  /** The places the pointer passes on its way to x, y: a slight arc. */
+  way(x, y, straight) { const { x: a, y: b } = this, bend = straight ? 0 : Math.min(26, Math.hypot(x - a, y - b) * 0.07); return [0, 0.25, 0.5, 0.75, 1].map((q) => [a + (x - a) * q, b + (y - b) * q - Math.sin(q * Math.PI) * bend]); }
   to(x, y, ms, easing = 'cubic-bezier(.45,0,.2,1)') {
-    const { x: a, y: b } = this, far = Math.hypot(x - a, y - b), bend = Math.min(26, far * 0.07) * (easing.includes('.3,1') ? 0 : 1); this.x = x; this.y = y;
-    return this.do(this.cur, [0, 0.25, 0.5, 0.75, 1].map((q) => ({ transform: `translate(${a + (x - a) * q}px,${b + (y - b) * q - Math.sin(q * Math.PI) * bend}px)` })), ms, easing);
+    const way = this.way(x, y, easing.includes('.3,1')); this.x = x; this.y = y;
+    return this.do(this.cur, way.map(([l, t]) => ({ transform: `translate(${l}px,${t}px)` })), ms, easing);
   }
   press1() { return this.do(this.cur.firstChild, [{ transform: 'none' }, { transform: 'scale(.84)' }], 110); }
   up() { this.do(this.cur.firstChild, [{ transform: 'scale(.84)' }, { transform: 'none' }], 120); }

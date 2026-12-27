@@ -531,15 +531,23 @@ function place() {
   else { x = gx === 'r' ? cx + half - w : cx - half; y = gy === 'b' ? cy + half - h : cy - half; }
   sit({ x, y, w, h, c: round ? [gx === 'r' && !drag ? x + w - half : x + half, gy === 'b' && !drag ? y + h - half : y + half] : null });
   R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
+  telling(st, cx, cy);
   dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
   if (tip.classList.contains('on')) tipAt();
   const a = area();
   cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? (S.dock.e === 'bottom' ? R.y - 14 : H - 24) - cards.offsetHeight : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
 }
+/* a new version, or what is new in it: one button beside the circle, and in the first line of the bar with names (tell.js) */
+let tell = null;
+function telling(st, cx, cy) {
+  if (S.tell && !tell) { tell = { say() {}, place() {} }; Promise.all(['tell.css', 'tell.js'].map(load)).then(() => { tell = new window.Tell(app, { update: () => ask('updateNow'), news: () => openNews() }); place(); }); }
+  const free = !(room || tool || notes || sel || float || drag || linkDrag || ringOn || mover || desk || drawing);
+  tell?.say(S.tell); tell?.place(free, { x: cx, y: cy, r: HALF * big(), side: S.dock.e, K: big(), W: app.clientWidth, inside: st === 'menu' && { x: R.x, w: R.w, right: bar.dataset.gx === 'r' } });
+}
 let tt, tipY = null, tipX, named = false; // `named`: it is the name of what the pointer is on, not news
 function tipAt() {
-  const W = app.clientWidth, w = tip.offsetWidth, h = tip.offsetHeight, d = dots.matches('.on:has(i)') ? 20 : 10; // clear of the dots
+  const W = app.clientWidth, w = tip.offsetWidth, h = tip.offsetHeight, t = tell?.takes, d = t ? 20 + (R.side === 'left' || R.side === 'right' ? t.w : t.h) : dots.matches('.on:has(i)') ? 20 : 10; // clear of the dots, and of the button that tells of an update
   let x = (tipX ?? R.x + R.w / 2) - w / 2, y = R.y - h - d;
   if (y < 8) y = R.y + R.h + d;
   if (R.side === 'left') { x = R.x + R.w + d; y = tipY ?? R.y; }
@@ -1241,11 +1249,10 @@ async function openSettings() {
   await desk.open();
 }
 
-/* ---------- what is new, once after an update: a screen that opens out of the circle (news/news.js) ---------- */
-/** `again` from the settings. By itself it never comes over something the person is doing: then a card offers it. */
+/* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
+/** From the button beside the circle, or `again` from the settings. */
 async function openNews(again) {
   if (desk) return;
-  if (!again && (room || tool || notes || sel || mover || drag || linkDrag || drawing || ctxOn() || S.full)) return ask('newsLater');
   desk = { news() {} };
   shutAll(); drawBar(); ask('focusBar');
   await Promise.all(['news/news.css', 'settings/bird.js', 'settings/cloth.js', 'news/scenes.js', 'news/news.js'].map(load));
@@ -1253,8 +1260,8 @@ async function openNews(again) {
   if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window.News({
     what, get S() { return S; }, home: puckAt, ic,
-    opened: () => { app.classList.add('flown'); if (!again) ask('newsTold'); },
-    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); if (S.open) ask('focusPage'); },
+    opened: () => { app.classList.add('flown'); ask('newsTold'); },
+    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); place(); if (S.open) ask('focusPage'); },
   });
   await desk.open();
 }
@@ -1585,7 +1592,7 @@ const NEWS = {
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
   blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
-  news: () => openNews(), 'note-seen': (l) => notes?.seen(l),
+  'note-seen': (l) => notes?.seen(l),
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
   'clip-gone': (id, pasted) => {
@@ -1605,7 +1612,6 @@ ask('ready').then((s) => {
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); drawBar(); if (mover && !mover.busy) mover.draw(); });
-  if (s.news === 'now') setTimeout(openNews, 500); else if (s.news) addEventListener('focus', () => setTimeout(() => (s.news === 'later' ? ask('newsLater') : openNews()), 800), { once: true });
-  else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
+  if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
 });
 }

@@ -55,7 +55,7 @@ server.listen(0, '127.0.0.1', async () => {
   const ready = await main((f) => f.update.ready);
   ok('a newer one is fetched', ready?.version === '99.0.0' && fs.readFileSync(ready.file).equals(body), ready);
   await main(() => process.mainModule.require('electron').app.emit('browser-window-focus'));
-  ok('and offered', await says('Version 99.0.0 is ready'));
+  ok('and offered by a button beside the circle', !!(await bar.waitForSelector('#tell.on:has-text("Update")', { timeout: 4000 }).catch(() => null)) && !(await bar.$('.card:has-text("99.0.0")')));
 
   const free = (idle, change) => main((f, [i, c]) => { const { powerMonitor } = process.mainModule.require('electron'); powerMonitor.getSystemIdleTime = () => i; if (c) (0, eval)(c)(f); return f.update.free(); }, [idle, change]);
   ok('it does not close while someone is here', !(await free(30)));
@@ -63,9 +63,13 @@ server.listen(0, '127.0.0.1', async () => {
   await main((f) => f.does.go('http://127.0.0.1:1/'));
   ok('not when something was typed in a page', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = true; }')));
   ok('nor during a download', !(await free(3600, '(f) => { [...f.B.live.values()][0].wrote = false; f.B.loads.add({ getURLChain: () => [] }); }')));
-  await bar.getByText('Restart now').click();
+  await main((f) => { f.B.loads.clear(); f.B.loads.add({ getURLChain: () => [] }); });
+  await bar.click('#tell'); ok('a download is not stopped without asking', await says('A download is still going'));
+  await bar.click('.card button:has-text("Wait")'); ok('and goes on when told to', !(await main((f) => f.runs.length)) && await until(() => bar.evaluate(() => !document.querySelector('#tell').disabled)));
+  await main((f) => f.B.loads.clear());
+  await bar.click('#tell');
   const runs = await until(async () => { const r = await main((f) => f.runs); return r.length && r; });
-  ok('Restart now runs the installer and opens the bar again', runs?.length === 1 && runs[0][1].join() === '/S,/RUN', runs);
+  ok('Update runs the installer and opens the bar again', runs?.length === 1 && runs[0][1].join() === '/S,/RUN', runs);
   ok('only once', (await main((f) => { f.update.install(false); return f.runs.length; })) === 1);
   ok('no errors', !errors.length, errors);
   await wait(100); await app.close(); server.close(); done();

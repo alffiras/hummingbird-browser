@@ -32,7 +32,7 @@ window.NewsScenes = (() => {
   return {
     pages: {
       tint: 'blue', time: 10600,
-      html: (w) => `${rail(w, 44, 62)}${win('house', ['house', 'lamp', 'soup', 'hill'], 'left:146px;top:56px;width:1090px;height:410px')}<div class="peek" style="left:0;top:112px"><div></div><b></b></div>${win('lamp', ['lamp'], 'left:0;top:0;width:470px;height:286px;opacity:0;z-index:6').replace('data-w="lamp"', 'data-w="out"').replace(/data-(tb|pg)=/g, 'data-o=')}<div class="ghost">Red lamp in its own window</div>`,
+      html: (w) => `${rail(w, 44, 62)}${win('house', ['house', 'lamp', 'soup', 'hill'], 'left:146px;top:56px;width:1090px;height:410px')}<div class="peek" style="left:0;top:112px"><div></div><b></b></div>${win('lamp', ['lamp'], 'left:0;top:0;width:470px;height:286px;opacity:0;z-index:6').replace('data-w="lamp"', 'data-w="out"').replace(/data-(tb|pg)=/g, 'data-o=')}<div class="pulled">${svg(ART.lamp)}</div>`,
       async play(w) {
         const wn = w.$('.wn'), peek = w.$('.peek'), at = (n) => { const e = w.$(`[data-tb=${n}]`); return 146 + e.offsetLeft + e.offsetWidth / 2; };
         const over = (n) => { for (const e of w.$$('.tb')) e.classList.toggle('at', e.dataset.tb === n); }, look = (n) => { peek.style.left = `${at(n) - 150}px`; peek.firstChild.innerHTML = svg(ART[n]); peek.lastChild.textContent = PAGES[n][0]; };
@@ -47,10 +47,10 @@ window.NewsScenes = (() => {
         /* pulled out of the strip, a page is a window of its own */
         const out = w.$('[data-w=out]'), lamp = w.$('[data-tb=lamp]'), x = at('lamp');
         await w.to(x, 84, 560); over('lamp'); await w.press1(); over(''); lamp.style.opacity = 0;
-        const ghost = w.$('.ghost'), T = (l, t, z) => `translate(${l}px,${t}px) scale(${z})`; ghost.style.transformOrigin = '70px 25px';
+        const held = w.$('.pulled'); // its small picture hangs from the pointer, and goes the same way
         w.do(lamp, [{ width: `${lamp.offsetWidth}px`, padding: '0 16px 0 11px' }, { width: 0, padding: 0 }], 260, 'ease-out', 260);
-        w.do(ghost, [{ opacity: 0, transform: T(x - 70, 59, 0.42) }, { opacity: 1, transform: T(x - 40, 75, 0.6), offset: 0.3 }, { opacity: 1, transform: T(610, 146, 1) }], 860, 'cubic-bezier(.45,0,.2,1)'); await w.to(680, 171, 860, 'cubic-bezier(.45,0,.2,1)'); await w.wait(240);
-        w.up(); w.do(ghost, [{ opacity: 1 }, { opacity: 0 }], 140); await w.do(out, [{ opacity: 0, transform: 'translate(610px,146px) scale(.94)' }, { opacity: 1, transform: 'translate(610px,146px)' }], 260, IN); await w.to(820, 330, 500); await w.wait(1700);
+        w.do(held, w.way(680, 171).map(([l, t]) => ({ opacity: 1, transform: `translate(${l - 30}px,${t + 26}px)` })), 860, 'cubic-bezier(.45,0,.2,1)'); await w.to(680, 171, 860, 'cubic-bezier(.45,0,.2,1)'); await w.wait(240);
+        w.up(); w.do(held, [{ opacity: 1 }, { opacity: 0 }], 120); await w.do(out, [{ opacity: 0, transform: 'translate(610px,146px) scale(.94)' }, { opacity: 1, transform: 'translate(610px,146px)' }], 260, IN); await w.to(820, 330, 500); await w.wait(1700);
       },
     },
 

@@ -1,9 +1,9 @@
 'use strict';
-/* What is new, shown once after an update. A change people can see gets a line here, with the version it came in, or last had something new to show:
+/* What is new, offered after an update by a button beside the circle (src/ui/tell.js). A change people can see gets a line here, with the version it came in, or last had something new to show:
    NEWS is walked through one by one, each with a small scene of its own (src/ui/news/scenes.js, by its id), MORE is the list
    at the end. A version with nothing here only says that it was updated. {seek} and {clip} become the person's own shortcuts. */
 const { app } = require('electron');
-const { newer, said } = require('./version');
+const { newer } = require('./version');
 const { keyFor } = require('./keys');
 
 const NEWS = [
@@ -18,6 +18,7 @@ const MORE = [
   { in: '1.11.0-test.6', icon: 'save', text: 'Site icons are sharp and keep their own shape' },
   { in: '1.11.0-test.6', icon: 'tools', text: 'A saved site dragged to the pinned ones moves there' },
   { in: '1.11.0-test.6', icon: 'colour', text: 'Picking a colour shows it in a circle first, enlarged, with its code' },
+  { in: '1.11.0-test.6', icon: 'reload', text: 'A button beside the circle says when an update is ready, and then what is new in it' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Rooms you bring along go into the bar by themselves' },
   { in: '1.11.0-test.5', icon: 'neww', text: 'Windows Snap works: drag a window to an edge, or press the Windows key with an arrow' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },
@@ -36,8 +37,8 @@ const MOST = 7; // scenes in one go, for someone who skipped a few versions
 
 class News {
   /** `was` is the version that ran here last, empty on a new PC: someone new has seen nothing yet, so nothing is new. */
-  constructor(B, was, { send, toast }, now = app.getVersion()) {
-    Object.assign(this, { B, send, toast, now });
+  constructor(B, was, now = app.getVersion()) {
+    Object.assign(this, { B, now });
     /* the first time this exists, a test version shows everything since the last one for everyone */
     this.from = B.S.told || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
@@ -55,12 +56,9 @@ class News {
   }
 
   told() { this.waiting = false; if (this.B.S.told !== this.now) { this.B.S.told = this.now; this.B.save(); } }
-  /** The person is in the middle of something: a card beside the bar offers it instead. */
-  later() { if (this.waiting) this.toast(`Updated to ${said(this.now)}`, ['See what’s new', () => this.send('news')]); }
-
   /** The newest version that has something to tell. */
   static get last() { return [...NEWS, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
-  get does() { return { news: (again) => this.get(!!again), newsTold: () => this.told(), newsLater: () => this.later() }; }
+  get does() { return { news: (again) => this.get(!!again), newsTold: () => { this.told(); this.B.changed(); } }; }
 }
 
 module.exports = { News };
