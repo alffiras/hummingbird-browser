@@ -127,7 +127,13 @@ function start() {
   /* ---------- small cards beside the bar: a question from a site, or news about a download ---------- */
   const cards = new Map();
   let card = 0;
-  const ask = (text, buttons) => new Promise((done) => { const id = ++card; cards.set(id, (i) => done({ yes: i === 0, dismissed: i < 0 })); send('card', { id, text, buttons, stay: true }); });
+  /* A question goes with the page `wc` that asked it: once that is closed or shows another site there is nothing left to answer. */
+  const ask = (text, buttons, wc) => new Promise((done) => {
+    const id = ++card, host = hostOf(wc?.getURL()), over_ = () => { cards.get(id)?.(-1); send('card-gone', id); }, on = (e, url) => { if (hostOf(url) !== host) over_(); };
+    cards.set(id, (i) => { cards.delete(id); if (wc && !wc.isDestroyed()) { wc.off('destroyed', over_); wc.off('did-navigate', on); } done({ yes: i === 0, dismissed: i < 0 }); });
+    if (wc) { wc.once('destroyed', over_); wc.on('did-navigate', on); }
+    send('card', { id, text, buttons, stay: true });
+  });
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
   /* Only the shake says it, as one can shake by accident. The window's x closes what it shows, and that is what was asked for. */

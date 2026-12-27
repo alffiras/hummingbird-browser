@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, shell, desktopCapturer, session } = require('electron');
+const { app, shell, desktopCapturer, session, webContents } = require('electron');
 const { hostOf } = require('./address');
 const { idOf } = require('./page');
 
@@ -17,10 +17,10 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
   const originOf = (u) => { try { return new URL(u).origin; } catch { return ''; } };
   const known = (origin, want) => allowed[`${origin} ${want}`];
 
-  async function permit(origin, want, text, remember = true) {
+  async function permit(wc, origin, want, text, remember = true) {
     const before = known(origin, want);
     if (before !== undefined) return before;
-    const { yes, dismissed } = await ask(`${hostOf(origin)} wants to ${text}`, ['Allow', 'Block']);
+    const { yes, dismissed } = await ask(`${hostOf(origin)} wants to ${text}`, ['Allow', 'Block'], wc);
     if (remember && !dismissed) { allowed[`${origin} ${want}`] = yes; B.save(); }
     return yes;
   }
@@ -32,13 +32,13 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
     if (kind === 'openExternal') {
       const app_ = String(d.externalURL || '').split(':')[0];
       if (!app_ || /^(file|javascript|data|ms-msdt|search-ms|ms-officecmd|vbscript)$/i.test(app_)) return done(false);
-      return done(await permit(origin, `open ${app_}`, `open an app on your PC (${app_})`));
+      return done(await permit(wc, origin, `open ${app_}`, `open an app on your PC (${app_})`));
     }
     let want = kind;
     if (kind === 'media') { const t = d.mediaTypes || []; want = t.includes('video') && t.includes('audio') ? 'both' : t.includes('video') ? 'camera' : 'microphone'; }
     if (!WANTS[want]) return done(false);
     if (want === 'both' && known(origin, 'camera') && known(origin, 'microphone')) return done(true);
-    const yes = await permit(origin, want, WANTS[want]);
+    const yes = await permit(wc, origin, want, WANTS[want]);
     if (want === 'both' && yes) { allowed[`${origin} camera`] = allowed[`${origin} microphone`] = true; B.save(); }
     done(yes);
   });
@@ -52,7 +52,7 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
   });
 
   ses.setDisplayMediaRequestHandler(async (req, done) => {
-    if (!(await permit(originOf(req.securityOrigin), 'screen', WANTS.screen, false))) return done(null);
+    if (!(await permit(req.frame && webContents.fromFrame(req.frame), originOf(req.securityOrigin), 'screen', WANTS.screen, false))) return done(null);
     const [source] = await desktopCapturer.getSources({ types: ['screen'] });
     done(source ? { video: source } : null);
   });

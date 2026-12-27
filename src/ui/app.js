@@ -506,7 +506,7 @@ function place() {
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
   if (tip.classList.contains('on')) tipAt();
   const a = area();
-  cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? H - cards.offsetHeight - 24 : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
+  cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? (S.dock.e === 'bottom' ? R.y - 14 : H - 24) - cards.offsetHeight : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
 }
 let tt, tipY = null, tipX, named = false; // `named`: it is the name of what the pointer is on, not news
 function tipAt() {
@@ -1410,7 +1410,7 @@ function clipNote(id, from) {
 /* ---------- cards: a site asking for something, or news about a download ---------- */
 function card({ id, text, buttons, stay }) {
   const c = document.createElement('div'), p = document.createElement('p');
-  c.className = 'card'; p.textContent = text; c.append(p);
+  c.className = 'card'; c.dataset.id = id; p.textContent = text; c.append(p);
   const done = (i) => { if (!c.isConnected) return; c.remove(); ask('answer', id, i); place(); };
   if (buttons.length) { const row = document.createElement('div'); buttons.forEach((b, i) => { const n = document.createElement('button'); n.textContent = b; if (!i) n.className = 'hot'; n.addEventListener('click', () => done(i)); row.append(n); }); c.append(row); }
   if (!stay) { for (const o of $$('.card:not(.stay)', cards)) o.remove(); setTimeout(() => done(-1), buttons.length ? 9000 : 3500); } else c.classList.add('stay');
@@ -1479,6 +1479,7 @@ const NEWS = {
   /* Windows takes these keys before anything here sees them, so what else they mean is said here: new keys in the settings, saving a drawing */
   search: (outside) => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek('', outside); },
   say: (t) => say(t, 2400),
+  'card-gone': (id) => { $(`.card[data-id="${id}"]`, cards)?.remove(); place(); },
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
   menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return; } if (d.field) return openCtx(CTX.field(d), d.x, d.y); if (d.link) return openCtx(CTX.link(d), d.x, d.y); if (d.text) { sel = d.text; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX.page(d), d.x, d.y); },
