@@ -352,9 +352,10 @@ function goItems() {
 }
 /* Before anything is typed the open pages stand under the search bar, the one used last in front. Holding Ctrl and pressing S
    again goes through them, as Alt and Tab do through windows, and letting go of Ctrl opens the one it stopped at. */
+let lies = null; // where the pointer lies since search opened: the card under it is not pointed at until it moves
 let deck = [], at_ = -1, begin = 0, turning = false, seeking = false; // page ids, the chosen one, where to begin, and whether the keys that opened search are still held
 const decked = () => deck.map((id) => pages().find((p) => p.id === id)).filter(Boolean);
-const deckList = (L) => `<div class="deck" role="group" aria-label="Open pages">${L.map((p, i) => `<button class="cd ${i === at_ ? 'sel' : ''}" data-show="${p.id}" ${isShown(p) ? 'aria-current="true"' : ''}>${thumb(p)}<span class="nm">${face(p)}<b dir="auto">${esc(brief(p))}</b></span></button>`).join('')}</div>`;
+const deckList = (L) => `<div class="deck ${lies ? 'still' : ''}" role="group" aria-label="Open pages">${L.map((p, i) => `<button class="cd ${i === at_ ? 'sel' : ''}" data-show="${p.id}" ${isShown(p) ? 'aria-current="true"' : ''}>${thumb(p)}<span class="nm">${face(p)}<b dir="auto">${esc(brief(p))}</b></span></button>`).join('')}</div>`;
 function turn(d) {
   const L = decked(), n = L.length;
   if (!n) return;
@@ -373,7 +374,7 @@ function seek(text = '', outside = false) {
   if (drag) return;
   mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
   const a = area(), now = page()?.id;
-  deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; begin = now && !outside ? 1 : 0; turning = false;
+  deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; begin = now && !outside ? 1 : 0; turning = false; lies = {};
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
   if (drawn.startsWith('go')) drawn = '';
   drawBar();
@@ -638,6 +639,11 @@ track.addEventListener('click', (e) => {
   if (d.sel === 'note' && p) { drawBar(); return keepNote(ask('noteWords', t), 'Those words could not be kept'); }
   if (d.sel === 'go') return seek(t.slice(0, 200));
   if (d.sel === 'find') { tool = 'find'; drawBar(); $('#findin').value = t.slice(0, 80); return find(); }
+});
+bar.addEventListener('pointermove', (e) => {
+  if (!lies) return;
+  if (lies.x === undefined) lies = { x: e.screenX, y: e.screenY };
+  if (Math.hypot(e.screenX - lies.x, e.screenY - lies.y) > 3) { lies = null; $('.deck', panel)?.classList.remove('still'); }
 });
 let lens = 0;
 bar.addEventListener('pointermove', (e) => {
