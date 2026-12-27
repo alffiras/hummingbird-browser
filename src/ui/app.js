@@ -1748,6 +1748,6 @@ ask('ready').then((s) => {
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); held = null; drawBar(); if (mover && !mover.busy) mover.draw(); });
   if (!s.as && S.tell?.opens) ask('introduce').then((here) => { if (here) introduce(700); });
-  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
+  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted && !S.tell?.opens) hint(); }, 700);
 });
 }
