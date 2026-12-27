@@ -184,6 +184,6 @@ const PAGE = `<style>body{margin:0;font:18px/1.5 sans-serif;background:#fff}.o{p
   if (await shows('#bk')) await bar.click('#bk'); await wait(400);
   await bar.keyboard.press('Control+Shift+S'); ok('a page that did not open says there is nothing to clip', await until(async () => await says() === 'There is nothing to clip here') && !(await shows('#cover.on')), await says());
   await bar.evaluate(() => { document.querySelector('#tip').textContent = ''; }); await bar.click('#track [data-t=clip]'); await bar.waitForSelector('#cover.on'); { const r = await rect(); await bar.mouse.move(r.x + 300, r.y + 100); await bar.mouse.down(); await bar.mouse.move(r.x + 600, r.y + 300, { steps: 4 }); await bar.mouse.up(); }
-  ok('and so does a box drawn over it', await until(async () => await says() === 'There is nothing to clip here') && await main(({ B }) => B.S.clips.length) === kept_ && !(await shows('#cover.on')), await says());
+  ok('and so does a box drawn over it', await until(async () => await says() === 'There is nothing to clip here' && !(await shows('#cover.on'))) && await main(({ B }) => B.S.clips.length) === kept_, await says());
   ok('no errors there', !errors.length, errors); await app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 900)); process.exit(2); });
