@@ -68,6 +68,7 @@ class Sight {
       if (x.z < 2.4 || x.near < 0.2 || (n[name] || 0) >= few || x.sure < first.sure - 1.6 || (part[x.g] / all < 0.04 && x.sure < top * 0.8)) continue; // far behind the best of its own group
       n[name] = (n[name] || 0) + 1; out.push(x);
     }
+    if (!out.length && l[0].z > 2 && l[0].near > 0.18) out.push(l[0]); // better one guess than nothing, as it can be taken off
     const mood = l.find((x) => MOOD.has(x.t)); // and how it looks: dark, minimal, colorful
     if (mood.z > 1.7 && mood.near > 0.2 && !out.includes(mood) && out.length < most) out.push(mood);
     const whole = groups.map(([name], g) => [WHOLE[name], part[g] / all]).filter(([t, p]) => t && p > 0.4 && top > 2.6 && !out.some((x) => x.t === t)).map(([t]) => t), names = out.map((x) => x.t);

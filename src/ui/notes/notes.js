@@ -35,6 +35,7 @@ window.Notes = {
   /** What was just kept shows a moment beside the bar. Its tags come as soon as the browser has looked at it, and can be taken off right there. */
   async kept(D, c) {
     document.getElementById('kept')?.remove();
+    if (c.site) D.faces[c.site] ||= D.iconOf(c.site);
     const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = { shot: 'Shot', words: 'Words', page: 'Page', picture: 'Picture', colour: 'Colours', video: 'Video', recipe: 'Recipe', book: 'Book' }[c.k] || 'Card', waits = c.bare || (c.small && !c.again);
     const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill${waits ? ' looking' : ''}" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><p>${c.bare ? 'Looking at the page' : 'Looking at the picture'}<i></i><i></i><i></i></p><div class="tags"></div></div>`);
     const box = root.querySelector('#saved'), fit = (v, most) => Math.max(12, Math.min(v, most - 12)), draw = this.tags(root.querySelector('.tags'), c, D);
@@ -111,26 +112,68 @@ window.Notes = {
       say.t = setTimeout(() => { s.hidden = true; }, b ? 6000 : 2600);
     }
 
-    /* ---------- beside the bar: what belongs to this site ---------- */
+    /* ---------- beside the bar: a line to search in all notes, a blank sheet, and what belongs to this site ---------- */
     const col = $('#col');
+    let deck = null, near = [];
     function column(on) {
-      col.replaceChildren(); col.hidden = !on;
+      col.replaceChildren(); col.hidden = !on; clearTimeout(rest.t); deck = null;
       if (!on) return;
-      const site = host_(), sh = sheet(site), mine = site ? C.filter((c) => c.site === site).sort(byTime).slice(0, 8) : [], m = document.createElement('button');
-      m.className = 'more'; m.textContent = C.length ? `See all ${C.length}` : 'Open Notes'; m.onclick = () => everything();
-      col.append(sh, m, ...mine.map(paper));
-      seat(); frame();
+      const site = host_(), sh = sheet(site), find = document.createElement('div');
+      near = site ? C.filter((c) => c.site === site).sort(byTime).slice(0, 8) : [];
+      find.className = 'find';
+      find.innerHTML = `${ic('seek')}<input id="cq" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search all your notes" placeholder="Search your notes"><button class="more"></button>`;
+      deck = document.createElement('div'); deck.className = 'deck';
+      col.append(find, sh, deck);
+      const i = $('input', find);
+      i.oninput = () => { sh.hidden = !!i.value.trim(); deal(); };
+      i.onkeydown = (e) => { if (e.key === 'Enter') everything(i.value); else if (e.key === 'Escape' && i.value) { e.preventDefault(); e.stopPropagation(); i.value = ''; i.oninput(); } };
+      $('.more', find).onclick = () => everything(i.value);
+      seat(); deal(); seat(); frame();
       const n = D.icon();
-      [...col.children].forEach((e, i) => { const r = e.getBoundingClientRect(); e.style.animationDelay = `${i * 35}ms`; e.style.setProperty('--dx', `${n.left - r.left}px`); e.style.setProperty('--dy', `${n.top - r.top}px`); });
+      [...col.children].forEach((e, k) => { const r = e.getBoundingClientRect(); e.style.animationDelay = `${k * 35}ms`; e.style.setProperty('--dx', `${n.left - r.left}px`); e.style.setProperty('--dy', `${n.top - r.top}px`); });
       $('textarea', sh).focus({ preventScroll: true });
     }
+    /** The cards under the sheet: those of this site, or what the line above finds in all notes. */
+    function deal() {
+      if (!deck) return;
+      const v = $('#cq').value, T = parse(v), all = T.length ? found(C, T) : [], l = T.length ? all.slice(0, 12) : near.filter((c) => C.includes(c)), m = $('.more', col);
+      m.textContent = T.length ? `See all ${all.length}` : C.length ? `See all ${C.length}` : 'Open'; m.hidden = T.length > 0 && !all.length;
+      const had = new Map($$('.card', deck).map((e) => [e.dataset.id, e]));
+      deck.replaceChildren(...l.map((c) => had.get(c.id) || paper(c)));
+      if (T.length && !l.length) deck.innerHTML = '<p>Nothing like that in your notes</p>';
+      stack(true);
+      if (T.length) L.learn(T).then((is) => { if (is && deck && $('#cq').value === v) deal(); }).catch(() => {});
+    }
+    /* The cards lie on each other like cards in a wallet: each shows its top. The one under the pointer opens, and pushes only those behind
+       it away, so nothing ever moves out from under the pointer. What was opened stays open until the pointer leaves them. */
+    function stack(still) {
+      if (!deck) return;
+      const l = $$('.card', deck), up = col.classList.contains('up'), H = l.map((e) => e.offsetHeight), { H: high, R, side } = D.bar(), above = [...col.children].filter((e) => e !== deck).reduce((n, e) => n + e.offsetHeight + 14, 0);
+      const room = (side === 'top' ? high - R.y - R.h : side === 'bottom' ? R.y : high) - above - 64 - (H.at(up ? 0 : -1) || 0), peek = Math.max(28, Math.min(46, Math.floor(room / Math.max(1, l.length - 1))));
+      let at = 0;
+      l.forEach((e, i) => {
+        if (up) at += i ? (e.classList.contains('on') ? H[i] + 12 : peek) : H[0];
+        else if (i) at += l[i - 1].classList.contains('on') ? H[i - 1] + 12 : Math.min(peek, H[i - 1]);
+        /* a closed one ends under the next, also when that one is shorter */
+        const shut = !e.classList.contains('on') && i !== (up ? 0 : l.length - 1);
+        e.classList.toggle('still', !!still); e.style.clipPath = shut ? `inset(-14px 0 ${Math.max(0, H[i] - peek - 24)}px 0)` : 'inset(-24px -40px -44px -40px)';
+        e.style.zIndex = up ? l.length - i : i + 1; e.style.transform = `translateY(${up ? -at : at}px)`;
+      });
+      deck.style.height = l.length ? `${up ? at : at + H.at(-1)}px` : '';
+    }
+    const rest = () => { clearTimeout(rest.t); rest.t = setTimeout(() => { if (!deck) return; for (const e of $$('.on', deck)) if (!e.matches(':focus-visible')) e.classList.remove('on'); stack(); }, 220); };
+    const lift = (e, wait = 0) => { clearTimeout(rest.t); clearTimeout(lift.t); if (e && !e.classList.contains('on')) lift.t = setTimeout(() => { if (e.isConnected) { e.classList.add('on'); stack(); } }, wait); };
+    col.addEventListener('pointerover', (e) => { if (e.target.closest('.deck')) lift(e.target.closest('.card'), 60); else { clearTimeout(lift.t); rest(); } }); // one that is only passed on the way stays shut
+    col.addEventListener('pointerleave', () => { clearTimeout(lift.t); rest(); });
+    col.addEventListener('focusin', (e) => { if (e.target.matches('.card:focus-visible')) lift(e.target); });
     /* the column stands where the bar leaves room for it */
     function seat() {
       const { R, side, W, H } = D.bar(), n = D.icon(), w = col.offsetWidth, st = col.style, fit = (v, a, b) => Math.max(a, Math.min(v, b));
       col.classList.toggle('up', side === 'bottom');
       if (side === 'left' || side === 'right') {
-        st.left = `${side === 'left' ? R.x + R.w - 12 : R.x - w + 12}px`; st.maxHeight = `${H}px`;
-        st.top = `${fit(n.top - 40, 0, Math.max(0, H - Math.max(col.scrollHeight, 260)))}px`; st.bottom = '';
+        st.left = `${side === 'left' ? R.x + R.w - 12 : R.x - w + 12}px`;
+        const need = [...col.children].reduce((v, e) => v + e.offsetHeight + 14, 46) + Math.max(0, ...$$('.card', col).map((e) => e.offsetHeight)), top = fit(n.top - 40, 0, Math.max(0, H - Math.max(need, 260))); // with room for one card to open
+        st.top = `${top}px`; st.maxHeight = `${H - top}px`; st.bottom = '';
       } else {
         st.left = `${fit(n.left + n.width / 2 - w / 2, 8, W - w - 8)}px`; st.maxHeight = `${(side === 'top' ? H - R.y - R.h : R.y) - 4}px`;
         st.top = side === 'top' ? `${R.y + R.h + 4}px` : 'auto'; st.bottom = side === 'bottom' ? `${H - R.y + 4}px` : '';
@@ -161,8 +204,8 @@ window.Notes = {
     /* ---------- everything ---------- */
     const grid = $('#grid'), page_ = $('#all'), els = new Map(), heads = new Map(), MORE = 90;
     let blank = null, most = MORE; // how many cards are drawn; more come while scrolling
-    function everything() {
-      S.all = true; column(false);
+    function everything(words = '') {
+      S.all = true; column(false); q.value = words;
       box.classList.add('all'); frame();
       blank = sheet(''); grid.append(blank);
       draw(); page_.scrollTop = 0;
@@ -176,7 +219,8 @@ window.Notes = {
     const pool = () => (S.place.t === 'gone' ? GONE : C.filter(inPlace)), terms = () => [...S.f, ...parse(q.value)];
     /* the newest first; when words were typed, the cards that have them come before those that only look like them, the best of these first */
     const far = (c, w) => { for (const v of w) if (!L.sees(c).includes(v)) return 1 + (L.means.get(v)?.ids.get(c.id) ?? 500); return 0; };
-    const hits = () => { const t = terms(), w = t.filter((x) => x.f === 'text' && !x.not).map((x) => x.v), l = pool().filter((c) => match(c, t)); return S.place.t === 'gone' ? l : l.sort((a, b) => (w.length ? far(a, w) - far(b, w) : 0) || byTime(a, b)); };
+    function found(l, t) { const w = t.filter((x) => x.f === 'text' && !x.not).map((x) => x.v); return l.filter((c) => match(c, t)).sort((a, b) => (w.length ? far(a, w) - far(b, w) : 0) || byTime(a, b)); }
+    const hits = () => { const t = terms(), l = pool(); return S.place.t === 'gone' ? l.filter((c) => match(c, t)) : found(l, t); };
     function go(to) { S.place = to; S.pick.clear(); pull(''); most = MORE; draw(); page_.scrollTo({ top: 0 }); }
 
     /* the side: where cards live. A card let go on a line is put there. */
@@ -569,8 +613,10 @@ window.Notes = {
     /** The browser has looked at pictures meanwhile: their tags, and the words in them. */
     function seen(l) {
       let any = false;
-      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); redo(c); if (S.open === c.id) op.tags?.(); }
+      const anew = new Set();
+      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); redo(c); anew.add(c.id); if (S.open === c.id) op.tags?.(); }
       if (!any) return;
+      if (deck) { for (const e of $$('.card', deck)) if (anew.has(e.dataset.id)) { const n = paper(get(e.dataset.id)); n.classList.toggle('on', e.classList.contains('on')); e.replaceWith(n); } stack(true); }
       L.unlearn(); clearTimeout(seen.t); seen.t = setTimeout(() => { if (S.all && !box.classList.contains('lifting')) draw(); }, 60);
     }
 
@@ -578,7 +624,7 @@ window.Notes = {
     return {
       get all() { return S.all; }, seen,
       /** The bar was drawn anew: it may have moved, or the page is another one. */
-      news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else seat(); this.at = k; },
+      news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck .on') && !$('#cq')?.value) seat(); this.at = k; },
       off() { removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
     };
   },

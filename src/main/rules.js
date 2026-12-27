@@ -4,6 +4,7 @@ const path = require('path');
 const { app, shell, desktopCapturer, session, webContents } = require('electron');
 const { hostOf } = require('./address');
 const { idOf } = require('./page');
+const { glancing } = require('./glance');
 
 const WANTS = {
   camera: 'use your camera', microphone: 'use your microphone', both: 'use your camera and microphone', geolocation: 'know where you are',
@@ -26,6 +27,7 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
   }
 
   ses.setPermissionRequestHandler(async (wc, kind, done, d) => {
+    if (glancing.has(wc)) return done(false);
     if (kind === 'local-fonts') return done(wc === bar); // the bar asks which fonts there are, to keep them from pages
     const origin = originOf(d.requestingUrl || wc?.getURL());
     if (FINE.has(kind)) return done(true);
@@ -58,6 +60,7 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
   });
 
   ses.on('will-download', (e, item, wc) => {
+    if (wc && glancing.has(wc)) return e.preventDefault();
     const room = B.find(wc && idOf(B, wc))?.r || B.room(), id = wc && !wc.getURL() && idOf(B, wc); // a page that opened only to start this download
     if (id) setImmediate(() => { B.close(id); B.room().closed.pop(); });
     let dir = B.folderFor(room);

@@ -110,7 +110,7 @@ window.NoteLook = (D) => {
     e.innerHTML = FACE[c.k](c) + OFF + (web(c) ? `<span class="goto">${ic('web')}Open the page</span>` : '');
     return e;
   }
-  const thumb = (c) => (c.small ? `<img src="${D.dir}${esc(c.small)}" alt="" draggable="false">` : c.k === 'colour' ? `<span class="full" style="background:linear-gradient(90deg,${c.cols.map((h, i, a) => `${h} ${i / a.length * 100}% ${(i + 1) / a.length * 100}%`).join(',')})"></span>` : c.k === 'quote' ? `<span class="full" style="color:#1c1613;${bg(c)}">${ic('quote')}</span>` : kindIcon(c.k));
+  const thumb = (c) => (c.small ? `<img src="${D.dir}${esc(c.small)}" alt="" draggable="false">` : c.k === 'colour' ? `<span class="full" style="background:linear-gradient(90deg,${c.cols.map((h, i, a) => `${h} ${i / a.length * 100}% ${(i + 1) / a.length * 100}%`).join(',')})"></span>` : c.k === 'quote' ? `<span class="full" style="color:#1c1613;${bg(c)}">${ic('quote')}</span>` : c.site && D.faces[c.site] ? face(c.site) : kindIcon(c.k));
 
   /* ---------- the blank sheet becomes what is written on it ---------- */
   function guess(v) {

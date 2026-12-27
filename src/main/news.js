@@ -19,6 +19,7 @@ const MORE = [
   { in: '1.11.0-test.6', icon: 'tools', text: 'A saved site dragged to the pinned ones moves there' },
   { in: '1.11.0-test.6', icon: 'colour', text: 'Picking a colour shows it in a circle first, enlarged, with its code' },
   { in: '1.11.0-test.6', icon: 'reload', text: 'A button beside the circle says when an update is ready, and then what is new in it' },
+  { in: '1.11.0-test.6', icon: 'note', text: 'Notes beside the bar has a search, and its cards open under the pointer' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Rooms you bring along go into the bar by themselves' },
   { in: '1.11.0-test.5', icon: 'neww', text: 'Windows Snap works: drag a window to an edge, or press the Windows key with an arrow' },
   { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },

@@ -130,7 +130,37 @@ const watch = {};
   ok('its card gets the name of the page behind it', await until(async () => { const n = await newest(); return n.k === 'page' && n.url.endsWith('/two') && !n.bare && /\/two/.test(n.t); }), await newest());
   const words = await main(({ notes }) => { const cards = notes.data.cards.filter((o) => o.v), i = notes.sight.words.row.get('sofa'), n = notes.find(['couch', 'potrait', 'zzzz']); return { n, i, cards: cards.length, room: (n.couch.tags || []).includes('sofa') }; });
   ok('a word is understood by its other names, and with a letter wrong', words.room && words.n.potrait.meant === 'portrait' && !words.n.zzzz.ids.length && !words.n.zzzz.meant, words.n);
+  // sites that make it hard: no HTML from scripts, what they are far down in the page, or only shown once they run
+  const PIC = fs.readFileSync(path.join(__dirname, '../src/ui/birds/blue.png')), hard = require('http').createServer((q, r) => {
+    if (q.url === '/blue.png') return r.end(PIC);
+    if (q.url === '/shut') { r.statusCode = 403; r.setHeader('content-type', 'text/html'); return r.end('<title>Just a moment</title>'); }
+    r.setHeader('content-type', 'text/html; charset=utf-8'); r.setHeader('content-security-policy', "require-trusted-types-for 'script'");
+    const body = `<article>${'<p>This channel has songs about the sea, and more to read for everybody who likes it.</p>'.repeat(12)}</article>`;
+    r.end(q.url === '/late' ? `<title>Wait</title><body>${body}<script>document.title = 'Songs of the sea'; document.head.insertAdjacentElement('beforeend', Object.assign(document.createElement('meta'), { name: 'twitter:image', content: '/blue.png' }))</script>` : `<!doctype html><script>var a = "${'x'.repeat(9e5)}"</script><title>Vicente</title>${q.url === '/plain' ? '' : '<meta property="og:image" content="/blue.png">'}<body>${body}`);
+  });
+  await new Promise((r) => hard.listen(0, '127.0.0.1', r)); const tube = `http://tube.localhost:${hard.address().port}`;
+  const linked = async (u) => { await main(async ({ notes }, x) => { const o = await notes.does.noteLink(x, 'a link'); await notes.does.noteLook(o.id); }, tube + u); return newest(); };
+  c = await linked('/channel'); ok('a site that names itself late, and lets no script write HTML, comes with its picture and tags', c.t === 'Vicente' && c.w === 168 && c.tags.length > 0, c);
+  c = await linked('/late'); ok('one that shows itself only once it runs is looked at', c.t === 'Songs of the sea' && c.w === 168 && c.tags.length > 0, c);
+  c = await linked('/shut'); ok('one that lets nobody in still has a tag', c.t === 'a link' && !c.small && c.tags.length === 1, c);
+  await main(({ B }, u) => { B.open(u); }, `${tube}/plain`); await until(() => main(({ B }) => /plain$/.test(B.page().url) && !B.live.get(B.page().id).loading)); await wait(300);
+  c = await main(({ B, notes }) => notes.does.notePage(B.page().id)); ok('a page without a picture of its own is kept as it looks', c.w > 300 && /songs about the sea/.test(c.x), c);
+  await main(({ B }, u) => { B.open(u); }, `${tube}/first`); const moves = await until(() => app.windows().find((w) => w.url().endsWith('/first'))); await moves.waitForLoadState(); await moves.evaluate(() => { history.pushState({}, '', '/second'); document.title = 'The second song'; }); await wait(300);
+  c = await main(({ B, notes }) => notes.does.notePage(B.page().id)); ok('what a page said about the one before it is not believed', c.url.endsWith('/second') && c.t === 'The second song' && c.w !== 168, c);
+  await main(({ notes }) => { const o = notes.data.cards.find((x) => x.url?.endsWith('/channel')); for (const k of ['file', 'small', 'v']) delete o[k]; o.tags = []; });
+
   ok('the eye closes when there is nothing more to see', await until(() => main(({ notes }) => !notes.sight.eye), 20000));
+
+  // the column: a search in all notes, and cards that lie on each other
+  await bar.click(icon); await at('.deck .card').first().waitFor(); await wait(700); const tops = () => at('.deck .card').evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().top))), tall = () => at('.deck .card').evaluateAll((e) => e.map((x) => x.offsetHeight));
+  let t0 = await tops(); const high = await tall(); ok('the cards of a site lie on each other', t0.length === 5 && t0.every((y, i) => !i || y - t0[i - 1] <= 46), t0);
+  ok('an older card without its picture gets it now', await until(async () => (await cards()).find((x) => x.url?.endsWith('/channel')).small, 15000)); await wait(500);
+  const dk = await at('.deck').boundingBox(); await bar.mouse.move(dk.x + 60, t0[1] + 12, { steps: 3 }); await wait(600); let t1 = await tops(); ok('the one under the pointer opens, and doesn’t move itself', t1[1] === t0[1] && t1[2] - t1[1] > high[1], [t0, t1, high]);
+  await bar.mouse.move(dk.x + 60, t1[2] + 12, { steps: 3 }); await wait(600); const t2 = await tops(); ok('the next one opens in its place too', t2[1] === t1[1] && t2[2] === t1[2] && t2[3] > t1[3], [t1, t2]);
+  await bar.mouse.move(1200, 780, { steps: 3 }); await wait(900); ok('they close when the pointer leaves', (await tops()).join() === t0.join(), [t0, await tops()]);
+  ok('the search stands above the sheet', (await at('.find').boundingBox()).y < (await at('#col .sheet').boundingBox()).y); await at('#cq').fill('saturday'); await wait(400); ok('it finds notes of every site', (await at('.deck .card').count()) === 1 && /Saturday market/.test(await at('.deck .card').innerText()) && (await at('.more').innerText()) === 'See all 1');
+  await bar.keyboard.press('Enter'); await at('#win').waitFor(); await wait(500); ok('Enter shows what was found in the window', (await shown()).join() === 'Saturday market' && (await at('#q').inputValue()) === 'saturday'); await at('#end').click(); await until(async () => !(await bar.$('#notes')));
+  hard.close();
 
   // everything in a window of its own
   await bar.click(icon); await at('#col .more').click(); await at('#win').waitFor(); await wait(900); let w0 = await at('#win').boundingBox(); const b0 = await bar.locator('#bar').boundingBox();

@@ -1,11 +1,14 @@
 'use strict';
 /* Runs beside every website. It tells the browser what was selected, how far the page is scrolled
    and which icons the site names. Nothing is handed to the site itself. */
-const { ipcRenderer } = require('electron');
+const { ipcRenderer, webFrame } = require('electron');
 
 if (self === top) start(); // frames inside a page have nothing to tell
 
 function start() {
+  /* Sites like YouTube forbid scripts to write HTML. The browser's own questions (world 1207) would have to obey that too, unless they have rules of their own. */
+  webFrame.setIsolatedWorldInfo(1207, { name: 'Hummingbird', securityOrigin: location.origin, csp: "script-src 'self'" });
+
   const typing = (el) => !!el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.localName));
 
   addEventListener('mouseup', (e) => {

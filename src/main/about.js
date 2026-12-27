@@ -8,11 +8,15 @@ function about(withText) {
   const flat = (o, deep = 0) => { if (Array.isArray(o)) o.forEach((x) => flat(x, deep)); else if (o && typeof o === 'object' && deep < 3) { ld.push(o); flat(o['@graph'], deep + 1); flat(o.mainEntity, deep + 1); } };
   for (const s of document.querySelectorAll('script[type="application/ld+json"]')) try { flat(JSON.parse(s.textContent)); } catch {}
   const is = (...t) => ld.find((o) => [].concat(o['@type'] || []).some((x) => t.includes(x))), front = location.pathname === '/' && !location.search;
-  const og = meta('og:type'), film = /^(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|vimeo\.com\/\d|dailymotion\.com\/video|ted\.com\/talks)/.test(location.host + location.pathname) || /^video/.test(og);
+  /* A site that changes its pages without loading them leaves what it said about the first one. That no longer counts. */
+  const place = (u) => { try { const l = new URL(u, location.href); return l.pathname.replace(/\/$/, '') + (l.searchParams.get('v') || ''); } catch { return ''; } }, here = place(location.href), came = performance.getEntriesByType('navigation')[0]?.name;
+  const old = !!came && place(came) !== here && place(meta('og:url') || came) !== here;
+  const og = old ? '' : meta('og:type'), film = /^(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|vimeo\.com\/\d|dailymotion\.com\/video|ted\.com\/talks)/.test(location.host + location.pathname) || /^video/.test(og);
   const recipe = is('Recipe'), thing = is('Product', 'ProductGroup') || /product/.test(og), book = is('Book') || /^books?\b/.test(og), video = is('VideoObject');
   const kind = film ? 'video' : recipe ? 'recipe' : thing ? 'thing' : book ? 'book' : 'page', main = { video, recipe, thing, book }[kind];
   const pick = (v) => (Array.isArray(v) ? pick(v[0]) : typeof v === 'string' ? v : v?.url || v?.contentUrl || '');
-  let image = meta('og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src') || pick(main?.image || main?.thumbnailUrl);
+  const tube = /(^|\.)youtube\.com$/.test(location.host) && (new URLSearchParams(location.search).get('v') || /^\/(?:shorts|live)\/([\w-]+)/.exec(location.pathname)?.[1]);
+  const pics = [...(tube ? ['maxresdefault', 'hqdefault'].map((n) => `https://i.ytimg.com/vi/${tube}/${n}.jpg`) : []), ...(old ? [] : [meta('og:image:secure_url', 'og:image'), meta('twitter:image', 'twitter:image:src'), pick(main?.image || main?.thumbnailUrl)])];
   const offer = [].concat(thing?.offers || [])[0], cost = offer?.price ?? offer?.lowPrice ?? (kind === 'thing' ? meta('product:price:amount', 'og:price:amount') : ''), coin = offer?.priceCurrency || meta('product:price:currency', 'og:price:currency');
   let price = '';
   if (kind === 'thing' && cost) try { price = coin ? new Intl.NumberFormat(undefined, { style: 'currency', currency: coin }).format(cost) : String(cost); } catch { price = String(cost); }
@@ -23,16 +27,17 @@ function about(withText) {
     if (art?.content && art.length > 300) {
       const d = new DOMParser().parseFromString(art.content, 'text/html');
       text = [...d.querySelectorAll('p,li,h2,h3,h4,blockquote,pre')].filter((e) => !e.parentElement.closest('li,blockquote,pre')).map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n').slice(0, 20000);
-      image ||= d.querySelector('img[src]')?.src || '';
+      pics.push(d.querySelector('img[src]')?.src);
     }
   }
   if (kind === 'video') min = long(video?.duration) || Math.round((document.querySelector('video')?.duration || 0) / 60);
   if (kind === 'recipe') { min = long(recipe.totalTime) || long(recipe.cookTime); const l = [].concat(recipe.recipeIngredient || []).filter((x) => typeof x === 'string'); if (withText && l.length) text = `${l.join('\n')}\n\n${text}`.slice(0, 20000); }
   if (kind === 'page' && text) min = Math.max(1, Math.round(text.split(/\s+/).length / 220));
-  if (!image) { const big = [...document.images].filter((i) => i.naturalWidth >= 300 && i.naturalHeight >= 180 && i.getBoundingClientRect().width > 200)[0]; image = big?.currentSrc || ''; }
-  try { image = image && new URL(image, document.baseURI).href; } catch { image = ''; }
-  const tags = meta('article:tag', 'keywords').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 3);
-  return { kind, image, title: meta('og:title') || document.title, text, by: name(main?.author) || (kind === 'video' ? meta('author') : ''), price: String(price), min: min && min < 1440 ? (kind === 'page' ? `${min} min read` : `${min} min`) : '', tags };
+  if (!front) pics.push([...document.images].filter((i) => i.naturalWidth >= 300 && i.naturalHeight >= 180 && i.getBoundingClientRect().width > 200)[0]?.currentSrc);
+  const images = [...new Set(pics.map((i) => { try { return i && new URL(i, document.baseURI).href; } catch { return ''; } }).filter(Boolean))].slice(0, 4);
+  if (withText && !text && !old) text = meta('og:description', 'description').slice(0, 2000);
+  const tags = old ? [] : meta('article:tag', 'keywords').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 12);
+  return { kind, images, title: (!old && meta('og:title')) || document.title, text, by: name(main?.author) || (kind === 'video' ? meta('author') : ''), price: String(price), min: min && min < 1440 ? (kind === 'page' ? `${min} min read` : `${min} min`) : '', tags };
 }
 
 /** The same in short for a page that isn't open, from its text. */
@@ -42,9 +47,9 @@ function told(html, url) {
     const a = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map((m) => [m[1].toLowerCase(), m[2] ?? m[3] ?? m[4]])), k = (a.property || a.name || '').toLowerCase();
     if (k && a.content) meta[k] ??= plain(a.content);
   }
-  let image = meta['og:image:secure_url'] || meta['og:image'] || meta['twitter:image'] || '';
-  try { image = image && new URL(image, url).href; } catch { image = ''; }
-  return { title: meta['og:title'] || plain(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), image: /^https?:/.test(image) ? image : '', tags: (meta['article:tag'] || meta.keywords || '').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 3) };
+  const at = new URL(url), tube = /(^|\.)youtube\.com$/.test(at.host) && (at.searchParams.get('v') || /^\/(?:shorts|live)\/([\w-]+)/.exec(at.pathname)?.[1]);
+  const images = [...new Set([meta['og:image:secure_url'], meta['og:image'], meta['twitter:image'], tube && `https://i.ytimg.com/vi/${tube}/hqdefault.jpg`].map((i) => { try { return i && new URL(i, url).href; } catch { return ''; } }).filter((i) => /^https?:/.test(i)))];
+  return { title: meta['og:title'] || plain(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), images, tags: (meta['article:tag'] || meta.keywords || '').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 12) };
 }
 
 /** The picture under a point, also when the page has laid something over it. */

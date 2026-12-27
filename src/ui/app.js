@@ -1480,6 +1480,7 @@ const forNotes = {
   app, ask, ic, esc, chip, hostOf, menu: openCtx, faces: {},
   rooms: () => S.rooms, page, night: () => S.night, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
   face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
+  iconOf: (h) => [...pages(), ...S.pins, ...S.rooms.flatMap((r) => r.sites)].find((x) => hostOf(x.url) === h && x.icon)?.icon || '',
   icon: () => (noteBtn() || (puck.offsetParent ? puck : bar)).getBoundingClientRect(), // what they come out of
   bar: () => ({ R, side: S.dock.e, W: app.clientWidth, H: app.clientHeight }),
   bump: () => noteBtn()?.animate([{ scale: 1 }, { scale: 1.4 }, { scale: 0.9 }, { scale: 1 }], { duration: 500 }),

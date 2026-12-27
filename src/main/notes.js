@@ -2,17 +2,24 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, nativeImage, session } = require('electron');
+const { app, nativeImage, net, session } = require('electron');
 const { Store } = require('./store');
 const { isWeb, hostOf, siteName, shortName, tidy } = require('./address');
 const { ARTICLE, colours } = require('./tools');
 const { about, beneath, told, chosen, spot, fetched } = require('./about');
 const { Sight } = require('./sight');
+const { glance } = require('./glance');
 
 const WORLD = 1207; // apart from the page's own scripts, like the reading view
 const WAIT = 30 * 864e5; // what was let go waits this long
 const KINDS = ['shot', 'note', 'picture', 'quote', 'words', 'todo', 'colour', 'page', 'video', 'book', 'recipe', 'thing'];
 const MOST = 8; // tags a card gets by itself
+const PAGES = ['page', 'video', 'book', 'recipe', 'thing'];
+/* what the best known sites are for, as many of them say little about it themselves */
+const FOR = Object.entries({
+  video: 'youtube vimeo netflix twitch dailymotion shahid', music: 'spotify soundcloud deezer anghami bandcamp', inspiration: 'pinterest behance dribbble awwwards', architecture: 'archdaily dezeen architizer divisare', shopping: 'amazon noon ebay etsy aliexpress ikea temu shein',
+  social: 'instagram facebook x twitter tiktok snapchat threads reddit linkedin', ai: 'chatgpt claude gemini perplexity midjourney', code: 'github gitlab stackoverflow', mail: 'gmail outlook', design: 'figma canva adobe', news: 'bbc cnn aljazeera reuters', encyclopedia: 'wikipedia', movies: 'imdb letterboxd',
+}).reduce((m, [t, l]) => { for (const s of l.split(' ')) m[s] = t; return m; }, {});
 const TYPES = { png: /^\x89PNG/, jpg: /^\xff\xd8\xff/, gif: /^GIF8/, webp: /^RIFF....WEBP/s, avif: /^....ftypavi[fs]/s, bmp: /^BM/, svg: /^\s*(<\?xml[^>]*>|<!--.*?-->|<!doctype[^>]*>|\s)*<svg[\s>]/is };
 
 /** Notes: everything the person keeps, each on a card of its own. All of it stays on this PC.
@@ -102,31 +109,33 @@ class Notes {
     return this.looks.get(id);
   }
   async seen(c, read = true) {
-    if (c.bare) await this.fill(c);
+    if (c.bare || (!c.small && !c.blind && PAGES.includes(c.k) && isWeb(c.url))) await this.fill(c); // also one from before, when a page could come without its picture
     const file = c.small, img = file && !c.v && nativeImage.createFromPath(this.file(file));
-    if (!img || img.isEmpty()) return;
+    if (!img || img.isEmpty()) return this.named(c);
     let v = '', l = [];
-    try { v = await this.sight.see(img); l = this.sight.tags(v); } catch { return; }
+    try { v = await this.sight.see(img); l = this.sight.tags(v).filter((t) => !PAGES.includes(c.k) || !['website', 'screenshot', 'text'].includes(t)); } catch { return this.named(c); }
     if (c.small !== file) return; // drawn on again meanwhile
     c.v = v;
     const named = this.tagsFor(c);
-    this.tag(c, l.slice(0, 5)); this.tag(c, named); this.tag(c, l);
-    this.save();
+    this.tag(c, l.slice(0, 5)); this.tag(c, named); this.tag(c, l); this.named(c);
     if (read && c.k === 'picture') this.sight.read([this.whole(c)]).then(([t]) => { if (t.length > 2) { c.words = t; this.save(); this.send('note-seen', [face(c)]); } }).catch(() => {});
   }
+  /** A page always has a tag, if only the name of its site. */
+  named(c) { if (!c.tags.length && PAGES.includes(c.k) && c.url) this.tag(c, [siteName(c.url).toLowerCase()]); this.save(); }
   /** The picture itself where it can be opened, else its small one. */
   whole(c) { const img = nativeImage.createFromPath(this.file(c.file)); return img.isEmpty() ? nativeImage.createFromPath(this.file(c.small)) : img; }
 
   /** Cards from before the browser could see get their tags too, a few at a time while Notes is open. */
   async lookBack() {
     if (this.busy) return;
+    const bare = (c) => !c.small && PAGES.includes(c.k) && isWeb(c.url) && net.isOnline();
     this.busy = true;
     try {
       for (;;) {
-        const l = this.data.cards.filter((c) => c.small && !c.v && !c.gone && !c.blind && !this.looks.has(c.id)).slice(-12);
+        const l = this.data.cards.filter((c) => (c.small || bare(c)) && !c.v && !c.gone && !c.blind && !this.looks.has(c.id)).slice(-12);
         if (!l.length || !this.inUse) break;
-        for (const c of l) { await this.seen(c, false).catch(() => {}); if (!c.v) c.blind = 1; }
-        this.send('note-seen', l.map(face));
+        for (const c of l) { const was = c.small; await this.seen(c, false).catch(() => {}); if (!c.v) c.blind = 1; if (!was) this.send('note-seen', [face(c)]); }
+        this.save(); this.send('note-seen', l.map(face));
         const p = l.filter((c) => c.k === 'picture' && !c.words), t = await this.sight.read(p.map((c) => this.whole(c)));
         p.forEach((c, i) => { if (t[i].length > 2) c.words = t[i]; });
         if (t.some(Boolean)) { this.save(); this.send('note-seen', p.map(face)); }
@@ -264,8 +273,24 @@ class Notes {
   async fromPage(id) {
     const at = this.B.find(id), run = this.B.live.get(id);
     if (!at) return null;
-    const { url, title } = at.p, secret = at.r.secret, a = (run && !run.err && await this.run(run.wc, `${ARTICLE};(${about})(${!secret})`)) || {}, bytes = a.image && await this.bytes(run, a.image, url), pic = (bytes && await this.picture(bytes)) || {};
-    return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title || title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: a.tags }, (c) => tidy(c.url) === tidy(url));
+    const { url, title } = at.p, secret = at.r.secret;
+    if (!run || run.err) return this.fromLink(url, title); // it is asleep
+    const a = await this.told(run.wc, !secret);
+    let pic = await this.first(a.images, (src) => this.bytes(run, src, url));
+    if (!pic) { const img = await run.wc.capturePage().catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it looks now
+    return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title || title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: this.worth(a, url) }, (c) => tidy(c.url) === tidy(url));
+  }
+  /** What a page says about itself. One that is too busy to answer says nothing. */
+  async told(wc, text) { return (await Promise.race([this.run(wc, `${ARTICLE};(${about})(${text})`), new Promise((r) => setTimeout(r, 4000))])) || {}; }
+  /** The first of these addresses with a real picture behind it, kept. */
+  async first(images, get) {
+    for (const src of images || []) { const b = await get(src).catch(() => null), pic = b && await this.picture(b); if (pic?.w >= 100 && pic.h >= 60) return pic; if (pic) for (const f of [pic.file, pic.small]) fs.rm(this.file(f), { force: true }, () => {}); }
+    return null;
+  }
+  /** Of the words a page gives itself those that say something, and what its site is for. */
+  worth({ tags = [], title = '' }, url) {
+    const known = new Set(this.sight.words.tags.map((t) => t[0])), name = ` ${title.toLowerCase()} `, l = tags.map((t) => t.toLowerCase()).filter((t) => known.has(t) || (t.length > 3 && name.includes(t))).slice(0, 3), use = hostOf(url).split('.').map((w) => FOR[w]).find(Boolean);
+    return [...(use ? [use] : []), ...l];
   }
 
   /** A page that isn't open, from a link to it. Its card is there at once; its name and picture come a moment later. */
@@ -276,13 +301,21 @@ class Notes {
   }
   async fill(c) {
     delete c.bare;
+    const secret = !c.r && this.B.room().secret, from = secret ? session.fromPartition('private') : session.defaultSession, referer = new URL(c.url).origin + '/';
+    const get = async (src) => { const r = await from.fetch(src, { headers: { Referer: referer }, signal: AbortSignal.timeout(6000) }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; };
+    let a = {}, pic = null, page = true;
     try {
-      const from = c.r ? session.defaultSession : session.fromPartition('private'), r = await from.fetch(c.url, { signal: AbortSignal.timeout(9000) });
-      if (!r.ok || !/html/.test(r.headers.get('content-type') || '')) return;
-      const a = told((await r.text()).slice(0, 6e5), r.url || c.url), i = a.image && await from.fetch(a.image, { headers: { Referer: new URL(c.url).origin + '/' }, signal: AbortSignal.timeout(9000) }), pic = i?.ok && await this.picture(Buffer.from(await i.arrayBuffer()));
-      Object.assign(c, pic || {}, a.title ? { t: shortName(a.title, c.url).slice(0, 200) } : {}, a.text ? { x: a.text } : {});
-      this.tag(c, a.tags.map((t) => t.toLowerCase())); this.tag(c, this.tagsFor(c));
-    } catch {} // it stays a name and an address
+      const r = await from.fetch(c.url, { signal: AbortSignal.timeout(9000) }), type = r.headers.get('content-type') || '';
+      page = /html/.test(type);
+      if (r.ok && page) { a = told(await start(r), r.url || c.url); pic = await this.first(a.images, get); } else if (r.ok && /^image\//.test(type)) pic = await this.picture(Buffer.from(await r.arrayBuffer())); else r.body?.cancel();
+    } catch {}
+    if (!pic && page && net.isOnline()) { // it has to be seen
+      const g = await glance(c.url, { secret, ask: (wc) => this.told(wc, !secret) });
+      if (g && hostOf(g.url) === hostOf(c.url)) { a = { ...a, ...g.said, tags: [...(a.tags || []), ...(g.said?.tags || [])] }; pic = await this.first(a.images, get) || (g.img && await this.picture(g.img.toPNG())); }
+    }
+    Object.assign(c, pic || {}, a.kind && PAGES.includes(c.k) ? { k: a.kind } : {}, a.title ? { t: shortName(a.title, c.url).slice(0, 200) } : {}, a.text ? { x: a.text } : {});
+    if (pic) delete c.v;
+    this.tag(c, this.worth(a, c.url)); this.tag(c, this.tagsFor(c));
     this.save();
   }
 
@@ -322,6 +355,13 @@ class Notes {
   }
 }
 
+/** The beginning of a page, where it says what it is. Some have most of a million letters of script before that. */
+async function start(r) {
+  const parts = [], read = r.body.getReader();
+  for (let n = 0; n < 3e6;) { const { done, value } = await read.read(); if (done) break; parts.push(value); n += value.length; }
+  read.cancel().catch(() => {});
+  return Buffer.concat(parts).toString('utf8');
+}
 /** A card as the bar gets it: without the numbers. */
 const face = ({ v, no, mark, ...c }) => c;
 /** Of the tags named in a long text, those it comes back to. */
