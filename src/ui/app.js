@@ -1053,8 +1053,11 @@ function take(it, sx, sy, strip = false) {
     if (z === 'note') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
     if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
-    if (free) { z = free.win !== undefined ? 'join' : free.stay ? null : 'own'; into_ = free.win; return; } // out of the strip nothing is drawn for it: another window's strip takes it in, any other place gives it a window
     const a = area(), f = (X_ - a.x) / a.w, one = a.none || !beside().some((p) => p.id !== it.id);
+    if (free && (free.win !== undefined || !free.on || one)) { // pulled out of the strip and off its window: another window's strip takes it in, any other place gives it a window, and nothing is drawn for either
+      z = free.win !== undefined ? 'join' : free.on ? null : 'own'; into_ = free.win; drop.style.display = 'none';
+      return;
+    }
     z = one ? 2 : f < 0.36 ? 0 : f > 0.64 ? 1 : 2;
     const g = 10, hw = a.w / 2;
     drop.style.display = 'grid';

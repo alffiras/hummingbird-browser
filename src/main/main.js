@@ -251,7 +251,7 @@ function start() {
     const o = over.getBounds(), c = { x: Math.round(o.x + at_.x), y: Math.round(o.y + at_.y) };
     spot = W.landing(c);
     if (what === 'drop') pulled();
-    send('tab', what, id, at_.x, at_.y, { win: under(W, c)?.w, stay: B.pagesIn(B.room(), W.w).length < 2 && W.over(c) });
+    send('tab', what, id, at_.x, at_.y, { win: under(W, c)?.w, on: W.over(c) });
   });
   ipcMain.on('shell:focus', (e, id) => { if (mine(e)) B.focusPane(id); });
 

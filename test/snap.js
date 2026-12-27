@@ -54,9 +54,16 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await right(); await wait(500);
   said = await drag('University', [560, 760]); w = await W(); ok('its only page takes the window along', await now() === '[University] | [LMS]' && said === '' && w.b.x < 700, [await now(), said, w.b]); ok('still the same page', await pageOf('uni').evaluate(() => window.mark) === 7); await wait(300);
   await right(); await wait(500); const strip = await tab('LMS'); said = await drag('University', [strip[0] + 200, strip[1]]); await is('on the strip of another window it joins that one', '[University],LMS'); ok('without a frame too', said === '', said);
-  said = await drag('LMS', [390, 420]); await is('in the middle of its own window it gets one too', '[LMS] | [University]'); ok('and was not loaded again', said === '' && await pageOf('lms').evaluate(() => window.mark) === 8, said);
   const again = async () => { await main(({ B }) => { const r = B.room(); for (const v of [...r.behind]) for (const p of B.pagesIn(r, v.w)) B.join(p.id, r.w); B.window.win.setBounds({ x: 40, y: 40, width: 700, height: 560 }); }); await wait(500); };
-  await again(); said = await drag('University', [90, 400]); ok('and so it does at a side: nothing is put side by side', said === '' && /^\[University\] \| \[LMS\]$/.test(await now()), [said, await now()]);
+  // over its own window it goes to a side of it, or shows alone, and is told so; nothing opens a window there
+  const drawn = () => bar.evaluate(() => { const d = document.querySelector('#drop'); return getComputedStyle(d).display === 'none' ? '' : d.textContent.trim(); }), panes = () => main(({ B }) => B.room().panes.map((i) => B.find(i).p.title).join());
+  const front = async () => { await again(); await main(({ B }) => B.put(B.room().pages.find((q) => q.title === 'LMS').id, 2)); await wait(400); };
+  for (const [at, words, want] of [[[140, 400], 'University on the left', 'University,LMS'], [[660, 400], 'University on the right', 'LMS,University'], [[390, 420], 'Show only University', 'University']]) {
+    await front(); await pull('University', at); const said_ = await drawn(); shot(`/tmp/s-${want}.png`); x('mouseup', 1); await wait(600);
+    ok(`over its own window: ${words}`, said_ === words && await panes() === want && !(await now()).includes('|') && await clean() && await pageOf('uni').evaluate(() => window.mark) === 7, [said_, await panes(), await now()]);
+  }
+  await front(); await pull('University', [140, 400]); x('mousemove', 1000, 500); await wait(200); ok('taken on out of the window, the frame goes', await drawn() === ''); x('mouseup', 1); await wait(500); ok('and it gets its own window', /^\[University\] \| \[LMS\]$/.test(await now()), await now());
+  await pull('University', [1000, 560]); ok('the only page of a window, over that window: nothing to say', await drawn() === ''); x('mouseup', 1); await wait(400); ok('and nothing happens', /^\[University\] \| \[LMS\]$/.test(await now()), await now());
 
   // whatever takes the pointer away ends the drag, and nothing stays at the pointer
   await again(); const before = await now(), names = before.replace(/[[\]]/g, '').split(',').sort().join();
