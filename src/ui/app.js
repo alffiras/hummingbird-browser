@@ -9,7 +9,7 @@ const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
 const mark_ = () => `<img src="birds/${S.tint}.png" alt="" draggable="false">`;
 const TOOLS = { clip: 'Clip', colour: 'Colours', note: 'Notes', read: 'Reading view', find: 'Find on page', zoom: 'Text size', night: 'Night mode' };
-const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room' };
+const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room', post: 'Report a bug or idea' };
 const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
 
 const app = $('#app'), bar = $('#bar'), pane = $('#glass'), see = $('#see'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
@@ -259,7 +259,7 @@ function drawBar() {
 const SUB = {
   go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(apart(room_().name))}`),
   clip: () => (staying ? 'How long they wait to be pasted' : !page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
-  find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
+  find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), post: () => esc(posting?.t?.part || ''), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
 const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm" dir="auto">${esc(nameOf(p))}</span>${heard(p) ? SND : ''}</button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
@@ -295,6 +295,7 @@ const PANEL = {
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
   clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="clips">${rowsOf(S.clips).map((l) => `<div>${l.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}" style="--s:${shapeOf(c)}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
   colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-6))}` : ''}${page() ? `<div class="btns even"><button class="b hot" data-pick="1">Pick a colour</button>${palette?.length ? '<button class="b" data-keepcols="1">Add to Notes</button>' : ''}</div>` : ''}`),
+  post: () => '<div id="post"></div>',
   find: () => '<input type="text" id="findin" dir="auto" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
   zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
 };
@@ -304,7 +305,7 @@ function drawPanel(st, again) {
   const k = st === 'drill' ? tool + (staying ? ' stay' : '') : '';
   if (drawn === 'find' && k !== 'find') ask('findStop');
   if (!k) { put(panel, ''); drawn = ''; return; }
-  if (k === drawn && !again && /^(go|find|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } if (tool === 'find' && foundOn && foundOn !== page()?.id) find(); return; } // someone may be typing here
+  if (k === drawn && !again && /^(go|find|room|post)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } if (tool === 'find' && foundOn && foundOn !== page()?.id) find(); return; } // someone may be typing here
   const y = drawn === k ? panel.scrollTop : 0;
   panel.drawn_ = null;
   put(panel, PANEL[tool](), drawn !== k);
@@ -313,6 +314,7 @@ function drawPanel(st, again) {
   if (tool === 'colour' && page() && (drawn !== k || palettePage !== page().id + page().url)) { const at = page().id + page().url; if (at !== palettePage) palette = null; palettePage = at; ask('palette').then((a) => { if (at !== palettePage || `${a}` === `${palette}`) return; palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); } // each time it opens, as the page may look different by now
   if (tool === 'pages') for (const p of pages()) freshThumb(p.id);
   if (drawn !== k) { const i = $('#goin,#findin', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); } }
+  if (tool === 'post' && drawn !== k) { ask('focusBar'); posting.open($('#post')); }
   drawn = k;
 }
 async function freshThumb(id) {
@@ -1215,7 +1217,7 @@ bar.addEventListener('drop', (e) => {
    Nothing in it repeats what a click, a drag or the bar already does; a tool is either pinned in the bar or listed here. ---------- */
 let acts = [], ctxAt = [0, 0], shutOnly = false, blurred = 0; // shutOnly: this right-click closed a menu, so it opens none
 const ctxOn = () => ctx.classList.contains('on');
-function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; cardsOff(); }
+function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; app.style.zIndex = ''; cardsOff(); }
 /* Closed by a key the menu gives the keyboard back to what had it: a button reached with the keys, a field, or the page. */
 let ctxOf = null;
 const deepest = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e; };
@@ -1247,25 +1249,69 @@ const CTX = {
     ...pictureRows(d), ...(p ? pageRows(p) : []), ['reload', 'Reload', () => ask('reload')], ...(p ? [noteRow(p), ...saveRows(asSite(p))] : []), p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), ['tools', 'Tools', () => swap(CTX.tools())]]; },
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
-    '-', ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
+    '-', REPORT, ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ['copy', 'Copy link', () => copy(d.link, 'Link')], linkRow(x), ...saveRows(x), ...pictureRows(d)]; },
-  field: (d, does = (what, word) => ask('edit', what, word)) => [...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]],
+  field: (d, does = (what, word) => ask('edit', what, word)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]]),
   open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [...pageRows(p), noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
   saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, ['copy', 'Copy link', () => copy(x.url, 'Link')], linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], '-', where !== 'pins' && ['bin', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
-  room: (o, sure_) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
-    : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])],
+  room: (o, sure_) => (sure_ ? bare : (l) => l)([{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
+    : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])]),
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
   clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
+/* The last line of every menu, but for a box to type in and a question; among the tools it stands above Settings, so that Quit stays where it was. What was right-clicked says which part it is about. */
+const bare = (l) => Object.assign(l, { bare: true });
+let aimed_ = null, posting = null;
+const REPORT = ['report', 'Report a bug or idea', () => report(aimed_)];
+/** The part of the browser at a place, in words, and what a picture of it has to show. */
+function partAt(x, y) {
+  const el = document.elementFromPoint(x, y), at = (q) => el?.closest?.(q), own = (part, boxes, tree) => ({ part, boxes, tree, x, y });
+  if (at('#st')) return own(`Settings${desk?.tab ? `, ${$(`[data-tab="${desk.tab}"] span`).textContent}` : ''}`, [$('#st .bloom')]);
+  if (at('#nw')) return own('What’s new', [$('#nw .big')]);
+  if (at('#notes')) { const tree = $('#notes').shadowRoot, all = !!notes?.all; return own(all ? 'Notes, everything' : 'Notes', [tree.querySelector(all ? '#win' : '#col')], tree); }
+  if (at('#kept')) return own('Notes', [$('#kept').shadowRoot.lastElementChild], $('#kept').shadowRoot);
+  const near = (part) => own(part, [bar, pop, look, $('#tell'), $('#snap')].filter(Boolean)), t = at('[data-t],[data-run]')?.dataset;
+  if (at('#pop')) return near(room === 'more' ? 'More pinned tools' : 'Rooms');
+  if (at('#look')) return near('Picture of a page');
+  if (at('#snap,#snapnote,#snapshut')) return near('A new clip');
+  if (at('#tell')) return near('The button beside the circle');
+  if (at('#puck')) return near('The circle');
+  if (t) return near(ALL[t.t || t.run]);
+  if (at('[data-pop=room],.rooms')) return near('Rooms');
+  if (at('[data-pop=more]')) return near('More pinned tools');
+  if (tool && !quick && at('#bar')) return near(ALL[tool]);
+  if (at('[data-url]')) return near(at('[data-src=pins]') ? 'Pinned sites' : 'Saved sites');
+  if (at('.ops')) return near('Open pages');
+  if (el && el !== app && at('#app')) return near('The bar');
+  const r = S.open && rectAt(x, y), p = r ? pages().find((o) => o.id === r.id) : page();
+  return { part: r ? 'A page' : 'Open pages at the top', boxes: [], x, y, ...(p && { id: p.id, url: p.url }) };
+}
+async function poster() {
+  await Promise.all(['report.css', 'report.js'].map(load));
+  return posting ||= new window.Report({
+    ask, esc, ic, X, say, get S() { return S; }, fit: place,
+    done(here, kept) { if (here && drawing?.telling) drawing.close('sent'); else if (here && tool === 'post') { shutAll(); drawBar(); giveBack(); } say(kept ? 'Thank you. It is kept on this PC and goes out by itself soon' : 'Sent. Thank you', kept ? 6000 : 3500); },
+  });
+}
+async function report(t) {
+  await poster();
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); // the menu is gone from the screen by then
+  await posting.take(t);
+  if (desk) { desk.after = openReport; return desk.close(); }
+  openReport();
+}
+function openReport() { hush(); used(); shutAll(); tool = 'post'; drawn = ''; drawBar(); }
 function openCtx(items, x, y, calm) {
   unsnap(true);
-  items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
   acts = [];
   const act_ = (f) => acts.push(f) - 1;
   ctxAt = [x, y];
   if (!ctxOn()) { const e = deepest(); ctxOf = e?.matches(':focus-visible') && e !== ctx ? e : null; }
   closeCtx(); hush(); used();
+  if (!calm) aimed_ = partAt(x, y);
+  if (!items.bare && !items.includes(REPORT)) items = [...items, '-', REPORT];
   acts = [];
+  items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
   ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}</div>`
     : a.to ? `<div class="to">Save to<div>${a.to.map((o) => { const has = o.sites.some((s) => same(s, a.x)); return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (!has) ask('keep', o.id, a.x); say(has ? `${apart(o.name)} already has it` : `Saved to ${apart(o.name)}`); })}" aria-label="${has ? `Already in ${esc(o.name)}` : `Save to ${esc(o.name)}`}" title="${esc(o.name)}${has ? ', already has it' : ''}">${chip(o)}</button>`; }).join('')}</div></div>`
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
@@ -1320,6 +1366,8 @@ const loads = {}, load = (src) => loads[src] ||= new Promise((done) => { const c
 const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, 46 * big()]; };
 /* The settings' looks are taken off with them: some of their names are the bar's too, and it would change as well. */
 const worn = (on) => { $('link[href="settings/settings.css"]').disabled = !on; };
+/* What lies over the bar has a menu too; the bar's window comes in front of it for that long. */
+const deskMenu = (x, y) => { openCtx([], x, y); app.style.zIndex = 40; }, deskMenuOff = () => { closeCtx(); app.style.zIndex = ''; };
 async function openSettings() {
   if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
@@ -1328,11 +1376,12 @@ async function openSettings() {
   worn(true);
   const about = await ask('about');
   desk = new window.Settings({
+    menu: deskMenu, menuOn: ctxOn, leaving: deskMenuOff,
     about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf, chip,
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); if (k === 'rest' && v === 'stay') { mini = home = false; drawBar(); } if (k !== 'size' && k !== 'text') return ask('pref', k, v); clearTimeout(asked); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
     opened: () => { app.classList.add('flown'); bar.inert = true; /* Tab stays in the settings */ ask('focusBar'); }, // a second click in the menu may have given the page the keyboard
-    closed: () => { const { after } = desk; desk = null; bar.inert = false; worn(false); app.classList.remove('flown'); place(); ask('settled'); if (after) after(); else giveBack(); },
+    closed: () => { const { after } = desk; desk = null; deskMenuOff(); bar.inert = false; worn(false); app.classList.remove('flown'); place(); ask('settled'); if (after) after(); else giveBack(); },
     /** Its window goes, and the other browsers of this PC come out. How many there are. */
     news(st) { desk.after = () => openNews(true); st.close(); },
     /** The same as the button beside the circle, which asks first when something would be lost. */
@@ -1352,12 +1401,13 @@ async function openNews(again) {
   const what = await ask('news', !!again);
   if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window.News({
+    menu: deskMenu, menuOn: ctxOn,
     what, get S() { return S; }, home: puckAt, ic,
     opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
     /** `act` is what a button in it asked for. */
     closed: async (act) => {
-      desk = null; app.classList.remove('flown'); ask('settled'); place();
-      if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
+      const { after } = desk; deskMenuOff(); desk = null; app.classList.remove('flown'); ask('settled'); place();
+      if (after) after(); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
     },
   });
   await desk.open();
@@ -1577,8 +1627,9 @@ async function draw(id, thumb_, from) {
   const e = c && new window.Draw({
     app,
     home: (v, how) => { shape = v; if (how === 'note') return forNotes.icon(); return snapAt(Math.max(0.5, Math.min(3, v))); },
+    report: async (box, t) => { const p = await poster(); p.begin(t); await p.open(box); },
     save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
-    closed(now, how) { drawing = null; bar.inert = false; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how !== 'save' && how !== 'leave') snap(now, null, shape); giveBack(); },
+    closed(now, how) { drawing = null; bar.inert = false; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && !['save', 'leave', 'sent'].includes(how)) snap(now, null, shape); giveBack(); },
   }, c, from);
   if (e && await e.open()) { if (drawing) { drawing = e; bar.inert = true; /* Tab stays in the editor */ } return; }
   drawing = null; ask('clipDone', id, null);
@@ -1740,7 +1791,7 @@ const NEWS = {
 };
 /* While nothing is open and nobody uses it, the bar may get a new process (main/anew.js). This is where it is and how it stands, which the new one takes over. */
 function stance() {
-  if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
+  if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
   const l = [bar, ...$$('i', dots), ...$$('#tell.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width), m = 44, x = Math.min(...l.map((r) => r.left)) - m, y = Math.min(...l.map((r) => r.top)) - m; // m: its shadow
   return { mini, home, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
 }

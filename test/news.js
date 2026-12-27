@@ -95,9 +95,10 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   const pick = (was, at, S = {}) => main((f, [w, n, s]) => { const x = new f.news.constructor({ S: s, save() {} }, w, n); return JSON.stringify([x.waiting, x.opens, x.get().items.length, x.get().habits.length + x.get().more.length]); }, [was, at, S]);
   const full = JSON.stringify([true, true, all.items.length, await main((f) => { const x = new f.news.constructor({ S: { keys: {} }, save() {} }, '1.10.0', '1.11.0').get(); return x.habits.length + x.more.length; })]), none = '[false,false,0,0]', newest = await main((f) => f.news.constructor.last);
   ok('closed before it was seen, it comes at the next start', await main((f, [n]) => { const B = { S: {}, save() {} }, N = f.news.constructor; new N(B, '1.10.0', n); const x = new N(B, n, n); return x.waiting && x.opens && x.get().items.length; }, ['1.11.0']) === all.items.length);
+  ok('something small behind the button only, and nothing of before', await pick('1.11.1', '1.11.2', { told: '1.11.1' }) === '[true,false,0,1]', await pick('1.11.1', '1.11.2', { told: '1.11.1' }));
   ok('someone new is told of nothing', await pick('', '1.11.0') === none);
   ok('the version for everyone tells all of it, and opens by itself', await pick('1.10.3', '1.11.0') === full, [full, await pick('1.10.3', '1.11.0')]);
-  ok('so does the first test version with it', await pick('1.11.0-test.7', version, { told: '1.11.0-test.7' }) === full, await pick('1.11.0-test.7', version, { told: '1.11.0-test.7' }));
+  ok('so does the first test version with it', await pick('1.11.0-test.7', '1.11.0', { told: '1.11.0-test.7' }) === full, await pick('1.11.0-test.7', '1.11.0', { told: '1.11.0-test.7' }));
   ok('who saw it in a test is not told again', await pick(newest, '1.11.0', { told: newest }) === none);
   ok('a version with a newer engine alone has nothing to tell', await pick('1.11.0', '1.11.1', { told: '1.11.0' }) === none);
   ok('without its shortcut the search says where to get one', await main((f) => { const x = new f.news.constructor({ S: { keys: { seek: '', clip: '', reopen: '' } }, save() {} }, '1.10.0', '1.11.0').get(); return !/[{}]|undefined/.test(JSON.stringify(x).replace(/[{}]/g, '')) && /Settings, Keys/.test(x.items.find((i) => i.id === 'search').text); }));

@@ -81,6 +81,11 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
+  { in: '1.11.2', icon: 'report', name: 'Report a bug or idea', lines: [
+    ['Right-click what is wrong', 'Choose “Report a bug or idea”, then Send. It knows which part it was, and you need no words'],
+    ['Report, while you draw on a clip', 'Write what you think under it. The clip goes along as you see it'],
+    ['What is sent', 'Only what you see there. Names and sites in the picture are blurred until you show them'],
+  ] },
   { in: V, icon: 'pages', name: 'Rooms and the bar', lines: [
     ['The rooms window', 'Stays open while you choose. Move the mouse away to close it'],
     ['Drag a saved site to the pinned ones', 'It moves from its room to the bar, for all rooms'],

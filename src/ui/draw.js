@@ -26,10 +26,10 @@ window.Draw = class Draw {
     this.was = JSON.stringify(this.marks);
     const box = this.box = Object.assign(document.createElement('div'), { id: 'draw', tabIndex: -1 }), svg = Draw.svg;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Draw on the clip');
-    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" title="Remove this (Del)" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="note" title="Keep it in Notes for good">Add to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div></div><p class="say" role="status"></p><div class="top"><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
+    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" title="Remove this (Del)" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="tell" title="Send this clip with a bug or an idea">Report</button><button class="ok" data-do="note" title="Keep it in Notes for good">Add to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div><div class="post"></div></div><p class="say" role="status"></p><div class="top"><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
     [this.dim, this.board, this.low, this.word, this.top] = box.children;
     [this.canvas, this.hit, this.dots, this.bin] = this.board.children;
-    [this.with, this.kit] = this.low.children;
+    [this.with, this.kit, this.post] = this.low.children;
     this.pen = this.canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.keys = (e) => this.key(e); this.fit_ = () => { this.fit(); this.paint(); };
@@ -71,8 +71,8 @@ window.Draw = class Draw {
     this.z = bw / w;
     if (this.canvas.width !== cw || this.canvas.height !== ch || !this.base) { this.canvas.width = cw; this.canvas.height = ch; this.base = this.sized(cw, ch); }
     Object.assign(this.board.style, { left: `${x}px`, top: `${y}px`, width: `${bw}px`, height: `${bh}px` });
-    this.low.style.zoom = 1; this.low.style.zoom = Math.min(1, (W - 24) / this.kit.offsetWidth); // on a small screen the tools are smaller, never cut off
-    this.low.style.top = `${(y + bh + 16) / this.low.style.zoom}px`;
+    this.low.style.zoom = 1; this.low.style.zoom = Math.min(1, (W - 24) / (this.kit.offsetWidth || 1)); // on a small screen the tools are smaller, never cut off
+    this.low.style.top = `${Math.min(y + bh + 16, this.telling ? H - this.low.offsetHeight - 12 : H) / this.low.style.zoom}px`;
     this.word.style.top = `${y + bh + Draw.LOW + 70}px`;
     this.top.style.top = `${y - 66}px`; this.top.style.width = `${bw}px`;
     this.frame();
@@ -97,7 +97,7 @@ window.Draw = class Draw {
     for (const e of [this.dim, this.low, this.word, this.top]) e.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way });
     return this.board.animate(small ? [small, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way }).finished.catch(() => {});
   }
-  /** What was drawn is kept, unless `how` is 'leave'. It is 'save' for a file as well, 'copy' to have it ready to paste, 'note' for a card in Notes too, or nothing. */
+  /** What was drawn is kept, unless `how` is 'leave'. It is 'save' for a file as well, 'copy' to have it ready to paste, 'note' for a card in Notes too, 'sent' when it went out as a report, or nothing. */
   async close(how) {
     if (this.closing) return;
     this.closing = true;
@@ -109,7 +109,7 @@ window.Draw = class Draw {
     const png = !same && this.marks.length ? this.picture() : '', L = this.marks.filter((m) => m.t === 'blur').flatMap((m) => m.r);
     const hidden = this.clip.words.flatMap(({ r: [x, y, w, h] }, i) => (L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) ? [this.head(i)] : [])); // touched at all counts, so no half-hidden word can be found by a search
     const saved = this.D.save(same ? null : this.marks, png, hidden, how);
-    await this.fly(how === 'save' || how === 'leave' ? null : this.D.home(this.clip.w / this.clip.h, how), true); // a saved one is in its folder, so it doesn't go to the circle
+    await this.fly(['save', 'leave', 'sent'].includes(how) ? null : this.D.home(this.clip.w / this.clip.h, how), true); // a saved one is in its folder, so it doesn't go to the circle
     this.box.remove();
     this.D.closed(await saved, how);
   }
@@ -120,6 +120,7 @@ window.Draw = class Draw {
     if (d.hue) this.hue(d.hue);
     if (d.shape || d.fill || d.edge) this.wish(d.shape ? { shape: d.shape } : d.fill ? { fill: d.fill === 'on' } : { edge: d.edge === 'on' });
     if (d.kind) this.dial({ k: d.kind });
+    if (d.do === 'tell') this.tells();
     if (d.do === 'same') this.all();
     if (d.do === 'undo') this.step(this.back, this.ahead);
     if (d.do === 'redo') this.step(this.ahead, this.back);
@@ -210,7 +211,15 @@ window.Draw = class Draw {
     if (m) this.change(this.marks.filter((x) => x !== m)); else this.refresh();
     this.box.focus({ preventScroll: true });
   }
+  /** The tools make room for a line to write in; Send takes the clip along just as it looks then. Drawing goes on meanwhile. */
+  async tells() {
+    if (this.telling) return;
+    this.typed(); this.telling = true;
+    await this.D.report(this.post, { part: 'A clip', shot: () => { this.typed(); return this.picture(); }, back: () => this.tools(), fit: () => { const t = this.post.querySelector('textarea'); this.box.classList.add('tells'); t.style.height = '0'; t.style.height = `${t.scrollHeight}px`; this.fit(); this.paint(); } });
+  }
+  tools() { this.telling = false; this.post.replaceChildren(); this.box.classList.remove('tells'); this.fit(); this.refresh(); this.kit.querySelector('[data-do=tell]').focus({ preventScroll: true }); }
   key(e) {
+    if (this.post.contains(e.target)) { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); return this.tools(); }
     e.stopImmediatePropagation();
     if (e.target.type === 'range' && /^(Arrow|Home|End|Page)/.test(e.key)) return;
     const own = e.key.toLowerCase(), k = /^[a-z]$/.test(own) ? own : /^Key([A-Z])$/.exec(e.code)?.[1].toLowerCase() || own, cmd = e.ctrlKey || e.metaKey; // while the keyboard types Arabic, letters go by their place
@@ -219,7 +228,7 @@ window.Draw = class Draw {
     if (cmd && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); return this.step(this.ahead, this.back); }
     if (cmd && k === 'z') { e.preventDefault(); return this.step(this.back, this.ahead); }
     if (cmd || e.altKey) return;
-    if (k === 'escape') { e.preventDefault(); return this.close(); }
+    if (k === 'escape') { e.preventDefault(); return this.telling ? this.tools() : this.close(); }
     if ((k === 'delete' || k === 'backspace') && this.marks[this.sel]) { e.preventDefault(); return this.drop(); }
     const t = Object.keys(Draw.TOOLS).find((x) => Draw.TOOLS[x][1].toLowerCase() === k);
     if (t) { e.preventDefault(); this.pick(t); }

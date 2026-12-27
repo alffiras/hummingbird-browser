@@ -177,7 +177,7 @@ window.News = class {
     addEventListener('pointermove', (e) => { this.pointer = [e.clientX, e.clientY]; }, { signal });
     addEventListener('resize', () => { if (this.on && !this.leaving) this.place(); }, { signal });
     addEventListener('keydown', (e) => {
-      if (!this.on || this.leaving) return;
+      if (!this.on || this.leaving || this.D.menuOn()) return;
       e.stopPropagation(); // nothing here is for the bar
       const go = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
       if (e.key === 'Escape') { e.preventDefault(); this.close(); } else if (this.tall && e.key !== 'Tab') return; // the guide scrolls as any page
@@ -192,7 +192,7 @@ window.News = class {
       f.addEventListener('pointerenter', () => { soon = setTimeout(() => this.play(i), 220); });
       f.addEventListener('pointerleave', () => { clearTimeout(soon); if (this.film?.i === i) this.film.stop(); });
     }
-    box.addEventListener('contextmenu', (e) => e.preventDefault());
+    box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.on && !this.leaving && e.target.closest('.big')) this.D.menu(e.clientX, e.clientY); });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) { if (!e.target.closest('.big')) this.close(); return; }

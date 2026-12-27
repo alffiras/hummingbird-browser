@@ -331,7 +331,7 @@ window.Settings = (() => {
       $(`[data-hear=${name}]`, this.leaf)?.focus({ preventScroll: true });
     }
     key(e) {
-      if (!this.on || this.leaving) return;
+      if (!this.on || this.leaving || this.D.menuOn()) return;
       e.stopPropagation(); // nothing here is for the bar
       if (this.hearing) return this.listen(e);
       if (e.altKey && e.key === 'F4') { e.preventDefault(); return this.close(); } // it would end the whole browser, whose bar this window belongs to
@@ -389,7 +389,7 @@ window.Settings = (() => {
       addEventListener('resize', () => { if (this.on) { this.place(); this.perch(); } }, { signal });
       addEventListener('keydown', (e) => this.key(e), { signal, capture: true });
       addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });
-      box.addEventListener('contextmenu', (e) => e.preventDefault());
+      box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.on && !this.leaving && e.target.closest('.bloom')) this.D.menu(e.clientX, e.clientY); });
       box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bloom') && performance.now() - this.born > 500) this.close(); }); // the second half of a double click in the menu does not close them again
       this.nest.addEventListener('click', () => { if (this.tab) this.home(); else { this.bird.loop(410 * this.k, 371 * this.k, this.ox, this.oy); this.greet('<b>Whee</b>'); setTimeout(() => { if (!this.tab && !this.query) this.greet(); }, 1600); } });
       nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { if (b.dataset.tab === this.tab) this.home(); else this.show(b.dataset.tab, this.found?.[0] === b.dataset.tab ? this.found[1] : ''); } });

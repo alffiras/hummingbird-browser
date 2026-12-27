@@ -18,6 +18,7 @@ const { Shield } = require('./shield');
 const { News } = require('./news');
 const { Anew } = require('./anew');
 const { Update } = require('./update');
+const { Report } = require('./report');
 const { said } = require('./version');
 const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
@@ -158,6 +159,7 @@ function start() {
   /* Only the shake says it, as one can shake by accident. The window's x closes what it shows, and that is what was asked for. */
   const closed = (s) => toast(`${s.n === 1 ? 'The page is' : s.n === 2 ? 'Both pages are' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]);
 
+  const posts = new Report(B, over);
   const news = new News(B, S.version), update = new Update(B, { toast, news });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
@@ -344,6 +346,7 @@ function start() {
     if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
     if (Object.hasOwn(notes.does, name)) return notes.does[name](...args);
+    if (Object.hasOwn(posts.does, name)) return posts.does[name](...args);
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
@@ -400,7 +403,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; settings.trim(); store.flush(); pastStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, icons }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons }; // for the tests
 }
 
 /** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */

@@ -42,8 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         names:
-          - t1 t2 t4 t5 t6 t7 t8 t9 bar tell
-          - pages tmove play clip sharp colours news arrive keep setup
+          - t1 t2 t4 t5 t6 t7 t8 t9 bar tell report
+          - pages tmove play clip sharp colours news arrive keep reportover setup
           - rooms clipdrag windows snap notes
           - turn fits t3 browse tools keys between
     steps:

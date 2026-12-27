@@ -603,7 +603,7 @@ window.Notes = {
       }
       if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([['stack', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
       const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);
-      if (!c) return;
+      if (!c) return D.menu([], x, y);
       D.menu([web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['stack', `Take out of ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }]], x, y);
     });
 
