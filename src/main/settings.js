@@ -258,7 +258,7 @@ class Settings {
       for (const x of list(l).slice(0, 200)) {
         if (!isWeb(x?.url) || B.list(where).some((o) => tidy(o.url) === tidy(x.url))) continue;
         const host = hostOf(x.url), i = x.icon, key = `in-${host}`.slice(0, 80);
-        if (!S.hosts[host] && /^data:image\/png;base64,[\w+/=]+$/.test(i?.png) && i.png.length < 60000 && /^#[\da-f]{6}$/.test(i.tint) && ['solid', 'clear', 'light'].includes(i.kind)) B.setIcon(host, key, { png: i.png, tint: i.tint, kind: i.kind });
+        if (!S.hosts[host] && /^data:image\/png;base64,[\w+/=]+$/.test(i?.png) && i.png.length < 60000 && /^#[\da-f]{6}$/.test(i.tint) && ['solid', 'clear', 'light'].includes(i.kind)) B.setIcon(host, key, { png: i.png, tint: i.tint, kind: i.kind, ...(i.v === 2 && i.px > 0 && { px: +i.px, v: 2 }) });
         B.keep(where, { url: x.url, name: x.name });
       }
     };

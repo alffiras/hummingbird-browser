@@ -1,7 +1,7 @@
 /* The bar and everything that opens from it. The window behind all this is see-through and covers the desktop. */
 @font-face{font-family:Onest;src:url(fonts/onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
 @font-face{font-family:Onest;src:url(fonts/onest-latin-ext-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
-:root{color-scheme:light;--go:.34s cubic-bezier(.3,1,.4,1)} /* one pace for every edge of the bar, so the circle holds still while it grows */
+:root{color-scheme:light;--go:.34s cubic-bezier(.3,1,.4,1)} /* the pace of the bar's glass (PACE in app.js), for what goes along with it */
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:transparent;color:#161616;font:16px/1.5 Onest,"Segoe UI",system-ui,sans-serif;overflow:hidden}
@@ -14,12 +14,12 @@ h1,h2,h3,p{margin:0}
 #lasso{position:absolute;border:2px solid #fff;outline:2px solid #161616;display:none;box-shadow:0 0 0 9999px rgb(0 0 0/.35)}
 /* the bar: clear glass, or the colour of the room it is in */
 @property --wash{syntax:'<length>';inherits:false;initial-value:9000px}
-#bar{position:absolute;z-index:20;user-select:none;-webkit-user-select:none;left:0;top:0;color:var(--f);border-radius:30px;overflow:hidden;
+#bar{position:absolute;z-index:20;user-select:none;-webkit-user-select:none;left:0;top:0;color:var(--f);border-radius:var(--half,30px)}
+/* the glass and what is in it are two layers: the glass travels when the bar opens, and what is in it stays put (sit() in app.js) */
+#glass{position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(160deg,rgb(255 255 255/.2),rgb(255 255 255/0) 42%),radial-gradient(circle at var(--px,30px) var(--py,30px),var(--new) var(--wash),var(--old) calc(var(--wash) + 40px));
-  box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),inset 0 1px 0 rgb(255 255 255/.3),0 18px 44px -10px rgb(0 0 0/.45),0 3px 10px rgb(0 0 0/.16);
-  transition:left var(--go),top var(--go),width var(--go),height var(--go)}
-#bar.drag{transition:width .2s,height .2s}
-#bar.still{transition:none}
+  box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),inset 0 1px 0 rgb(255 255 255/.3),0 18px 44px -10px rgb(0 0 0/.45),0 3px 10px rgb(0 0 0/.16)}
+#see{position:absolute;inset:0;clip-path:inset(0 round var(--half,30px))}
 #inn{position:absolute;display:flex;flex-direction:column;width:max-content;padding:6px;gap:2px;max-width:var(--mw,none);max-height:var(--mh,none)}
 /* the corner the circle sits in; the bar grows away from it */
 [data-gx=l] #inn{left:0}[data-gx=r] #inn{right:0}[data-gx=c] #inn{left:50%;translate:-50% 0}[data-gy=t] #inn{top:0}[data-gy=b] #inn{bottom:0}
@@ -42,7 +42,12 @@ h1,h2,h3,p{margin:0}
 #puck svg{display:block;width:100%;height:100%}
 #track{display:flex;flex-direction:inherit;align-items:center;gap:2px;overflow:auto;scrollbar-width:none}
 #track::-webkit-scrollbar{display:none}
-#track .t svg,#ttl{filter:drop-shadow(0 1px 1.5px rgb(0 0 0/.4))}.thin #track .t svg,.thin #track .pin>img{filter:drop-shadow(0 0 1px rgb(0 0 0/.75)) drop-shadow(0 1px 2px rgb(0 0 0/.45))}.inky #track .t svg,.inky #ttl{filter:none}
+/* the icons come once the glass is on its way, so two quick clicks don't make them flash; when they leave a standing bar they fade where they are */
+.rail #track{transition:opacity .16s .04s}@starting-style{.rail #track{opacity:0}}
+:is(.mini,.wide) #track{opacity:0}
+:is(.mini,.wide)[data-from=v] #track{position:absolute;width:48px;pointer-events:none;transition:opacity .1s,display .1s allow-discrete}
+:is(.mini,.wide)[data-from=v][data-gy=t] #track{top:56px}:is(.mini,.wide)[data-from=v][data-gy=b] #track{bottom:56px}:is(.mini,.wide)[data-from=v][data-gx=l] #track{left:6px}:is(.mini,.wide)[data-from=v][data-gx=r] #track{right:6px}
+#track .t svg,#ttl{filter:drop-shadow(0 1px 1.5px rgb(0 0 0/.4))}.thin #track .t svg,.thin #track .pin>img.light{filter:drop-shadow(0 0 1px rgb(0 0 0/.75)) drop-shadow(0 1px 2px rgb(0 0 0/.45))}.inky #track .t svg,.inky #ttl{filter:none}
 #track hr{flex:none;border:0;margin:4px;background:color-mix(in srgb,var(--f) 36%,transparent);width:18px;height:1.5px}
 [data-o=h] #track hr{width:1.5px;height:18px}
 .mini #track,.wide #track{display:none}#panel{display:none;overflow:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--f) 40%,transparent) transparent}.wide #panel{display:block}
@@ -135,7 +140,7 @@ h1,h2,h3,p{margin:0}
 #ring .site{gap:3px;justify-items:center}#ring .site em{max-width:66px;padding:0 5px;border-radius:8px;font-size:12px;font-weight:500;line-height:16px}
 #ring .page{display:flex;align-items:center;gap:9px;height:42px;padding:0 15px 0 5px;border-radius:21px;translate:-21px -50%;transform-origin:21px 50%;background:linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/0) 42%),linear-gradient(var(--deep),var(--deep)),var(--deep);box-shadow:inset 0 0 0 1px rgb(255 255 255/.22),0 8px 22px -6px rgb(0 0 0/.45)}
 #ring .page.left{flex-direction:row-reverse;padding:0 5px 0 15px;translate:calc(-100% + 21px) -50%;transform-origin:calc(100% - 21px) 50%}
-#ring .page>i{flex:none;width:32px;height:32px;border-radius:16px;overflow:hidden;display:grid;place-items:center;font:600 15px Onest,sans-serif}#ring .page>i>img{width:22px;height:22px;border-radius:6px}
+#ring .page>i{flex:none;width:32px;height:32px;border-radius:16px;overflow:hidden;display:grid;place-items:center;font:600 15px Onest,sans-serif}#ring .page>i>img{width:22px;height:22px}
 #ring .page em{max-width:200px;font-size:15px;font-weight:500}#ring .page.now{box-shadow:inset 0 0 0 2px var(--f),0 8px 22px -6px rgb(0 0 0/.45)}#ring .page.now em{font-weight:600}
 #ring>span.hit{scale:1.34;z-index:2}#ring>.site.hit{scale:1.16}#ring>.site.hit .pin{box-shadow:0 0 0 3px #fff}#ring>.site.hit em{max-width:none;background:#fff;color:#161616}
 #ring>.page.hit{scale:1.07;background:#fff;box-shadow:0 10px 26px -4px rgb(0 0 0/.5)}#ring>.page.hit em{max-width:340px;color:#161616}
@@ -247,12 +252,12 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 #puck img,.li i>img,.rs i>img{width:100%;height:100%}
 .pin>img{width:32px;height:32px}#ring .pin>img{width:42px;height:42px}.app>i>img{width:52px;height:52px}
 #ctx .who>i>img{width:26px;height:26px}#carry.face img{width:52px;height:52px}
-.sheet>img{position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:5px}
+.sheet>img{position:absolute;left:4px;top:4px;width:22px;height:22px}
 .sheet>b{position:absolute;left:4px;top:4px;width:22px;height:22px;display:grid;place-items:center;font:600 14px Onest,sans-serif;color:var(--tk)}
 .sheet.busy::before{animation:busy 1s ease-in-out infinite alternate}@keyframes busy{from{opacity:.15}}
 #puck:has(i.mark){background:none}#puck i.mark{width:46px;height:46px;background:none;border-radius:0;overflow:visible}
 .th{background:#fff}.th>img{width:100%;height:100%;object-fit:cover;object-position:left top}
-.th>span{position:absolute;inset:0;display:grid;place-items:center;background:var(--tn);color:var(--tk);font:600 34px Onest,sans-serif;padding:0}.th>span>img{width:56px;height:56px;border-radius:15px}
+.th>span{position:absolute;inset:0;display:grid;place-items:center;background:var(--tn);color:var(--tk);font:600 34px Onest,sans-serif;padding:0}.th>span>img{width:56px;height:56px}
 #look{width:272px}
 .li i{background:color-mix(in srgb,var(--f) 14%,transparent)}.li i>.rm{width:34px;height:34px}.li span{flex:1}.li b,.li small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mi .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
@@ -267,10 +272,12 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 #cards{position:absolute;z-index:31;display:grid;gap:10px;width:max-content;max-width:min(400px,calc(100vw - 24px))}
 .card{display:grid;gap:12px;padding:16px 18px;border-radius:22px;background:#fff;color:#161616;box-shadow:0 16px 40px -8px rgb(0 0 0/.45);font-size:15px;font-weight:500;line-height:1.4;overflow-wrap:anywhere;animation:popin .24s cubic-bezier(.3,1.3,.5,1)}
 .card div{display:flex;gap:8px}.card button{min-height:40px;padding:0 18px;border-radius:20px;background:#ececf0;font-weight:600;font-size:15px}.card button:hover{background:#dfdfe6}.card button.hot{background:#161616;color:#fff}.card button.hot:hover{background:#33343c}
-/* logos stand on the bar by themselves; on a sheet or a preview, which take the site's colour, they get a ground to stand out from */
-.sheet>img.clear,.th>span>img.clear{background:#fff;padding:2px}.sheet>img.light,.th>span>img.light{background:#3d3d3d;padding:2px}.th>span>img.clear,.th>span>img.light{padding:6px}
+/* an icon keeps the shape its site gave it: nothing around it cuts it or lies behind it. Only a picture that fills its square to the corners gets them softened */
+:is(.pin,.app>i,.li i,.rs i,.who>i,.page>i,.cd .nm i,#carry i):has(>img){overflow:visible;background:none}img.solid{border-radius:24%}
+/* a sheet or a preview takes the site's colour, which would swallow the icon, so its paper is plain there */
+.sheet:has(>img.clear){--tn:#fff!important;--tk:#161616!important}.sheet:has(>img.light){--tn:#3d3d3d!important;--tk:#fff!important}.th>span:has(>img.clear){background:#fff}.th>span:has(>img.light){background:#3d3d3d}
 .inky #track .pin>img.light,.inky #panel .pin>img.light,.inky #panel .li img.light,.dinky #pop .app img.light,.dinky #pop .pg img.light,.dinky #ring :is(.pin,.page>i)>img.light,#ring>.page.hit>i>img.light,.dinky #ctx img.light{filter:invert(1)}
-.pin.pict{border-radius:9px}#puck i:has(>img.clear),#puck i:has(>img.light){padding:6px}#puck i:has(>img.light){background:#3d3d3d}#puck i:has(>img.clear){background:#fff}
+.pin.pict{border-radius:9px}#puck i>img.solid{border-radius:0}#puck i:has(>img.clear),#puck i:has(>img.light){padding:6px}#puck i:has(>img.light){background:#3d3d3d}#puck i:has(>img.clear){background:#fff}
 .li i.pict{background:none}
 /* a room without a colour is as clear as the bar */
 .rm.glass{background:color-mix(in srgb,var(--f,#fff) 18%,transparent);color:var(--f,#fff)}#track [data-pop=room] .rm{background:color-mix(in srgb,var(--f) 18%,transparent);color:var(--f);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--f) 45%,transparent)}
@@ -280,13 +287,13 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .fall{position:absolute;z-index:19;pointer-events:none}
 #pop .rooms:only-child{border:0;padding-bottom:0;margin-bottom:0}
 /* under the pointer: a faint light in the glass, and the thing itself comes a little closer */
-#bar::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(circle 80px at var(--lx,50%) var(--ly,50%),rgb(255 255 255/.12),rgb(255 255 255/.05) 45%,transparent 100%)}
-#bar.lit.rail::after{opacity:1}#track,#head{position:relative;z-index:1}
-.rail #track .t{will-change:scale}.rail #track .t:hover{scale:1.1}
+#glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(circle 80px at var(--lx,50%) var(--ly,50%),rgb(255 255 255/.12),rgb(255 255 255/.05) 45%,transparent 100%)}
+#bar.lit.rail #glass::after{opacity:1}#track,#head{position:relative;z-index:1}
+.rail #track .t:hover{scale:1.1}
 /* what lies under a window that popped out is softened */
 #pop,#ctx{backdrop-filter:blur(5px)}
 .wide .pins .pin{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .pin{translate:0 -4px;scale:1.12}
-.rooms .rm{will-change:translate,scale;transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.rooms button:hover,.rooms button.open{background:none}.rooms button:hover .rm{translate:0 -4px;scale:1.08}
+.rooms .rm{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.rooms button:hover,.rooms button.open{background:none}.rooms button:hover .rm{translate:0 -4px;scale:1.08}
 /* a tool in use, or an open window, has a light at the edge of the bar */
 #track .t[aria-pressed=true]::before,#track .t.open::before{content:"";position:absolute;width:4px;height:20px;border-radius:2px;background:var(--f);left:-5px}
 [data-side=right] #track .t[aria-pressed=true]::before,[data-side=right] #track .t.open::before{left:auto;right:-5px}

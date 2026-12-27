@@ -95,20 +95,21 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   await bar.evaluate(`${['const rgb =', 'const lum =', 'const toHex ='].map((k) => pick(k, '\n').replace(/^const (\w+)/, 'window.$1')).join('\n')};\n${pick('const N = 96', 'async function paintIcon').replace(/^const (\w+)/gm, 'window.$1')}window.paintIcon = ${pick('async function paintIcon', 'async function drawIcon')}; 0`);
   const kinds = await bar.evaluate(async () => {
     const svg = (b) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${b}</svg>`)}`, out = {};
-    const edge = async (png) => { const i = new Image(); i.src = png; await i.decode(); const [c, g] = canvas(); g.drawImage(i, 0, 0); return [...g.getImageData(1, 1, 1, 1).data]; };
+    const edge = async (png) => { const i = new Image(); i.src = png; await i.decode(); const [, g] = canvas(i.naturalWidth); g.drawImage(i, 0, 0); return [...g.getImageData(1, 1, 1, 1).data]; };
     for (const [k, b] of Object.entries({
       red: '<rect width="64" height="64" fill="#fff"/><circle cx="32" cy="32" r="18" fill="#d8262f"/>',
       black: '<rect width="64" height="64" rx="14" fill="#fff"/><path d="M14 50V14h36v10H26v8h20v8H26v10z" fill="#000"/>',
       tile: '<rect width="64" height="64" rx="14" fill="#0a4bb8"/><circle cx="32" cy="32" r="12" fill="#fff"/>',
       blackTile: '<rect width="64" height="64" rx="14" fill="#000"/><path d="M20 20h24v24H20z" fill="#fff"/>',
       ringed: '<rect width="64" height="64" fill="#fff"/><rect x="3" y="3" width="58" height="58" rx="10" fill="#000"/><path d="M20 20h24v24H20z" fill="#fff"/>',
+      square: '<rect width="64" height="64" fill="#00754a"/><circle cx="32" cy="32" r="12" fill="#fff"/>',
       bare: '<circle cx="32" cy="32" r="30" fill="#2f9e6b"/>', white: '<circle cx="32" cy="32" r="26" fill="#fff"/>' })) { const p = await paintIcon(svg(b)); out[k] = [p?.kind, p && (await edge(p.png)).join(), p?.tint, p?.png]; }
     return out;
   });
   const kd = Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, v.slice(0, 3)]));
   ok('white paper is cut away', kd.red[0] === 'clear' && kd.red[1].endsWith(',0'), kd.red); ok('a black logo turns light', kd.black[0] === 'light', kd.black);
-  ok('a coloured tile fills its place', kd.tile[0] === 'solid' && kd.tile[1] === '10,75,184,255', kd.tile); ok('a black tile too', kd.blackTile[0] === 'solid' && kd.blackTile[1] === '0,0,0,255', kd.blackTile); ok('and one with a white rim loses the rim', kd.ringed[0] === 'solid' && /^[0-9],[0-9],[0-9],255/.test(kd.ringed[1]), kd.ringed);
-  ok('a bare logo stays bare', kd.bare[0] === 'clear' || kd.bare[0] === 'solid', kd.bare); ok('a white logo survives', kd.white[0] === 'light', kd.white);
+  ok('a coloured tile keeps its own round corners', kd.tile[0] === 'clear' && kd.tile[1].endsWith(',0') && kd.tile[2] === '#0a4bb8', kd.tile); ok('a black tile too', kd.blackTile[0] === 'clear' && kd.blackTile[1].endsWith(',0'), kd.blackTile); ok('and one with a white rim loses the rim', kd.ringed[0] === 'clear' && kd.ringed[1].endsWith(',0'), kd.ringed); ok('a full square stays full', kd.square[0] === 'solid' && kd.square[1] === '0,117,74,255', kd.square);
+  ok('a bare logo stays bare', kd.bare[0] === 'clear', kd.bare); ok('a white logo survives', kd.white[0] === 'light', kd.white);
   await bar.evaluate((L) => { const d = document.createElement('div'); d.id = 'icontest'; d.style.cssText = 'position:absolute;left:200px;top:200px;display:flex;gap:12px;padding:20px;background:#444;z-index:99'; d.innerHTML = Object.values(L).map((v) => `<i class="pin pict" style="width:64px;height:64px"><img class="${v[0]}" src="${v[3]}" style="width:100%"></i>`).join(''); document.body.append(d); }, kinds); await wait(200); await (await bar.$('#icontest')).screenshot({ path: '/tmp/k-icons.png' });
   ok('no errors', errors.length === 0, errors);
   await app.close(); done();

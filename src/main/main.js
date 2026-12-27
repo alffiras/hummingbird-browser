@@ -159,7 +159,7 @@ function start() {
     await new Promise((r) => setTimeout(r, 200)); // the pages are gone by then and write nothing more
     await Promise.all([hidden.clearStorageData(), hidden.clearCache(), hidden.clearAuthCache(), hidden.clearHostResolverCache(), hidden.closeAllConnections()]).catch(() => {});
   });
-  B.on('icons', (id, urls) => { const at_ = B.find(id); if (at_) icons.fromPage(hostOf(at_.p.url), urls.map((href) => ({ href, size: 0 })), at_.r.secret ? hidden : undefined); });
+  B.on('icons', (id, urls) => { const at_ = B.find(id); if (at_) icons.fromPage(hostOf(at_.p.url), urls.map((href) => ({ href, size: 0 })), at_.r.secret ? hidden : undefined, true); });
   B.on('icon-new', (key, icon) => send('icon', key, icon));
   B.on('icon-wanted', (url) => icons.fromSite(url));
   B.on('alone', () => over.focus());
@@ -178,11 +178,11 @@ function start() {
     send('select', { text: d.text.slice(0, 5000), x: o.x + num(d.x) * z, y: o.y + num(d.y) * z, w: num(d.w) * z, h: num(d.h) * z });
   });
   ipcMain.on('page:drag', (e, d) => { const f = from(e), url = isWeb(d?.url) ? String(d.url) : '', image = typeof d?.image === 'string' && /^(https?|data|blob):/.test(d.image) ? d.image : ''; if (f && (url || image)) send('link-drag', { url, name: String(d.name || '').slice(0, 60), image, id: f.id }); });
-  ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
+  ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; if (taken === 'lost') return send('link-off'); const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
   ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
   ipcMain.on('page:icons', (e, list) => {
     const f = from(e);
-    if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size) })), B.secret(f.id) ? hidden : undefined);
+    if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size), touch: !!x.touch })), B.secret(f.id) ? hidden : undefined);
   });
   B.on('menu', async (id, d) => {
     if (!placeOf(id)) return;
@@ -256,8 +256,8 @@ function start() {
   const wc = () => B.live.get(page()?.id)?.wc;
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   const does = {
-    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet'), news: !news.waiting ? '' : fromArgs(process.argv) ? 'later' : process.argv.includes('--quiet') ? 'seen' : 'now' }; },
-    icon: (key, png, tint, kind) => icons.done(key, String(png), String(tint), kind),
+    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet'), news: !news.waiting ? '' : fromArgs(process.argv) ? 'later' : process.argv.includes('--quiet') ? 'seen' : 'now' }; },
+    icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
     visit: (url) => B.visit(url),
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
@@ -268,7 +268,7 @@ function start() {
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
     back: () => B.history(-1), forward: () => B.history(1), reload: () => B.reload(), 'reload-hard': () => B.reload(true),
     enter: (id, focus) => B.enter(id, focus), makeRoom: (o) => B.makeRoom(o), editRoom: (id, o) => B.editRoom(id, o), deleteRoom: (id) => B.deleteRoom(id), emptyRoom: (id) => B.emptyRoom(id),
-    keep: (where, x, i) => B.keep(where, x, i), drop: (where, url) => B.drop(where, url),
+    keep: (where, x, i, from) => B.keep(where, x, i, from), drop: (where, url) => B.drop(where, url),
     saveTyped: (where, name, text) => { const url = toAddress(text); if (!url) return false; B.keep(where, { url, name }); return true; },
     set: (key, v) => {
       if (key === 'tools' && Array.isArray(v)) S.tools = v.filter((t) => typeof t === 'string').slice(0, 12);
@@ -353,7 +353,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, icons }; // for the tests
 }
 
 /** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */

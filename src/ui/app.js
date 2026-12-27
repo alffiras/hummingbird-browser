@@ -12,7 +12,7 @@ const TOOLS = { clip: 'Clip', colour: 'Colours', note: 'Notes', read: 'Reading v
 const ALL = { ...TOOLS, pages: 'All pages', go: 'Search or go to', room: 'Room' };
 const toolIcon = (t) => ic(t === 'night' ? (S.night ? 'sun' : 'dim') : t);
 
-const app = $('#app'), bar = $('#bar'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
+const app = $('#app'), bar = $('#bar'), pane = $('#glass'), see = $('#see'), inn = $('#inn'), panel = $('#panel'), track = $('#track'), puck = $('#puck'), ttl = $('#ttl');
 const tip = $('#tip'), cover = $('#cover'), lasso = $('#lasso'), lensBox = $('#lens'), lensDots = $('#lens canvas'), lensCode = $('#lens b'), ghost = $('#ghost'), pop = $('#pop'), look = $('#look'), ring = $('#ring');
 const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards'), head = $('#head'), dots = $('#dots');
 
@@ -65,51 +65,52 @@ const heard = (p) => !!live(p).sound && !isShown(p), loud = (o) => o.pages.some(
 const SND = '<svg class="snd" viewBox="0 0 24 24" role="img" aria-label="Playing sound"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg>';
 const thumb = (p) => { const c = tintOf(p), t = thumbs.get(p.id); return `<div class="th" style="--tn:${c};--tk:${ink(c)}" aria-hidden="true">${t ? `<img src="${t}" alt="">` : `<span>${pic(p) || letter(p)}</span>`}${heard(p) ? SND : ''}</div>`; };
 
-/* Every icon a site offers is drawn onto one 96px square, and its strongest colour becomes the site's colour.
+/* A site's icon is kept as the site made it: its own shape, its own corners, and no bigger than it came, since stretching only blurs it.
    White paper around a logo is cut away, so a logo stands on the bar by itself. `kind` says how to show the result:
-   'solid' fills its tile, 'clear' has see-through surroundings, 'light' is the same but pale enough to need a dark ground. */
+   'solid' is a picture that fills its square to the corners, 'clear' has a shape of its own, 'light' is the same but pale enough to need a dark ground. */
 const N = 96;
-const canvas = () => { const c = document.createElement('canvas'); c.width = c.height = N; return [c, c.getContext('2d', { willReadFrequently: true })]; };
+const canvas = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; return [c, g]; };
 async function paintIcon(data) {
   const img = new Image();
   img.src = data;
   try { await img.decode(); } catch { return null; }
-  const [c, g] = canvas(), w = img.naturalWidth || N, h = img.naturalHeight || N, k = Math.min(N / w, N / h);
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
-  const whole = g.getImageData(0, 0, N, N), d = whole.data, before = new Uint8ClampedArray(d);
+  const svg = data.startsWith('data:image/svg'), w = img.naturalWidth || N, h = img.naturalHeight || N, px = svg ? 512 : Math.max(w, h), M = Math.max(16, Math.min(px, N * 2)), k = M / Math.max(w, h);
+  const [c, g] = canvas(M);
+  g.drawImage(img, (M - w * k) / 2, (M - h * k) / 2, w * k, h * k);
+  const whole = g.getImageData(0, 0, M, M), d = whole.data;
   const clear = (i) => d[i * 4 + 3] < 60, white = (i) => d[i * 4 + 3] >= 60 && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 240;
   /* everything `is` that can be reached from the edge without crossing the logo */
   const flood = (is) => {
-    const out = new Uint8Array(N * N), todo = [];
+    const out = new Uint8Array(M * M), todo = [];
     const see = (i) => { if (!out[i] && is(i)) { out[i] = 1; todo.push(i); } };
-    for (let i = 0; i < N; i++) { see(i); see(N * (N - 1) + i); see(i * N); see(i * N + N - 1); }
-    while (todo.length) { const i = todo.pop(), x = i % N; if (x) see(i - 1); if (x < N - 1) see(i + 1); if (i >= N) see(i - N); if (i < N * (N - 1)) see(i + N); }
+    for (let i = 0; i < M; i++) { see(i); see(M * (M - 1) + i); see(i * M); see(i * M + M - 1); }
+    while (todo.length) { const i = todo.pop(), x = i % M; if (x) see(i - 1); if (x < M - 1) see(i + 1); if (i >= M) see(i - M); if (i < M * (M - 1)) see(i + M); }
     return out;
   };
   const shape = (out) => {
-    let a = N, b = N, e = -1, f = -1, n = 0;
-    for (let i = 0; i < N * N; i++) if (!out[i] && !clear(i)) { const x = i % N, y = (i - x) / N; n++; if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
+    let a = M, b = M, e = -1, f = -1, n = 0;
+    for (let i = 0; i < M * M; i++) if (!out[i] && d[i * 4 + 3] > 24) { const x = i % M, y = (i - x) / M; n++; if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
     const W = e - a + 1, H = f - b + 1;
-    return { a, b, W, H, n, full: n / (W * H || 1), tile: n > 0 && n / (W * H) > 0.82 && W / H > 0.86 && W / H < 1.16 };
+    return { a, b, W, H, n, tile: n > 0 && n / (W * H) > 0.82 && W / H > 0.86 && W / H < 1.16 };
   };
-  let out = flood(clear), s = shape(out);
+  let s = shape(new Uint8Array(M * M)), cut = false;
   /* a white sheet of paper is cut away, whether it fills the square or is a tile with round corners; a white logo is not */
-  const paper = s.tile && [[0.5, 0.03], [0.5, 0.97], [0.03, 0.5], [0.97, 0.5]].every(([x, y]) => white(Math.round(s.b + y * (s.H - 1)) * N + Math.round(s.a + x * (s.W - 1))));
+  const paper = s.tile && [[0.5, 0.03], [0.5, 0.97], [0.03, 0.5], [0.97, 0.5]].every(([x, y]) => white(Math.round(s.b + y * (s.H - 1)) * M + Math.round(s.a + x * (s.W - 1))));
   if (paper) {
     const rest = flood((i) => clear(i) || white(i)), t = shape(rest);
-    if (t.n > N * N * 0.02) {
+    if (t.n > M * M * 0.02) {
       /* the soft edge between logo and paper keeps the logo's colour and loses the white */
-      for (let i = 0; i < N * N; i++) {
-        if (rest[i]) { d[i * 4 + 3] = 0; continue; }
-        const x = i % N, y = (i - x) / N;
-        if (![-2, -1, 0, 1, 2].some((q) => [-2, -1, 0, 1, 2].some((v) => { const X_ = x + q, Y = y + v; return X_ >= 0 && Y >= 0 && X_ < N && Y < N && rest[Y * N + X_]; }))) continue;
-        const o = i * 4, m = Math.min(before[o], before[o + 1], before[o + 2]), al = Math.min(1, (255 - m) / 150);
-        if (al < 1) { for (let q = 0; q < 3; q++) d[o + q] = al ? 255 - (255 - before[o + q]) / al : 255; d[o + 3] = before[o + 3] * al; }
+      const r = Math.max(1, Math.round(M / 48)), beside = (i) => { const x = i % M, y = (i - x) / M; for (let Y = Math.max(0, y - r); Y <= Math.min(M - 1, y + r); Y++) for (let X = Math.max(0, x - r); X <= Math.min(M - 1, x + r); X++) if (rest[Y * M + X]) return true; return false; };
+      for (let i = 0; i < M * M; i++) {
+        const o = i * 4;
+        if (rest[i]) { d[o + 3] = 0; continue; }
+        const al = Math.min(1, (255 - Math.min(d[o], d[o + 1], d[o + 2])) / 150);
+        if (al < 1 && beside(i)) { for (let q = 0; q < 3; q++) d[o + q] = al ? 255 - (255 - d[o + q]) / al : 255; d[o + 3] *= al; }
       }
-      out = rest; s = t;
+      s = shape(rest); cut = true;
     }
   }
+  if (s.n <= 0) return null;
   /* the strongest colour, and whether the logo is nearly all black or all white */
   const seen = new Map();
   let dark = 0, pale = 0, n = 0;
@@ -121,20 +122,21 @@ async function paintIcon(data) {
     seen.set(key, o);
   }
   const top = [...seen.values()].sort((a, b) => b.w - a.w)[0], tint = top ? toHex(top.s.map((v) => v / top.n)) : '#5c5e68';
-  const kind = s.tile ? 'solid' : dark > n * 0.8 || pale > n * 0.8 ? 'light' : 'clear';
+  const full = (x, y) => d[(y * M + x) * 4 + 3] > 250, square = s.tile && [s.a, s.a + s.W - 1].every((x) => [s.b, s.b + s.H - 1].every((y) => full(x, y))) && s.n / (s.W * s.H) > 0.985;
+  const kind = square ? 'solid' : !s.tile && (dark > n * 0.8 || pale > n * 0.8) ? 'light' : 'clear';
   if (kind === 'light' && dark > n * 0.8) for (let i = 0; i < d.length; i += 4) for (let q = 0; q < 3; q++) d[i + q] = 255 - d[i + q]; // a black logo turns white, or it would be lost on the bar
-  if (!s.n) return null;
   g.putImageData(whole, 0, 0);
-  const [c2, g2] = canvas(), room_for = kind === 'solid' ? N : N * 0.94, z = room_for / Math.max(s.W, s.H);
-  g2.imageSmoothingQuality = 'high';
-  if (kind === 'solid') { // its own round corners are filled in, so the tile's corners are the only ones
-    const at = (Math.round(s.b + s.H / 2) * N + s.a + 3) * 4;
-    g2.fillStyle = `rgb(${d[at]} ${d[at + 1]} ${d[at + 2]})`; g2.fillRect(0, 0, N, N);
-  }
-  g2.drawImage(c, s.a, s.b, s.W, s.H, (N - s.W * z) / 2, (N - s.H * z) / 2, s.W * z, s.H * z);
-  return { png: c2.toDataURL('image/png'), tint: kind === 'light' && lum(tint) > 200 ? '#4a4e5a' : tint, kind };
+  const side = Math.max(s.W, s.H), fill = kind === 'solid' ? 1 : 0.94, n2 = Math.min(N, Math.ceil(side / fill)), z = Math.min(1, n2 * fill / side), [c2, g2] = canvas(n2), mid = (v) => (z === 1 ? Math.floor((n2 - v) / 2) : (n2 - v * z) / 2);
+  g2.drawImage(c, s.a, s.b, s.W, s.H, mid(s.W), mid(s.H), s.W * z, s.H * z);
+  return { png: c2.toDataURL('image/png'), tint: kind === 'light' && lum(tint) > 200 ? '#4a4e5a' : tint, kind, px: Math.round(px), cut };
 }
-async function drawIcon(key, data) { const i = await paintIcon(data); if (i) ask('icon', key, i.png, i.tint, i.kind); }
+/* Of the few a site offers, a sharp one in a shape of its own wins: then one cut out of its paper, a small one, a full square, and last a tiny one. */
+const worth = (i) => (i.px < 24 ? 0 : i.kind === 'solid' ? 1 : i.px < 48 ? 2 : i.cut ? 3 : 4) * 1000 + Math.min(i.px, 256);
+async function drawIcon(key, all) {
+  let best = null;
+  for (const data of all) { const i = await paintIcon(data); if (i && (!best || worth(i) > worth(best))) best = i; }
+  if (best) ask('icon', key, best.png, best.tint, best.kind, best.px);
+}
 
 /* ---------- drawing the bar ---------- */
 /* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
@@ -188,10 +190,10 @@ function paintGlass(o, st, live_) {
   for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--solid', o.clear ? '#1c1e1f' : o.color], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff']]) app.style.setProperty(k, v);
   app.classList.toggle('inky', f !== '#ffffff'); app.classList.toggle('dinky', dark); app.classList.toggle('thin', o.clear || (!deep && a < 45));
   if (fill === glass) return;
-  const [cx, cy] = [puck.offsetLeft + 24, puck.offsetTop + 24];
+  const at = `${HALF * big()}px`; // the colour washes in from the circle
   bar.style.setProperty('--old', glass && !live_ ? glass : fill); bar.style.setProperty('--new', fill);
-  bar.style.setProperty('--px', `${bar.dataset.gx === 'r' ? bar.offsetWidth - inn.offsetWidth + cx : cx}px`); bar.style.setProperty('--py', `${bar.dataset.gy === 'b' ? bar.offsetHeight - inn.offsetHeight + cy : cy}px`);
-  if (glass && !live_ && hue !== paintGlass.hue) bar.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
+  bar.style.setProperty('--px', bar.dataset.gx === 'r' ? `calc(100% - ${at})` : at); bar.style.setProperty('--py', bar.dataset.gy === 'b' ? `calc(100% - ${at})` : at);
+  if (glass && !live_ && hue !== paintGlass.hue) pane.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
   paintGlass.hue = hue; glass = fill;
 }
 /* The shrunk circle has a small white dot for each open page in any room, side by side along its edge, on the side that faces
@@ -204,11 +206,14 @@ function drawDots() {
   L.slice(0, n).forEach((e, i) => { e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step).toFixed(1)}deg`; });
 }
 let was = '', busy = false, late = false;
+/** Also under a pressed pointer, for when the press itself changes what is open. */
+const drawNow = () => { const b = busy; busy = false; drawBar(); busy = b; };
 function drawBar() {
   if (busy || pulling) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
   const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
   paintGlass(tool === 'room' && ed ? ed : r, st);
   app.style.display = S.full ? 'none' : '';
+  if (!bar.classList.contains(st)) bar.dataset.from = bar.dataset.o || ''; // how it lay before: icons that leave a standing bar fade where they are
   bar.classList.remove('mini', 'rail', 'menu', 'drill', 'sel', 'wide', 'seek', 'decked');
   bar.classList.add(st);
   if (st === 'menu' || st === 'drill') bar.classList.add('wide');
@@ -472,38 +477,60 @@ function natural() {
 }
 /* The circle never moves. The bar grows out of it: to the right along the top and bottom, down or up along the sides.
    `rev` is for growing the other way: up, or to the left when there is no room on the right. */
-/* The bar is laid out at one size, 60 px wide, and then drawn larger or smaller around the middle of its circle. `big` is by how much. */
+/* The bar is laid out at one size, 60 px wide, and drawn larger or smaller by `big`, with CSS zoom and never with a scale: that way
+   every line, icon and letter is drawn at its own size on whole pixels. For the same reason the circle's corner is on a whole pixel. */
 const EDGE = 12, HALF = 30, big = () => (S.size || 60) / 60;
-const spot = ({ e, p }) => { const W = app.clientWidth, H = app.clientHeight, m = EDGE + HALF * big(), x = clamp(p * W, m, W - m), y = clamp(p * H, m, H - m); return e === 'left' ? [m, y] : e === 'right' ? [W - m, y] : e === 'top' ? [x, m] : [x, H - m]; };
+const spot = ({ e, p }) => { const W = app.clientWidth, H = app.clientHeight, half = HALF * big(), m = EDGE + half, on = (v) => Math.round(v - half) + half, x = on(clamp(p * W, m, W - m)), y = on(clamp(p * H, m, H - m)); return e === 'left' ? [m, y] : e === 'right' ? [W - m, y] : e === 'top' ? [x, m] : [x, H - m]; };
 const roomFor = (c, all, rev) => (rev ? c : all - c) + HALF * big() - EDGE;
 const turned = (e, c, all, need) => (e === 'left' || e === 'right' ? c > all / 2 : roomFor(c, all) < Math.min(need, 480) && roomFor(c, all, true) > roomFor(c, all));
+/* The bar takes its new place at once, with everything in it where it stays. Only its glass travels there, and what is in it shows as
+   far as the glass has come. So nothing in the bar moves while it opens, however often it is clicked meanwhile. */
+const PACE = { duration: 340, easing: 'cubic-bezier(.3,1,.4,1)' }, still = matchMedia('(prefers-reduced-motion:reduce)');
+let seat = null, flows = []; // where the bar is, with the middle of its circle in `c`; what is still on its way
+function sit(to) {
+  const was = seat, moves = !was || ['x', 'y', 'w', 'h'].some((k) => was[k] !== to[k]);
+  if (!moves) return;
+  const calm = !was || bar.classList.contains('still') || still.matches, held = !!drag && !!was && was.w === to.w && was.h === to.h; // held: it follows the pointer
+  const g = !calm && !held && pane.getBoundingClientRect(), [tx = 0, ty = 0] = g && was.c && to.c && !drag ? (getComputedStyle(bar).translate.match(/-?[\d.]+/g) || []).map(Number) : [];
+  seat = to;
+  for (const [k, v] of [['left', to.x], ['top', to.y], ['width', to.w], ['height', to.h]]) bar.style[k] = `${v}px`;
+  bar.style.transformOrigin = to.c ? `${to.c[0] - to.x}px ${to.c[1] - to.y}px` : '';
+  if (held) return;
+  for (const f of flows) f.cancel();
+  flows = [];
+  if (calm) return;
+  /* a circle that goes to another edge takes along what is in it */
+  const [dx, dy] = was.c && to.c && !drag ? [was.c[0] + tx - to.c[0], was.c[1] + ty - to.c[1]] : [0, 0], x = to.x + dx, y = to.y + dy;
+  const from = [g.top - y, x + to.w - g.right, y + to.h - g.bottom, g.left - x].map((v) => `${v.toFixed(2)}px`).join(' ');
+  flows.push(pane.animate([{ inset: from }, { inset: '0px' }], PACE), see.animate([{ clipPath: `inset(${from} round var(--half))` }, { clipPath: 'inset(0px round var(--half))' }], PACE));
+  if (Math.abs(dx) + Math.abs(dy) > 0.5) flows.push(bar.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }], PACE));
+}
 function place() {
   const W = app.clientWidth, H = app.clientHeight, st = state(), wide = st === 'menu' || st === 'drill', m = EDGE, K = big();
   if (!W) return;
   const side = float ? ((float.sel ? float.y > 90 : float.y > H * 0.5) ? 'bottom' : 'top') : drag ? 'bottom' : S.dock.e, along = side === 'top' || side === 'bottom';
   bar.dataset.side = side;
+  inn.style.zoom = K === 1 ? '' : K; bar.style.setProperty('--half', `${HALF * K}px`);
   const O = bar.dataset.o = wide ? 'w' : st === 'sel' || along ? 'h' : 'v', free = !!(float || drag);
   const need = st === 'rail' ? natural() * K : 0, [cx, cy] = spot(S.dock), across = O === 'h', c = across ? cx : cy, all = across ? W : H;
   let rev = false, most = all - 2 * m, gx = 'c', gy = side === 'bottom' ? 'b' : 't';
   if (!free) {
     rev = wide ? (along ? side === 'bottom' : cy > H / 2) : turned(side, c, all, need);
     most = roomFor(c, all, rev);
-    gx = wide ? (side === 'right' || (along && cx + (inn.offsetWidth - HALF) * K > W - m) ? 'r' : 'l') : across && rev ? 'r' : 'l';
+    gx = wide ? (side === 'right' || (along && cx + (inn.offsetWidth - HALF) * K > W - m) ? 'r' : 'l') : side === 'right' || (across && rev) ? 'r' : 'l';
     gy = !across && rev ? 'b' : 't';
   } else if (drag) { gx = 'l'; gy = 't'; }
   if (st === 'mini' && !free && bar.dataset.gx) { rev = bar.dataset.rev === '1'; gx = bar.dataset.gx; gy = bar.dataset.gy; } // it shrinks towards the corner its circle is in, so a second click finds the circle in the same place
   bar.dataset.rev = rev ? 1 : 0; bar.dataset.gx = gx; bar.dataset.gy = gy;
   bar.style.setProperty('--mw', `${(across ? most : W - 2 * m) / K}px`); bar.style.setProperty('--mh', `${(across ? H - 2 * m : most) / K}px`);
   fitRail(most / K);
-  const w = inn.offsetWidth, h = inn.offsetHeight;
+  const w = Math.round(inn.offsetWidth * K), h = Math.round(inn.offsetHeight * K), half = HALF * K, round = !(float && !drag); // `round`: it hangs on its circle
   let x, y;
-  if (drag) { x = drag.x - w / 2; y = drag.y - h / 2; }
-  else if (float) { x = clamp(float.x - w * K / 2, m, W - w * K - m); y = clamp(side === 'bottom' ? float.y - h * K - 14 : (float.sel || float.y) + 14, m, H - h * K - m); }
-  else { x = gx === 'r' ? cx + HALF - w : cx - HALF; y = gy === 'b' ? cy + HALF - h : cy - HALF; }
-  for (const [k, v] of [['left', x], ['top', y], ['width', w], ['height', h]]) bar.style[k] = `${v}px`;
-  bar.style.scale = K === 1 ? '' : K;
-  bar.style.transformOrigin = float && !drag ? '0 0' : `${gx === 'r' && !drag ? 'calc(100% - 30px)' : '30px'} ${gy === 'b' && !drag ? 'calc(100% - 30px)' : '30px'}`;
-  R = { x: float && !drag ? x : drag ? drag.x - HALF * K : gx === 'r' ? cx + (HALF - w) * K : cx - HALF * K, y: float && !drag ? y : drag ? drag.y - HALF * K : gy === 'b' ? cy + (HALF - h) * K : cy - HALF * K, w: w * K, h: h * K, side: O === 'v' ? side : 'bottom' };
+  if (drag) { x = Math.round(drag.x - w / 2); y = Math.round(drag.y - h / 2); }
+  else if (float) { x = Math.round(clamp(float.x - w / 2, m, W - w - m)); y = Math.round(clamp(side === 'bottom' ? float.y - h - 14 : (float.sel || float.y) + 14, m, H - h - m)); }
+  else { x = gx === 'r' ? cx + half - w : cx - half; y = gy === 'b' ? cy + half - h : cy - half; }
+  sit({ x, y, w, h, c: round ? [gx === 'r' && !drag ? x + w - half : x + half, gy === 'b' && !drag ? y + h - half : y + half] : null });
+  R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
   dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
   if (tip.classList.contains('on')) tipAt();
@@ -608,7 +635,8 @@ function goHome(ms) {
   }, ms);
 }
 const isPinned = (x) => S.pins.some((o) => same(o, x));
-function pin(x, i) { const moved = isPinned(x); ask('keep', 'pins', x, i); say(moved ? 'Moved' : 'Pinned in every room'); }
+/** `from` is the room it is dragged out of: a site is either pinned or saved there, so it moves. */
+function pin(x, i, from) { const moved = !!from || isPinned(x); ask('keep', 'pins', x, i, from); say(moved ? 'Moved' : 'Pinned in every room'); }
 const step = (d) => { ask('zoom', d).then(() => setTimeout(() => page() && say(`Text size ${Math.round(S.zoom * 100)}%`), 60)); };
 
 /* every shortcut, whether it was pressed in a page or on the bar */
@@ -653,7 +681,7 @@ bar.addEventListener('pointermove', (e) => {
   lens = requestAnimationFrame(() => {
     lens = 0;
     const b = bar.getBoundingClientRect();
-    bar.style.setProperty('--lx', `${(e.clientX - b.left) / big()}px`); bar.style.setProperty('--ly', `${(e.clientY - b.top) / big()}px`);
+    bar.style.setProperty('--lx', `${e.clientX - b.left}px`); bar.style.setProperty('--ly', `${e.clientY - b.top}px`);
     bar.classList.add('lit');
   });
 });
@@ -824,7 +852,7 @@ let lent = false; // the open bar is only a circle while the ring shows
 function openRing() {
   mover?.end();
   hush(); used(); hit = null; lent = !mini;
-  if (lent) { const b = busy; busy = false; shutAll(); mini = true; drawBar(); busy = b; }
+  if (lent) { shutAll(); mini = true; drawNow(); }
   ringOn = true; place();
   const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), more = Math.max(0, HALF * (big() - 1)), Q = around(cx, cy, S.pins.length, 100 + more, 68, 72), P = column(cx, cy, L.length, S.pins.length ? Q.far + 78 : 100 + more);
   spots = [...P.map((o, i) => ({ ...o, p: L[i], n: brief(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: S.pins[i], n: S.pins[i].name }))];
@@ -834,7 +862,7 @@ function openRing() {
   $$('.page', ring).forEach((e, i) => { const o = spots[i], w = e.offsetWidth; o.l = o.way < 0 ? o.x + 21 - w : o.x - 21; o.r_ = o.l + w; });
 }
 function openRooms(b) {
-  hush(); used(); shutAll(); drawBar();
+  hush(); used(); shutAll(); drawNow(); // the rooms window goes first, or the ring would lie under it
   ringOn = true; hit = null;
   const c = b.getBoundingClientRect(), [cx, cy] = mid = [c.left + c.width / 2, c.top + c.height / 2], way = { left: 0, right: Math.PI, top: Math.PI / 2, bottom: -Math.PI / 2 }[S.dock.e];
   const P = around(cx, cy, S.rooms.length, Math.max(104, 31 * (Math.min(S.rooms.length, 7) - 1)), 66, 70, way);
@@ -869,10 +897,10 @@ track.addEventListener('pointerdown', (e) => {
   const up = (u) => {
     clearTimeout(hold);
     for (const [k, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) removeEventListener(k, f, true);
-    if (!ringOn) return;
-    closeRing(u.type === 'pointerup');
-    setTimeout(() => { carried = false; }, 60);
+    if (ringOn) closeRing(u.type === 'pointerup');
+    if (carried) setTimeout(() => { carried = false; }, 60); // also when the ring went before the button was let go
   };
+  loose = () => up({ type: 'pointercancel' });
   b.setPointerCapture(e.pointerId);
   addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
 });
@@ -899,20 +927,33 @@ function spill(x, y) {
   ask('sweep');
 }
 let moved = false, carried = false;
+/* A press can lose its end: the button is let go over another program, or the page it began in goes away. Whatever still hangs on the
+   pointer then would keep the bar from being clicked, so the next press always starts clean. */
+let loose = null; // how to end the press that is on
+function clean() {
+  const f = loose;
+  loose = null; f?.();
+  lifted?.end(); lifted = null;
+  linkOff(); pulling = ''; carried = false;
+  if (ringOn) closeRing(false);
+}
+addEventListener('pointerdown', (e) => { clean(); if (!puck.contains(e.target)) clearTimeout(folding); }, true);
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { loose = null; }, true);
 const near = (x, y) => { const W = app.clientWidth, H = app.clientHeight, a = [['left', x], ['right', W - x], ['top', y], ['bottom', H - y]].sort((m, n) => m[1] - n[1])[0][0]; return { e: a, p: clamp(a === 'left' || a === 'right' ? y / H : x / W, 0, 1) }; };
 head.addEventListener('pointerdown', (e) => {
   if (e.button) return;
   unsnap(true);
   moved = false;
   const sx = e.clientX, sy = e.clientY, wasMini = mini, id = e.pointerId, shake = shaker(sx, sy);
-  let at = e, shook = false;
+  let at = e, shook = false, idle = 0;
   const hold = /mini|rail/.test(state()) && setTimeout(() => { if (!moved) { moved = true; head.setPointerCapture(id); openRing(); aim(at.clientX, at.clientY); } }, wasMini ? 200 : 320);
   if (hold && wasMini) puck.classList.add('held');
   const mv = (m) => {
+    if (m.buttons) idle = 0; else if (++idle > 1) return up({ type: 'pointercancel' }); // let go where nobody heard it
     at = m;
     if (ringOn) return aim(m.clientX, m.clientY);
     if (!moved && Math.hypot(m.clientX - sx, m.clientY - sy) < 6) return;
-    if (!moved) { moved = true; head.setPointerCapture(id); clearTimeout(hold); puck.classList.remove('held'); hush(); used(); shutAll(); mini = true; drag = { x: m.clientX, y: m.clientY }; bar.classList.add('drag'); const b = busy; busy = false; drawBar(); busy = b; ghost.style.display = 'block'; }
+    if (!moved) { moved = true; head.setPointerCapture(id); clearTimeout(hold); puck.classList.remove('held'); hush(); used(); shutAll(); mini = true; drag = { x: m.clientX, y: m.clientY }; bar.classList.add('drag'); drawNow(); ghost.style.display = 'block'; }
     drag = { x: m.clientX, y: m.clientY };
     place();
     if (!shook && shake(m.clientX, m.clientY, m.timeStamp)) { shook = true; ghost.style.display = 'none'; spill(m.clientX, m.clientY); }
@@ -933,19 +974,23 @@ head.addEventListener('pointerdown', (e) => {
     if (!shook) { S.dock = { ...S.dock, ...d }; ask('dock', d.e, d.p, x, y); } // after a shake it goes back to where it was
     drawBar();
   };
+  loose = () => up({ type: 'pointercancel' });
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
-/* One click opens and shrinks the bar, at once. A second one right after it goes to the bar with names, or from there back to
-   the icons, whichever way the first one went. */
-let first = null; // how the bar was before the first click
+/* One click opens the bar at once. A second one right after it goes to the bar with names, or from there back to the icons. An open
+   bar waits a moment for that second click before it shrinks, or it would fold up and spring open again. */
+const PAIR = 220;
+let first = null, folding = 0; // how the bar was before the first click; the wait
 const names = ({ st, back }) => { hush(); used(); shutAll(); home = st === 'mini' || back; mini = false; S.mode = st === 'menu' ? 'rail' : 'menu'; ask('set', 'mode', S.mode); drawBar(); };
 puck.addEventListener('click', (e) => {
   if (moved) return;
+  clearTimeout(folding);
   if (e.detail === 2 && first) { names(first); first = null; return; }
   first = { st: state(), back: home };
   hush(); used();
   if (mover) { mover.end(); return setMini(false); } // from moving in straight to the open bar
-  setMini(!mini);
+  if (mini || !e.detail) return setMini(!mini);
+  folding = setTimeout(() => { if (!mini && !drag && !ringOn) setMini(true); }, PAIR);
 });
 puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return names({ st: state(), back: home }); } const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
 
@@ -967,7 +1012,8 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
   if (!b || e.button || tool === 'go') return;
   const it = itemOf(b);
   if (!it) return;
-  take(it, e.clientX, e.clientY);
+  const t = take(it, e.clientX, e.clientY);
+  loose = () => t.end();
   b.setPointerCapture?.(e.pointerId);
 });
 /* Carries a page or site with the pointer. A page pulled out of the strip is carried by the steps handed back, and by nothing else, because that window has the pointer then. */
@@ -989,7 +1035,7 @@ function take(it, sx, sy, strip = false) {
       if (els[at] ? els[at].previousElementSibling !== sl : sl.nextElementSibling?.matches('.t')) zone.insertBefore(sl, els[at] || $('.nopin', zone));
       if (z !== 'pin') { z = 'pin'; zone.classList.add('hot'); drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; }
       const c = zone.getBoundingClientRect();
-      say(isPinned(x) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
+      say(it.where || isPinned(x) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
       return;
     }
     const nb = noteBtn(), N = nb?.getBoundingClientRect(), into = !!N && within(N, X_, Y, 6);
@@ -1014,7 +1060,7 @@ function take(it, sx, sy, strip = false) {
     setTimeout(() => { carried = false; }, 60);
     if (strip) { lifted = null; drawBar(); goHome(1200); }
   };
-  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteKeep', { k: 'page', url: x.url, t: nameOf(x) }), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
+  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteKeep', { k: 'page', url: x.url, t: nameOf(x) }), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
   const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); } };
   if (!strip) { addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true); }
   return { mv, up, end };
@@ -1044,6 +1090,7 @@ for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
     track.drawn_ = panel.drawn_ = null; late = true;
     setTimeout(() => { carried = false; }, 60);
   };
+  loose = end;
   addEventListener('pointermove', mv, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
 });
 app.addEventListener('click', (e) => { if (carried) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
@@ -1059,12 +1106,13 @@ function linkOver(x, y) {
   drop.style.display = side ? 'grid' : 'none';
   if (side) { Object.assign(drop.style, { top: `${a.y + 10}px`, height: `${a.h - 20}px`, left: `${a.x + 10 + (linkTo ? a.w / 2 : 0)}px`, width: `${a.w / 2 - 20}px` }); drop.firstElementChild.textContent = `Open the link on ${linkTo ? 'the right' : 'the left'}`; }
 }
+function linkOff() { if (!linkDrag) return; linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); drop.style.display = 'none'; }
 function linkEnd(x, y, taken) {
   const d = linkDrag;
   if (!d) return;
   linkOver(x, y);
   const to = linkTo;
-  linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); drop.style.display = 'none';
+  linkOff();
   if (to === 'note') return d.image ? keepNote(ask('notePicture', d.id, d.image), 'That picture could not be kept') : keepNote(ask('noteKeep', { k: 'page', url: d.url, t: d.name || hostOf(d.url) }), 'That link could not be kept');
   if (to === null || (taken && typeof to === 'number')) return;
   if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in a new page'); } else ask('put', d.url, to);
@@ -1522,7 +1570,7 @@ const NEWS = {
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
   'link-drag': (d) => { shutAll(); if (mini) { mini = false; home = true; } drawBar(); linkDrag = d; },
-  'link-drop': linkEnd,
+  'link-drop': linkEnd, 'link-off': linkOff,
   tab: fromStrip,
   key: act,
   /* Windows takes these keys before anything here sees them, so what else they mean is said here: new keys in the settings, saving a drawing */
@@ -1533,9 +1581,9 @@ const NEWS = {
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
   menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return; } if (d.field) return openCtx(CTX.field(d), d.x, d.y); if (d.link) return openCtx(CTX.link(d), d.x, d.y); if (d.text) { sel = d.text; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX.page(d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
-  'page-down': (right) => { shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
-  'page-left': (id) => { thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
-  'page-gone': (id) => { thumbs.delete(id); if (lookId === id) lookOff(); },
+  'page-down': (right) => { linkOff(); shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
+  'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
+  'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
   blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   news: () => openNews(), 'note-seen': (l) => notes?.seen(l),
   here: () => { mini = false; drawBar(); say('Here it is'); },
@@ -1552,7 +1600,7 @@ window.bar.on((name, ...a) => { if (S || name === 'state') NEWS[name]?.(...a); }
 ask('ready').then((s) => {
   icons = s.icons; S = s;
   drawBar();
-  (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, i.png); })(); // kept from before icons were cut out
+  (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, [i.png]); })(); // kept from before icons were cut out
   const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); };
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);

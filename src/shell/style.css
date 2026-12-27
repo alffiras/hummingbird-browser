@@ -25,7 +25,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(
 .still .tab{transition:none}.tab::before{content:"";position:absolute;inset:3px 0;border-radius:8px;transition:background .15s}
 .tab:hover::before{background:color-mix(in srgb,currentColor 9%,transparent)}.tab.on::before{background:color-mix(in srgb,currentColor 11%,transparent)}.tab.now::before{background:color-mix(in srgb,currentColor 17%,transparent)}
 .tab:focus-visible::before{outline:2px solid currentColor;outline-offset:-2px}
-.tab i{position:relative;flex:none;width:16px;height:16px;border-radius:4.5px;overflow:hidden;display:grid;place-items:center;font:600 10.5px/1 Onest,sans-serif;background:color-mix(in srgb,currentColor 20%,transparent)}.tab i:has(img){background:none}
+.tab i{position:relative;flex:none;width:16px;height:16px;border-radius:4.5px;overflow:hidden;display:grid;place-items:center;font:600 10.5px/1 Onest,sans-serif;background:color-mix(in srgb,currentColor 20%,transparent)}.tab i:has(img){background:none;overflow:visible}.tab i.solid img{border-radius:24%}
 .tab img{display:block;width:16px;height:16px}.pale .tab i.light img{filter:invert(1)}
 .tab b{position:relative;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-align:left;font-weight:500;opacity:.82;--fade:0px;mask:linear-gradient(90deg,#000 calc(100% - var(--fade)),transparent)}.tab b:dir(rtl){mask:linear-gradient(270deg,#000 calc(100% - var(--fade)),transparent)}
 .tab.cut b{--fade:14px}.tab.on b{font-weight:600;opacity:1;margin-right:18px}.tab:hover b{opacity:1}

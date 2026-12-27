@@ -95,7 +95,7 @@ class Clips {
     fs.copyFileSync(this.now(id), file);
     const img = nativeImage.createFromPath(file), { width: w, height: h } = img.getSize(), k = Math.min(1, 170 / w, 130 / h), taken = this.paste.taken();
     wc.startDrag({ file, icon: img.resize({ width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)), quality: 'best' }) }); // comes back when the button is let go
-    if (!await taken || !this.get(id)) return;
+    if (!await Promise.race([taken, new Promise((r) => setTimeout(r, 1500))]) || !this.get(id)) return; // the bar draws nothing meanwhile, so it never waits long for the answer
     this.paste.leave(id);
     this.drop(id, true);
   }

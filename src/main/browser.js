@@ -502,7 +502,8 @@ class Browser extends EventEmitter {
   /* ---------- saved sites ---------- */
   list(where) { return where === 'pins' ? this.S.pins : this.room(where).sites; }
 
-  keep(where, x, at) {
+  /** `from` is the list it is moved out of. */
+  keep(where, x, at, from) {
     const url = String(x.url), list = this.list(where);
     if (!isWeb(url)) return;
     const k = list.findIndex((o) => tidy(o.url) === tidy(url));
@@ -511,6 +512,7 @@ class Browser extends EventEmitter {
     if (k >= 0 && k < i) i--;
     list.splice(i, 0, item);
     if (!item.icon) this.emit('icon-wanted', url);
+    if (from && this.list(from) !== list) this.drop(from, url);
     this.changed();
   }
 
@@ -529,11 +531,13 @@ class Browser extends EventEmitter {
       for (const p of S.rooms.filter((r) => r.secret).flatMap((r) => r.pages)) if (hostOf(p.url) === host && !p.icon) p.icon = key;
       return this.changed();
     }
+    const was = S.icons[old];
+    if (was && icon.px < (was.v === 2 ? Math.min(64, was.px) : 32)) return; // this page of the site only names a small one
     S.icons[key] = icon;
     S.hosts[host] = key;
     this.emit('icon-new', key, icon);
-    for (const x of [...S.pins, ...S.rooms.flatMap((r) => r.sites)]) if (hostOf(x.url) === host && (!x.icon || x.icon === old)) x.icon = key;
-    for (const p of S.rooms.flatMap((r) => r.pages)) if (hostOf(p.url) === host && !p.icon) p.icon = key;
+    for (const x of [...S.pins, ...S.rooms.flatMap((r) => r.sites)]) if (hostOf(x.url) === host && (!x.icon || x.icon === old || S.icons[x.icon]?.v !== 2)) x.icon = key;
+    for (const p of S.rooms.flatMap((r) => r.pages)) if (hostOf(p.url) === host && S.icons[p.icon]?.v !== 2) p.icon = key;
     this.changed();
   }
 }

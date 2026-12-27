@@ -23,6 +23,9 @@ function start() {
     if (!e.isTrusted) return;
     const l = e.composedPath(), a = l.find((n) => n.localName === 'a' && n.href), i = l.find((n) => n.localName === 'img') || (a?.querySelectorAll('img').length === 1 && a.querySelector('img')), image = i ? i.currentSrc || i.src : '';
     if (a || image) setTimeout(() => { if (!e.defaultPrevented) ipcRenderer.send('page:drag', { url: a ? a.href : '', name: ((a || i).textContent || i?.alt || '').trim().slice(0, 60), image: image.length < 8e6 ? image : '' }); }); // some pages do their own dragging
+    /* a page that takes away what is being dragged never hears that the drag has ended; the pointer moving freely again tells it */
+    const free = (m) => { if (m.buttons & 1) return; quit(); ipcRenderer.send('page:drop', 'lost'); }, quit = () => { removeEventListener('mousemove', free, true); removeEventListener('dragend', quit, true); };
+    addEventListener('mousemove', free, true); addEventListener('dragend', quit, true);
   }, true);
   addEventListener('dragend', (e) => { if (e.isTrusted) ipcRenderer.send('page:drop', e.dataTransfer.dropEffect !== 'none'); }, true);
 
@@ -39,8 +42,8 @@ function start() {
 
   addEventListener('DOMContentLoaded', () => {
     if (!/^https?:$/.test(location.protocol)) return;
-    const icons = [...document.querySelectorAll('link[rel~="icon" i],link[rel~="apple-touch-icon" i],link[rel="apple-touch-icon-precomposed" i]')].slice(0, 20)
-      .map((l) => ({ href: l.href, size: Math.max(0, ...(l.getAttribute('sizes') || '').split(/\s+/).map((s) => parseInt(s, 10) || 0)) || (/apple/i.test(l.rel) ? 170 : 0) }));
+    const icons = [...document.querySelectorAll('link[rel~="icon" i],link[rel~="apple-touch-icon" i],link[rel="apple-touch-icon-precomposed" i]')].filter((l) => !l.media || matchMedia(l.media).matches).slice(0, 20)
+      .map((l) => ({ href: l.href, size: Math.max(0, ...(l.getAttribute('sizes') || '').split(/\s+/).map((s) => parseInt(s, 10) || 0)) || (/apple/i.test(l.rel) ? 170 : 0), touch: /apple/i.test(l.rel) }));
     ipcRenderer.send('page:icons', icons.length ? icons : [{ href: `${location.origin}/favicon.ico`, size: 0 }]);
   });
 }
