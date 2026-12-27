@@ -82,6 +82,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   await wait(1500); ok('it is offered only once', !(await b.$('#nw')) && !(await b.$('#tell')));
   const again = async () => { await b.click('#puck', { button: 'right' }); await b.waitForSelector('#ctx.on'); await b.click('#ctx >> text=Settings'); await b.waitForSelector('#st.on'); await wait(900); await b.click('#st [data-tab=pc]'); await b.waitForSelector('.leaf.in .r-pc'); await wait(300); await b.screenshot({ path: '/tmp/news-pc.png' }); await b.click('.leaf.in [data-news]'); await b.waitForSelector('#nw.on'); };
   await again(); ok('the settings open the guide again', await b.evaluate(() => !!document.querySelector('#nw.tall')) && (await b.$$('#nw section')).length === 1 + all.items.length + all.more.length);
+  ok('what came after the big version stands first', await b.$$eval('#nw section h2', (l, n) => l.slice(0, n).every((e) => /New in \d/.test(e.textContent)) && !/New in \d/.test(l[n].textContent), all.more.filter((x) => x.in).length));
   await wait(500); await b.keyboard.press('Escape'); ok('Esc closes that too', await gone());
   await b.emulateMedia({ reducedMotion: 'reduce' }); await again();
   await b.click('#nw .again'); await b.click('#nw .line button:has-text("Notes")'); await wait(300);
@@ -95,7 +96,8 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   const pick = (was, at, S = {}) => main((f, [w, n, s]) => { const x = new f.news.constructor({ S: s, save() {} }, w, n); return JSON.stringify([x.waiting, x.opens, x.get().items.length, x.get().habits.length + x.get().more.length]); }, [was, at, S]);
   const full = JSON.stringify([true, true, all.items.length, await main((f) => { const x = new f.news.constructor({ S: { keys: {} }, save() {} }, '1.10.0', '1.11.0').get(); return x.habits.length + x.more.length; })]), none = '[false,false,0,0]', newest = await main((f) => f.news.constructor.last);
   ok('closed before it was seen, it comes at the next start', await main((f, [n]) => { const B = { S: {}, save() {} }, N = f.news.constructor; new N(B, '1.10.0', n); const x = new N(B, n, n); return x.waiting && x.opens && x.get().items.length; }, ['1.11.0']) === all.items.length);
-  ok('something small behind the button only, and nothing of before', await pick('1.11.1', '1.11.2', { told: '1.11.1' }) === '[true,false,0,1]', await pick('1.11.1', '1.11.2', { told: '1.11.1' }));
+  const small = await main((f) => { const x = new f.news.constructor({ S: { keys: {}, told: '1.11.1' }, save() {} }, '1.11.1', '1.11.3'), w = x.get(); return [x.waiting, x.opens, w.again, w.version, w.items.length, w.more.filter((m) => m.in).map((m) => m.in).join()]; });
+  ok('something small behind the button only, in the whole guide, with its version', small.join() === ['true', 'false', 'true', '1.11.3', all.items.length, '1.11.3,1.11.2'].join(), small);
   ok('someone new is told of nothing', await pick('', '1.11.0') === none);
   ok('the version for everyone tells all of it, and opens by itself', await pick('1.10.3', '1.11.0') === full, [full, await pick('1.10.3', '1.11.0')]);
   ok('so does the first test version with it', await pick('1.11.0-test.7', '1.11.0', { told: '1.11.0-test.7' }) === full, await pick('1.11.0-test.7', '1.11.0', { told: '1.11.0-test.7' }));

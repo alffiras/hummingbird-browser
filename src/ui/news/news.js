@@ -12,9 +12,10 @@ window.News = class {
     this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1;
     /* the cards of the guide, in its own order: first what no longer works as it did */
     const lines = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
-    this.parts = [...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []),
+    const more = (l) => l.map((x) => ({ name: x.name, in: x.in, html: `<h2>${D.ic(x.icon)}${x.name}${x.in ? `<em>New in ${x.in}</em>` : ''}</h2>${lines(x.lines)}` })), late = (x) => what.again && x.in; // what came after the big version stands first for who knows that one
+    this.parts = [...more(what.more.filter(late)), ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []),
       ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div></div><h2>${x.title}<button class="see" aria-label="Play its film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z"/></svg>Play</button></h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
-      ...what.more.map((x) => ({ name: x.name, html: `<h2>${D.ic(x.icon)}${x.name}</h2>${lines(x.lines)}` }))];
+      ...more(what.more.filter((x) => !late(x)))];
     box.innerHTML = `<div class="dim"></div><div class="big" role="dialog" aria-modal="true" aria-label="What’s new" tabindex="-1"><button class="off" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
       <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><button class="on1">Next</button></div></div>
       <nav class="line" aria-label="New things">${this.named.map((x, i) => `<button data-i="${i}"><i></i><span>${x.name}</span></button>`).join('')}</nav>

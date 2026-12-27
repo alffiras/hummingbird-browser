@@ -122,16 +122,18 @@ class News {
   /** It opens by itself: something big came, and it hasn't done so for this version. */
   get opens() { return this.waiting && this.B.S.shown !== this.now && this.since(this.from, NEWS).length > 0; }
 
-  /** What to show: all that came since the last time, or, when asked for from the settings, all of the newest version that has any. */
+  /** What to show: all that came since the last time. After something small, or when asked for from the settings, it is the whole guide of the big version
+      it belongs to, and what came after that one stands first, each with its version (`in`). */
   get(again) {
-    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...MORE].filter((x) => !newer(x.in, this.now)), last = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0').split('.').slice(0, 2).join('.');
+    again = !!again || (this.waiting && !this.since(this.from, NEWS).length);
+    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...MORE].filter((x) => !newer(x.in, this.now)), top = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), last = top.split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
     const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), from = again ? `${last}.0-test.0` : this.from;
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
-    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
+    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: newer(x.in, `${last}.0`) ? said(x.in) : '', ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: again ? last : this.now.replace(/-test\.\d+$/, '').replace(/\.0$/, ''), again: !!again, items: this.since(from, NEWS).map(card), more: this.since(from, MORE).map(card),
+      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: this.since(from, MORE).map(card),
       habits: this.since(from, HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
