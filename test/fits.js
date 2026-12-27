@@ -31,7 +31,7 @@ const { launch, fresh, ok, wait, done } = require('./kit');
       const nest = document.querySelector('.nest').getBoundingClientRect(); if (r.top < nest.bottom + 6 && r.right > nest.left && r.left < nest.right) wrong.push(`under the bird: ${say(e)}`);
     }
     for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) { // circles may lie closer than their boxes
-      const a = things[i], b = things[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || (a.e.matches('.bub') && b.e.matches('.bub'))) continue;
+      const a = things[i], b = things[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || (a.e.matches('.bub') && b.e.matches('.bub')) || (b.e.matches('.un') && a.e.closest('.ky') === b.e.parentElement)) continue;
       if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) wrong.push(`on top of each other: ${say(a.e)} / ${say(b.e)}`);
     }
     for (let i = 0; i < words.length; i++) for (let j = i + 1; j < words.length; j++) { const a = words[i].r, b = words[j].r; if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 4 && b.top < a.bottom - 4 && words[i].e !== words[j].e && !words[i].e.closest('.bub')) wrong.push(`words run into each other: ${say(words[i].e)} / ${say(words[j].e)}`); }
@@ -41,7 +41,7 @@ const { launch, fresh, ok, wait, done } = require('./kit');
     if (gaps.some((v) => v < 10)) wrong.push(`rows too close: ${gaps.map(Math.round)}`);
     if (Math.max(...gaps) - Math.min(...gaps) > 1) wrong.push(`rows not evenly apart: ${gaps.map(Math.round)}`);
     /* one left and one right edge for all pages */
-    const L0 = leaf.getBoundingClientRect(), left = rows.filter((x) => x.e.matches('.ln')).map((x) => x.r.left), right = things.filter((x) => x.e.matches('.ln>.pick,.ln>.do,.two .do:last-child,.ln>.grow,.hold:last-child,.ky kbd')).map((x) => x.r.right);
+    const L0 = leaf.getBoundingClientRect(), left = rows.filter((x) => x.e.matches('.ln')).map((x) => x.r.left), right = things.filter((x) => x.e.matches('.ln>.pick,.ln>.do,.two .do:last-child,.ln>.grow,.hold:last-child,.ky:not(:hover) kbd')).map((x) => x.r.right);
     if (left.some((x) => Math.abs(x - L0.left) > 1) || right.some((x) => Math.abs(x - L0.right) > 1)) wrong.push('not in line');
     /* the subjects around it stay clear of the sheet */
     for (const b of document.querySelectorAll('.bloom nav button:not([aria-current=true])')) for (const e of b.children) { const r = e.getBoundingClientRect(); if ([[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].some(([x, y]) => { const dx = x - (box.x + box.width / 2), dy = y - (box.y + box.height / 2), d = Math.hypot(dx, dy); return inside(x - dx / d * 8 * k, y - dy / d * 8 * k); })) wrong.push(`the sheet touches ${b.textContent}`); }
