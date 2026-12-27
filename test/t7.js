@@ -5,11 +5,12 @@ const { Links, clean } = require('../src/main/links');
 const { moved, own } = require('../src/main/move');
 const { newer } = require('../src/main/version'), { choose } = require('../build/engine');
 const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(body).digest('hex');
-let release = { version: '99.0.0', digest: `sha256:${sum}` };
+let pace = '', release = { version: '99.0.0', digest: `sha256:${sum}` };
 const server = http.createServer((q, r) => {
-  if (q.url.endsWith('.exe')) return r.end(body);
+  if (q.url.endsWith('.exe')) { if (!pace) return r.end(body); r.write(body.subarray(0, 1e6)); if (pace === 'slow') setTimeout(() => { r.write(body.subarray(1e6, 2e6)); setTimeout(() => r.end(body.subarray(2e6)), 700); }, 700); return; } // or it stays silent after a third
+  if (q.url.endsWith('/latest') && pace === 'none') { r.statusCode = 503; return r.end(); }
   if (q.url.endsWith('.page')) { r.setHeader('content-type', 'text/html'); return r.end('<title>Letter</title><textarea></textarea>'); }
-  r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
+  r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, size: body.length, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
 });
 server.listen(0, '127.0.0.1', async () => {
   ok('versions compare as numbers', newer('1.10.0', '1.9.3') && !newer('1.9.3', '1.9.3') && !newer('1.6.0', '2.0.0'));
@@ -51,8 +52,19 @@ server.listen(0, '127.0.0.1', async () => {
   release = { version: '0.0.1', digest: `sha256:${sum}` };
   await main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); });
   ok('an older one is not taken', !(await main((f) => f.update.ready)));
-  release.version = '99.0.0';
-  await main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); });
+  // the button in the settings says what happens
+  const line = '.r-pc [data-row="Version"]', last = `${line} .do:last-child`, words = () => bar.innerText(line).then((t) => t.replace(/\s+/g, ' '));
+  await bar.click('#puck', { button: 'right' }); await bar.click('#ctx >> text=Settings'); await bar.waitForSelector('#st.on'); await wait(900); await bar.click('#st [data-tab=pc]'); await bar.waitForSelector(line); await wait(400);
+  await bar.click(last); ok('Check for a newer one says when there is none, and it stays there', await until(async () => /is the newest/.test(await words())) && (await wait(3000), /is the newest.*Check for a newer one/.test(await words())), await words());
+  pace = 'none'; await bar.click(last); ok('without an answer it says that', await until(async () => /No answer.*Try again/.test(await words())), await words());
+  release.version = '99.0.0'; pace = 'stuck'; await main((f) => { f.update.patience = 1200; });
+  await bar.click(last); ok('it shows how far a newer one has come', await until(async () => /99\.0\.0 is coming.*Fetching 33%/.test(await words())), await words());
+  if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/update-coming.png` });
+  ok('a connection that broke off is given up, and that is said', await until(async () => /99\.0\.0 could not be fetched.*Try again/.test(await words())) && await main((f) => !f.update.busy && f.update.tries > 0) && !fs.readdirSync(path.join(data, 'updates')).length, await words());
+  if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/update-failed.png` });
+  pace = 'slow'; await bar.click(last); ok('Try again goes on to the end', await until(async () => /Fetching 66%/.test(await words())) && await until(async () => /99\.0\.0 is ready.*Restart now/.test(await words())), await words());
+  if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/update-ready.png` });
+  pace = ''; await bar.keyboard.press('Escape'); await bar.keyboard.press('Escape'); await until(() => bar.evaluate(() => !document.querySelector('#st'))); await main((f) => { f.update.patience = 60000; });
   const ready = await main((f) => f.update.ready);
   ok('a newer one is fetched', ready?.version === '99.0.0' && fs.readFileSync(ready.file).equals(body), ready);
   await main(() => process.mainModule.require('electron').app.emit('browser-window-focus'));

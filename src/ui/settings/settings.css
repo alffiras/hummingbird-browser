@@ -27,6 +27,7 @@
 .pick i{position:absolute;top:4px;height:38px;border-radius:19px;background:var(--o);transition:left .28s cubic-bezier(.3,1.35,.5,1),width .28s cubic-bezier(.3,1.35,.5,1),background .4s;box-shadow:0 2px 5px rgb(60 10 20/.2)}
 .pick button[aria-checked=true]{color:var(--ink)!important;font-weight:650!important}
 .do{height:46px;padding:0 20px!important;border-radius:23px;background:var(--field)!important;font-size:15px!important;white-space:nowrap}.do:hover{background:var(--o)!important}
+.do.fills:disabled{background:linear-gradient(90deg,var(--o) var(--part),var(--field) var(--part))!important;font-variant-numeric:tabular-nums}
 .two{display:flex;gap:8px}.two .do{padding:0 16px!important}
 .fine{font-style:normal;font-weight:650}
 .flowers{display:flex;justify-content:space-between;padding:0 4px}

@@ -160,7 +160,7 @@ function start() {
   const closed = (s) => toast(`${s.n === 1 ? 'The page is' : s.n === 2 ? 'Both pages are' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]);
 
   const posts = new Report(B, over);
-  const news = new News(B, S.version), update = new Update(B, { toast, news });
+  const news = new News(B, S.version), update = new Update(B, { toast, news, send });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();

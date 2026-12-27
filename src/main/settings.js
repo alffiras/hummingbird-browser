@@ -53,7 +53,7 @@ class Settings {
   /** What the window shows that the bar does not already know. */
   async about() {
     const { S } = this.B, set = sunset();
-    return { version: said(app.getVersion()), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()) || this.B.folder(), folders: this.folders(), held: this.held(), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '' };
+    return { version: said(app.getVersion()), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()) || this.B.folder(), folders: this.folders(), held: this.held(), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '', at: this.update.busy ? this.update.at : null };
   }
 
   /** Changes one setting. Resolves to an empty text, or to why it could not be done. */

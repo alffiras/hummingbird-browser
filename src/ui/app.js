@@ -1780,6 +1780,7 @@ const NEWS = {
   blur: () => { busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
+  'update-at': (at) => desk?.coming?.(at),
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
   'clip-gone': (id, pasted) => {

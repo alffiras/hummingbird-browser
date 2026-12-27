@@ -100,6 +100,23 @@ window.Settings = (() => {
       for (const [k, v] of [['--ink', inkOf(t)], ['--field', night ? mix(paper, '#ffffff', 0.12) : '#f3e4d6'], ['--text', night ? '#fdeee8' : '#2b1a1c'], ['--soft', night ? '#d6b9b3' : '#745c5a'], ['--paper', paper], ['--card', night ? mix(paper, '#ffffff', 0.2) : '#fffdf9']]) s.setProperty(k, v);
       this.v.paper = paper; this.drawn = '';
     }
+    /** The line about the version: `at` is what an update is doing, or what the last look for one found. */
+    version() {
+      const { about } = this, { is, version, part } = about.at || {}, now = Math.floor((part || 0) * 100), again = is === 'failed' || is === 'off';
+      const does = about.ready ? '<button class="do" data-restart="1">Restart now</button>' : is === 'coming' ? `<button class="do fills" disabled style="--part:${now}%">Fetching ${now}%</button>` : `<button class="do" data-check="1" ${is === 'look' ? 'disabled' : ''}>${is === 'look' ? 'Looking' : again ? 'Try again' : 'Check for a newer one'}</button>`;
+      const says = about.ready ? `${about.ready} is ready` : { coming: `${version} is coming`, failed: `${version} could not be fetched`, off: 'No answer. Is the PC online?', same: `${about.version} is the newest` }[is] || `${about.version}, updates itself`;
+      return line('Version', `<span class="two"><button class="do" data-news="1">What’s new</button>${does}</span>`, esc(says), 'ver');
+    }
+    /** An update came a step further. Only its own line is drawn anew. */
+    coming(at) {
+      if (!this.about) return;
+      this.about.at = at; if (at?.is === 'ready') this.about.ready = at.version;
+      const row = this.tab === 'pc' && $('[data-row="Version"]', this.leaf); if (!row) return;
+      const old = $('.do:last-child', row), held = row.contains(document.activeElement) && document.activeElement === old, go = $('.fills', row);
+      if (go && at?.is === 'coming') { const n = Math.floor(at.part * 100); go.style.setProperty('--part', `${n}%`); go.textContent = `Fetching ${n}%`; return; }
+      row.outerHTML = this.version(); $('#ver', this.leaf).setAttribute('role', 'status');
+      if (held) { const b = $('[data-row="Version"] .do:last-child', this.leaf); (b.disabled ? this.bloom : b).focus({ preventScroll: true }); }
+    }
     /** Something changed elsewhere in the browser. */
     news() { if (!this.on) return; if (this.wore !== this.S.night) { this.wore = this.S.night; this.dress(); } }
     greet(s) { this.hello.innerHTML = s || '<b>Hummingbird</b>'; }
@@ -170,7 +187,7 @@ window.Settings = (() => {
         pc: () => `${line('Start with Windows', this.pick('login', ON, 'Start with Windows', about.login), 'Only the bar appears')}
           ${line('Default browser', about.main ? '<em class="fine">It is the default browser</em>' : '<button class="do" data-main="1">Make it the default browser</button>')}
           ${line('Text on every site', this.slider('text', 'Text on every site'), `${S.text}%`, 'pct')}
-          ${line('Version', `<span class="two"><button class="do" data-news="1">What’s new</button>${about.ready ? '<button class="do" data-restart="1">Restart now</button>' : '<button class="do" data-check="1">Check for a newer one</button>'}</span>`, about.ready ? `${esc(about.ready)} is ready` : `${esc(about.version)}, updates itself`, 'ver')}
+          ${this.version()}
           ${line('My setup', '<span class="two"><button class="do" data-save="1">Save to a file</button><button class="do" data-bring="1">Bring one in</button></span>', 'Rooms, pins, tools and settings')}
           ${line('Another browser', '<button class="do" data-move="1">Bring my things</button>', 'Its bookmarks and history')}`,
       }[this.tab]();
@@ -381,7 +398,7 @@ window.Settings = (() => {
       if (d.bring) { const said = await D.ask('bringSetup'); this.about = await D.ask('about'); /* its rooms too, and by then the bar knows them */ const { tint } = this.S; this.v.tint === tint || (await Bird.ready(tint), Object.assign(this.v, { was: this.v.tint, tint, wash: 0 }), this.bird.tint = tint, this.dress()); this.grow(); if (said) await wait(said, Promise.resolve(said)); return; }
       if (d.news) return D.news(this);
       if (d.restart) return D.update(this);
-      if (d.check) return wait('Looking', D.ask('checkNew').then(async (r) => { if (r === 'ready') { this.about = await D.ask('about'); this.draw(); return ''; } return { same: 'You have the newest', new: 'Fetching a newer one', off: 'No connection' }[r] || 'You have the newest'; }));
+      if (d.check) { this.coming({ is: 'look' }); const [r] = await Promise.all([D.ask('checkNew'), new Promise((q) => setTimeout(q, 500))]); if (this.about.at?.is !== 'look') return; if (r === 'same' || r === 'off') return this.coming({ is: r }); const now = await D.ask('about'); return this.coming(now.at || { is: now.ready ? 'ready' : 'failed', version: now.ready || 'It' }); }
     }
     wire() {
       const { box, leaf } = this, nav = $('nav', box), { signal } = this.end;

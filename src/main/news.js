@@ -81,6 +81,9 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
+  { in: '1.11.3', icon: 'gear', name: 'Updates', lines: [
+    ['Settings, This PC, Version', 'The button shows how far a new version has come, says if it could not be fetched, and then offers the restart'],
+  ] },
   { in: '1.11.2', icon: 'report', name: 'Report a bug or idea', lines: [
     ['Right-click what is wrong', 'Choose “Report a bug or idea”, then Send. It knows which part it was, and you need no words'],
     ['Report, while you draw on a clip', 'Write what you think under it. The clip goes along as you see it'],

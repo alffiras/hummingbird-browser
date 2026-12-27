@@ -14,15 +14,15 @@ const FROM = (!app.isPackaged && process.env.HUMMINGBIRD_UPDATES) || 'https://ap
 const HOUR = 3600000, AWAY = 20 * 60; // seconds without a key or the mouse
 
 class Update {
-  constructor(B, { toast, news }) {
-    this.B = B; this.toast = toast; this.ready = null; this.told = false; /* the button beside the circle says it (src/ui/tell.js) */ this.busy = false; this.started = false;
+  constructor(B, { toast, news, send }) {
+    this.B = B; this.toast = toast; this.send = send; this.at = null; this.tries = 0; this.patience = 60000; this.ready = null; this.told = false; /* the button beside the circle says it (src/ui/tell.js) */ this.busy = false; this.started = false;
     this.dir = path.join(app.getPath('userData'), 'updates');
     const was = B.S.version, now = app.getVersion();
     if (was !== now) { B.S.version = now; B.save(); if (was && newer(now, was) && !news.waiting) this.whenSeen(() => toast(`Updated to ${said(now)}`)); } // with something new to see, a button beside the circle offers it (news.js)
     try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch {} // the one that brought this version; still open for a moment, it goes next time
     if (!app.isPackaged || process.platform !== 'win32') return;
     setTimeout(() => this.look(), 60000);
-    setInterval(() => this.look(), 4 * HOUR);
+    setInterval(() => { this.tries = 0; this.look(); }, 4 * HOUR);
     setInterval(() => { if (this.ready && this.free()) this.install(true); }, 60000);
     app.on('quit', () => { if (this.ready) this.install(false); });
   }
@@ -30,13 +30,15 @@ class Update {
   /** Waits until the person is using the browser, so nothing appears over a game or a film. */
   whenSeen(f) { if (BrowserWindow.getFocusedWindow()) f(); else app.once('browser-window-focus', () => setTimeout(f, 800)); }
 
+  /** What it is doing, for the settings while they are open: { is: 'coming', version, part } with part from 0 to 1, 'ready' or 'failed'. */
+  tell(at) { this.at = at; this.send('update-at', at); }
+
   /** Looks for a newer version, and says what it found: 'new' while it is being fetched, 'same', 'off' without a connection. */
-  async look() {
-    if (this.busy) return 'new';
-    this.busy = true;
+  look() { return this.busy ? Promise.resolve('new') : this.looking ||= this.seek().finally(() => { this.looking = null; }); }
+  async seek() {
     try {
-      const from = session.fromPartition('updates'), get = (url, headers) => from.fetch(url, { credentials: 'omit', headers });
-      const r = await get(FROM, { accept: 'application/vnd.github+json' });
+      const from = session.fromPartition('updates'), get = (url, headers, signal) => from.fetch(url, { credentials: 'omit', headers, signal });
+      const r = await get(FROM, { accept: 'application/vnd.github+json' }, AbortSignal.timeout(20000));
       if (!r.ok) return 'off';
       const { tag_name = '', assets = [] } = await r.json(), version = /^v(\d+\.\d+\.\d+)$/.exec(tag_name)?.[1];
       if (!version || !newer(version, this.ready?.version || app.getVersion())) return 'same';
@@ -44,21 +46,29 @@ class Update {
       if (!sum) return 'same';
       this.fetch(version, file, sum, get);
       return 'new';
-    } catch { return 'off'; } finally { if (!this.fetching) this.busy = false; } // offline: it looks again later
+    } catch { return 'off'; } // offline: it looks again later
   }
 
   async fetch(version, file, sum, get) {
-    this.fetching = true;
+    const to = path.join(this.dir, file.name), stop = new AbortController();
+    let quiet, had = 0, said_ = 0;
+    const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(), this.patience); }; // a connection that broke off, or a PC that slept, can stay silent for ever
+    this.busy = true; this.tell({ is: 'coming', version, part: 0 }); alive();
     try {
-      const got = await get(file.browser_download_url);
-      if (!got.ok) return;
+      const got = await get(file.browser_download_url, undefined, stop.signal), all = file.size || +got.headers.get('content-length') || 0;
+      if (!got.ok) throw new Error(`${got.status}`);
       fs.mkdirSync(this.dir, { recursive: true });
-      const to = path.join(this.dir, file.name), hash = crypto.createHash('sha256');
-      await pipeline(Readable.fromWeb(got.body), async function* (parts) { for await (const p of parts) { hash.update(p); yield p; } }, fs.createWriteStream(to));
-      if (hash.digest('hex') !== sum) { fs.rmSync(to, { force: true }); return; } // cut short or changed on the way
-      this.ready = { version, file: to };
+      const hash = crypto.createHash('sha256'), seen = (n) => { alive(); had += n; const part = all ? Math.min(1, had / all) : 0; if (Math.floor(part * 100) > said_) { said_ = Math.floor(part * 100); this.tell({ is: 'coming', version, part }); } };
+      await pipeline(Readable.fromWeb(got.body), async function* (parts) { for await (const p of parts) { seen(p.length); hash.update(p); yield p; } }, fs.createWriteStream(to), { signal: stop.signal });
+      if (hash.digest('hex') !== sum) throw new Error('cut short or changed on the way');
+      this.ready = { version, file: to }; this.tries = 0;
+      this.tell({ is: 'ready', version });
       this.whenSeen(() => { if (this.ready?.version === version) { this.told = true; this.B.changed(); } });
-    } catch {} finally { this.busy = this.fetching = false; } // cut off: it looks again later
+    } catch {
+      fs.rmSync(to, { force: true });
+      this.tell({ is: 'failed', version });
+      if (++this.tries < 3) setTimeout(() => this.look(), 5 * 60000).unref(); // then it waits for its usual time
+    } finally { clearTimeout(quiet); this.busy = false; }
   }
 
   /** Nobody is here, and nothing playing, downloading or half written would be lost. */
@@ -75,7 +85,7 @@ class Update {
 
   /** The installer unpacks first, then closes the browser, so it is away for only a moment. */
   run(file, args) {
-    const back = () => { if (!this.started) return; this.started = this.told = false; this.ready = null; this.B.changed(); }; // gone, blocked, or no room on the disk: it is fetched again later
+    const back = () => { if (!this.started) return; this.started = this.told = false; this.ready = this.at = null; this.B.changed(); }; // gone, blocked, or no room on the disk: it is fetched again later
     spawn(file, args, { detached: true, stdio: 'ignore', cwd: this.dir /* not the folder that is about to be replaced */ }).on('error', back).on('exit', () => { if (this.started && !this.B.quitting) { back(); this.toast('The update could not be put in place. It will be tried again later'); } }).unref(); // one that works closes the browser before it is done
   }
 }
