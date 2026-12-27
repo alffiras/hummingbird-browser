@@ -182,7 +182,7 @@ const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for h
 const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
 let glass = '';
 function paintGlass(o, st, live_) {
-  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), more = Math.round(o.clear ? 93 + a * 0.06 : 88 + a * 0.1), wide = Math.round(84 + a * 0.15), hue = o.clear ? '' : o.color;
+  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), more = Math.round(o.clear ? 93 + a * 0.06 : 88 + a * 0.1), wide = Math.round(92 + a * 0.06), hue = o.clear ? '' : o.color;
   const dark = o.clear || ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#ffffff' : dark ? o.color : blend(o.color, '#000000', 0.55);
   const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? `rgb(${S.night ? '226 229 230' : '252 253 253'}/${more / 100})` : `color-mix(in srgb,${o.color} ${more}%,transparent)`;
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */
@@ -209,6 +209,7 @@ let was = '', busy = false, late = false;
 /** Also under a pressed pointer, for when the press itself changes what is open. */
 const drawNow = () => { const b = busy; busy = false; drawBar(); busy = b; };
 function drawBar() {
+  if (snapped && snapped.beside !== open_()) unsnap(true); // something else opens where it stands
   if (busy || pulling) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
   const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
   paintGlass(tool === 'room' && ed ? ed : r, st);
@@ -1178,6 +1179,7 @@ const CTX = {
   clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Save to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
 function openCtx(items, x, y, calm) {
+  unsnap(true);
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
   acts = [];
   const act_ = (f) => acts.push(f) - 1;
@@ -1388,6 +1390,7 @@ cover.addEventListener('pointerdown', (e) => {
 /* ---------- a new clip: its little picture flies to the circle and rests there a moment. A click opens it to draw on. ---------- */
 const REST = 6000;
 let snapped = null, drawing = null; // the little picture that shows, and the editor
+const open_ = () => [room, tool, !!notes, picking, ['mini', 'rail'].includes(state()) || state()].join(); // what stands at the circle
 /* beside the circle, on the side that faces the screen, clear of the dots */
 function snapAt(shape) {
   const [cx, cy] = spot(S.dock), W = app.clientWidth, H = app.clientHeight, gap = mini ? 20 : 14, e = S.dock.e;
@@ -1420,7 +1423,7 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   x.addEventListener('pointerenter', () => clearTimeout(me.wait)); x.addEventListener('pointerleave', () => me.rest(2500));
   x.addEventListener('click', () => { unsnap(); ask('dropClip', c.id); });
   app.append(n, x);
-  const me = snapped = { id: c.id, b, n, x, wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
+  const me = snapped = { id: c.id, b, n, x, beside: open_(), wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
   me.rest();
   b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
   b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });

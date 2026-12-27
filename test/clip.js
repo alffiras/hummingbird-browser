@@ -158,5 +158,8 @@ const PAGE = `<style>body{margin:0;font:18px/1.5 sans-serif;background:#fff}.o{p
   ({ app, bar, errors, main } = await launch(data)); l = await main(({ B }) => [B.S.clipStay, B.S.clips.length, B.S.clips.every((x) => Date.now() - x.at < 60000)]); ok('older clips get the full time from now', l[0] === 24 && l[1] > 0 && l[2], l); ok('leftovers are cleared', !fs.existsSync(file('out-1.png')));
   // without the small program, which only Windows has, a clip is still copied
   const big = await main(async ({ clips: C }) => { const id = C.B.S.clips[0].id; process.getBuiltinModule('fs').copyFileSync('/tmp/draw-result.png', C.file(id)); return C.copy(id); }), has = await app.evaluate(async ({ clipboard }) => (await clipboard.read()).flatMap((x) => x.types)); ok('copied the ordinary way too', big === true && has.includes('image/png'), [big, has]);
+  // it makes room
+  await main(({ B }, u) => { B.open(u); }, url); await bar.waitForSelector('#track [data-t=clip]'); await wait(900); await clip(20, 10, 300, 200); await bar.click('#track [data-t=colour]');
+  ok('the little picture makes room for a tool that opens there', await until(async () => !(await shows('#snap')), 1500));
   ok('no errors there', !errors.length, errors); await app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 900)); process.exit(2); });
