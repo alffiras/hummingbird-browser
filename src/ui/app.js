@@ -174,13 +174,13 @@ const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && [
 const has = (t) => (t === 'note' ? !!S.noted?.[hostOf(page()?.url)] : t === 'clip' ? S.clips.length > 0 : false);
 const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : t === 'note' && !!notes);
 
-/* Everything is made of the room's glass: the bar, and with more body the windows that hold text. A clear room is glass without
-   a colour. How much shows through is the room's own setting, and a new colour washes in from the circle. */
+/* Everything is made of the room's glass: the bar, and nearly solid the windows that hold text, or the words of the page behind
+   would mix with their own (nothing blurs what is behind another program's window). A clear room is glass without a colour. How much shows through is the room's own setting, and a new colour washes in from the circle. */
 const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for how much shows through it
 const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
 let glass = '';
 function paintGlass(o, st, live_) {
-  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), more = Math.round(o.clear ? 74 + a * 0.24 : 62 + a * 0.36), wide = Math.min(82, a + 24), hue = o.clear ? '' : o.color;
+  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), more = Math.round(o.clear ? 93 + a * 0.06 : 88 + a * 0.1), wide = Math.round(84 + a * 0.15), hue = o.clear ? '' : o.color;
   const dark = o.clear || ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#ffffff' : dark ? o.color : blend(o.color, '#000000', 0.55);
   const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? `rgb(${S.night ? '226 229 230' : '252 253 253'}/${more / 100})` : `color-mix(in srgb,${o.color} ${more}%,transparent)`;
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */

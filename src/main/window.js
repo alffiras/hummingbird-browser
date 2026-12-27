@@ -213,7 +213,7 @@ class PageWindow {
   /** A page that keeps its colour is asked less and less often, until something happens in it. */
   lookAll() {
     for (const id of this.shown) {
-      const run = this.browser.live.get(id), k = run && `${run.tone} ${run.scroll} ${run.input}`;
+      const run = this.browser.live.get(id), k = run && `${run.tone} ${run.scroll} ${run.input} ${run.reading} ${this.browser.S.night}`;
       if (!run) continue;
       if (k !== run.lookKey) { run.lookKey = k; run.calm = 0; }
       if (run.calm < 4 || run.calm % 10 === 0) this.look(id);

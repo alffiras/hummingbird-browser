@@ -42,7 +42,7 @@ class Tools {
       ? "document.getElementById('hummingbird-reader')?.remove(); document.documentElement.style.removeProperty('overflow'); true"
       : `${READABILITY};(${reader})(${night})`;
     const ok = await run.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]).catch(() => false);
-    if (ok) { run.reading = !run.reading; this.B.changed(); }
+    if (ok) { run.reading = !run.reading; this.B.changed(); this.tinted(); }
     return ok;
   }
 
@@ -69,7 +69,11 @@ class Tools {
     for (const r of this.B.live.values()) this.darken(r, on);
     for (const W of this.B.windows.values()) W.paint();
     this.B.changed();
+    this.tinted();
   }
+
+  /** A page has another colour now, so the strip above it takes that at once. */
+  tinted() { for (const ms of [60, 300]) setTimeout(() => { for (const W of this.B.windows.values()) if (W.visible) for (const id of W.shown) W.look(id); }, ms); }
 
   async darken(run, on = this.B.S.night) {
     const { wc, view } = run, bug = wc.debugger;
