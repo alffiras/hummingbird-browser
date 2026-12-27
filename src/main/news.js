@@ -14,7 +14,7 @@ const { keyFor } = require('./keys');
 const V = '1.11.0-test.8';
 const NEWS = [
   { id: 'pages', in: V, name: 'Pages', title: 'Your open pages moved to the top', text: 'They are no longer in the bar. Point at one to see it, click to go there, and close it with its small x.', lines: [
-    ['The picture of a page', 'The link icon on it copies the address'],
+    ['The picture of a page', 'The link icon on it copies the link'],
     ['Drag a page left or right', 'Change the order'],
     ['Right-click a page', 'Duplicate it, open it in a new window, or add it to Notes'],
     ['A small speaker', 'A page you don’t see is playing sound'],
@@ -23,7 +23,8 @@ const NEWS = [
   ] },
   { id: 'close', in: V, name: 'Closing', title: 'The x now closes your pages', text: 'Minimise keeps them. Shake the circle to close every page in every room. White dots around the small circle are your open pages.', lines: [
     ['More than one window open?', 'The x closes only the pages of its own window'],
-    ['Closed by a shake?', 'Undo is there for 9 seconds and brings all of them back'],
+    ['Something not saved yet?', 'The x asks first, on sites that can tell. A shake never asks'],
+    ['Closed by a shake?', 'Undo is there for 9 seconds and opens all of them again'],
     ['Closed one by mistake?', '{reopen} opens it again. Press it again for the one before'],
   ] },
   { id: 'search', in: V, name: 'Search', title: '{seek} opens the search, in every app', bare: ['Open the search from any app', 'It needs a shortcut first. Choose one in Settings, Keys.'],
@@ -36,10 +37,10 @@ const NEWS = [
     bare: ['A clip is copied at once', 'Press the Clip icon and draw a box. Paste it in any app, or click its small picture first to draw on it or hide a name. Once pasted, it is deleted.'], lines: [
     ['What you can add', 'Lines, arrows, shapes and text'],
     ['Blur', 'Click a name, a number or a picture to hide it'],
-    ['Save to Notes', 'Keep the clip for good'],
+    ['Add to Notes', 'Keep the clip for good'],
     ['Save', 'Keep it as a picture file in your downloads'],
     ['The Clip icon in the bar', 'See your clips. Drag one into any app or folder'],
-    ['Not pasted?', 'Deleted after a day, or after 1 or 5 hours: the icon above your clips. Clips from 1.10 stay'],
+    ['Not pasted?', 'Deleted after a day, or after 1 or 5 hours: the icon above your clips. Clips from 1.10 stay until you choose a time there'],
   ] },
   { id: 'notes', in: V, name: 'Notes', title: 'Notes keep anything, and find it again', text: 'Right-click a picture, a page or a link to keep it. It gets tags by itself, words such as “house” or “ocean”. In Notes, “See all” finds everything with that tag.', lines: [
     ['Selected text', 'Right-click it to keep it too'],
@@ -70,7 +71,7 @@ const HABITS = [
   { in: V, was: 'Ctrl + R opened the search', now: '{seek}, even if you had chosen other keys. Ctrl + R reloads the page' },
   { in: V, was: 'Ctrl + S saved your work in Word and other apps', now: 'Now it opens the search instead. You can change that key', if: 'save' },
   { in: V, was: 'Alt + Q went to the page before', now: 'Hold {hold}, press {last} two times, let go' },
-  { in: V, was: 'Clips stayed until you removed them', now: 'New ones are deleted once pasted, or after a day. Save a clip to Notes to keep it' },
+  { in: V, was: 'Clips stayed until you removed them', now: 'New ones are deleted once pasted, or after a day. Add a clip to Notes to keep it' },
   { in: V, was: 'Notes was one text for each site', now: 'Notes are cards. Your old ones: Notes icon, then “See all”' },
   { in: V, was: 'The small arrow beside the circle opened the wide bar', now: 'Double-click the circle' },
   { in: V, was: 'A page could move to another room', now: 'Right-click it, “Save to”: its site is saved there. The page does not move' },
@@ -84,7 +85,7 @@ const MORE = [
   ] },
   { in: V, icon: 'colour', name: 'Colours', lines: [
     ['Pick a colour', 'A magnifier shows it with its code. Click to copy the code'],
-    ['Save to Notes', 'Keep the main colours of the page'],
+    ['Add to Notes', 'Keep the main colours of the page'],
   ] },
   { in: V, icon: 'zoom', name: 'Text size', lines: [
     ['Ctrl and the mouse wheel', 'Make the text of a page larger or smaller'],

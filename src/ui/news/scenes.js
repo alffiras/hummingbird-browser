@@ -80,9 +80,9 @@ window.NewsScenes = (() => {
         const small = (n) => svg(ART[n]), C = (id, x, y, h, tags, inside) => `<div class="cd" data-c="${id}" data-x="${x}" data-y="${y}" data-t="${tags}" style="height:${h}px">${inside}</div>`, pic = (n, h, t) => `<div style="height:${h}px">${small(n)}</div>${t ? `<div class="in"><b>${t}</b></div>` : ''}`;
         const facet = (n) => `<span class="fc" data-f="${n}">${n}${ic('<path d="m6 9.500 6 6 6-6"/>')}</span>`, place = (icon, n, c = '') => `<span class="${c}"><i>${ic(icon)}</i>${n}</span>`;
         return `<div class="scr">${rail(w, 44, 62)}${win('house', ['house'], 'left:480px;top:36px;width:610px;height:420px')}
-            <div class="menu" style="left:800px;top:196px"><span>${ic(I.copy)}Copy picture</span><span data-m="note">${ic(I.note)}Add picture to Notes</span><span>${ic(I.save)}Save picture</span></div>
+            <div class="menu" style="left:800px;top:196px"><span data-m="note">${ic(I.note)}Add picture to Notes</span><span>${ic(I.copy)}Copy picture</span><span>${ic(I.save)}Download picture</span></div>
             <div class="kept" style="left:138px;top:196px"><div><i>${small('house')}</i><b>Picture saved in Home</b></div><p>${['house', 'ocean', 'summer', 'ship'].map((t) => `<span class="tg" data-tg="${t}">${t}${ic(I.shut)}</span>`).join('')}<span class="tg new_">Add a tag</span></p></div>
-            <div class="col_"><div class="fi">Search your notes<em>See all</em></div><i>${small('house')}</i><i>${small('soup')}</i></div></div>
+            <div class="col_"><div class="fi">Search notes<em>See all</em></div><i>${small('house')}</i><i>${small('soup')}</i></div></div>
           <div class="nb"><div class="side_">${place(I.pages, 'Everything', 'lit')}<small>Rooms</small>${place(RI.home[1], 'Home')}${place(RI.cap[1], 'University')}<small>Collections</small>${place(I.plus, 'New')}</div>
             <div class="seekbar"><span class="fs"></span><span class="hintt">Search a word, a colour, a day</span>${ic(I.shut)}</div>
             <div class="fcs">${['Kind', 'Site', 'Tag', 'Colour', 'Day'].map(facet).join('')}</div>
@@ -124,7 +124,7 @@ window.NewsScenes = (() => {
           <div class="wn chat" style="left:800px;top:52px;width:320px;height:412px"><div class="top"><i>O</i>Omar</div><p>Which number was it?</p><div class="say"></div></div><div class="shade"></div>${puck(w, "left:64px;top:214px;width:84px;height:84px;z-index:5", "solo")}<div class="ready">Ready to paste</div>
           <div class="snip" style="left:152px;top:118px;width:540px;height:182px"><div class="paper" style="left:-22px;top:-16px;width:640px">${words}</div></div>
           <span class="quit">${ic(I.shut)}</span>
-          <div class="mid_" style="top:364px"><div class="kit_"><div class="opts" data-o="Blur"><em class="lit" data-b="Smooth">Smooth</em><em data-b="Pixels">Pixels</em><b>Strength</b><span class="sl"><i></i></span></div><div class="set">${Object.entries(T).map(([n, d]) => `<u data-k="${n}">${ic(d)}</u>`).join('')}<hr>${['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#ffffff', '#161616'].map((c, i) => `<s class="${i ? '' : 'lit'}" style="background:${c}"></s>`).join('')}<hr><u>${ic(DRAW.undo)}</u><u>${ic(DRAW.redo)}</u><em class="soft">Save to Notes</em><em class="soft">Save</em><em data-k="Copy">Copy</em></div></div></div><div class="tip"></div>
+          <div class="mid_" style="top:364px"><div class="kit_"><div class="opts" data-o="Blur"><em class="lit" data-b="Smooth">Smooth</em><em data-b="Pixels">Pixels</em><b>Strength</b><span class="sl"><i></i></span></div><div class="set">${Object.entries(T).map(([n, d]) => `<u data-k="${n}">${ic(d)}</u>`).join('')}<hr>${['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#ffffff', '#161616'].map((c, i) => `<s class="${i ? '' : 'lit'}" style="background:${c}"></s>`).join('')}<hr><u>${ic(DRAW.undo)}</u><u>${ic(DRAW.redo)}</u><em class="soft">Add to Notes</em><em class="soft">Save</em><em data-k="Copy">Copy</em></div></div></div><div class="tip"></div>
           <div class="keys" style="left:300px;top:368px">${w.keys.clip ? caps(w.keys.clip) : ''}</div>`;
       },
       async play(w) {
