@@ -182,11 +182,11 @@ const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for h
 const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
 let glass = '';
 function paintGlass(o, st, live_) {
-  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), more = Math.round(o.clear ? 93 + a * 0.06 : 88 + a * 0.1), wide = Math.round(92 + a * 0.06), hue = o.clear ? '' : o.color;
+  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), hue = o.clear ? '' : o.color;
   const dark = o.clear || ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#ffffff' : dark ? o.color : blend(o.color, '#000000', 0.55);
-  const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? `rgb(${S.night ? '226 229 230' : '252 253 253'}/${more / 100})` : `color-mix(in srgb,${o.color} ${more}%,transparent)`;
+  const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? S.night ? '#e2e5e6' : '#fcfdfd' : o.color; // what holds words is solid, or the page's words would be read through it
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */
-  const f = o.clear ? '#ffffff' : deep || a >= 45 ? df : '#ffffff', fill = !deep ? thin : o.clear ? `rgb(0 0 0/${wide / 100})` : full; // a clear bar is the same dark glass at every size, with a little more body behind text
+  const f = o.clear ? '#ffffff' : deep || a >= 45 ? df : '#ffffff', fill = !deep ? thin : o.clear ? '#0e0f10' : full; // a clear bar stays dark at every size
   for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--solid', o.clear ? '#1c1e1f' : o.color], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff']]) app.style.setProperty(k, v);
   app.classList.toggle('inky', f !== '#ffffff'); app.classList.toggle('dinky', dark); app.classList.toggle('thin', o.clear || (!deep && a < 45));
   if (fill === glass) return;
@@ -1191,7 +1191,9 @@ function openCtx(items, x, y, calm) {
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
     : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
   ctx.className = calm ? 'on still' : 'on';
-  const w = ctx.offsetWidth, h = ctx.offsetHeight, W = app.clientWidth, H = app.clientHeight, L = clamp(x + w + 14 > W ? x - w - 2 : x + 2, 12, W - w - 12), T = clamp(y + h + 14 > H ? y - h - 2 : y + 2, 12, H - h - 12);
+  const w = ctx.offsetWidth, h = ctx.offsetHeight, W = app.clientWidth, H = app.clientHeight, b = bar.getBoundingClientRect(), slim = !bar.classList.contains('wide') && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom && S.dock.e;
+  /* beside the thin bar, never across its icons */
+  const L = clamp(slim === 'left' ? b.right + 8 : slim === 'right' ? b.left - w - 8 : x + w + 14 > W ? x - w - 2 : x + 2, 12, W - w - 12), T = clamp(slim === 'top' ? b.bottom + 8 : slim === 'bottom' ? b.top - h - 8 : y + h + 14 > H ? y - h - 2 : y + 2, 12, H - h - 12);
   ctx.style.left = `${L}px`; ctx.style.top = `${T}px`; ctx.style.setProperty('--ox', `${x - L}px`); ctx.style.setProperty('--oy', `${y - T}px`);
   ctx.scrollTop = 0;
   ctx.focus({ preventScroll: true });

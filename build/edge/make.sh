@@ -4,4 +4,5 @@ set -e
 cd "$(dirname "$0")"
 to="${1:-../bin}"
 mkdir -p "$to"
-x86_64-w64-mingw32-gcc -Os -s -Wall -shared -Wl,--dynamicbase,--nxcompat edge.c -o "$to/hummingbird-edge.node" -ldwmapi
+# without the C library, which it has no use for
+x86_64-w64-mingw32-gcc -Os -s -Wall -shared -nostdlib -Wl,--dynamicbase,--nxcompat,--entry,0 edge.c -o "$to/hummingbird-edge.node" -ldwmapi -luser32 -lkernel32

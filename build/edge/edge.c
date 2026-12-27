@@ -1,6 +1,7 @@
-/* hummingbird-edge.node: gives the one pixel of window frame left, right and below a page the colour of that page.
-   A window that Windows can snap keeps a sliver of its ordinary frame there, painted in the title bar's colour (nearly white
-   with the light theme). Electron can only colour the border around it, so this asks Windows for the title bar's colour too.
+/* hummingbird-edge.node: a page reaches the very edge of its window, left, right and below.
+   A window that Windows can snap keeps its invisible resize border outside what is seen, and one pixel more, because it has a
+   title bar in Windows' eyes. That pixel is seen: Windows fills it with the title bar's own colour, nearly white in the light
+   theme. So the window is told to give that pixel to the page too, and the border around it takes the page's colour.
    Loaded by src/main/edge.js. Node's functions are looked up while running, so nothing of Node is needed to build it. */
 #include <windows.h>
 #include <dwmapi.h>
@@ -19,6 +20,39 @@ static int (*make_function)(env_t, const char *, size_t, call_t, void *, value_t
 
 enum { BORDER = 34, CAPTION = 35 }; /* DWMWA_BORDER_COLOR and DWMWA_CAPTION_COLOR, from Windows 11 on; Windows 10 says no and keeps its own */
 
+#define KEPT L"HummingbirdEdge" /* what handled the window's messages before */
+
+static UINT (WINAPI *dpi_of)(HWND);
+static int (WINAPI *metric)(int, UINT);
+
+/* Takes the one pixel more off the left, right and bottom. A filled or full screen, which has other borders, stays as it is. */
+static LRESULT CALLBACK reach(HWND win, UINT m, WPARAM w, LPARAM l) {
+  WNDPROC was = (WNDPROC)GetPropW(win, KEPT);
+  if (m == WM_NCCALCSIZE && l && !IsZoomed(win) && !IsIconic(win)) {
+    RECT *r = (RECT *)l, full = *r; /* also the first thing in NCCALCSIZE_PARAMS */
+    LRESULT out = CallWindowProcW(was, win, m, w, l);
+    UINT dpi = dpi_of ? dpi_of(win) : 96;
+    int rim = metric ? metric(SM_CXSIZEFRAME, dpi) + metric(SM_CXPADDEDBORDER, dpi) : GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+#define MORE(d) ((d) > rim && (d) <= rim + 2)
+    if (MORE(r->left - full.left)) r->left = full.left + rim;
+    if (MORE(full.right - r->right)) r->right = full.right - rim;
+    if (MORE(full.bottom - r->bottom)) r->bottom = full.bottom - rim;
+    return out;
+  }
+  if (m == WM_NCDESTROY) { SetWindowLongPtrW(win, GWLP_WNDPROC, (LONG_PTR)was); RemovePropW(win, KEPT); }
+  return CallWindowProcW(was, win, m, w, l);
+}
+
+static void stretch(HWND win) {
+  HMODULE user = GetModuleHandleW(L"user32.dll");
+  WNDPROC was = (WNDPROC)GetWindowLongPtrW(win, GWLP_WNDPROC);
+  if (GetPropW(win, KEPT) || !was || !SetPropW(win, KEPT, (HANDLE)was)) return;
+  dpi_of = (void *)GetProcAddress(user, "GetDpiForWindow");
+  metric = (void *)GetProcAddress(user, "GetSystemMetricsForDpi");
+  SetWindowLongPtrW(win, GWLP_WNDPROC, (LONG_PTR)reach);
+  SetWindowPos(win, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+}
+
 /* paint(handle, colour): the handle as BrowserWindow.getNativeWindowHandle() gives it, the colour as 0xRRGGBB. True when Windows took it. */
 static value_t paint(env_t env, info_t info) {
   size_t n = 2, size = 0;
@@ -30,6 +64,7 @@ static value_t paint(env_t env, info_t info) {
     HWND win = *(HWND *)at;
     COLORREF tone = RGB(c >> 16 & 255, c >> 8 & 255, c & 255);
     if (IsWindow(win)) {
+      stretch(win);
       ok = SUCCEEDED(DwmSetWindowAttribute(win, CAPTION, &tone, sizeof tone));
       DwmSetWindowAttribute(win, BORDER, &tone, sizeof tone);
     }
