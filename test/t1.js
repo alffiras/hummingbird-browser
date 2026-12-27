@@ -25,11 +25,12 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   await bar.screenshot({ path: '/tmp/s4.png' });
   await bar.click('#look [data-link]'); await wait(100);
   ok('copy link', (await app.evaluate(({ clipboard }) => clipboard.readText())) === u('uni'));
-  // drag the first page to the right side
-  const g = await tabAt(app, 0), size = await bar.evaluate(() => [innerWidth, innerHeight]), [ox, oy] = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y]; }), drag = (x, y) => top.mouse.move(x - ox, y - oy, { steps: 6 }); // the strip's window has the pointer all along
-  await top.mouse.move(...g); await top.mouse.down(); await drag(400, 300); await drag(size[0] - 120, 400); await wait(150);
+  // drag the first page to the right side, by its preview
+  const size = await bar.evaluate(() => [innerWidth, innerHeight]), [ox, oy] = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y]; }), drag = (x, y) => top.mouse.move(x - ox, y - oy, { steps: 6 }); // the strip's window has the pointer all along
+  await top.mouse.move(500, 400); await wait(700); await top.hover('.tab >> nth=0'); await until(() => bar.$('#look.on .th')); await wait(250); const g = await (await bar.$('#look .th')).boundingBox();
+  await bar.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await bar.mouse.down(); await bar.mouse.move(400, 300, { steps: 6 }); await bar.mouse.move(size[0] - 120, 400, { steps: 6 }); await wait(150);
   ok('drop place says where', /University on the right/.test(await bar.textContent('#drop')), await bar.textContent('#drop'));
-  await bar.screenshot({ path: '/tmp/s5.png' }); await top.mouse.up(); await wait(500);
+  await bar.screenshot({ path: '/tmp/s5.png' }); await bar.mouse.up(); await wait(500);
   ok('two pages side by side', await main(({ B }) => { const r = B.room(), k = B.window.win.contentView.children.length; return r.panes.length === 2 && r.pages.find((p) => p.id === r.panes[1]).title === 'University' && k === 2; }));
   // drag it to the pins
   await top.mouse.move(...await tabAt(app, 1)); await top.mouse.down(); await drag(400, 300); const z = await (await bar.$('.pz')).boundingBox(); await drag(z.x + 20, z.y + 20); await top.mouse.up(); await wait(300);

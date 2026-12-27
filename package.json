@@ -58,6 +58,10 @@
         {
           "from": "build/bin/hummingbird-clip.exe",
           "to": "hummingbird-clip.exe"
+        },
+        {
+          "from": "build/bin/hummingbird-edge.node",
+          "to": "hummingbird-edge.node"
         }
       ]
     }

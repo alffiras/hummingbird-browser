@@ -2,6 +2,7 @@
 const path = require('path');
 const { BrowserWindow, screen } = require('electron');
 const { shortName } = require('./address');
+const { edge } = require('./edge');
 
 const STRIP = 28; // the slim strip above a page, in the page's own colour, with every open page of the room in it
 const GAP = 8; // between two pages
@@ -36,14 +37,14 @@ class PageWindow {
     const S = this.browser.S, plain = S.night ? '#141414' : '#ffffff';
     const win = new BrowserWindow({
       ...this.startBounds(), show: false, minWidth: 420, minHeight: 320, title: 'Hummingbird Browser',
-      ...(BUTTONS ? { titleBarStyle: 'hidden', titleBarOverlay: bar(plain) } : { frame: false }), fullscreenable: false, backgroundColor: plain, accentColor: plain, // never see-through: Windows leaves such a window out of Snap
+      ...(BUTTONS ? { titleBarStyle: 'hidden', titleBarOverlay: bar(plain) } : { frame: false }), fullscreenable: false, backgroundColor: plain, // never see-through: Windows leaves such a window out of Snap
       webPreferences: { preload: path.join(__dirname, '../preload/shell.js'), sandbox: true, contextIsolation: true },
     });
     this.win = win;
     if (this.browser.face) win.setIcon(this.browser.face); // the bird in the colour chosen in the settings
     win.setMenu(null);
     win.loadFile(path.join(__dirname, '../shell/index.html'));
-    this.max = !!(this.w ? this.view : S.win)?.max; this.all = false; this.lined = plain; this.barred = '';
+    this.max = !!(this.w ? this.view : S.win)?.max; this.all = false; this.lined = this.barred = '';
     const moved = () => { this.layout(); this.remember(); this.browser.changed(); };
     for (const e of ['resize', 'move', 'restore', 'minimize', 'show', 'hide']) win.on(e, moved);
     win.on('minimize', () => this.browser.lowered(this));
@@ -52,6 +53,7 @@ class PageWindow {
     win.on('maximize', () => { if (this.whole) return; this.max = true; moved(); });
     win.on('unmaximize', () => { if (this.whole || win.isMinimized()) return; this.max = false; moved(); });
     win.on('leave-full-screen', () => { this.all = false; this.stretch(); });
+    win.on('blur', () => this.browser.emit('window-blur', this));
     win.on('focus', () => { if (win.isMinimized()) return; /* on its way down it is told so once more */ this.browser.toFront(this.w); this.browser.emit('window-focus'); this.focusPage(); });
     /* The setup and Task Manager close every window of the browser at once. That is quitting, and the pages are kept for the
        next start, so it waits a moment to see if the bar was closed too. */
@@ -74,6 +76,11 @@ class PageWindow {
     const fit = (v, from, room) => Math.round(Math.max(from, Math.min(v, from + room)));
     return { x: fit(c.x - Math.min(120, width / 4), a.x, a.width - width), y: fit(c.y - STRIP / 2, a.y, a.height - height), width, height };
   }
+
+  get strip() { return STRIP; }
+
+  /** Whether a point of the screen is on it. */
+  over(c) { const b = this.win.getContentBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height; }
 
   /** The whole window goes there. */
   put(b) { if (!this.win) return; if (this.max || this.all) { this.max = this.all = false; this.stretch(); } this.win.setBounds(b); }
@@ -198,14 +205,15 @@ class PageWindow {
     this.paint();
   }
 
-  /** The strip takes the colour the page has along its top, so the two read as one. */
+  /** The strip takes the colour the page has along its top, so the two read as one, and the window's edge the one along its side. */
   async look(id) {
     const run = this.browser.live.get(id), r = this.rects().find((q) => q.id === id);
     if (!run || run.err || run.looking || this.full || !this.visible || !r) return;
     run.looking = true;
     try {
       const img = await run.wc.capturePage({ x: 0, y: 0, width: r.width, height: 2 }), tone = img.isEmpty() ? null : commonest(img.toBitmap());
-      if (tone && tone !== run.tone) { run.tone = tone; this.paint(); }
+      const side = await run.wc.capturePage({ x: 0, y: 0, width: 1, height: r.height }), line = side.isEmpty() ? null : commonest(side.toBitmap());
+      if ((tone && tone !== run.tone) || (line && line !== run.edge)) { run.tone = tone || run.tone; run.edge = line || run.edge; this.paint(); }
     } catch {}
     run.looking = false;
   }
@@ -221,10 +229,11 @@ class PageWindow {
     }
   }
 
-  /** The thin line Windows draws around a window, and its buttons, take the colour of the strip, so neither stands out. */
+  /** The thin line Windows draws around a window takes the colour of the page beside it, and its buttons that of the strip, so neither stands out. */
   dress() {
     const { win } = this, id = this.shown.at(-1), run = this.browser.live.get(id), tone = (!run?.err && run?.tone) || (this.browser.S.night ? '#141414' : '#ffffff');
-    if (tone !== this.lined) { this.lined = tone; win.setAccentColor?.(tone); }
+    const line = (!run?.err && run?.edge) || tone;
+    if (line !== this.lined) { this.lined = line; edge(win, line); }
     const k = this.whole ? 'none' : tone;
     if (BUTTONS && k !== this.barred) { this.barred = k; win.setTitleBarOverlay(this.whole ? { color: '#00000000', symbolColor: '#00000000', height: 1 } : bar(tone)); }
   }

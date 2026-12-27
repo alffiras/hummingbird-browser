@@ -104,7 +104,8 @@ strip.addEventListener('pointerover', (e) => {
 });
 strip.addEventListener('pointerleave', () => { if (!press) rest(); });
 
-/* Dragged along the strip a page changes places; pulled out of it, the bar carries it on: to its pins, or to a side of the window. */
+/* Dragged along the strip a page changes places; pulled out of it, the bar carries it on: to its pins and notes, to the strip of
+   another window, or anywhere else, where it gets a window of its own. Whatever takes the pointer away ends it. */
 const tell = (what, e) => window.shell.tab(what, press.id, e.clientX, e.clientY);
 const inside = (e) => e.clientY > -10 && e.clientY < strip.clientHeight + 8 && e.clientX > -20 && e.clientX < innerWidth + 20;
 function slide(e) {
@@ -124,7 +125,8 @@ strip.addEventListener('pointerdown', (e) => {
   window.shell.tab('down', 0, 0, 0, e.button === 2);
   const el = e.target.closest('.tab');
   rest(true);
-  if (!el || press) return;
+  if (press) drop(); // the last one never ended
+  if (!el) return;
   if (e.button === 1) e.preventDefault();
   if (e.button || e.target.closest('button')) return;
   press = { id: +el.dataset.id, el, x: e.clientX, y: e.clientY, grab: e.clientX - el.getBoundingClientRect().left, way: '' };
@@ -132,6 +134,7 @@ strip.addEventListener('pointerdown', (e) => {
 });
 strip.addEventListener('pointermove', (e) => {
   if (!press) return;
+  if (!(e.buttons & 1)) return drop(); // let go where nobody told this window
   if (!press.way) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 7) return; press.way = 'slide'; press.el.classList.add('held'); }
   if (press.way === 'slide') { if (inside(e)) return slide(e); press.way = 'out'; press.el.style.translate = ''; press.el.classList.add('away'); arrange(last); tell('lift', e); }
   if (inside(e)) { tell('land', e); press.way = 'slide'; press.el.classList.remove('away'); return slide(e); }
@@ -146,8 +149,9 @@ strip.addEventListener('pointerup', (e) => {
   if (!way) window.shell.act('show', id);
 });
 const drop = () => { if (!press) return; if (press.way === 'out') window.shell.tab('land', press.id, 0, 0); letGo(); arrange(last); };
-strip.addEventListener('pointercancel', drop);
+for (const k of ['pointercancel', 'lostpointercapture']) strip.addEventListener(k, drop);
 addEventListener('keydown', (e) => { if (e.key === 'Escape') drop(); });
+window.shell.onDrop(drop);
 strip.addEventListener('auxclick', (e) => { const el = e.button === 1 && e.target.closest('.tab'); if (el) window.shell.act('close', +el.dataset.id); });
 strip.addEventListener('contextmenu', (e) => { const el = e.target.closest('.tab'); e.preventDefault(); if (el) window.shell.tab('menu', +el.dataset.id, e.clientX, e.clientY); });
 

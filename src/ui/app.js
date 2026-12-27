@@ -970,13 +970,14 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
   take(it, e.clientX, e.clientY);
   b.setPointerCapture?.(e.pointerId);
 });
-/* Carries a page or site with the pointer. The steps are handed back for a page pulled out of the strip, because that window has the pointer then. */
-function take(it, sx, sy) {
+/* Carries a page or site with the pointer. A page pulled out of the strip is carried by the steps handed back, and by nothing else, because that window has the pointer then. */
+function take(it, sx, sy, strip = false) {
   carried = false;
   const { x } = it, label = nameOf(it.p || x);
-  let on = false, back = false, z = null, at = 0, zone = null;
+  let on = false, back = false, z = null, at = 0, zone = null, into_;
   const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = small ? face(x) : thumb(it.p); };
   const mv = (m, free) => {
+    if (m.buttons === 0) return end(); // let go where nobody told the bar
     if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 12) return;
     const X_ = m.clientX, Y = m.clientY;
     if (!on) { on = carried = true; hush(); dress(); carry.style.display = 'block'; if (mini) { back = true; mini = false; } bar.classList.add('lent'); pop.classList.add('lent'); zone = pinsNow(); place(); }
@@ -997,15 +998,9 @@ function take(it, sx, sy) {
     if (z === 'note') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
     if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
+    if (free) { z = free.win !== undefined ? 'join' : free.stay ? null : 'own'; into_ = free.win; return; } // out of the strip nothing is drawn for it: another window's strip takes it in, any other place gives it a window
     const a = area(), f = (X_ - a.x) / a.w, one = a.none || !beside().some((p) => p.id !== it.id);
     z = one ? 2 : f < 0.36 ? 0 : f > 0.64 ? 1 : 2;
-    if (free && (free.out || (z === 2 && S.rects.length < 2))) { // out of the strip: beside the window, or in the middle of it when there is nothing to tell apart
-      z = free.out || !free.only ? 'own' : null;
-      const { x: l, y: t, w, h } = free.spot;
-      Object.assign(drop.style, { display: z ? 'grid' : 'none', left: `${l}px`, top: `${t}px`, width: `${w}px`, height: `${h}px` });
-      drop.firstElementChild.textContent = free.only ? 'Move the window here' : `${label} in its own window`;
-      return;
-    }
     const g = 10, hw = a.w / 2;
     drop.style.display = 'grid';
     Object.assign(drop.style, { top: `${a.y + g}px`, height: `${a.h - 2 * g}px`, left: `${a.x + g + (z === 1 ? hw : 0)}px`, width: `${(z === 2 ? a.w : hw) - 2 * g}px` });
@@ -1017,10 +1012,11 @@ function take(it, sx, sy) {
     bar.classList.remove('lent'); pop.classList.remove('lent'); zone?.classList.remove('hot'); noteBtn()?.classList.remove('want');
     if (on) { hush(); track.drawn_ = panel.drawn_ = null; if (back) mini = true; late = true; }
     setTimeout(() => { carried = false; }, 60);
+    if (strip) { lifted = null; drawBar(); goHome(1200); }
   };
-  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteKeep', { k: 'page', url: x.url, t: nameOf(x) }), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); ask('put', it.id || x.url, Z); };
+  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteKeep', { k: 'page', url: x.url, t: nameOf(x) }), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
   const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); } };
-  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true);
+  if (!strip) { addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true); }
   return { mv, up, end };
 }
 for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
@@ -1511,14 +1507,11 @@ function fromStrip(what, id, x, y, more) {
   if (what === 'leave') return lookOff(more ? 0 : 220);
   if (what === 'hover') return p && !room && !tool && !sel && !ctxOn() && lookAt(id, { left: x, top: y }, true, more);
   if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id), x, y); }
-  if (what === 'lift' && p) { if (mini) { mini = false; home = true; } drawBar(); lifted = take({ id, x: asSite(p), p }, -99, -99); freshThumb(id).then(() => { const t = $('.th', carry); if (lifted && t) t.outerHTML = thumb(p); }); }
+  if (what === 'lift' && p) { lifted?.end(); if (mini) { mini = false; home = true; } drawBar(); const it = lifted = take({ id, x: asSite(p), p }, -99, -99, true); freshThumb(id).then(() => { const t = $('.th', carry); if (lifted === it && t) t.outerHTML = thumb(p); }); }
   if (!lifted) return;
-  const to = what !== 'land' && more?.win !== undefined && !within(bar.getBoundingClientRect(), x, y, 12) ? more : null; // over another window of the room: let go there, the page joins it
-  if (what !== 'land') lifted.mv(at, more?.spot && more);
-  if (to) { Object.assign(drop.style, { display: 'grid', left: `${to.x + 10}px`, top: `${to.y + 10}px`, width: `${to.w - 20}px`, height: `${to.h - 20}px` }); drop.firstElementChild.textContent = `Move ${nameOf(p)} here`; }
-  if (what === 'land' || (to && what === 'drop')) lifted.end(); else if (what === 'drop') lifted.up(); else return;
-  if (to) ask('join', id, to.win);
-  lifted = null; drawBar(); goHome(1200);
+  if (what === 'land') return lifted.end();
+  lifted.mv(at, more);
+  if (what === 'drop') lifted.up();
 }
 
 

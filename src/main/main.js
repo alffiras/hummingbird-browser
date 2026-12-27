@@ -214,24 +214,40 @@ function start() {
     if (!W.shown.includes(id)) return;
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
   });
-  /* For a page dragged out of window W: another window of the room under the pointer, or the free place there for a window of its own. */
-  const size = (W) => { const { width, height } = W.win.getContentBounds(); return { width, height }; };
-  let spot = null;
-  const under = (W, c) => { const on = (V) => { const b = V.win.getBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height; }; return on(W) ? W : [...B.windows.values()].find((V) => V !== W && V.view && V.visible && on(V)); };
+  /* A page dragged out of window W. Let go on the strip of another window of the room it joins that one, anywhere else it gets a window of its own. */
+  let spot = null, pull = null; // where that window goes; the drag: { W, id, t, at }
+  const under = (W, c) => (W.over(c) ? undefined : [...B.windows.values()].find((V) => { if (V === W || !V.view || !V.visible) return false; const b = V.win.getContentBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y > b.y - 10 && c.y < b.y + V.strip + 10; }));
+  const here = () => { const c = screen.getCursorScreenPoint(); return `${c.x},${c.y}`; };
+  const pulled = () => { pull = null; globalShortcut.unregister('Escape'); };
+  const letGo = (W) => { if (W.win && !W.win.isDestroyed()) W.win.webContents.send('drop'); };
+  /** Ends a drag that can't end by itself: the button may be let go while another window has the pointer, and nobody hears of it. */
+  const endPull = () => { if (!pull) return; const { W, id } = pull; pulled(); letGo(W); send('tab', 'land', id, 0, 0); };
+  B.on('window-blur', (W) => { if (pull) endPull(); else letGo(W); });
+  /* The window that has the pointer hears every step of it. When it moves and nothing is heard, another one has it. */
+  setInterval(() => {
+    if (!pull) return;
+    const { W, id, t, at } = pull;
+    if (!W.visible || !B.pagesIn(B.room(), W.w).some((p) => p.id === id) || (Date.now() - t > 700 && here() !== at)) endPull();
+  }, 100);
   /* The pages in the strip: a press there puts away what the bar has open, and the bar's window, which lies over everything,
      draws their previews and menu and carries one that is dragged out. */
   ipcMain.on('shell:tab', (e, what, id, x, y, more) => {
     const W = mine(e);
     if (!W) return;
+    if (what === 'land') { if (pull?.id === id) { pulled(); send('tab', what, id, 0, 0); } return; }
     if (what === 'down') { B.toFront(W.w); return send('page-down', !!more); }
     if (what !== 'leave' && !B.room().pages.some((p) => p.id === id)) return;
     if (what === 'sort') return B.sort(id, x);
     if (what === 'menu') over.focus();
     const at_ = inBar({ x: num(x), y: num(y) }, W);
     if (!['lift', 'move', 'drop'].includes(what)) return send('tab', what, id, at_.x, at_.y, !!more);
-    const o = over.getBounds(), c = { x: Math.round(o.x + at_.x), y: Math.round(o.y + at_.y) }, to = under(W, c);
+    if (what === 'lift') { endPull(); pull = { W, id }; try { globalShortcut.register('Escape', endPull); } catch {} } // the keyboard may be anywhere
+    if (pull?.id !== id) return;
+    pull.t = Date.now(); pull.at = here();
+    const o = over.getBounds(), c = { x: Math.round(o.x + at_.x), y: Math.round(o.y + at_.y) };
     spot = W.landing(c);
-    send('tab', what, id, at_.x, at_.y, to && to !== W ? { win: to.w, ...inBar({ x: 0, y: 0, ...size(to) }, to) } : { out: !to, only: B.pagesIn(B.room(), W.w).length < 2, spot: { x: spot.x - o.x, y: spot.y - o.y, w: spot.width, h: spot.height } });
+    if (what === 'drop') pulled();
+    send('tab', what, id, at_.x, at_.y, { win: under(W, c)?.w, stay: B.pagesIn(B.room(), W.w).length < 2 && W.over(c) });
   });
   ipcMain.on('shell:focus', (e, id) => { if (mine(e)) B.focusPane(id); });
 

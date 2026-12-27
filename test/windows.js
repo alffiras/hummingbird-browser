@@ -87,11 +87,11 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   errors(); await app.close(); L = await launch(data); ({ app, bar, main } = L); ok('at the next start only the bar shows', await main(({ B }) => !B.shows && B.live.size === 0));
   await main(({ B }, i) => B.show(i), await id('LMS')); await is('opening a page brings the room back as it was left', 'Video,[LMS] | [Video]'); ok('with its windows in their places', await until(() => main(({ B }, w) => { const q = B.windowAt(w).win.getBounds(); return w > 0 && Math.abs(q.x - 200) < 30 && q.width === 700 && q.height === 500; }, at)), await main(({ B }, w) => B.windowAt(w).win.getBounds(), at));
 
-  // with the real pointer: a page pulled out of one window and let go over the other
-  await main(({ B }) => { const [f, g] = [B.window, B.windowAt(B.room().behind[0].w)]; if (g.max) g.toggleMax(); g.win.setBounds({ x: 760, y: 60, width: 600, height: 700 }); f.win.setBounds({ x: 120, y: 60, width: 600, height: 700 }); }); await wait(700);
+  // with the real pointer: a page pulled out of one window and let go on the strip of the other
+  await main(({ B }) => { const [f, g] = [B.window, B.windowAt(B.room().behind[0].w)]; if (g.max) g.toggleMax(); g.win.setBounds({ x: 760, y: 60, width: 600, height: 700 }); f.win.setBounds({ x: 120, y: 160, width: 600, height: 700 }); }); await wait(700);
   const tab = await stripOf('LMS'), t = await tab.locator('.tab', { hasText: 'LMS' }).boundingBox(), o_ = await main(({ B }) => B.window.win.getContentBounds()), from = [Math.round(o_.x + t.x + 14), Math.round(o_.y + t.y + 12)];
-  x('mousemove', ...from); await wait(200); x('mousedown', 1); for (let i = 1; i <= 10; i++) { x('mousemove', Math.round(from[0] + (1060 - from[0]) * i / 10), Math.round(from[1] + (450 - from[1]) * i / 10)); await wait(40); } await wait(250); shot('/tmp/w2.png');
-  ok('over the other window it says so', /Move LMS here/.test(await bar.textContent('#drop')), await bar.textContent('#drop')); x('mouseup', 1); await is('let go there, it joins that window', 'Video,[LMS] | [Video]'); ok('that is the other one now', await until(() => main(({ B }, w) => B.room().w !== w, at))); await wait(300); shot('/tmp/w3.png');
+  x('mousemove', ...from); await wait(200); x('mousedown', 1); for (let i = 1; i <= 10; i++) { x('mousemove', Math.round(from[0] + (1060 - from[0]) * i / 10), Math.round(from[1] + (74 - from[1]) * i / 10)); await wait(40); } await wait(250); shot('/tmp/w2.png');
+  ok('on the way there is no frame', await bar.evaluate(() => getComputedStyle(document.querySelector('#drop')).display === 'none' && getComputedStyle(document.querySelector('#carry')).display !== 'none')); x('mouseup', 1); await is('let go there, it joins that window', 'Video,[LMS] | [Video]'); ok('that is the other one now', await until(() => main(({ B }, w) => B.room().w !== w, at))); await wait(300); shot('/tmp/w3.png');
   x('mousemove', 500, 690); await wait(150); x('click', 1); await is('a real click in a window brings it to the front', '[Video] | Video,[LMS]');
 
   // the private room forgets its windows too
