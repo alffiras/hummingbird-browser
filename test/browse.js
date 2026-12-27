@@ -52,6 +52,7 @@ const site = http.createServer((req, res) => {
 
   // files
   const n = (await now()).n; await p.click('#e'); ok('a file started from an empty page leaves no page behind', await until(async () => fs.existsSync(`${folder}/paper.zip`) && (await now()).n === n) && (await now()).url.endsWith('/a'), await now());
+  const line = () => bar.evaluate(() => document.querySelector('#puck').dataset.load); ok('the circle has a tick for a file that arrived', await until(async () => await line() === 'done')); await bar.hover('#puck'); ok('until the person comes to the bar', await until(async () => await line() === '', 5000), await line());
   await p.click('#h'); ok('a download that breaks off says so', await until(() => bar.$('.card >> text=half.zip didn\'t finish'), 15000) && await main(({ B }) => !B.loads.size)); await bar.click('.card >> text=Leave it');
   await main(async ({ B, does }) => { B.loads.add('x'); does.quit(); does.quit(); }); await wait(700); ok('Quit pressed twice during a download asks once', await bar.locator('.card >> text=Quitting stops it').count() === 1);
   await bar.click('.card >> text=Wait'); await main(({ B }) => B.loads.delete('x')); await wait(500); ok('and Wait goes on with it', !(await bar.$('.card >> text=Quitting stops it')));
@@ -77,15 +78,11 @@ const site = http.createServer((req, res) => {
   await until(() => main(({ B }) => !!B.window.full)); await bar.waitForSelector('.card input'); ok('a question over a film is seen', await until(() => main(({ B }) => !B.window.full)) && await bar.isVisible('.card input') && await bar.evaluate(() => document.activeElement.localName === 'input'));
   await bar.fill('.card input', 'Ann'); await bar.keyboard.press('Enter'); ok('and its answer arrives', await until(() => p.evaluate(() => o.textContent === 'Ann' && !document.fullscreenElement)));
 
-  // a small window with something unsaved in it asks before it closes, and does close
+  // a small window with something unsaved in it closes without a question
   p = await open('/two'); await p.evaluate(() => { q.onclick = () => window.open('/keeps', '', 'width=300,height=200'); }); await p.click('#q'); const kept = await until(() => view('/keeps')); await kept.click('#k');
   const tries = (r) => app.evaluate(async ({ BrowserWindow, dialog }, reply) => { let n = 0; dialog.showMessageBoxSync = () => { n++; return reply; }; const w = BrowserWindow.getAllWindows().find((x) => /keeps$/.test(x.webContents.getURL())); w.close(); await new Promise((done) => setTimeout(done, 700)); return `${n} ${w.isDestroyed()}`; }, r);
-  const one = await tries(1), two = await tries(0); ok('a small window with something unsaved asks, and stays or closes', one === '1 false' && two === '1 true', [one, two]);
+  const one = await tries(1); ok('a small window with something unsaved closes and never asks', one === '0 true', one);
 
-  // three pages with something unsaved closed at once: each asks, however long the person thinks about the one before
-  await main(({ B }) => B.sweep()); for (const n of [1, 2, 3, 4]) { await main(({ B }, x) => { B.open(x); }, u(`/ask${n}`)); await until(() => main(({ B }) => B.live.get(B.page().id).loading === false)); await wait(200); if (n > 1) await main(({ B }) => { const run = B.live.get(B.page().id); run.input = Date.now(); return run.wc.executeJavaScript('addEventListener("beforeunload", (e) => e.preventDefault()); 0', true); }); }
-  await app.evaluate(({ dialog }) => { global.asked = 0; dialog.showMessageBoxSync = () => { global.asked++; const t = Date.now(); while (Date.now() - t < 1300); return 1; }; }); await main(({ B }) => B.closeOthers(B.room().pages[0].id)); await until(() => main(() => global.asked === 3), 9000); await wait(1500); ok('Close the others asks for each page with something unsaved, and Stay keeps it', await main(({ B }) => global.asked === 3 && B.room().pages.length === 4), await main(({ B }) => [global.asked, B.room().pages.map((p) => p.url)]));
-  await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 0; }); await main(({ B }) => B.closeOthers(B.room().pages[0].id)); ok('and Leave closes them', await until(() => main(({ B }) => B.room().pages.length === 1)));
 
   ok('no errors', !errors.length, errors); await app.close(); site.closeAllConnections(); site.close(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });

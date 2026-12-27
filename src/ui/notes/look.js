@@ -57,7 +57,7 @@ window.NoteLook = (D) => {
   const FACET = {
     kind: { t: 'Kind', i: 'all', has: (c, v) => c.k === v, of: (c) => [c.k], say: (v) => KIND[v][0], ic: kindIcon },
     site: { t: 'Site', i: 'web', has: (c, v) => c.site === v, of: (c) => (c.site ? [c.site] : []), say: (v) => v, ic: face },
-    tag: { t: 'Tag', i: 'tag', has: (c, v) => c.tags.includes(v), of: (c) => c.tags, say: (v) => v, ic: () => ic('tag') },
+    tag: { t: 'Tag', i: 'tag', has: (c, v) => c.tags.includes(v), of: (c) => c.tags, say: (v) => `#${v}`, ic: () => ic('tag') },
     colour: { t: 'Colour', i: 'colour', has: (c, v) => names(c).includes(v) || c.tags.includes(v), of: (c) => names(c).filter((n) => HUE[n]), say: cap, ic: (v) => `<i class="sw" style="background:${HUE[v] || '#9a9a9a'}"></i>` },
     day: { t: 'Day', i: 'clock', has: (c, v) => (TIME[v] ? TIME[v](c) : new Date(c.at).getMonth() === MONTHS.indexOf(v)), of: (c) => Object.keys(TIME).filter((k) => TIME[k](c)), say: cap, ic: () => ic('clock') },
     text: { t: 'Word', i: 'seek', has: (c, v) => says(c, v) || inSight(c, v), of: () => [], say: (v) => `“${v}”`, ic: () => ic('seek') },
@@ -76,6 +76,7 @@ window.NoteLook = (D) => {
   /* a typed word is understood as a kind, a colour or a day, else as plain text */
   function read(w) {
     if (w[0] === '-' && w.length > 1) return { ...read(w.slice(1)), not: 1 };
+    if (w[0] === '#') return { f: 'text', v: w.slice(1), tag: 1 }; // half written it finds what begins like it
     if (Object.hasOwn(TIME, w)) return { f: 'day', v: w };
     if (MONTHS.includes(w)) return { f: 'day', v: w, w };
     const k = Object.keys(KIND).find((x) => KIND[x].slice(1).includes(w)), g = w === 'gray' ? 'grey' : w;
@@ -86,7 +87,7 @@ window.NoteLook = (D) => {
     let s = typed.toLowerCase().trim();
     const out = [];
     for (const t of Object.keys(TIME)) if (t.includes(' ') && s.includes(t)) { out.push({ f: 'day', v: t }); s = s.replace(t, ' '); }
-    for (const w of s.split(/\s+/)) if (w && w !== '-' && !SMALL.includes(w)) out.push(read(w));
+    for (const w of s.split(/\s+/)) if (w && !['-', '#', '-#'].includes(w) && !SMALL.includes(w)) out.push(read(w));
     return out;
   }
   const same = (a, b) => a.f === b.f && a.v === b.v && !a.not === !b.not;

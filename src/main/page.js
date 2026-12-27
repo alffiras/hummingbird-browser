@@ -155,12 +155,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   });
   wc.on('will-prevent-unload', (e) => {
     if (run.napping) return run.stay();
-    if (run.stays && !B.onScreen(p.id)) { // what it asks about is seen: nothing is drawn while a question waits, so the page comes first and is asked again
-      B.show(p.id);
-      if (!run.shown) { run.shown = true; run.stays(); return void setTimeout(() => { if (B.live.get(p.id) === run) B.part(p.id); }, 300); }
-    }
-    run.shown = false;
-    if (leaves(B.windowOf(p.id).win, p.url)) e.preventDefault(); else run.stays?.();
+    if (leaves(B.windowOf(p.id).win, p.url)) e.preventDefault(); // only when it is loaded again or goes to another page: closing never asks
   });
 
   B.emit('opened', run);
@@ -210,7 +205,9 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
     const { webContents: w } = win, h = w.navigationHistory;
     const can = { close: () => win.close(), reload: () => w.reload(), 'reload-hard': () => w.reloadIgnoringCache(), back: () => h.canGoBack() && h.goBack(), forward: () => h.canGoForward() && h.goForward(), print: () => w.print({}, () => {}) };
     w.on('before-input-event', (e, i) => { const act = actionFor(i, B.S.keys); if (Object.hasOwn(can, act)) { e.preventDefault(); can[act](); } });
-    w.on('will-prevent-unload', (e) => { const u = w.getURL(); if (leaves(win, isWeb(u) || wc.isDestroyed() ? u : wc.getURL())) e.preventDefault(); }); // without an answer it could not be closed at all
+    let shut = false; // closing it never asks, as with every page
+    win.on('close', () => { shut = true; });
+    w.on('will-prevent-unload', (e) => { const u = w.getURL(); if (shut || leaves(win, isWeb(u) || wc.isDestroyed() ? u : wc.getURL())) e.preventDefault(); });
     w.on('context-menu', (e, d) => {
       if (!d.isEditable && !d.selectionText.trim()) return;
       const rows = d.isEditable ? [['cut', 'Cut', d.editFlags.canCut], ['copy', 'Copy', d.editFlags.canCopy], ['paste', 'Paste', d.editFlags.canPaste], ['selectAll', 'Select all', true]] : [['copy', 'Copy', true]];

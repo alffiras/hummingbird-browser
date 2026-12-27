@@ -4,11 +4,13 @@
    and all the cards. It is drawn in a tree of its own
    (a shadow root), so its styles and the bar's leave each other alone, and it is taken away when it closes.
    The main process has the cards (src/main/notes.js); what is changed here is changed in both places. `D` is what it needs of the bar (app.js). */
+/** A tag as it is kept: with or without its # when it is typed. It is always shown with one. */
+const tagOf = (t) => t.replace(/^[\s#]+/, '').trim().toLowerCase();
+const WHAT = { shot: 'Shot', words: 'Words', page: 'Page', picture: 'Picture', colour: 'Colours', video: 'Video', recipe: 'Recipe', book: 'Book', note: 'Note', quote: 'Quote', todo: 'List', thing: 'Thing to buy' };
 window.Notes = {
   /** A tree of its own, with the styles in it. */
   async root(D, id, html) {
     const host = Object.assign(document.createElement('div'), { id, tabIndex: -1 }), root = host.attachShadow({ mode: 'open' }), css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'notes/notes.css' });
-    host.style.colorScheme = D.night() ? 'dark' : 'light';
     root.append(css);
     root.append(document.createRange().createContextualFragment(html));
     root.lastElementChild.style.visibility = 'hidden';
@@ -23,11 +25,11 @@ window.Notes = {
   tags(box, c, D, changed, pick) {
     const { esc, ic } = D, add = Object.assign(document.createElement('input'), { className: 'addt', placeholder: 'Add a tag', maxLength: 28, dir: 'auto' });
     add.setAttribute('aria-label', 'Add a tag');
-    const draw = () => { for (const e of box.querySelectorAll('.tag')) e.remove(); add.insertAdjacentHTML('beforebegin', c.tags.map((t) => `<span class="tag">${pick ? `<button class="pick" title="Show all with this tag">${esc(t)}</button>` : `<b dir="auto">${esc(t)}</b>`}<button class="x" data-off="${esc(t)}" title="Remove this tag" aria-label="Remove the tag ${esc(t)}">${ic('shut')}</button></span>`).join('')); };
+    const draw = () => { for (const e of box.querySelectorAll('.tag')) e.remove(); add.insertAdjacentHTML('beforebegin', c.tags.map((t) => `<span class="tag">${pick ? `<button class="pick" data-pick="${esc(t)}" title="Show all with this tag"><bdi>#${esc(t)}</bdi></button>` : `<b dir="auto">#${esc(t)}</b>`}<button class="x" data-off="${esc(t)}" title="Remove this tag" aria-label="Remove the tag ${esc(t)}">${ic('shut')}</button></span>`).join('')); };
     const set = () => { D.ask('noteEdit', c.id, { tags: c.tags }); changed?.(); draw(); };
     box.replaceChildren(add);
-    box.onclick = (e) => { const x = e.target.closest('.x'), p = e.target.closest('.pick'); if (x) { c.tags = c.tags.filter((t) => t !== x.dataset.off); set(); } else if (p) pick(p.textContent); };
-    add.onkeydown = (e) => { const v = add.value.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); add.value = ''; set(); };
+    box.onclick = (e) => { const x = e.target.closest('.x'), p = e.target.closest('.pick'); if (x) { c.tags = c.tags.filter((t) => t !== x.dataset.off); set(); } else if (p) pick(p.dataset.pick); };
+    add.onkeydown = (e) => { const v = tagOf(add.value); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); add.value = ''; set(); };
     add.onblur = () => add.onkeydown({ key: 'Enter' }); // written, and then a click somewhere else
     draw();
     return draw;
@@ -37,7 +39,7 @@ window.Notes = {
   async kept(D, c) {
     document.getElementById('kept')?.remove();
     if (c.site) D.faces[c.site] ||= D.iconOf(c.site);
-    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = { shot: 'Shot', words: 'Words', page: 'Page', picture: 'Picture', colour: 'Colours', video: 'Video', recipe: 'Recipe', book: 'Book' }[c.k] || 'Card', waits = c.bare || (c.small && !c.again);
+    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = WHAT[c.k] || 'Card', waits = c.bare || (c.small && !c.again);
     const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill${waits ? ' looking' : ''}" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><p>${c.bare ? 'Looking at the page' : 'Looking at the picture'}<i></i><i></i><i></i></p><div class="tags"></div></div>`);
     const box = root.querySelector('#saved'), fit = (v, most) => Math.max(12, Math.min(v, most - 12)), draw = this.tags(root.querySelector('.tags'), c, D);
     const seat = () => {
@@ -58,7 +60,7 @@ window.Notes = {
 
   async open(D) {
     const { app, ask, ic, esc, chip } = D, [data, [host, root]] = await Promise.all([ask('notes'), this.root(D, 'notes', `<div id="in"><div id="win"><div id="veil"></div>
-<div id="all"><nav id="side" aria-label="Your notes"></nav><div id="main"><div id="top"><div id="find"><input id="q" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search your notes"><button id="look" aria-label="Look back at old notes" title="Look back at old notes"><img src="birds/${D.tint()}.png" alt="" draggable="false"></button><button id="end" aria-label="Close Notes" title="Close">${ic('shut')}</button><div id="ways" hidden></div></div><div id="facets" role="group" aria-label="Filters"></div><div id="often" role="group" aria-label="Tags"></div></div>
+<div id="all"><nav id="side" aria-label="Your notes"></nav><div id="main"><div id="top"><div id="find"><input id="q" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search your notes"><button id="look" aria-label="Look back at old notes" title="Look back at old notes"><img src="birds/${D.tint()}.png" alt="" draggable="false"></button><button id="end" aria-label="Close Notes" title="Close">${ic('shut')}</button><div id="ways" hidden></div></div><div id="facets" role="group" aria-label="Filters"></div><div id="often" role="group" aria-label="Tags"></div><button id="oftmore" hidden></button></div>
 <div id="drop" hidden></div><div id="shelf"></div><div id="grid"></div><p id="none" hidden></p><p id="fine"></p></div></div>
 <div id="picked" class="pill" hidden></div><div id="open" hidden></div><div id="back" hidden></div><span id="grip" title="Drag to make it larger or smaller"></span></div>
 <div id="box" hidden></div><div id="col" hidden></div><div id="ren" class="pill" hidden></div><div id="say" class="pill" role="status" hidden></div></div>`)]);
@@ -119,7 +121,7 @@ window.Notes = {
     let deck = null, near = [];
     function column(on) {
       const words = $('#cq')?.value || ''; // a card was opened or removed: what was searched for stays
-      col.replaceChildren(); col.hidden = !on; clearTimeout(rest.t); deck = null;
+      col.replaceChildren(); col.hidden = !on; stay(); deck = null;
       if (!on) return;
       const site = host_(), sh = sheet(site), find = document.createElement('div');
       near = site ? C.filter((c) => c.site === site).sort(byTime).slice(0, 8) : [];
@@ -143,40 +145,59 @@ window.Notes = {
       const v = $('#cq').value, T = parse(v), all = T.length ? found(C, T) : [], l = T.length ? all.slice(0, 12) : near.filter((c) => C.includes(c)), m = $('.more', col);
       m.textContent = T.length ? `See all ${all.length}` : C.length ? `See all ${C.length}` : 'Open'; m.hidden = T.length > 0 && !all.length;
       const had = new Map($$('.card', deck).map((e) => [e.dataset.id, e]));
-      deck.replaceChildren(...l.map((c) => had.get(c.id) || paper(c)));
+      deck.replaceChildren(...l.map((c, i) => { const e = had.get(c.id) || paper(c); $('.strip', e)?.remove(); e.append(strip(c, !i)); return e; }));
       if (T.length && !l.length) deck.innerHTML = '<p>Nothing like that in your notes</p>';
       stack(true);
       if (T.length) L.learn(T).then((is) => { if (is && deck && $('#cq').value === v) deal(); }).catch(() => {});
     }
-    /* The cards lie on each other like cards in a wallet: each shows its top. The one under the pointer opens, and pushes only those behind
-       it away, so nothing ever moves out from under the pointer. What was opened stays open until the pointer leaves them. */
+    /* The cards lie on each other like cards in a wallet. Folded, each shows a strip that says what it is, the newest one a larger one; after a few only
+       the edges of the others stick out. With the pointer on one of them they all open, to scroll through, and the one under it stays where it is.
+       They fold again once the pointer moves off the cards. */
+    const FIRST = 92, STRIP = 48, UNDER = 14, SEEN = 5;
+    /** What a folded card shows. */
+    const strip = (c, first) => { const e = document.createElement('div'); e.className = `strip${first ? ' first' : ''}`; e.innerHTML = `<span class="th">${thumb(c)}</span><span><b dir="auto">${esc(nameOf(c))}</b>${first ? `<small>${WHAT[c.k] || 'Card'}, ${L.ago(c).toLowerCase()}</small>` : ''}</span>`; return e; };
     function stack(still) {
       if (!deck) return;
-      const l = $$('.card', deck), up = col.classList.contains('up'), H = l.map((e) => e.offsetHeight), { H: high, R, side } = D.bar(), above = [...col.children].filter((e) => e !== deck).reduce((n, e) => n + e.offsetHeight + 14, 0);
-      const room = (side === 'top' ? high - R.y - R.h : side === 'bottom' ? R.y : high) - above - 64 - (H.at(up ? 0 : -1) || 0), peek = Math.max(28, Math.min(46, Math.floor(room / Math.max(1, l.length - 1))));
-      let at = 0;
+      const l = $$('.card', deck), up = col.classList.contains('up'), one = l.length < 2, fan = one || deck.classList.contains('fan'), H = l.map((e) => e.offsetHeight), { H: high, R, side } = D.bar(), above = [...col.children].filter((e) => e !== deck).reduce((n, e) => n + e.offsetHeight + 14, 0);
+      const room = (side === 'top' ? high - R.y - R.h : side === 'bottom' ? R.y : high) - above - 80 - FIRST, seen = Math.max(2, Math.min(SEEN, 1 + Math.floor(room / STRIP))), end = Math.min(seen, l.length) - 1;
+      deck.classList.toggle('one', one);
+      let at = 0, tall = 0;
       l.forEach((e, i) => {
-        if (up) at += i ? (e.classList.contains('on') ? H[i] + 12 : peek) : H[0];
-        else if (i) at += l[i - 1].classList.contains('on') ? H[i - 1] + 12 : Math.min(peek, H[i - 1]);
-        /* a closed one ends under the next, also when that one is shorter */
-        const shut = !e.classList.contains('on') && i !== (up ? 0 : l.length - 1);
-        e.classList.toggle('still', !!still); e.style.clipPath = shut ? `inset(-14px 0 ${Math.max(0, H[i] - peek - 24)}px 0)` : 'inset(-24px -40px -44px -40px)';
-        e.style.zIndex = up ? l.length - i : i + 1; e.style.transform = `translateY(${up ? -at : at}px)`;
+        const h = Math.min(H[i], i ? STRIP + (up || i < end ? UNDER : 0) : FIRST + (up ? 0 : UNDER)), edge = Math.min(2, Math.max(0, i - end)) * 6;
+        if (fan) at = up ? at + H[i] + (i ? 12 : 0) : i ? at + H[i - 1] + 12 : 0;
+        else if (i <= end) at = up ? (i ? at + STRIP : h) : i ? (i > 1 ? at + STRIP : FIRST) : 0;
+        const to = fan ? at : at + edge;
+        tall = Math.max(tall, up ? to : to + (fan ? H[i] : h));
+        e.classList.toggle('still', !!still); e.style.clipPath = fan ? 'inset(-24px -40px -44px -40px round 18px)' : `inset(0px 0px ${Math.max(0, H[i] - h)}px 0px round 18px)`;
+        e.style.zIndex = i > end && !fan ? 9 - Math.min(8, i - end) : 10 + (up ? l.length - i : i); e.style.transform = `translateY(${up ? -to : to}px)`; e.at = to;
       });
-      deck.style.height = l.length ? `${up ? at : at + H.at(-1)}px` : '';
+      deck.style.height = l.length ? `${tall}px` : '';
     }
-    const rest = () => { clearTimeout(rest.t); rest.t = setTimeout(() => { if (!deck) return; for (const e of $$('.on', deck)) if (!e.matches(':focus-visible')) e.classList.remove('on'); stack(); }, 220); };
-    const lift = (e, wait = 0) => { clearTimeout(rest.t); clearTimeout(lift.t); if (e && !e.classList.contains('on')) lift.t = setTimeout(() => { if (e.isConnected) { e.classList.add('on'); stack(); } }, wait); };
-    col.addEventListener('pointerover', (e) => { if (e.target.closest('.deck')) lift(e.target.closest('.card'), 60); else { clearTimeout(lift.t); rest(); } }); // one that is only passed on the way stays shut
-    col.addEventListener('pointerleave', () => { clearTimeout(lift.t); rest(); });
-    col.addEventListener('focusin', (e) => { if (e.target.matches('.card:focus-visible')) lift(e.target); });
+    /** `e` is the card that stays where it is while the others open. */
+    function fold(shut, e) {
+      if (!deck || deck.classList.contains('fan') !== shut) return;
+      const was = e?.at, from = col.scrollTop;
+      deck.classList.toggle('fan', !shut); stack();
+      col.scrollTop = !shut && e ? from + (e.at - was) * (col.classList.contains('up') ? -1 : 1) : 0;
+      const by = col.scrollTop - from;
+      if (by && !calm) for (const c of col.children) c.animate([{ translate: `0 ${by}px` }, { translate: '0 0' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' }); // as .deck .card moves
+    }
+    const rest = () => { rest.t ||= setTimeout(() => { rest.t = 0; if (deck && !$('.card:focus-visible', deck)) fold(true); }, 220); }, stay = () => { clearTimeout(rest.t); rest.t = 0; };
+    const lift = (e, wait = 0) => { clearTimeout(lift.t); if (e) lift.t = setTimeout(() => fold(false, $$('.card', deck || col).find((c) => c.dataset.id === e.dataset.id)), wait); };
+    /* Only a pointer that moves goes off the cards: while they are scrolled something else may come under it. The gaps between them belong to them. */
+    let spot = [0, 0];
+    const goes = (e) => { if (e.clientX === spot[0] && e.clientY === spot[1]) return; spot = [e.clientX, e.clientY]; if (e.type === 'pointermove' && deck?.contains(e.target)) stay(); else rest(); };
+    col.addEventListener('pointerover', (e) => { if (!deck?.classList.contains('fan')) lift(e.target.closest('.deck .card'), 120); }); // passed on the way to something else, they stay shut
+    col.addEventListener('pointermove', goes);
+    col.addEventListener('pointerleave', (e) => { clearTimeout(lift.t); goes(e); });
+    col.addEventListener('focusin', (e) => { if (e.target.matches('.card:focus-visible')) { stay(); lift(e.target); } });
     /* the column stands where the bar leaves room for it */
     function seat() {
       const { R, side, W, H } = D.bar(), n = D.icon(), w = col.offsetWidth, st = col.style, fit = (v, a, b) => Math.max(a, Math.min(v, b));
       col.classList.toggle('up', side === 'bottom');
       if (side === 'left' || side === 'right') {
         st.left = `${side === 'left' ? R.x + R.w - 12 : R.x - w + 12}px`;
-        const need = [...col.children].reduce((v, e) => v + e.offsetHeight + 14, 46) + Math.max(0, ...$$('.card', col).map((e) => e.offsetHeight)), top = fit(n.top - 40, 0, Math.max(0, H - Math.max(need, 260))); // with room for one card to open
+        const need = [...col.children].filter((e) => e !== deck).reduce((v, e) => v + e.offsetHeight + 14, 46) + Math.max(deck?.offsetHeight || 0, Math.min(460, $$('.card', col).reduce((v, e) => v + e.offsetHeight + 12, 0))), top = fit(n.top - 40, 0, Math.max(0, H - Math.max(need, 260))); // with room to scroll through the open cards
         st.top = `${top}px`; st.maxHeight = `${H - top}px`; st.bottom = '';
       } else {
         st.left = `${fit(n.left + n.width / 2 - w / 2, 8, W - w - 8)}px`; st.maxHeight = `${(side === 'top' ? H - R.y - R.h : R.y) - 4}px`;
@@ -262,10 +283,11 @@ window.Notes = {
     function facets() {
       const line = $('#facets'), P = pool(), T = terms();
       line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('stack')}Make a collection</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
-      const many = Object.create(null), on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v)), at_ = $('#often').scrollLeft;
+      const many = Object.create(null), on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v));
       for (const c of P) if (match(c, T, on.size ? '' : 'tag')) for (const t of c.tags) many[t] = (many[t] || 0) + 1;
-      $('#often').innerHTML = [...on, ...Object.keys(many).filter((t) => !on.has(t)).sort((a, b) => many[b] - many[a] || a.localeCompare(b))].slice(0, 24).map((t) => `<button data-tag="${esc(t)}" aria-pressed="${on.has(t)}"><span dir="auto">${esc(t)}</span>${on.has(t) ? ic('shut') : `<b>${many[t]}</b>`}</button>`).join('');
-      $('#often').scrollLeft = at_;
+      $('#often').innerHTML = [...on, ...Object.keys(many).filter((t) => !on.has(t)).sort((a, b) => many[b] - many[a] || a.localeCompare(b))].map((t) => `<button data-tag="${esc(t)}" aria-pressed="${on.has(t)}"><span dir="auto">#${esc(t)}</span>${on.has(t) ? ic('shut') : `<b>${many[t]}</b>`}</button>`).join('');
+      const often = $('#often'), more = $('#oftmore'), n_ = often.childElementCount; // two lines of them, and all when asked for
+      often.classList.toggle('whole', !!S.tags); more.hidden = !S.tags && often.scrollHeight <= often.clientHeight + 4; more.setAttribute('aria-expanded', !!S.tags); more.innerHTML = `${S.tags ? 'Fewer tags' : `All ${n_} tags`}${ic('turn')}`;
       const d = $('#drop'), y = d.scrollTop;
       d.hidden = !pulled;
       if (!pulled) return;
@@ -283,7 +305,7 @@ window.Notes = {
     $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) { naming = { F: terms(), ids: [] }; side(); $('#cname')?.scrollIntoView({ block: 'nearest' }); } };
     const withTag = (v) => { const x = { f: 'tag', v }, i = S.f.findIndex((y) => same(x, y)); if (i < 0) S.f.push(x); else S.f.splice(i, 1); most = MORE; draw(); };
     $('#often').onclick = (e) => { const b = e.target.closest('[data-tag]'); if (b) withTag(b.dataset.tag); };
-    for (const s of ['#often', '#side']) $(s).addEventListener('wheel', (e) => { const b = e.currentTarget; if (e.deltaY && b.scrollWidth > b.clientWidth) { e.preventDefault(); b.scrollLeft += e.deltaY; } }, { passive: false }); // in a small window the rooms stand in a row too
+    $('#oftmore').onclick = () => { S.tags = !S.tags; facets(); };
     $('#end').onclick = () => D.close(true);
     $('#drop').onclick = (e) => {
       const b = e.target.closest('button');
@@ -297,8 +319,7 @@ window.Notes = {
     function draw() {
       if (!S.all) return;
       if (S.place.t === 'col' && !col_(S.place.id)) S.place = { t: 'all' };
-      const r = S.place.t === 'room' && rooms().find((o) => o.id === S.place.id), tone = r ? (r.clear ? '#cfd8da' : r.color) : S.place.t === 'col' ? col_(S.place.id).c : S.place.t === 'gone' ? '#cfc6bd' : '';
-      box.classList.toggle('gone', S.place.t === 'gone'); box.style.setProperty('--room', tone || '#a5d3ec'); box.style.setProperty('--deep', tone ? `color-mix(in oklab,${tone} 20%,#1a120d)` : '#0e2f36');
+      box.classList.toggle('gone', S.place.t === 'gone');
       side();
       for (const e of $$('#find .f')) e.remove();
       S.f.forEach((x, i) => { const b = document.createElement('button'), f = FACET[x.f]; b.className = `f${x.not ? ' not' : ''}`; b.setAttribute('aria-label', `Remove ${x.not ? 'not ' : ''}${f.say(x.v)}`); b.innerHTML = `${f.ic(x.v)}<span dir="auto">${x.not ? 'not ' : ''}${esc(f.say(x.v))}</span>${ic('shut')}`; b.onclick = () => { S.f.splice(i, 1); draw(); }; q.before(b); });
@@ -378,7 +399,7 @@ window.Notes = {
       p.hidden = !n;
       if (!n) return;
       p.innerHTML = `<span>${n} chosen</span><input class="addt" aria-label="Add a tag to them" placeholder="Add a tag" maxlength="28"><button>${ic('bin')}Remove</button>`;
-      $('input', p).onkeydown = (e) => { const v = e.target.value.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; for (const c of them()) if (!c.tags.includes(v)) { c.tags.push(v); change(c, 'tags'); } say(`${v} added to ${n}`); S.pick.clear(); draw(); };
+      $('input', p).onkeydown = (e) => { const v = tagOf(e.target.value); if (e.key !== 'Enter' || !v) return; for (const c of them()) if (!c.tags.includes(v)) { c.tags.push(v); change(c, 'tags'); } say(`#${v} added to ${n}`); S.pick.clear(); draw(); };
       $('button', p).onclick = () => { const a = them(); S.pick.clear(); letGo(...a); draw(); };
     }
 
@@ -386,11 +407,11 @@ window.Notes = {
     const q = $('#q'), wy = $('#ways');
     let at = -1;
     function ways(on) {
-      const v = q.value.toLowerCase().trim().split(/\s+/).pop();
+      const v = q.value.toLowerCase().trim().split(/\s+/).pop().replace(/^#/, '');
       wy.hidden = true;
       if (!on || !v || v.length < 2) return;
       const s = [], P = pool();
-      for (const f of ['tag', 'site', 'kind', 'colour', 'day']) for (const x of new Set(P.flatMap(FACET[f].of))) if (FACET[f].say(x).toLowerCase().split(/[\s.]/).some((w) => w.startsWith(v)) && !S.f.some((y) => y.f === f && y.v === x)) s.push([f, x, P.filter((c) => match(c, [...S.f, { f, v: x }])).length]);
+      for (const f of ['tag', 'site', 'kind', 'colour', 'day']) for (const x of new Set(P.flatMap(FACET[f].of))) if (FACET[f].say(x).toLowerCase().split(/[\s.#]/).some((w) => w.startsWith(v)) && !S.f.some((y) => y.f === f && y.v === x)) s.push([f, x, P.filter((c) => match(c, [...S.f, { f, v: x }])).length]);
       const l = s.filter((x) => x[2]).sort((a, b) => b[2] - a[2]).slice(0, 5);
       wy.hidden = !l.length; at = -1;
       wy.innerHTML = l.map(([f, x, n]) => `<button data-f="${f}" data-v="${esc(x)}">${FACET[f].ic(x)}<span dir="auto">${esc(FACET[f].say(x))}</span><small>${FACET[f].t}</small><b>${n}</b></button>`).join('');
@@ -401,7 +422,7 @@ window.Notes = {
       const l = $$('button', wy);
       if (!wy.hidden && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length; l.forEach((b, i) => b.classList.toggle('at', i === at)); } else if (e.key === 'Enter') {
         if (at >= 0 && !wy.hidden) take(l[at]);
-        else if (q.value.trim()) { for (const x of parse(q.value)) if (!S.f.some((y) => same(x, y))) S.f.push(x); q.value = ''; ways(false); draw(); }
+        else if (q.value.trim()) { for (const { tag, ...o } of parse(q.value)) { const x = tag && C.some((c) => c.tags.includes(o.v)) ? { ...o, f: 'tag' } : o; if (!S.f.some((y) => same(x, y))) S.f.push(x); } q.value = ''; ways(false); draw(); }
       } else if (e.key === 'Backspace' && !q.value && S.f.length) { S.f.pop(); draw(); }
     };
     wy.onpointerdown = (e) => e.preventDefault();
@@ -576,7 +597,7 @@ window.Notes = {
       if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([['bin', 'Empty now', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }]], x, y);
       if (tag) {
         const all = (n) => { for (const c of C) if (c.tags.includes(tag)) { c.tags = [...new Set(c.tags.flatMap((v) => (v !== tag ? [v] : n ? [n] : [])))]; change(c, 'tags'); } for (const k of COLS) k.F = k.F.flatMap((f) => (f.f !== 'tag' || f.v !== tag ? [f] : n ? [{ ...f, v: n }] : [])); saveCols(); S.f = S.f.filter((f) => f.f !== 'tag' || f.v !== tag); };
-        return D.menu([['tag', 'Rename tag', () => rename(x, y, tag, (n) => all(n.toLowerCase()))], ['shut', 'Take off every card', () => { all(); draw(); }]], x, y);
+        return D.menu([['tag', 'Rename tag', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Take off every card', () => { all(); draw(); }]], x, y);
       }
       if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([['stack', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
       const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);
@@ -626,7 +647,7 @@ window.Notes = {
       const anew = new Set();
       for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); redo(c); anew.add(c.id); if (S.open === c.id) op.tags?.(); }
       if (!any) return;
-      if (deck) { for (const e of $$('.card', deck)) if (anew.has(e.dataset.id)) { const n = paper(get(e.dataset.id)); n.classList.toggle('on', e.classList.contains('on')); e.replaceWith(n); } stack(true); }
+      if (deck) { $$('.card', deck).forEach((e, i) => { const c = anew.has(e.dataset.id) && get(e.dataset.id); if (!c) return; const n = paper(c); n.append(strip(c, !i)); e.replaceWith(n); }); stack(true); }
       L.unlearn(); clearTimeout(seen.t); seen.t = setTimeout(() => { if (S.all && !box.classList.contains('lifting')) draw(); }, 60);
     }
 
@@ -634,7 +655,7 @@ window.Notes = {
     return {
       get all() { return S.all; }, seen,
       /** The bar was drawn anew: it may have moved, or the page is another one. */
-      news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck .on') && !$('#cq')?.value) seat(); this.at = k; },
+      news() { if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck.fan') && !$('#cq')?.value) seat(); this.at = k; },
       span: () => { const r = (S.all ? win : col).getBoundingClientRect(), p = S.all ? 0 : 30; return [r.left + p, r.top, r.right - p, r.bottom]; }, // where it stands; the column has 30 px of nothing at its sides
       off() { drop_?.(); whole(); removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
     };

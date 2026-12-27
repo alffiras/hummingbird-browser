@@ -47,6 +47,7 @@ class Browser extends EventEmitter {
     this.naps = new Naps(this);
     this.peeks = new Peeks(this);
     this.loads = new Set(); // downloads under way
+    this.loaded = null; // the one that finished last, until the person has seen it: when, and how to tell of it again
     this.quitting = false;
     this.hostOf = hostOf;
     this.S.mode = 'rail'; // it always opens as just the bar
@@ -152,6 +153,14 @@ class Browser extends EventEmitter {
   /** How large a site's text is: its own size, or the one chosen for every site. */
   zoomOf(url) { return this.S.zoom[hostOf(url)] || this.S.text / 100; }
   rezoom() { for (const [id, r] of this.live) { r.text = this.zoomOf(this.find(id)?.p.url); r.size(); } }
+  /** For the circle: how many files are on their way, how much of them is here in percent (-1 while a site doesn't say how large one is), and whether one has just arrived. */
+  loading() {
+    const l = [...this.loads].filter((x) => x.getSavePath?.()), all = l.map((x) => x.getTotalBytes()), sum = (a) => a.reduce((x, y) => x + y, 0);
+    return l.length ? { n: l.length, part: all.every((x) => x > 0) ? Math.min(100, Math.round(sum(l.map((x) => x.getReceivedBytes())) / sum(all) * 100)) : -1 } : this.loaded ? { done: true } : null;
+  }
+  /** The person looked at the circle: the tick goes. When the message about the file is gone by then, it comes once more. */
+  sawLoaded() { const x = this.loaded; if (!x || this.loads.size) return; this.loaded = null; if (Date.now() - x.at > 9000) x.tell(); this.emit('loads'); }
+
   /** Where downloads go. */
   folder() { return this.S.folder || app.getPath('downloads'); }
   /** Every download goes to the Downloads folder until the person chooses another one, for all rooms or for one. */
@@ -300,7 +309,7 @@ class Browser extends EventEmitter {
 
   close(id) {
     const at = this.find(id);
-    if (!at || this.live.get(id)?.stays) return; // `part` waits for its answer
+    if (!at) return;
     const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p), seen = this.viewOf(r, w).panes.includes(id);
     r.closed = [...r.closed, { url: p.url, title: p.title, t: Date.now() }].slice(-15);
     r.pages.splice(r.pages.indexOf(p), 1);
@@ -339,19 +348,7 @@ class Browser extends EventEmitter {
     run.wc.close();
   }
 
-  /** The person closes page `id`. One that was used may hold something unsaved, and then it asks first, as it does when it is loaded again. */
-  part(id) {
-    const run = this.live.get(id);
-    if (!run?.input || run.err || run.wc.isDestroyed()) return this.close(id);
-    if (run.stays) return; // it is on its way already
-    let left = 10; // one that hangs answers nothing in a second. Only time in which it could answer counts: the question of another page stops everything here
-    const { wc } = run, gone = () => { clearInterval(late); run.stays = null; if (this.live.get(id) === run) this.close(id); }, late = setInterval(() => { if (!--left) gone(); }, 100);
-    run.stays = () => { clearInterval(late); wc.off('destroyed', gone); run.stays = null; };
-    wc.once('destroyed', gone);
-    wc.close({ waitForBeforeUnload: true });
-  }
-
-  closeOthers(id) { const at = this.find(id); if (at) { this.show(id); for (const q of this.pagesIn(at.r, at.p.w)) if (q.id !== id) this.part(q.id); } }
+  closeOthers(id) { const at = this.find(id); if (at) { this.show(id); for (const q of this.pagesIn(at.r, at.p.w)) if (q.id !== id) this.close(q.id); } }
   reopen() { const c = this.room().closed.pop(); if (c) this.open(c.url, { title: c.title }); }
 
   /** Put a page on the left (0), on the right (1) or on its own (2). */
@@ -448,41 +445,9 @@ class Browser extends EventEmitter {
     }
   }
 
-  /** Whether page `id` was used and holds something unsaved. It is asked the way the engine asks when a page closes, but nothing closes yet: that comes once the person said so. */
-  async holds(id) {
-    const run = this.live.get(id);
-    if (!run?.input || run.err || run.stays || run.wc.isDestroyed()) return false;
-    const code = "(() => { if (!navigator.userActivation.hasBeenActive) return false; const e = document.createEvent('BeforeUnloadEvent'); e.initEvent('beforeunload', false, true); dispatchEvent(e); return e.defaultPrevented || !!e.returnValue; })()";
-    const said = Promise.all(run.wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(code).catch(() => false)));
-    return (await Promise.race([said, new Promise((r) => setTimeout(r, 1000, []))])).includes(true); // one that hangs answers nothing
-  }
-
-  /** A window's own close button. A page with something unsaved asks first, once for the whole window. */
-  async shut(w = this.room().w) {
-    const r = this.room(), W = this.windowAt(w), used = this.pagesIn(r, w).filter((p) => this.live.get(p.id)?.input);
-    if (W.asking) return;
-    if (used.length) {
-      W.asking = true;
-      try { if (!await this.mayShut(r, w, used)) return; } finally { W.asking = false; }
-    }
-    this.shutNow(r, w);
-  }
-
-  async mayShut(r, w, used) {
-    const held = await Promise.all(used.map((p) => this.holds(p.id))), hold = used.filter((p, i) => held[i] && p.w === w && this.live.has(p.id)), all = this.pagesIn(r, w).length;
-    if (this.quitting) return false;
-    if (!hold.length || !this.windowAt(w).win) return true;
-    if (r === this.room() && !hold.some((p) => this.onScreen(p.id))) this.show(hold[0].id); // what it asks about is seen
-    const stop = new AbortController(), quit = () => stop.abort(); // the setup and Quit don't wait for an answer
-    app.once('before-quit', quit);
-    const hosts = [...new Set(hold.map((p) => hostOf(p.url)))], { response } = await dialog.showMessageBox(this.windowAt(w).win, { type: 'question', message: all > 1 ? `Close all ${all} pages?` : `Leave ${hosts[0]}?`, detail: `Changes you made ${all > 1 ? `on ${hosts.length > 3 ? `${hosts.length} sites` : hosts.join(', ')}` : 'there'} may not be saved.`, buttons: [all > 1 ? 'Close all' : 'Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true, signal: stop.signal });
-    app.off('before-quit', quit);
-    return !response && !this.quitting;
-  }
-
-  /** Every page of window `w` closes, without a word. Minimising is what keeps them. */
-  shutNow(r, w) {
-    const gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15);
+  /** A window's own close button: every page of window `w` closes, without a question. Minimising is what keeps them. */
+  shut(w = this.room().w) {
+    const r = this.room(), gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15);
     if (!gone.length) return;
     if (!r.behind.length) this.sweep([r]);
     else {

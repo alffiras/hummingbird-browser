@@ -51,7 +51,7 @@ const blend = (a, b, k) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v
 const hsv = (c) => { const [R_, G, B_] = rgb(c).map((v) => v / 255), hi = Math.max(R_, G, B_), d = hi - Math.min(R_, G, B_), h = !d ? 0 : hi === R_ ? ((G - B_) / d + 6) % 6 : hi === G ? (B_ - R_) / d + 2 : (R_ - G) / d + 4; return [Math.round(h * 60) % 360, Math.round(hi ? d / hi * 100 : 0), Math.round(hi * 100)]; };
 const fromHsv = (h, s, v) => toHex([5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return 255 * v / 100 * (1 - s / 100 * Math.max(0, Math.min(k, 4 - k, 1))); }));
 const ink = (c) => (lum(c) > 150 ? '#161616' : '#ffffff');
-const rv = (o) => (o.clear ? '--rc:#c9d0d2;--rk:#161616' : `--rc:${o.color};--rk:${ink(o.color)}`);
+const rv = (o) => (o.clear ? '--rc:#0e0f10;--rk:#ffffff' : `--rc:${o.color};--rk:${ink(o.color)}`);
 const ri = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(RI[k] || RI.star)[1]}</svg>`;
 const chip = (o) => `<span class="rm ${o.clear ? 'glass' : ''}" style="${rv(o)}">${ri(o.icon)}</span>`;
 const tintOf = (x) => icons[x.icon]?.tint || RC[[...hostOf(x.url)].reduce((a, c) => a + c.codePointAt(0), 0) % 9];
@@ -177,17 +177,17 @@ const has = (t) => (t === 'note' ? !!S.noted?.[hostOf(page()?.url)] : t === 'cli
 const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : t === 'note' && !!notes);
 
 /* Everything is made of the room's glass: the bar, and nearly solid the windows that hold text, or the words of the page behind
-   would mix with their own (nothing blurs what is behind another program's window). A clear room is glass without a colour. How much shows through is the room's own setting, and a new colour washes in from the circle. */
+   would mix with their own (nothing blurs what is behind another program's window). A clear room is glass without a colour, and its windows are as dark as its open bar. Notes, messages and questions wear the same (--deep, --df, --rise, --rise2). How much shows through is the room's own setting, and a new colour washes in from the circle. */
 const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for how much shows through it
 const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
 let glass = '';
 function paintGlass(o, st, live_) {
   const deep = /^(menu|drill|sel)$/.test(st), a = bodyOf(o), hue = o.clear ? '' : o.color;
-  const dark = o.clear || ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#ffffff' : dark ? o.color : blend(o.color, '#000000', 0.55);
-  const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? S.night ? '#e2e5e6' : '#fcfdfd' : o.color; // what holds words is solid, or the page's words would be read through it
+  const dark = !o.clear && ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#161616' : dark ? o.color : blend(o.color, '#000000', 0.55);
+  const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? '#0e0f10' : o.color, rise = (k, l) => (o.clear ? k : blend(o.color, dark ? '#ffffff' : '#000000', l)); // what holds words is solid, or the page's words would be read through it
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */
-  const f = o.clear ? '#ffffff' : deep || a >= 45 ? df : '#ffffff', fill = !deep ? thin : o.clear ? '#0e0f10' : full; // a clear bar stays dark at every size
-  for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--solid', o.clear ? '#1c1e1f' : o.color], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff']]) app.style.setProperty(k, v);
+  const f = o.clear ? '#ffffff' : deep || a >= 45 ? df : '#ffffff', fill = deep ? full : thin;
+  for (const [k, v] of [['--b', hue ? blend(o.color, '#000000', dark ? 0.86 : 0.7) : '#555b5e'], ['--f', f], ['--h', f], ['--k', deep && !o.clear ? dk : f === '#ffffff' ? (hue ? blend(o.color, '#000000', 0.55) : '#161616') : hue || '#ffffff'], ['--deep', full], ['--solid', o.clear ? '#1c1e1f' : o.color], ['--df', df], ['--dk', dk], ['--ch', hue || '#ffffff'], ['--rise', rise('#1c1e1f', 0.72)], ['--rise2', rise('#2b2e30', 0.5)], ['--sch', dark ? 'light' : 'dark']]) for (const e of [app, cards]) e.style.setProperty(k, v);
   app.classList.toggle('inky', f !== '#ffffff'); app.classList.toggle('dinky', dark); app.classList.toggle('thin', o.clear || (!deep && a < 45));
   if (fill === glass) return;
   const at = `${HALF * big()}px`; // the colour washes in from the circle
@@ -205,6 +205,16 @@ function drawDots() {
   for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
   L.slice(0, n).forEach((e, i) => { e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step).toFixed(1)}deg`; });
 }
+/* A download is a line of its own around the circle, outside the one that tells how far a page was read, with a small arrow. It fills up, and when the
+   file has arrived the arrow is a tick, which stays until the person comes to the bar. */
+let seenIt = 0;
+function drawLoads() {
+  const L = S.loads, on = !!L, was_ = puck.dataset.load || '', now_ = !L ? '' : L.done ? 'done' : L.part < 0 ? 'wait' : 'part';
+  if (was_ !== now_) { puck.dataset.load = now_; $('b', puck).innerHTML = on ? ic(L.done ? 'tick' : 'arrive') : ''; }
+  if (on) puck.style.setProperty('--dl', L.done ? 100 : L.part < 0 ? 25 : Math.max(3, L.part));
+  if (now_ !== 'done') { clearTimeout(seenIt); seenIt = 0; } else if (!seenIt && bar.matches(':hover')) seenIt = setTimeout(() => ask('sawLoaded'), 2500);
+}
+bar.addEventListener('pointerenter', () => { if (S?.loads?.done) drawLoads(); });
 let was = '', busy = false, late = false;
 /** Also under a pressed pointer, for when the press itself changes what is open. */
 const drawNow = () => { const b = busy; busy = false; drawBar(); busy = b; };
@@ -223,8 +233,8 @@ function drawBar() {
   const face_ = $('i', puck);
   face_.className = p ? '' : 'mark';
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
-  puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
-  puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Double-click, or Shift and Enter, for ${S.mode === 'menu' ? 'icons only' : 'the names'}. Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
+  puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0); drawLoads();
+  puck.setAttribute('aria-label', `${S.loads ? S.loads.done ? 'A download is finished. ' : 'Downloading. ' : ''}${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Double-click, or Shift and Enter, for ${S.mode === 'menu' ? 'icons only' : 'the names'}. Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
   put(ttl, st === 'drill' ? `<b dir="auto">${esc(tool === 'room' ? ed?.name || 'New room' : staying ? 'Clip settings' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' && !staying ? `<button id="stay" aria-label="Clip settings" title="Clip settings">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b dir="auto">${esc(p ? nameOf(p) : r.name)}</b>${p && nameOf(p) === hostOf(p.url) ? '' : `<small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>`}` : '');
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
@@ -1225,21 +1235,25 @@ async function toggle(t) {
   tool = null; use(t); // the others open beside the bar, so the menu makes way
 }
 /* Another window with the page in it, or the page once more. The copy waits beside the first one. */
-const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['copy', 'Duplicate', () => { ask('copyPage', p.id); say('The duplicate is waiting beside it'); }]];
+const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['pages', 'Duplicate', () => { ask('copyPage', p.id); say('The duplicate is waiting beside it'); }]];
 /* Notes takes a picture, a page that is open, and a site or link that isn't. */
-const noteRow = (p) => ['note', 'Add page to Notes', () => keepNote(ask('notePage', p.id), 'That page could not be added')], linkRow = (x) => ['note', 'Add to Notes', () => keepNote(ask('noteLink', x.url, x.name), 'That link could not be added')];
-const pictureRows = (d) => (d.image ? [['note', 'Add picture to Notes', () => keepNote(ask('notePicture', page().id, d.image), 'That picture could not be added')], ['clip', 'Keep this picture in Clips', () => ask('clipPicture', d.image).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], !d.covered && ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['down', 'Download picture', () => ask('picture', 'save', d.image)], '-'] : []);
+const noteRow = (p) => ['note', 'Add to Notes', () => keepNote(ask('notePage', p.id), 'That page could not be added')], linkRow = (x) => ['note', 'Add to Notes', () => keepNote(ask('noteLink', x.url, x.name), 'That link could not be added')];
+/* Every menu has the same order, so that a thing is always found at the same place. What was clicked comes first: a link, then a picture,
+   then the page, each under its name. In each of them: open, copy, Notes, Clips, download, pin, save to a room. Then the tools, and last what takes something away. */
+const pictureRows = (d) => (d.image ? ['-', { who: '<span class="what">Picture</span>' }, !d.covered && ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['note', 'Add to Notes', () => keepNote(ask('notePicture', page().id, d.image), 'That picture could not be added')], ['clip', 'Keep in Clips', () => ask('clipPicture', d.image).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], ['down', 'Download', () => ask('picture', 'save', d.image)]] : []);
+const pageRows = (p) => ['-', { who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...moreOf(p)];
 const CTX = {
   page: (d = {}) => { const p = page(), L = Object.keys(TOOLS).filter((t) => !S.tools.includes(t)); return [
-    ...pictureRows(d), ...(p ? [...moreOf(p), noteRow(p), ...saveRows(asSite(p))] : []), ['reload', 'Reload', () => ask('reload')], p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), '-', ['tools', 'Tools', () => swap(CTX.tools())]]; },
+    ...pictureRows(d), ...(p ? pageRows(p) : []), ['reload', 'Reload', () => ask('reload')], ...(p ? [noteRow(p), ...saveRows(asSite(p))] : []), p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), ['tools', 'Tools', () => swap(CTX.tools())]]; },
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
-  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [...pictureRows(d), { who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], linkRow(x), ...saveRows(x), ['copy', 'Copy link', () => copy(d.link, 'Link')]]; },
+  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ['copy', 'Copy link', () => copy(d.link, 'Link')], linkRow(x), ...saveRows(x), ...pictureRows(d)]; },
   field: (d, does = (what, word) => ask('edit', what, word)) => [...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]],
-  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...moreOf(p), noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
-  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy link', () => copy(x.url, 'Link')], where !== 'pins' && ['shut', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
-  room: (o) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
+  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [...pageRows(p), noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
+  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, ['copy', 'Copy link', () => copy(x.url, 'Link')], linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], '-', where !== 'pins' && ['bin', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
+  room: (o, sure_) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
+    : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
   clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
@@ -1290,7 +1304,8 @@ app.addEventListener('contextmenu', (e) => {
   if (t.closest('#bar')) at(CTX.tools());
 });
 ctx.addEventListener('mousedown', (e) => e.preventDefault());
-ctx.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const f = acts[+b.dataset.a]; closeCtx(); f(); setTimeout(giveBack, 0); });
+let spare = -1e4; // when the question in the menu came up: the second click of a double click is no answer to it
+ctx.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || performance.now() - spare < 500) return; const f = acts[+b.dataset.a]; closeCtx(); f(); setTimeout(giveBack, 0); });
 ctx.addEventListener('keydown', (e) => {
   const B = $$('button', ctx), i = B.indexOf(document.activeElement), k = e.key;
   e.stopPropagation();
@@ -1575,7 +1590,7 @@ let notes = null, noting = false; // while they are open; while they are being f
 const noteBtn = () => [$('[data-t=note]', track), $('[data-run=note]', panel)].find((b) => b?.offsetParent && !b.hidden);
 const forNotes = {
   app, ask, ic, esc, chip, hostOf, menu: openCtx, faces: {},
-  rooms: () => S.rooms, page, night: () => S.night, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
+  rooms: () => S.rooms, page, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
   face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
   iconOf: (h) => [...pages(), ...S.pins, ...S.rooms.flatMap((r) => r.sites)].find((x) => hostOf(x.url) === h && x.icon)?.icon || '',
   icon: () => (noteBtn() || (puck.offsetParent ? puck : bar)).getBoundingClientRect(), // what they come out of
@@ -1702,6 +1717,7 @@ const NEWS = {
   /* Windows takes these keys before anything here sees them, so what else they mean is said here: new keys in the settings, saving a drawing */
   search: (outside) => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek('', outside); },
   say: (t) => say(t, 2400),
+  loads: (l) => { S.loads = l; drawLoads(); },
   'card-gone': (id) => { $(`.card[data-id="${id}"]`, cards)?.remove(); place(); },
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; selOn = d.id; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
