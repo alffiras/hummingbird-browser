@@ -10,9 +10,9 @@
 #draw .hit.back i{background:none;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #161616}
 #draw textarea{position:absolute;margin:0;padding:0;border:0;outline:1.5px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px rgb(0 0 0/.12),0 0 0 6.5px rgb(0 0 0/.35);border-radius:2px;background:rgb(0 0 0/.12);resize:none;overflow:hidden;white-space:pre;user-select:text;-webkit-user-select:text;text-shadow:0 0 3px var(--edge),0 0 2px var(--edge);cursor:text}
 #draw .size{position:absolute;width:18px;height:18px;translate:-3px -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #161616,0 2px 6px rgb(0 0 0/.4);cursor:nwse-resize;touch-action:none}
-#draw .low{position:absolute;left:50%;translate:-50% 0;display:grid;justify-items:start;gap:10px;width:max-content;max-width:calc(100vw - 24px);pointer-events:none;color:var(--f)}#draw .low>*{pointer-events:auto}
-#draw .kit{display:flex;align-items:center;gap:14px;padding:7px;border-radius:30px;width:max-content;max-width:calc(100vw - 24px);color:var(--f);
-  background:linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/0) 42%),var(--deep);box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),0 18px 44px -10px rgb(0 0 0/.5),0 3px 10px rgb(0 0 0/.2)}
+#draw .low{position:absolute;left:50%;translate:-50% 0;display:grid;justify-items:start;gap:10px;width:max-content;pointer-events:none;color:var(--f)}#draw .low>*{pointer-events:auto}
+#draw .kit{display:flex;align-items:center;gap:14px;padding:7px;border-radius:30px;width:max-content;color:var(--f);
+  background:linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/0) 42%),rgb(from var(--deep) r g b);box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),0 18px 44px -10px rgb(0 0 0/.5),0 3px 10px rgb(0 0 0/.2)}
 #draw .kit>div{display:flex;align-items:center;gap:2px}
 #draw .kit button{min-width:44px;height:44px;border-radius:22px;display:grid;place-items:center;transition:scale .16s cubic-bezier(.3,1.5,.5,1),opacity .15s}
 #draw .kit button:not(.ok):hover{scale:1.1}#draw .kit [data-tool][aria-pressed=true]{background:var(--f);color:var(--k)}#draw .kit button:disabled{opacity:.35;cursor:default;scale:1}
@@ -20,16 +20,17 @@
 #draw .hues [aria-pressed=true] u{outline:2.5px solid var(--f);outline-offset:3px}#draw .kit.plain .hues{opacity:.35;pointer-events:none}
 #draw .kit .ok{padding:0 20px;background:var(--f);color:var(--k);font-weight:600;font-size:15px}#draw .kit .end{gap:6px}#draw .kit :is([data-do=save],[data-do=note]){background:color-mix(in srgb,var(--f) 18%,transparent);color:inherit}#draw .kit .ok:hover{scale:1.05}
 #draw .say{position:absolute;left:0;right:0;text-align:center;color:#fff;font-size:15px;font-weight:500;text-shadow:0 1px 4px rgb(0 0 0/.7);pointer-events:none}
+/* the tools have the colour of the glass, but nothing shows through them: they can lie over anything on the screen */
 /* above the tools: the choices of the one in use. Above the clip: the cross */
 #draw .top{position:absolute;left:50%;translate:-50% 0;display:flex;min-width:46px;pointer-events:none;color:var(--f)}
-#draw .top>*{pointer-events:auto}#draw .top>*,#draw .with{background:linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/0) 42%),var(--deep);box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),0 10px 26px -8px rgb(0 0 0/.5)}
+#draw .top>*{pointer-events:auto}#draw .top>*,#draw .with{background:linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/0) 42%),rgb(from var(--deep) r g b);box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),0 10px 26px -8px rgb(0 0 0/.5)}
 #draw .with{display:flex;align-items:center;gap:3px;box-sizing:border-box;height:50px;padding:5px;border-radius:26px}#draw .with[hidden]{display:flex;visibility:hidden}#draw .with hr{width:1px;height:24px;margin:0 7px;border:0;background:currentColor;opacity:.22}
 #draw :is(.top,.with) button{min-width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:14.5px;font-weight:600;transition:background .15s,scale .16s cubic-bezier(.3,1.5,.5,1)}
 #draw .with button:hover{background:color-mix(in srgb,var(--f) 14%,transparent)}#draw .with [aria-pressed=true],#draw .with [aria-pressed=true]:hover{background:var(--f);color:var(--k)}#draw .with .two{display:flex;gap:2px}#draw .with .two button{padding:0 15px}#draw .with .two .ic{width:17px;height:17px}
 #draw .top>button{width:46px;height:46px;border-radius:50%;margin-left:auto}#draw .top>button:hover{scale:1.08}#draw .top>button .ic{width:20px;height:20px;stroke-width:2.2}
 #draw .how{display:flex;align-items:center;gap:11px;padding:0 14px 0 13px;font-size:14.5px;font-weight:600}
 #draw .how input{appearance:none;width:132px;height:24px;margin:0;background:none;cursor:pointer}#draw .how input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--f) var(--v),color-mix(in srgb,var(--f) 26%,transparent) var(--v))}#draw .how input::-webkit-slider-thumb{appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--f);box-shadow:0 1px 5px rgb(0 0 0/.4);transition:scale .15s}#draw .how input:hover::-webkit-slider-thumb{scale:1.12}
-#draw .with .same{padding:0 15px;background:color-mix(in srgb,var(--f) 16%,transparent);white-space:nowrap}
+#draw .with .same{padding:0 15px;background:color-mix(in srgb,var(--f) 16%,transparent);white-space:nowrap;display:block;max-width:330px;overflow:hidden;text-overflow:ellipsis}
 #draw .two b{font:700 17px Onest,sans-serif}#draw .two .out{color:var(--k);-webkit-text-stroke:3.5px var(--f);paint-order:stroke fill}#draw .two [aria-pressed=true] .out{color:var(--f);-webkit-text-stroke-color:var(--k)}
 #draw .bin{position:absolute;z-index:1;width:34px;height:34px;translate:-50% -50%;display:grid;place-items:center;cursor:pointer;transition:scale .16s cubic-bezier(.3,1.5,.5,1)}#draw .bin[hidden]{display:none}#draw .bin::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#161616;box-shadow:0 0 0 2px #fff,0 3px 9px rgb(0 0 0/.4)}#draw .bin .ic{position:relative;width:13px;height:13px;color:#fff;stroke-width:2.8}#draw .bin:hover{scale:1.15}
 #draw .dots i{position:absolute;width:13px;height:13px;translate:-50% -50%;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #161616;pointer-events:none}

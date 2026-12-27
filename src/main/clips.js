@@ -41,7 +41,7 @@ class Clips {
     if (!run || !at) return null;
     const zoom = run.wc.getZoomFactor(), r = round(rect), box = { x: r.x / zoom, y: r.y / zoom, w: r.width / zoom, h: r.height / zoom };
     const [img, found] = await Promise.all([
-      run.wc.capturePage(r).catch(() => null),
+      shot(run, r).catch(() => null),
       Promise.race([run.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${pieces})(${JSON.stringify(box)})` }]).catch(() => null), new Promise((done) => setTimeout(done, 1500, null))]),
     ]);
     if (!img || img.isEmpty()) return null;
@@ -148,6 +148,13 @@ class Clips {
   }
 }
 
+/** Exactly the pixels on the screen. On a screen at 125 % or 150 % a box can begin in the middle of a pixel, and then the whole picture comes out soft;
+    so a little more is taken, from a place where pixels do begin, and cut to size. */
+async function shot(run, r) {
+  const all = run.view.getBounds(), x = r.x - r.x % 4, y = r.y - r.y % 4, end = (v, most) => Math.max(1, Math.min(Math.ceil(v / 4) * 4, most)), width = end(r.x + r.width, all.width) - x, height = end(r.y + r.height, all.height) - y;
+  const img = await run.wc.capturePage({ x, y, width, height }), s = img.getSize(), k = s.width / width, X = Math.round((r.x - x) * k), Y = Math.round((r.y - y) * k);
+  return img.isEmpty() ? img : img.crop({ x: X, y: Y, width: Math.max(1, Math.min(s.width - X, Math.round(r.width * k))), height: Math.max(1, Math.min(s.height - Y, Math.round(r.height * k))) });
+}
 const said = (words) => words.map((w) => w.t).filter(Boolean).join(' ').slice(0, 20000);
 const jpeg = (img, width) => `data:image/jpeg;base64,${img.resize({ width: Math.min(width, img.getSize().width) }).toJPEG(76).toString('base64')}`;
 const round = (r) => ({ x: Math.max(0, Math.round(r.x)), y: Math.max(0, Math.round(r.y)), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height)) });

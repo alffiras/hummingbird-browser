@@ -32,7 +32,7 @@ window.Draw = class Draw {
     [this.with, this.kit] = this.low.children;
     this.pen = this.canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
-    this.keys = (e) => this.key(e); this.fit_ = () => this.fit();
+    this.keys = (e) => this.key(e); this.fit_ = () => { this.fit(); this.paint(); };
     for (const l of [this.low, this.top]) l.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b.dataset); });
     this.with.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // a text being typed goes on
     this.with.addEventListener('input', (e) => this.dial({ v: +e.target.value }, true));
@@ -50,8 +50,7 @@ window.Draw = class Draw {
     this.img.src = this.clip.src;
     try { await this.img.decode(); } catch { return false; }
     this.clip.w ||= this.img.naturalWidth; this.clip.h ||= this.img.naturalHeight;
-    this.canvas.width = this.img.naturalWidth; this.canvas.height = this.img.naturalHeight;
-    this.k = this.canvas.width / this.clip.w; // picture pixels for each of the page's
+    this.k = this.img.naturalWidth / this.clip.w; // picture pixels for each of the page's
     this.groups = this.gather();
     this.D.app.append(this.box);
     addEventListener('keydown', this.keys, true); addEventListener('resize', this.fit_);
@@ -61,14 +60,34 @@ window.Draw = class Draw {
   }
 
   /* ---------- the window ---------- */
+  /** One pixel of the clip on one of the screen, so that nothing is stretched and soft. Only a very small clip is shown a whole number of
+      times larger, and one that has no room is made smaller. The canvas has the pixels of the screen, so what is drawn is always sharp. */
   fit() {
-    const W = this.box.clientWidth, H = this.box.clientHeight, { w, h } = this.clip, z = this.z = Math.min((W - 120) / w, (H - 270) / h, Math.max(1, Math.min(2.5, 640 / w))), x = (W - w * z) / 2, y = (H - 100 - h * z) / 2;
-    Object.assign(this.board.style, { left: `${x}px`, top: `${y}px`, width: `${w * z}px`, height: `${h * z}px` });
-    this.low.style.top = `${y + h * z + 16}px`;
-    this.word.style.top = `${y + h * z + Draw.LOW + 70}px`;
-    this.top.style.top = `${y - 66}px`; this.top.style.width = `${w * z}px`;
+    const W = this.box.clientWidth, H = this.box.clientHeight, D = devicePixelRatio, { img, clip: { w } } = this, [iw, ih] = [img.naturalWidth, img.naturalHeight], long = Math.max(iw, ih) / D;
+    this.times = long < 160 ? Math.max(1, Math.min(4, Math.floor(200 / long))) : 1;
+    const f = Math.min(this.times, (W - 120) * D / iw, (H - 270) * D / ih), cw = Math.max(1, Math.round(iw * f)), ch = Math.max(1, Math.round(ih * f)), [bw, bh] = [cw / D, ch / D], [x, y] = [(W - bw) / 2, (H - 100 - bh) / 2].map((v) => Math.round(v * D) / D);
+    this.z = bw / w;
+    if (this.canvas.width !== cw || this.canvas.height !== ch || !this.base) { this.canvas.width = cw; this.canvas.height = ch; this.base = this.sized(cw, ch); }
+    Object.assign(this.board.style, { left: `${x}px`, top: `${y}px`, width: `${bw}px`, height: `${bh}px` });
+    this.low.style.zoom = 1; this.low.style.zoom = Math.min(1, (W - 24) / this.kit.offsetWidth); // on a small screen the tools are smaller, never cut off
+    this.low.style.top = `${(y + bh + 16) / this.low.style.zoom}px`;
+    this.word.style.top = `${y + bh + Draw.LOW + 70}px`;
+    this.top.style.top = `${y - 66}px`; this.top.style.width = `${bw}px`;
     this.frame();
     if (this.input) this.dress();
+  }
+  /** The clip itself in so many pixels. */
+  sized(w, h) {
+    if (w === this.img.naturalWidth && h === this.img.naturalHeight) return this.img;
+    const c = new OffscreenCanvas(w, h), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(this.img, 0, 0, w, h);
+    return c;
+  }
+  /** The finished picture: the clip as it was taken, each of its pixels untouched. A very small one that was drawn on is as large as it was in the editor, or the drawing would be only a few pixels. */
+  picture() {
+    const n = this.marks.some((m) => m.t !== 'blur') ? this.times : 1, c = Object.assign(document.createElement('canvas'), { width: this.img.naturalWidth * n, height: this.img.naturalHeight * n });
+    this.render(c, this.sized(c.width, c.height), this.marks);
+    return c.toDataURL('image/png');
   }
   /** The picture between its place at the circle and the middle. */
   fly(r, away) {
@@ -85,7 +104,7 @@ window.Draw = class Draw {
     removeEventListener('keydown', this.keys, true); removeEventListener('resize', this.fit_);
     const now = JSON.stringify(this.marks), same = now === this.was;
     this.sel = -1; this.paint();
-    const png = !same && this.marks.length ? this.canvas.toDataURL('image/png') : '', L = this.marks.filter((m) => m.t === 'blur').flatMap((m) => m.r);
+    const png = !same && this.marks.length ? this.picture() : '', L = this.marks.filter((m) => m.t === 'blur').flatMap((m) => m.r);
     const hidden = this.clip.words.flatMap(({ r: [x, y, w, h] }, i) => (L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) ? [i] : [])); // touched at all counts, so no half-hidden word can be found by a search
     const saved = this.D.save(same ? null : this.marks, png, hidden, how);
     await this.fly(how === 'save' || how === 'leave' ? null : this.D.home(this.clip.w / this.clip.h, how), true); // a saved one is in its folder, so it doesn't go to the circle
@@ -167,9 +186,9 @@ window.Draw = class Draw {
   /** Marks are never changed in place, so every earlier state can simply be kept. */
   change(marks) { this.back.push(this.marks); this.ahead = []; this.marks = marks; this.refresh(); }
   step(from, to) { if (this.input) return this.typed(); if (!from.length) return; to.push(this.marks); this.marks = from.pop(); this.sel = -1; this.show(null); this.refresh(); }
-  /** Dots to pull a thing by, and the cross that removes what is chosen. */
+  /** Dots to pull a thing by, and the cross that removes it. The cross is there once a thing was clicked, not while it is being made: for a text, only while it is open again. */
   frame() {
-    const m = this.input ? (this.old || this.text.v) && this.text : this.held ? null : this.marks[this.sel], at = m && this.beyond(m);
+    const m = this.input ? (this.old || this.text.v) && this.text : this.held ? null : this.marks[this.sel], at = m && (m.t === 'text' ? this.old : m !== this.fresh) && this.beyond(m);
     this.bin.hidden = !at;
     if (at) Object.assign(this.bin.style, { left: `${at[0]}px`, top: `${at[1]}px` });
     this.dots.innerHTML = m && !this.input ? Draw.ends(m).map(([x, y]) => `<i style="left:${x * this.z}px;top:${y * this.z}px"></i>`).join('') : '';
@@ -244,7 +263,7 @@ window.Draw = class Draw {
       if (was) { this.marks = old; if (far) this.change(old.map((x) => (x === was ? mark : x))); else if (was.t === 'text') this.type(was); else this.refresh(); return; }
       if (t === 'text') return this.type(null, p0);
       if (t === 'blur') { const hit = far ? this.cover(this.rect(this.inside(p0), this.inside(p))) : this.find(p0); if (hit) this.blur(hit); else if (!far) this.tell('Nothing to blur right there. Draw a box over it instead.'); return this.show(null); }
-      if (t === 'pen' && !far && (this.sel = this.grab(p0, true)) >= 0) { this.fresh = null; Draw.colour = old[this.sel].c; return this.refresh(); } // a click on something drawn chooses it
+      if (t === 'pen' && !far && (this.sel = this.grab(p0, true)) >= 0) { const m = old[this.sel]; this.fresh = null; Draw.colour = m.c; return m.t === 'text' ? this.type(m) : this.refresh(); } // a click on something drawn chooses it
       if (!mark || !(t === 'pen' || far)) return this.refresh();
       { if (t === 'pen') mark = { ...mark, p: this.thin(mark.p) }; this.change([...this.marks, mark]); this.sel = t === 'pen' ? -1 : this.marks.length - 1; this.fresh = mark; this.refresh(); }
     };
@@ -490,10 +509,13 @@ window.Draw = class Draw {
   tell(t) { this.word.textContent = t; clearTimeout(this.quiet); this.quiet = setTimeout(() => { if (!this.closing) this.pick(Draw.tool); }, 2600); }
 
   /* ---------- painting ---------- */
-  paint(more) {
-    const g = this.pen, { k } = this, all = more ? [...this.marks, more] : this.marks;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(this.img, 0, 0);
+  paint(more) { this.render(this.canvas, this.base, more ? [...this.marks, more] : this.marks); }
+  /** `base` is the clip in the size of the canvas; what was drawn is laid over it in that same size, never stretched afterwards. */
+  render(canvas, base, all) {
+    const g = canvas.getContext('2d'), k = canvas.width / this.clip.w, f = k / this.k;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high';
+    g.drawImage(base, 0, 0);
+    g.setTransform(f, 0, 0, f, 0, 0);
     for (const m of all) if (m.t === 'blur') for (const { c, x, y } of this.soft(m)) g.drawImage(c, x, y);
     g.setTransform(k, 0, 0, k, 0, 0);
     g.lineCap = g.lineJoin = 'round';
