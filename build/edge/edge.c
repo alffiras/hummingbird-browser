@@ -1,7 +1,7 @@
 /* hummingbird-edge.node: a page reaches the very edge of its window, left, right and below.
-   A window that Windows can snap keeps its invisible resize border outside what is seen, and one pixel more, because it has a
-   title bar in Windows' eyes. That pixel is seen: Windows fills it with the title bar's own colour, nearly white in the light
-   theme. So the window is told to give that pixel to the page too, and the border around it takes the page's colour.
+   A window that Windows can snap has a resize border around the page. Nearly all of it is invisible, but its innermost pixel is
+   seen: Windows fills it with the title bar's own colour, nearly white in the light theme. So the window is told to give that
+   pixel to the page too, and the border around it takes the page's colour.
    Loaded by src/main/edge.js. Node's functions are looked up while running, so nothing of Node is needed to build it. */
 #include <windows.h>
 #include <dwmapi.h>
@@ -24,19 +24,25 @@ enum { BORDER = 34, CAPTION = 35 }; /* DWMWA_BORDER_COLOR and DWMWA_CAPTION_COLO
 
 static UINT (WINAPI *dpi_of)(HWND);
 static int (WINAPI *metric)(int, UINT);
+static int seen = 1; /* how many pixels of the resize border are seen */
 
-/* Takes the one pixel more off the left, right and bottom. A filled or full screen, which has other borders, stays as it is. */
+/* The width of the resize border left, right and below. */
+static int rim_of(HWND win) {
+  UINT dpi = dpi_of ? dpi_of(win) : 96;
+  return metric ? metric(SM_CXSIZEFRAME, dpi) + metric(SM_CXPADDEDBORDER, dpi) : GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+}
+
+/* Gives what is seen of the border left, right and below to the page. A filled or full screen, which has other borders, stays as it is. */
 static LRESULT CALLBACK reach(HWND win, UINT m, WPARAM w, LPARAM l) {
   WNDPROC was = (WNDPROC)GetPropW(win, KEPT);
   if (m == WM_NCCALCSIZE && l && !IsZoomed(win) && !IsIconic(win)) {
     RECT *r = (RECT *)l, full = *r; /* also the first thing in NCCALCSIZE_PARAMS */
     LRESULT out = CallWindowProcW(was, win, m, w, l);
-    UINT dpi = dpi_of ? dpi_of(win) : 96;
-    int rim = metric ? metric(SM_CXSIZEFRAME, dpi) + metric(SM_CXPADDEDBORDER, dpi) : GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
-#define MORE(d) ((d) > rim && (d) <= rim + 2)
-    if (MORE(r->left - full.left)) r->left = full.left + rim;
-    if (MORE(full.right - r->right)) r->right = full.right - rim;
-    if (MORE(full.bottom - r->bottom)) r->bottom = full.bottom - rim;
+    int rim = rim_of(win);
+#define MORE(d) ((d) > rim - seen && (d) <= rim + 2)
+    if (MORE(r->left - full.left)) r->left = full.left + rim - seen;
+    if (MORE(full.right - r->right)) r->right = full.right - rim + seen;
+    if (MORE(full.bottom - r->bottom)) r->bottom = full.bottom - rim + seen;
     return out;
   }
   if (m == WM_NCDESTROY) { SetWindowLongPtrW(win, GWLP_WNDPROC, (LONG_PTR)was); RemovePropW(win, KEPT); }
@@ -46,11 +52,20 @@ static LRESULT CALLBACK reach(HWND win, UINT m, WPARAM w, LPARAM l) {
 static void stretch(HWND win) {
   HMODULE user = GetModuleHandleW(L"user32.dll");
   WNDPROC was = (WNDPROC)GetWindowLongPtrW(win, GWLP_WNDPROC);
-  if (GetPropW(win, KEPT) || !was || !SetPropW(win, KEPT, (HANDLE)was)) return;
-  dpi_of = (void *)GetProcAddress(user, "GetDpiForWindow");
-  metric = (void *)GetProcAddress(user, "GetSystemMetricsForDpi");
-  SetWindowLongPtrW(win, GWLP_WNDPROC, (LONG_PTR)reach);
-  SetWindowPos(win, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+  int new = !GetPropW(win, KEPT), before = seen;
+  RECT all, lit;
+  if (new) {
+    if (!was || !SetPropW(win, KEPT, (HANDLE)was)) return;
+    dpi_of = (void *)GetProcAddress(user, "GetDpiForWindow");
+    metric = (void *)GetProcAddress(user, "GetSystemMetricsForDpi");
+    SetWindowLongPtrW(win, GWLP_WNDPROC, (LONG_PTR)reach);
+  }
+  /* Windows says how much it shows, once the window is on the screen */
+  if (IsWindowVisible(win) && !IsZoomed(win) && !IsIconic(win) && GetWindowRect(win, &all) && SUCCEEDED(DwmGetWindowAttribute(win, DWMWA_EXTENDED_FRAME_BOUNDS, &lit, sizeof lit))) {
+    int n = rim_of(win) - (int)(lit.left - all.left);
+    if (n > 0 && n < 4) seen = n;
+  }
+  if (new || seen != before) SetWindowPos(win, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
 }
 
 /* paint(handle, colour): the handle as BrowserWindow.getNativeWindowHandle() gives it, the colour as 0xRRGGBB. True when Windows took it. */
