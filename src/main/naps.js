@@ -10,7 +10,7 @@ const OTHERS = 0.3;
 const MANY = 100; // drawings of the bar and the strip
 const EXTRA = 30; // MB the graphics process may keep from pages that are gone
 const STILL = 15000; // nothing moved in the pages for this long: they are being read or watched
-const TIDY = 3 * 60000; // between two times that a page is tidied
+const TIDY = 3 * 60000; // between two times that a page is tidied, or that unpacked pictures are let go though nobody used a page
 const REST = 10 * 60000; // between two new graphics processes; the engine takes several in a few minutes for a fault
 
 class Naps {
@@ -21,6 +21,7 @@ class Naps {
     this.stale = false; // a page went, and may have left its worker behind
     this.touched = false; // the pointer is on the bar
     this.used = Date.now(); // when a page or the bar was last used
+    this.eased = Date.now(); // when that was last let go
     this.stirred = 0; // when a page or the bar was last used, unless what that left behind was let go since
     this.drawn = 0; // how often the bar drew itself since what that left behind was cleared away
     B.on('changed', () => { this.drawn++; });
@@ -43,11 +44,12 @@ class Naps {
   /** Pictures stay unpacked long after they were scrolled past, 170 MB for 40 photos, and the engine only lets go of them when
       the whole PC runs short of memory. So it is told that this is so, for a moment, whenever the pages come to rest. What is
       on screen stays as it is, and a picture that is scrolled to again is unpacked again. The two calls around it take the
-      word back: otherwise the engine would go on saving, and keep too little ready. */
+      word back: otherwise the engine would go on saving, and keep too little ready. A page also gathers them without being
+      used, as a video site that goes on by itself does, so it is said now and then as well. */
   async relieve(now = Date.now()) {
     const { bar } = this;
-    if (!this.stirred || now - this.stirred < STILL || !bar || bar.isDestroyed() || bar.debugger.isAttached()) return false;
-    this.stirred = 0;
+    if (now - this.used < STILL || (!this.stirred && (!this.B.live.size || now - this.eased < TIDY)) || !bar || bar.isDestroyed() || bar.debugger.isAttached()) return false;
+    this.stirred = 0; this.eased = now;
     bar.debugger.attach();
     try {
       await bar.debugger.sendCommand('Memory.setPressureNotificationsSuppressed', { suppressed: true });
