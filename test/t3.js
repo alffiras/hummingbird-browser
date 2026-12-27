@@ -33,7 +33,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await press('small'); ok('minimising keeps the pages', n > 1 && await open() === n && await main(({ B }) => B.window.win.isMinimized() && B.live.size > 0));
   await main(({ B }) => B.show(B.page().id)); await wait(600); await press('shut'); shot('/tmp/d9.png');
   ok('the x closes them, and the window with them', await open() === 0 && await main(({ B }) => !B.live.size && !B.window.win));
-  x('mousemove', ...(await box('.card button'))); await wait(200); x('click', 1); ok('Undo brings them back', await until(async () => await open() === n && main(({ B }) => B.window.visible))); await wait(500);
+  ok('nothing is said about it', !(await bar.$('.card'))); await main(({ B }, n) => { for (let i = 0; i < n; i++) B.reopen(); }, n); ok('they can be opened again', await until(async () => await open() === n && main(({ B }) => B.window.visible))); await wait(500);
   await press('small'); await main(({ B }) => { for (const p of [...B.room().pages]) B.close(p.id); }); ok('closed while minimised, no empty window stays in the taskbar', await until(() => main(({ B }) => !B.window.win), 1000));
   // short messages go away by themselves, wherever the pointer went meanwhile; a button's name stays until the pointer leaves it
   const says = () => bar.evaluate(() => (document.querySelector('#tip').classList.contains('on') ? document.querySelector('#tip').textContent : '')), leave = () => x('mousemove', 900, 600);
