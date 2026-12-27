@@ -107,6 +107,7 @@ class News {
     this.from = B.S.told || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
     if (!this.waiting) this.told();
+    else if (!B.S.told) { B.S.told = this.from; B.save(); } // the browser may close before it was seen, and then the version that ran here last says nothing any more
   }
 
   since(v, list = [...NEWS, ...HABITS, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }

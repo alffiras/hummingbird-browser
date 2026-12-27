@@ -94,6 +94,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   /* ---------- which versions show what ---------- */
   const pick = (was, at, S = {}) => main((f, [w, n, s]) => { const x = new f.news.constructor({ S: s, save() {} }, w, n); return JSON.stringify([x.waiting, x.opens, x.get().items.length, x.get().habits.length + x.get().more.length]); }, [was, at, S]);
   const full = JSON.stringify([true, true, all.items.length, await main((f) => { const x = new f.news.constructor({ S: { keys: {} }, save() {} }, '1.10.0', '1.11.0').get(); return x.habits.length + x.more.length; })]), none = '[false,false,0,0]', newest = await main((f) => f.news.constructor.last);
+  ok('closed before it was seen, it comes at the next start', await main((f, [n]) => { const B = { S: {}, save() {} }, N = f.news.constructor; new N(B, '1.10.0', n); const x = new N(B, n, n); return x.waiting && x.opens && x.get().items.length; }, ['1.11.0']) === all.items.length);
   ok('someone new is told of nothing', await pick('', '1.11.0') === none);
   ok('the version for everyone tells all of it, and opens by itself', await pick('1.10.3', '1.11.0') === full, [full, await pick('1.10.3', '1.11.0')]);
   ok('so does the first test version with it', await pick('1.11.0-test.7', version, { told: '1.11.0-test.7' }) === full, await pick('1.11.0-test.7', version, { told: '1.11.0-test.7' }));
