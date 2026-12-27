@@ -62,6 +62,10 @@
         {
           "from": "build/bin/hummingbird-edge.node",
           "to": "hummingbird-edge.node"
+        },
+        {
+          "from": "build/bin/hummingbird-cover.node",
+          "to": "hummingbird-cover.node"
         }
       ]
     }

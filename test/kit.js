@@ -13,6 +13,7 @@ async function launch(data) {
   app.process().stderr.on('data', (d) => { const t = String(d); if (/Error:|Unhandled/.test(t) && !/dbus|ERROR:/.test(t)) errors.push(t.slice(0, 400)); });
   await bar.waitForSelector('#track .t');
   await wait(400);
+  await app.evaluate(() => { const { naps } = global.hummingbird.B; naps.afresh = naps.anew; naps.anew = null; }); // a new process for the bar would take its page away from the test; t8 asks for one
   const main = (f, a) => app.evaluate((_, [src, a_]) => (0, eval)(`(${src})`)(global.hummingbird, a_), [f.toString(), a]);
   return { app, bar, errors, main, wait };
 }

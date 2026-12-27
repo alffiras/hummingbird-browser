@@ -1,0 +1,75 @@
+'use strict';
+/* The settings, notes and what is new are drawn in the bar's own process. It keeps some 20 MB of theirs after they close, in
+   pieces too scattered to give back. So once nothing is open and the bar is at rest, its process is ended and a new one draws
+   the bar, in the same place and shape. For the moment in between, a picture of the bar lies where it was.
+   The graphics process is ended the same way. Nothing the browser draws outlives that, so there Windows holds the picture. */
+const { ImageView, app, nativeImage, screen } = require('electron');
+const { lay } = require('./cover');
+
+const LATE = 5000; // ms for the bar to be there again; the picture never stays longer
+
+/** What `f` hands to its argument, or nothing after `ms`. */
+const soon = (ms, f) => new Promise((done) => { const t = setTimeout(done, ms); f((v) => { clearTimeout(t); done(v); }); });
+
+class Anew {
+  /** `send` tells the bar something, `load` loads its page. */
+  constructor(over, { send, load }) { Object.assign(this, { over, send, load, as: null, asked: null, drawn: null }); }
+
+  /** Whether the bar is at rest, and how it stands: `{ mini, home, met, x, y, w, h }`, or nothing. */
+  rests() { return soon(1000, (done) => { this.asked = done; this.send('resting'); }); }
+  resting(how) { this.asked?.(how); }
+
+  /** The bar is on screen again. */
+  back() { this.drawn?.(); }
+
+  /** The bar at rest and its picture: `{ how, box, shot }`, or nothing. */
+  async look() {
+    const { over } = this, how = await this.rests();
+    if (!how) return null;
+    const box = { x: Math.max(0, Math.floor(how.x)), y: Math.max(0, Math.floor(how.y)), width: Math.ceil(how.w), height: Math.ceil(how.h) }, shot = await over.webContents.capturePage(box).catch(() => null);
+    return shot && !shot.isEmpty() && !over.isDestroyed() ? { how, box, shot } : null;
+  }
+
+  /** The bar's page is out of sight or back, once that was drawn. */
+  veil(on, ms) { return soon(ms, (done) => this.over.webContents.executeJavaScript(`new Promise((r) => { document.body.style.opacity = ${on ? 0 : "''"}; requestAnimationFrame(() => requestAnimationFrame(r)); })`).then(done, done)); }
+
+  /** A new graphics process: `end` ends the old one. Resolves to whether it did. On Windows, where that takes a while, it only does with a picture to hold the place. */
+  async graphics(still, end) {
+    const { over } = this, seen = !this.as && await this.look();
+    if (!seen || !still()) return false;
+    if (process.platform !== 'win32') { end(); return true; }
+    if (!lay(over, seen.box, nativeImage.createFromBuffer(seen.shot.toPNG()))) return false;
+    try {
+      await this.veil(true, 100);
+      await soon(LATE, (done) => { app.once('child-process-gone', done); end(); });
+      await this.veil(true, LATE); // drawn by the new one, and nothing is drawn before it is there
+      await this.veil(false, 1000);
+      await soon(50, () => {}); // until it is on the screen
+      return true;
+    } finally { lay(); if (!over.isDestroyed()) this.veil(false, 100); }
+  }
+
+  /** Resolves to whether there is a new process. `still` says, right before the end of the old one, whether that is fine. */
+  async run(still) {
+    const { over } = this, wc = over.webContents;
+    if (this.as) return false;
+    const seen = await this.look();
+    if (!seen || !still()) return false;
+    const { how, box, shot } = seen, cover = new ImageView(), k = screen.getDisplayMatching(over.getBounds()).scaleFactor;
+    cover.setImage(nativeImage.createFromBuffer(shot.toPNG(), { scaleFactor: k }));
+    cover.setBounds(box);
+    this.as = { mini: how.mini, home: how.home, met: how.met };
+    over.contentView.addChildView(cover);
+    try {
+      await this.veil(true, 100); // glass over the same glass would look darker
+      const there = await soon(LATE, (done) => { this.drawn = () => done(true); wc.once('render-process-gone', this.load); process.kill(wc.getOSProcessId()); });
+      if (!there && !over.isDestroyed()) this.load(); // once more, without a picture over it
+      return true;
+    } finally {
+      this.drawn = this.as = null;
+      if (!over.isDestroyed()) over.contentView.removeChildView(cover);
+    }
+  }
+}
+
+module.exports = { Anew };

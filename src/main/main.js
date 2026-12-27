@@ -16,6 +16,7 @@ const { MoveIn } = require('./movein');
 const { short } = require('./words');
 const { Shield } = require('./shield');
 const { News } = require('./news');
+const { Anew } = require('./anew');
 const { Update } = require('./update');
 const { said } = require('./version');
 const { arrive } = require('./arrive');
@@ -63,7 +64,8 @@ function start() {
   over.setAlwaysOnTop(true, 'screen-saver');
   if (process.platform === 'win32') over.setOpacity(1); // keeps one kind of window; switching kinds as the pointer comes and goes makes it blink
   over.setIgnoreMouseEvents(true, { forward: true });
-  over.loadFile(path.join(__dirname, '../ui/index.html'));
+  const draw = () => over.loadFile(path.join(__dirname, '../ui/index.html')).catch(() => {});
+  draw();
   over.webContents.on('will-navigate', (e) => e.preventDefault());
   over.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   over.once('ready-to-show', async () => { if (process.argv.includes('--quiet')) return over.showInactive(); if (process.argv.includes('--arrive')) await arrive(circleAt, app.getPath('temp')); if (over.isDestroyed()) return; over.show(); over.focus(); }); // focused, so its keys work straight away; after an update by itself it takes nothing over
@@ -145,6 +147,7 @@ function start() {
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
   B.naps.bar = over.webContents;
+  const anew = B.naps.anew = new Anew(over, { send, load: draw });
   setRules(B, { ask, toast, bar: over.webContents });
   /* Asking for every font takes the bar some 20 MB, so it is done once a week. */
   if (!S.fonts?.length || !(Date.now() - S.fontsAt < 7 * 864e5)) over.webContents.once('did-finish-load', () => over.webContents.executeJavaScript('queryLocalFonts().then((l) => [...new Set(l.map((f) => f.family))])', true).then((l) => { S.fonts = l; S.fontsAt = Date.now(); shield.cover(l); B.save(); }).catch(() => {}));
@@ -257,7 +260,7 @@ function start() {
   const wc = () => B.live.get(page()?.id)?.wc;
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   const does = {
-    ready: () => { for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
+    ready: () => { if (anew.as) return { ...picture(), icons: S.icons, as: anew.as }; for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
     updateNow: async () => { if (!update.ready || (B.loads.size && !(await ask('A download is still going. Updating stops it.', ['Update', 'Wait'])).yes)) return false; update.install(true); return true; },
     icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
     visit: (url) => B.visit(url),
@@ -302,6 +305,7 @@ function start() {
     lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text) }),
     suggest: (text) => suggest.ask(String(text).trim()), siteIcon: (host) => suggest.icon(String(host)),
     clipThumb: (id) => S.clips.find((c) => c.id === id)?.thumb,
+    resting: (how) => anew.resting(how), drawn: () => anew.back(),
     answer: (id, i) => { const f = cards.get(id); cards.delete(id); f?.(i); },
     focusPage: () => { if (B.window.visible) { B.window.win.focus(); B.window.focusPage(); } },
     focusBar: () => over.focus(),

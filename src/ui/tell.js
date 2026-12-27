@@ -33,6 +33,8 @@ window.Tell = class {
     this.speak();
   }
   speak() { this.met = document.hasFocus(); this.b.classList.add('says'); clearTimeout(this.rest); this.rest = setTimeout(() => this.b.classList.remove('says'), REST); }
+  /** It was here before the bar got a new process, so it rests at once. `met`: its word was seen. */
+  still(met) { this.met = !!met; clearTimeout(this.rest); const c = this.b.classList; c.add('now'); c.remove('says'); void this.b.offsetWidth; c.remove('now'); }
   busy(on) { this.b.classList.toggle('busy', on); this.b.disabled = on; clearTimeout(this.wait); if (on) this.b.querySelector('u').textContent = 'Updating'; else if (this.is) this.b.querySelector('u').textContent = SAYS[this.is][0]; }
 
   async press() {

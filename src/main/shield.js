@@ -5,9 +5,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { Worker } = require('worker_threads');
-const { app, ipcMain, session, webContents } = require('electron');
-const { FiltersEngine, Request } = require('@ghostery/adblocker');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
+const { app, ipcMain, session, utilityProcess, webContents } = require('electron');
 const { getDomain, getHostname } = require('tldts-experimental');
 const { isWeb } = require('./address');
 const { Links } = require('./links');
@@ -47,7 +47,6 @@ class Shield {
     this.secret = crypto.randomBytes(16); // new at every start, so nothing made from it lasts
     this.links = new Links();
     this.shut = new Set(); // sites with the protection off in the private room, forgotten with it
-    this.load();
     this.cover(B.S.fonts || []);
     this.met = new Set(); // sites the person has been on
     for (const x of [...B.past.list, ...B.S.pins, ...B.S.rooms.flatMap((r) => [...r.sites, ...r.pages])]) this.met.add(siteOf(x.url));
@@ -68,24 +67,28 @@ class Shield {
   }
 
   /* ---------- the lists ---------- */
-  load() {
+  /** They take 7 MB and are only needed while there are pages, so they are read when the first one opens, in some 50 ms, and put away after the last. */
+  get engine() {
+    if (this.lists) return this.lists;
+    const { FiltersEngine } = require('@ghostery/adblocker');
     for (const f of [this.file, path.join(__dirname, '../lists/block.bin')]) {
-      try { this.engine = FiltersEngine.deserialize(new Uint8Array(fs.readFileSync(f))); return; } catch {} // none yet, or made by another version
+      try { return this.lists = FiltersEngine.deserialize(new Uint8Array(fs.readFileSync(f))); } catch {} // none yet, or made by another version
     }
-    this.engine = FiltersEngine.empty();
+    return this.lists = FiltersEngine.empty();
   }
+  putAway() { this.lists = null; }
 
   /** New trackers appear all the time, so the lists are fetched again every three days. */
   async renew() {
     try { if (Date.now() - fs.statSync(this.file).mtimeMs < 3 * DAYS) return; } catch {}
-    const from = session.fromPartition('lists');
+    const from = session.fromPartition('lists'), files = LISTS[1].map((n) => `${this.file}.${n}`);
     for (const base of LISTS[0]) {
       try {
-        const texts = await Promise.all(LISTS[1].map(async (n) => { const r = await from.fetch(base + n, { credentials: 'omit', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(r.status); return r.text(); }));
-        await new Promise((done, fail) => { const w = new Worker(path.join(__dirname, 'lists.js'), { workerData: { texts, to: this.file } }); w.once('message', done); w.once('error', fail); w.once('exit', () => fail(new Error('stopped'))); });
-        this.load();
+        await Promise.all(LISTS[1].map(async (n, i) => { const r = await from.fetch(base + n, { credentials: 'omit', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(r.status); await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(files[i])); }));
+        await new Promise((done, fail) => { utilityProcess.fork(path.join(__dirname, 'lists.js'), [this.file, ...files], { serviceName: 'Hummingbird Lists', stdio: 'ignore' }).once('exit', (code) => (code ? fail(new Error('stopped')) : done())); });
+        this.putAway();
         return;
-      } catch {} // the lists it has stay in use
+      } catch {} finally { for (const f of files) fs.promises.rm(f, { force: true }).catch(() => {}); } // the lists it has stay in use
     }
   }
 
@@ -108,6 +111,7 @@ class Shield {
 
   /* ---------- requests and cookies ---------- */
   ask(d, page) {
+    const { Request } = require('@ghostery/adblocker');
     const r = Request.fromRawDetails({ requestId: String(d.id), url: d.url, type: d.resourceType || 'other', sourceUrl: page });
     if (r.type === 'other') r.guessTypeOfRequest();
     return r;
@@ -119,7 +123,7 @@ class Shield {
     net.onBeforeRequest(all, (d, done) => {
       let answer = {};
       try {
-        if (d.resourceType === 'mainFrame') { const run = this.B.live.get(this.B.idOf(d.webContents)); if (run) run.posted = d.method === 'POST'; const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
+        if (d.resourceType === 'mainFrame') { if (!this.lists) setImmediate(() => this.engine); const run = this.B.live.get(this.B.idOf(d.webContents)); if (run) run.posted = d.method === 'POST'; const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
         else {
           const page = topOf(d) || d.referrer, site = siteOf(page); // a site's background worker has no frame, only a referrer
           if (site && !this.off(site) && !isAlone(site)) {

@@ -1,8 +1,7 @@
 'use strict';
 /* Turns EasyList and EasyPrivacy, the lists most blockers share, into one file that opens quickly.
-   Runs as a worker inside the browser, so nothing waits for it, and from build/lists.js. */
+   Runs in a process of its own that ends with it, as it takes 130 MB for a moment, and from build/lists.js. */
 const fs = require('fs');
-const { parentPort, workerData } = require('worker_threads');
 const { FiltersEngine } = require('@ghostery/adblocker');
 
 function make(texts, to) {
@@ -12,5 +11,5 @@ function make(texts, to) {
   fs.renameSync(`${to}.tmp`, to);
 }
 
-if (parentPort && workerData?.to) { make(workerData.texts, workerData.to); parentPort.postMessage('done'); }
+if (process.parentPort) { const [to, ...from] = process.argv.slice(2); make(from.map((f) => fs.readFileSync(f, 'utf8')), to); process.exit(0); }
 module.exports = { make };

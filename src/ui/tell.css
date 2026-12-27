@@ -3,6 +3,7 @@
   translate:0 -50%;transform-origin:0 50%;box-shadow:0 0 0 1px rgb(0 0 0/.1),0 8px 22px -6px rgb(0 0 0/.5);visibility:hidden;opacity:0;transform:scale(.6);transition:opacity .12s,transform .12s,visibility .12s}
 #tell[data-way=r]{transform-origin:100% 50%}#tell[data-way=c]{translate:-50% -50%;transform-origin:50% 50%}
 #tell.on{visibility:visible;opacity:1;transform:none;transition:opacity .2s .18s,transform .34s .18s cubic-bezier(.3,1.5,.5,1),visibility 0s .18s}
+#tell.now,#tell.now span{transition:none}
 #tell::before{content:"";position:absolute;inset:-4px;border-radius:22px}
 #tell .ic{width:20px;height:20px;stroke-width:2}
 #tell span{display:grid;grid-template-columns:0fr;transition:grid-template-columns .26s cubic-bezier(.3,1,.4,1)}#tell span u{overflow:hidden;text-decoration:none;padding:0}

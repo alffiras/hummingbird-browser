@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 node build/lists.js
 sh build/clip/make.sh "$PWD/build/bin"
 sh build/edge/make.sh "$PWD/build/bin"
+sh build/cover/make.sh "$PWD/build/bin"
 sh build/setup/make.sh
 VERSION=$(node -p "require('./package.json').version")
 rm -rf dist

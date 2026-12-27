@@ -540,9 +540,9 @@ function place() {
   cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? (S.dock.e === 'bottom' ? R.y - 14 : H - 24) - cards.offsetHeight : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
 }
 /* a new version, or what is new in it: one button beside the circle, and in the first line of the bar with names (tell.js) */
-let tell = null;
+let tell = null, born = null; // born: how the bar stood in the process before this one
 function telling(st, cx, cy) {
-  if (S.tell && !tell) { tell = { say() {}, place() {} }; Promise.all(['tell.css', 'tell.js'].map(load)).then(() => { tell = new window.Tell(app, { update: () => ask('updateNow'), news: () => openNews() }); place(); }); }
+  if (S.tell && !tell) { tell = { say() {}, place() {} }; Promise.all(['tell.css', 'tell.js'].map(load)).then(() => { tell = new window.Tell(app, { update: () => ask('updateNow'), news: () => openNews() }); place(); if (born) tell.still(born.met); }); }
   const free = !(room || tool || notes || sel || float || drag || linkDrag || ringOn || mover || desk || drawing);
   tell?.say(S.tell); tell?.place(free, { x: cx, y: cy, r: HALF * big(), side: S.dock.e, K: big(), W: app.clientWidth, inside: st === 'menu' && { x: R.x, w: R.w, right: bar.dataset.gx === 'r' } });
 }
@@ -1243,7 +1243,7 @@ async function openSettings() {
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); clearTimeout(asked); if (k !== 'size' && k !== 'text') return ask('pref', k, v); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
     opened: () => app.classList.add('flown'),
-    closed: () => { const { after } = desk; desk = null; worn(false); app.classList.remove('flown'); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
+    closed: () => { const { after } = desk; desk = null; worn(false); app.classList.remove('flown'); place(); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
     /** Its window goes, and the other browsers of this PC come out. How many there are. */
     news(st) { desk.after = () => openNews(true); st.close(); },
     async move(st) { const l = await others(); if (l.length && st.on) { desk.after = () => moveIn(l); st.close(); } return l.length; },
@@ -1596,6 +1596,7 @@ const NEWS = {
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
   blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
   here: () => { mini = false; drawBar(); say('Here it is'); },
   card,
@@ -1606,16 +1607,31 @@ const NEWS = {
     snapped.b.classList.add('gone'); $('em', snapped.b).textContent = 'Pasted'; snapped.rest(900);
   },
 };
+/* While nothing is open and nobody uses it, the bar may get a new process (main/anew.js). This is where it is and how it stands, which the new one takes over. */
+function stance() {
+  if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
+  const l = [bar, ...$$('i', dots), ...$$('#tell.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width), m = 44, x = Math.min(...l.map((r) => r.left)) - m, y = Math.min(...l.map((r) => r.top)) - m; // m: its shadow
+  return { mini, home, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
+}
 window.bar.on((name, ...a) => { if (S || name === 'state') NEWS[name]?.(...a); });
+
+/** Tells that the bar is on screen again, once its pictures are there and two frames were drawn. */
+async function shown() {
+  while (S.tell && !tell?.b) await new Promise((r) => setTimeout(r, 20));
+  await Promise.all([...[...document.images].map((i) => i.decode()), ...document.getAnimations().map((a) => a.finished)].map((p) => p.catch(() => {})));
+  document.body.style.opacity = '';
+  requestAnimationFrame(() => requestAnimationFrame(() => ask('drawn')));
+}
 
 ask('ready').then((s) => {
   icons = s.icons; S = s;
+  if (s.as) { ({ mini, home } = born = s.as); document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
   drawBar();
   (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, [i.png]); })(); // kept from before icons were cut out
-  const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); };
+  const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); if (s.as) shown(); };
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); drawBar(); if (mover && !mover.busy) mover.draw(); });
-  if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
+  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
 });
 }
