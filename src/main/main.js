@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, session, shell } = require('electron');
 const { Store } = require('./store');
 const { Past } = require('./past');
 const { Browser, FRESH } = require('./browser');
@@ -69,7 +69,8 @@ function start() {
   draw();
   over.webContents.on('will-navigate', (e) => e.preventDefault());
   over.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  over.once('ready-to-show', async () => { if (process.argv.includes('--quiet')) return over.showInactive(); if (process.argv.includes('--arrive')) await arrive(circleAt, app.getPath('temp')); if (over.isDestroyed()) return; over.show(); over.focus(); }); // focused, so its keys work straight away; after an update by itself it takes nothing over
+  let seen; const onScreen = new Promise((r) => { seen = r; }); // with whether somebody is there to look
+  over.once('ready-to-show', async () => { if (process.argv.includes('--quiet')) { over.showInactive(); return seen(powerMonitor.getSystemIdleTime() < 60); } if (process.argv.includes('--arrive')) await arrive(circleAt, app.getPath('temp')); if (over.isDestroyed()) return; over.show(); over.focus(); seen(true); }); // focused, so its keys work straight away; after an update by itself it takes nothing over
   over.on('close', () => { if (!B.quitting) app.quit(); });
   /** The middle of the bar's circle and its size, in the screen's own pixels, once it stays where it is. */
   async function circleAt() {
@@ -122,7 +123,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting ? { is: 'news', version: said(app.getVersion()) } : null, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: see && !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting ? { is: 'news', version: said(app.getVersion()), opens: news.opens } : null, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: see && !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -281,6 +282,7 @@ function start() {
   let sought = null; // the page that is searched for a word
   const does = {
     ready: () => { if (anew.as) return { ...picture(), icons: S.icons, as: anew.as }; for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
+    introduce: () => onScreen,
     updateNow: async () => { if (!update.ready || (B.loads.size && !await sure('A download is still going. Updating stops it.', 'Update')) || (await B.naps.typed() && !await sure('What you typed in a page is not sent yet. Updating loses it.', 'Update'))) return false; update.install(true); return true; },
     icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
     visit: (url, been) => B.visit(url, !!been),
@@ -343,7 +345,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */

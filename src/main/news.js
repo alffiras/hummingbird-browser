@@ -1,66 +1,134 @@
 'use strict';
-/* What is new, offered after an update by a button beside the circle (src/ui/tell.js). A change people can see gets a line here, with the version it came in, or last had something new to show:
-   NEWS is walked through one by one, each with a small scene of its own (src/ui/news/scenes.js, by its id), MORE is the list
-   at the end. A version with nothing here only says that it was updated. {seek} and {clip} become the person's own shortcuts. */
+/* What is new. After a version with something in NEWS the screen (src/ui/news/news.js) opens by itself once; after one with only something in MORE
+   a button beside the circle offers it (src/ui/tell.js). A change people can see gets a line here, with the version it came in:
+   NEWS   the big ones. `title` and `text` stand under its film in the intro (src/ui/news/scenes.js, by its id), `lines` are its card in the guide after it.
+   HABITS what no longer works as it did: before, now. Only what someone would try in vain.
+   MORE   cards without a film.
+   A line is [what one does or sees, what comes of it]. Nothing is said twice in the guide. {seek}, {clip}, {reopen} become the person's own shortcuts,
+   {hold} and {last} the keys of {seek} that stay down and the one pressed again. What names a shortcut the person took away is left out, or `bare` stands there;
+   `one` is for a {seek} of a single key. `act` is a button on the card (openNews in src/ui/app.js). */
 const { app } = require('electron');
 const { newer } = require('./version');
 const { keyFor } = require('./keys');
 
+const V = '1.11.0-test.8';
 const NEWS = [
-  { id: 'pages', in: '1.11.0-test.5', name: 'Pages', title: 'Switch pages with one click', text: 'Point at a page in the strip to see it first, and click to go there. Pull it out, and it has a window of its own.' },
-  { id: 'notes', in: '1.11.0-test.5', name: 'Notes', title: 'Notes that tag themselves', text: 'Right-click a picture or a page to keep it. It is tagged by what is in it, and a tag, a colour or a word finds it again.' },
-  { id: 'clips', in: '1.11.0-test.5', name: 'Clips', title: 'Clip it, mark it, paste it', text: '{clip} draws a box. Arrows, shapes, text and blur are right under the clip, and once pasted it clears itself away.' },
-  { id: 'search', in: '1.11.0-test.5', name: 'Search', title: 'Search and switch from any app', text: 'Press {seek} wherever you are, and type. Or keep it down and press the letter again to go through your open pages.' },
-  { id: 'move', in: '1.11.0-test.2', name: 'Moving in', title: 'Bring your old browser along', text: 'Drop it on the circle. Its bookmarks become rooms, and its history comes too. Start it in Settings, This PC.' },
-  { id: 'close', in: '1.11.0-test.1', name: 'Closing', title: 'Shake the circle, and all is closed', text: 'Each white dot is an open page. A shake closes them in every room, with nothing left running.' },
+  { id: 'pages', in: V, name: 'Pages', title: 'Your open pages moved to the top', text: 'They are no longer in the bar. Point at one to see it, click to go there, and close it with its small x.', lines: [
+    ['The picture of a page', 'The link icon on it copies the address'],
+    ['Drag a page left or right', 'Change the order'],
+    ['Right-click a page', 'Duplicate it, open it in a new window, or add it to Notes'],
+    ['A small speaker', 'A page you don’t see is playing sound'],
+    ['A page opened behind the others', 'It stays silent until you go to it'],
+    ['No window on the screen?', 'Hold the circle for the open pages of this room'],
+  ] },
+  { id: 'close', in: V, name: 'Closing', title: 'The x now closes your pages', text: 'Minimise keeps them. Shake the circle to close every page in every room. White dots around the small circle are your open pages.', lines: [
+    ['More than one window open?', 'The x closes only the pages of its own window'],
+    ['Closed by a shake?', 'Undo is there for 9 seconds and brings all of them back'],
+    ['Closed one by mistake?', '{reopen} opens it again. Press it again for the one before'],
+  ] },
+  { id: 'search', in: V, name: 'Search', title: '{seek} opens the search, in every app', bare: ['Open the search from any app', 'It needs a shortcut first. Choose one in Settings, Keys.'],
+    text: '{save}Type, or keep {hold} down and press {last} until you reach an open page. Then let go.', one: ['{seek} opens the search, in every app', 'Type, or click an open page. Settings, Keys changes the key.'], act: ['keys', 'Change the key'], lines: [
+    ['Keep {hold} down, press {last} again', 'Go through the open pages of this room, the last used first'],
+    ['Went too far?', 'Hold Shift as well, and {last} goes backwards'],
+    ['To save in Word and other apps', 'Use their save button, or change the key of the search', 'save'],
+  ] },
+  { id: 'clips', in: V, name: 'Clips', title: 'A clip is copied at once', text: 'On a page, press {clip} and draw a box. Paste it in any app, or click its small picture first to draw on it or hide a name. Once pasted, it is deleted.',
+    bare: ['A clip is copied at once', 'Press the Clip icon and draw a box. Paste it in any app, or click its small picture first to draw on it or hide a name. Once pasted, it is deleted.'], lines: [
+    ['What you can add', 'Lines, arrows, shapes and text'],
+    ['Blur', 'Click a name, a number or a picture to hide it'],
+    ['Save to Notes', 'Keep the clip for good'],
+    ['Save', 'Keep it as a picture file in your downloads'],
+    ['The Clip icon in the bar', 'See your clips. Drag one into any app or folder'],
+    ['Not pasted?', 'Deleted after a day, or after 1 or 5 hours: the icon above your clips. Clips from 1.10 stay'],
+  ] },
+  { id: 'notes', in: V, name: 'Notes', title: 'Notes keep anything, and find it again', text: 'Right-click a picture, a page or a link to keep it. It gets tags by itself, words such as “house” or “ocean”. In Notes, “See all” finds everything with that tag.', lines: [
+    ['Selected text', 'Right-click it to keep it too'],
+    ['The Notes icon', 'Write a note, search, and see what you kept from this site'],
+    ['See all', 'Every card. Find one by kind, site, tag, colour or day'],
+    ['Click a card', 'Go back to the page it came from'],
+    ['A wrong tag?', 'Right-click the card and choose “Details and tags”'],
+    ['Removed a card?', 'It waits under “Removed” in See all, for 30 days'],
+    ['Your notes', 'They stay on this PC'],
+  ] },
+  { id: 'windows', in: V, name: 'Windows', title: 'Two pages, or two windows', text: 'Drag a page from the top to the left or right side to see two at once. Drop it outside the window, and it gets a window of its own.', lines: [
+    ['A page you drop outside', 'It does not load again. A video just keeps playing'],
+    ['Drop it on the top of another window', 'It moves there'],
+    ['Drag a window to the side of the screen', 'It takes half of it. The Windows key with an arrow does the same'],
+    ['Go to another room', 'You see only the windows of that room'],
+  ] },
+  { id: 'move', in: V, name: 'Moving in', title: 'Bring your things from Chrome or Edge', text: 'Start with “Bring my things” in Settings, This PC. Its bookmark folders become rooms, and its history comes too. Nothing changes in the other browser.', act: ['move', 'Bring my things'], lines: [
+    ['Your other browsers', 'They appear around the circle. Drag one onto it'],
+    ['Close the other browser first', 'Or its history may stay behind'],
+    ['Passwords', 'They don’t come along. Sign in once more'],
+    ['Not what you wanted?', 'Click Undo at once, before the rooms go into the bar'],
+  ] },
+];
+const HABITS = [
+  { in: V, was: 'Open pages were in the bar', now: 'They are at the top of the window' },
+  { in: V, was: 'The x kept your pages', now: 'It closes them. Minimise keeps them' },
+  { in: V, was: 'A shake closed the pages of one room', now: 'It closes them in every room' },
+  { in: V, was: 'Ctrl + R opened the search', now: '{seek}, even if you had chosen other keys. Ctrl + R reloads the page' },
+  { in: V, was: 'Ctrl + S saved your work in Word and other apps', now: 'Now it opens the search instead. You can change that key', if: 'save' },
+  { in: V, was: 'Alt + Q went to the page before', now: 'Hold {hold}, press {last} two times, let go' },
+  { in: V, was: 'Clips stayed until you removed them', now: 'New ones are deleted once pasted, or after a day. Save a clip to Notes to keep it' },
+  { in: V, was: 'Notes was one text for each site', now: 'Notes are cards. Your old ones: Notes icon, then “See all”' },
+  { in: V, was: 'The small arrow beside the circle opened the wide bar', now: 'Double-click the circle' },
+  { in: V, was: 'A page could move to another room', now: 'Right-click it, “Save to”: its site is saved there. The page does not move' },
+  { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
-  { in: '1.11.0-test.7', icon: 'pages', text: 'Drag a page from the top bar to the left or right side for two side by side, or outside the window for a new one' },
-  { in: '1.11.0-test.6', icon: 'save', text: 'Site icons are sharp and keep their own shape' },
-  { in: '1.11.0-test.6', icon: 'tools', text: 'A saved site dragged to the pinned ones moves there' },
-  { in: '1.11.0-test.6', icon: 'colour', text: 'Picking a colour shows it in a circle first, enlarged, with its code' },
-  { in: '1.11.0-test.6', icon: 'reload', text: 'A button beside the circle says when an update is ready, and then what is new in it' },
-  { in: '1.11.0-test.6', icon: 'note', text: 'Notes beside the bar has a search, and its cards open under the pointer' },
-  { in: '1.11.0-test.5', icon: 'pages', text: 'Rooms you bring along go into the bar by themselves' },
-  { in: '1.11.0-test.5', icon: 'neww', text: 'Windows Snap works: drag a window to an edge, or press the Windows key with an arrow' },
-  { in: '1.11.0-test.5', icon: 'pages', text: 'Two pages side by side are shown whole, also in a narrow window' },
-  { in: '1.11.0-test.5', icon: 'save', text: 'Right-click a page at the top to save it to any of your rooms' },
-  { in: '1.11.0-test.5', icon: 'read', text: 'Settings, Memory names every part of the browser that Task Manager lists' },
-  { in: '1.11.0-test.5', icon: 'note', text: 'Right-click a picture, a link or a site to add it to Notes' },
-  { in: '1.11.0-test.3', icon: 'neww', text: 'Right-click a page to open it in a window of its own, or to duplicate it' },
-  { in: '1.11.0-test.3', icon: 'sound', text: 'A small speaker shows which page you are hearing' },
-  { in: '1.11.0-test.1', icon: 'pages', text: 'A page opened behind the others stays silent until you go to it' },
-  { in: '1.11.0-test.1', icon: 'tools', text: 'Two clicks on the circle open the bar with names' },
-  { in: '1.11.0-test.3', icon: 'down', text: 'Each room can save its downloads in a folder you choose' },
-  { in: '1.11.0-test.5', icon: 'tools', text: 'The settings have more room, with everything in line' },
-  { in: '1.11.0-test.1', icon: 'shut', text: 'The cross closes a window with its pages. Minimise keeps them' },
+  { in: V, icon: 'pages', name: 'Rooms and the bar', lines: [
+    ['The rooms window', 'Stays open while you choose. Move the mouse away to close it'],
+    ['Drag a saved site to the pinned ones', 'It moves from its room to the bar, for all rooms'],
+    ['“Update” beside the circle', 'A new version is ready. Click to install it'],
+  ] },
+  { in: V, icon: 'colour', name: 'Colours', lines: [
+    ['Pick a colour', 'A magnifier shows it with its code. Click to copy the code'],
+    ['Save to Notes', 'Keep the main colours of the page'],
+  ] },
+  { in: V, icon: 'zoom', name: 'Text size', lines: [
+    ['Ctrl and the mouse wheel', 'Make the text of a page larger or smaller'],
+  ] },
+  { in: V, icon: 'gear', name: 'Settings', lines: [
+    ['Keys', 'Change a shortcut, or remove it with its x'],
+    ['Memory', 'See how much each page uses'],
+  ] },
 ];
-const MOST = 7; // scenes in one go, for someone who skipped a few versions
 
 class News {
   /** `was` is the version that ran here last, empty on a new PC: someone new has seen nothing yet, so nothing is new. */
   constructor(B, was, now = app.getVersion()) {
     Object.assign(this, { B, now });
-    /* the first time this exists, a test version shows everything since the last one for everyone */
+    /* someone who only knows an older big version, or a test of this one, is told all of it: `told` is where they stopped */
     this.from = B.S.told || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
     if (!this.waiting) this.told();
   }
 
-  since(v, list = [...NEWS, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }
+  since(v, list = [...NEWS, ...HABITS, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }
+  /** It opens by itself: something big came, and it hasn't done so for this version. */
+  get opens() { return this.waiting && this.B.S.shown !== this.now && this.since(this.from, NEWS).length > 0; }
 
   /** What to show: all that came since the last time, or, when asked for from the settings, all of the newest version that has any. */
   get(again) {
-    const had = [...NEWS, ...MORE].filter((x) => !newer(x.in, this.now)), last = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0').split('.').slice(0, 2).join('.'), key = (n) => keyFor(n, this.B.S.keys).replace(/ /g, ' + ');
-    const from = again ? `${last}.0-test.0` : this.from, words = (t) => t.replace(/\{(\w+)\}/g, (_, n) => key(n) || (n === 'seek' ? 'The search button' : 'The Clip icon'));
-    const items = this.since(from, NEWS).slice(0, MOST).map((x) => ({ ...x, text: x.id === 'search' && !key('seek') ? 'Give it a shortcut in Settings, Keys. It works in every app.' : words(x.text) }));
-    return { version: again ? last : this.now.replace(/-test\.\d+$/, '').replace(/\.0$/, ''), items, more: this.since(from, MORE).map((x) => ({ ...x, text: words(x.text) })), keys: { seek: keyFor('seek', this.B.S.keys), clip: keyFor('clip', this.B.S.keys) } };
+    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...MORE].filter((x) => !newer(x.in, this.now)), last = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0').split('.').slice(0, 2).join('.');
+    const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
+    W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
+    const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), from = again ? `${last}.0-test.0` : this.from;
+    const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
+    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
+    return {
+      version: again ? last : this.now.replace(/-test\.\d+$/, '').replace(/\.0$/, ''), again: !!again, items: this.since(from, NEWS).map(card), more: this.since(from, MORE).map(card),
+      habits: this.since(from, HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
+    };
   }
 
+  /** It is on the screen: from now on only the button offers it, until its end was reached. */
+  shown() { if (this.B.S.shown !== this.now) { this.B.S.shown = this.now; this.B.save(); } }
   told() { this.waiting = false; if (this.B.S.told !== this.now) { this.B.S.told = this.now; this.B.save(); } }
   /** The newest version that has something to tell. */
-  static get last() { return [...NEWS, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
-  get does() { return { news: (again) => this.get(!!again), newsTold: () => { this.told(); this.B.changed(); } }; }
+  static get last() { return [...NEWS, ...HABITS, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
+  get does() { return { news: (again) => this.get(!!again), newsShown: () => { this.shown(); this.B.changed(); }, newsTold: () => { this.told(); this.B.changed(); } }; }
 }
 
 module.exports = { News };

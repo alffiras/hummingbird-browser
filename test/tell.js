@@ -5,7 +5,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
 const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<title>A page with quite a long name that does not fit</title><h1>Page</h1>'); });
 
 server.listen(0, '127.0.0.1', async () => {
-  const data = from({ version: '1.10.0', hinted: true, oneSeek: 2 });
+  const now = require('../package.json').version, data = from({ version: '1.10.0', hinted: true, oneSeek: 2, shown: now }); // the screen opened by itself before, and was closed too early
   let L = await launch(data), { bar: b, main } = L;
   b.setDefaultTimeout(5000);
   const box = (s) => b.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom }; }, s);
@@ -68,8 +68,8 @@ server.listen(0, '127.0.0.1', async () => {
   ok('beside a long page name too', await b.evaluate(() => { const t = document.querySelector('#tell').getBoundingClientRect(), n = document.querySelector('#ttl b').getBoundingClientRect(); return n.right <= t.left && n.width > 50; }), [await box('#tell'), await box('#ttl b')]);
   await b.click('#tell'); ok('a press opens the screen', !!(await b.waitForSelector('#nw.on').catch(() => null)));
   ok('the button is not over it', !(await on()));
-  await wait(900); await b.keyboard.press('Escape'); await until(() => b.evaluate(() => !document.querySelector('#nw')));
-  await wait(500); ok('and once seen it is gone', !(await on()) && await main((f) => f.B.S.told) === require('../package.json').version);
+  await wait(900); await b.click('#nw .line button:last-child'); await wait(700); await b.keyboard.press('Escape'); await until(() => b.evaluate(() => !document.querySelector('#nw')));
+  await wait(500); ok('and once the guide was seen it is gone', !(await on()) && await main((f) => f.B.S.told) === now);
   ok('no errors', !L.errors.length, L.errors);
   await L.app.close();
   L = await launch(data); await wait(900);

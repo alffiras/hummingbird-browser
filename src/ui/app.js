@@ -1328,7 +1328,7 @@ async function openSettings() {
 }
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
-/** From the button beside the circle, or `again` from the settings. */
+/** By itself after something big, from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
 async function openNews(again) {
   if (desk) return;
   desk = { news() {} };
@@ -1338,11 +1338,24 @@ async function openNews(again) {
   if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window.News({
     what, get S() { return S; }, home: puckAt, ic,
-    opened: () => { app.classList.add('flown'); ask('newsTold'); },
-    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); place(); giveBack(); },
+    opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
+    /** `act` is what a button in it asked for. */
+    closed: async (act) => {
+      desk = null; app.classList.remove('flown'); ask('settled'); place();
+      if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
+    },
   });
   await desk.open();
 }
+/* It opens by itself once: at a start that the person made, or else when they come to the bar. Never over something that is open, and never under a pressed button. */
+let soon = 0;
+function introduce(ms) {
+  clearTimeout(soon);
+  if (S?.tell?.opens) soon = setTimeout(() => { if (S.tell?.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
+}
+bar.addEventListener('pointerenter', () => introduce(450));
+bar.addEventListener('pointerleave', () => clearTimeout(soon));
+addEventListener('pointerdown', () => clearTimeout(soon), true);
 const hint = () => say(`Press ${keyFor('seek', S.keys) || 'Ctrl K'} to search or open a site, in any app. Drag the circle to move the bar.`, 12000);
 
 /* ---------- moving in from another browser: it floats around the circle (move.js) ---------- */
@@ -1734,6 +1747,7 @@ ask('ready').then((s) => {
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); held = null; drawBar(); if (mover && !mover.busy) mover.draw(); });
+  if (!s.as && S.tell?.opens) ask('introduce').then((here) => { if (here) introduce(700); });
   if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
 });
 }
