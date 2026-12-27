@@ -546,7 +546,7 @@ function cardsOff() {
 }
 function place() {
   const W = app.clientWidth, H = app.clientHeight, st = state(), wide = st === 'menu' || st === 'drill', m = EDGE, K = big();
-  if (!W) return;
+  if (!W) { if (cards.childElementCount) { cards.style.left = `${Math.max(12, (innerWidth - cards.offsetWidth) / 2)}px`; cards.style.top = '24px'; } return; } // over a film there is no bar to stand beside
   const side = float ? ((float.sel ? float.y > 90 : float.y > H * 0.5) ? 'bottom' : 'top') : drag ? 'bottom' : S.dock.e, along = side === 'top' || side === 'bottom';
   bar.dataset.side = side;
   inn.style.zoom = K === 1 ? '' : K; bar.style.setProperty('--half', `${HALF * K}px`);

@@ -81,6 +81,9 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
+  { in: '1.11.5', icon: 'pages', name: 'Pages', lines: [
+    ['A page that is frozen', 'The browser tells you, and you can wait or close it'],
+  ] },
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
   ] },
