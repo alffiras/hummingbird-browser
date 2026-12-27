@@ -1,4 +1,5 @@
 'use strict';
+const { domainToUnicode } = require('url');
 
 const NAMES = {
   'mail.google.com': 'Gmail', 'docs.google.com': 'Google Docs', 'drive.google.com': 'Google Drive', 'calendar.google.com': 'Google Calendar',
@@ -17,6 +18,8 @@ function siteName(url) {
   if (/^[\d.:[\]]+$/.test(host) || host.startsWith('localhost')) return host;
   const word = host.split('.')[0];
   if (NAMES[word]) return NAMES[word];
+  const own = word.startsWith('xn--') && domainToUnicode(word); // an Arabic address, which travels as xn--ngbrx4e
+  if (own && /^[\p{Script=Arabic}\d-]+$/u.test(own)) return own;
   return word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1);
 }
 
@@ -42,15 +45,17 @@ function tidy(url) {
 
 const isLocal = (host) => host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
 
+/* Names of files and of tools such as node.js: no site ends like this. With https:// or a slash behind it, it still opens. */
+const FILES = /^[^/?#:]+\.(js|mjs|jsx|ts|tsx|css|html?|php|aspx|json|xml|txt|pdf|docx?|xlsx?|pptx?|csv|jpe?g|png|gif|webp|svg|psd|dwg|dxf|skp|mp[34]|exe|msi|dll|ini|apk|cpp|rar)$/i;
+
 /** What was typed, as a web address, or null when it reads as something to search for. */
 function toAddress(text) {
-  const t = String(text).trim();
-  if (!t || /\s/.test(t)) return null;
-  const typed = /^https?:\/\//i.test(t);
-  if (!typed && !/^[^/?#@]+\.[^/?#@.\d][^/?#@.]*(:\d+)?([/?#]|$)/.test(t) && !/^(localhost|[\w-]+\.localhost|\d+\.\d+\.\d+\.\d+|\[[\da-f:]+\])(:\d+)?([/?#]|$)/i.test(t)) return null;
+  const t = String(text).trim(), typed = /^https?:\/\//i.test(t);
+  if (!t || (!typed && (/\s/.test(t) || FILES.test(t) || /^[a-z]:\\/i.test(t)))) return null; // C:\ is a folder on this PC
+  if (!typed && !/^[^/?#@]+\.[^/?#@.\d٠-٩۰-۹][^/?#@.]*(:\d+)?([/?#]|$)/.test(t) && !/^(localhost|[\w-]+\.localhost|\d+\.\d+\.\d+\.\d+|\[[\da-f:]+\])(:\d+)?([/?#]|$)/i.test(t)) return null;
   try {
     const u = new URL(typed ? t : `https://${t}`);
-    if (u.username || u.password) return null;
+    u.username = u.password = ''; // a site behind a name and password asks for them itself; they are never sent to a search
     if (!typed && isLocal(u.hostname)) u.protocol = 'http:';
     return u.href;
   } catch { return null; }

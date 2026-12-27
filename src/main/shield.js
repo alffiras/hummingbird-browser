@@ -117,6 +117,9 @@ class Shield {
     return r;
   }
 
+  /** The same for a picture that the browser itself fetches for a page. */
+  refuses(url, page) { const site = siteOf(page); return !!site && !this.off(site) && !isAlone(site) && this.engine.match(this.ask({ id: 0, url, resourceType: 'image' }, page)).match; }
+
   /** `own` remembers, for each company, the cookies that work on one site only, by name. */
   watch(ses, own) {
     const all = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, net = ses.webRequest;
@@ -205,13 +208,20 @@ class Shield {
   veil(e, href) {
     const f = e.senderFrame, top = f && f.parent ? urlOf(f.top) : href, site = siteOf(top), own = isWeb(href) ? href : top;
     const agent = ownAgent(own), run = this.B.live.get(this.B.idOf(e.sender)), hold = !!run?.held, kept = !f?.parent && run?.store, store = kept && href.startsWith(`${kept.origin}/`) ? kept.data : undefined;
-    if (!site || this.off(site)) return { agent, store, hold };
+    const no = f?.parent ? undefined : this.refused(e.sender.session, own);
+    if (!site || this.off(site)) return { agent, store, hold, no };
     const plain = isPlain(own) || isPlain(top);
     return {
-      agent, store, hold,
+      agent, store, hold, no,
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
       hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };
+  }
+
+  /** What the person refused this site. */
+  refused(ses, url) {
+    const { origin } = new URL(url), all = (ses === session.defaultSession ? this.B.S.allowed : this.B.hush) || {}; // the private room's own answers
+    return Object.keys(all).filter((k) => !all[k] && k.startsWith(`${origin} `)).flatMap((k) => { const want = k.slice(origin.length + 1); return want === 'both' ? ['camera', 'microphone'] : want; });
   }
 
   /** The style that closes the gaps where ads were. */

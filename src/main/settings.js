@@ -24,7 +24,7 @@ const PREFS = {
   keys: [{}, (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, c]) => Object.hasOwn(USUAL, k) && typeof c === 'string' && c.length < 40)) : undefined)], text: [100, num(80, 150)],
 };
 const START = Object.fromEntries(Object.entries(PREFS).map(([k, [v]]) => [k, structuredClone(v)]));
-const CAN = { camera: 'camera', microphone: 'microphone', geolocation: 'place', notifications: 'messages', 'clipboard-read': 'clipboard', midi: 'MIDI', 'open': 'apps' };
+const CAN = { both: 'camera and microphone', camera: 'camera', microphone: 'microphone', geolocation: 'place', notifications: 'messages', 'clipboard-read': 'clipboard', midi: 'MIDI', 'open': 'apps' };
 
 class Settings {
   constructor(B, { over, tools, tray, picture, update, suggest, icons, shield, search }) {
@@ -35,9 +35,15 @@ class Settings {
     this.trim();
     this.dress();
     /* Until 1.11 search had one shortcut inside the browser and the bar another for every app. Now it is one, for both, and
-       everyone starts with the usual keys: the first tests had given search the keys that once called the bar. */
-    if (B.S.oneSeek !== 2) { const { call, seek, ...rest } = B.S.keys; B.S.keys = Object.fromEntries(Object.entries(rest).filter(([, c]) => c !== USUAL.seek)); B.S.oneSeek = 2; }
+       everyone starts with the usual keys: the first tests had given search the keys that once called the bar. What somebody had
+       put on the keys of search or a clip gets its usual ones back. */
+    if (B.S.oneSeek !== 2) { const { call, seek, ...rest } = B.S.keys; B.S.keys = Object.fromEntries(Object.entries(rest).filter(([n, c]) => c !== USUAL.seek && (n === 'clip' || c !== USUAL.clip))); B.S.oneSeek = 2; }
     this.dial(keyFor('seek', B.S.keys));
+    if (B.S.nightBy === 'win') { // Windows may have changed while the browser was closed; without a change the last choice by hand stays
+      nativeTheme.themeSource = 'system';
+      const dark = nativeTheme.shouldUseDarkColors;
+      if (dark !== B.S.nightWas) { B.S.nightWas = dark; tools.night(dark, 'system'); } else if (dark !== B.S.night) nativeTheme.themeSource = B.S.night ? 'dark' : 'light';
+    }
     nativeTheme.on('updated', () => this.windows());
     this.night();
     setInterval(() => { this.night(); this.held(); }, 30000);
@@ -47,7 +53,7 @@ class Settings {
   /** What the window shows that the bar does not already know. */
   async about() {
     const { S } = this.B, set = sunset();
-    return { version: said(app.getVersion()), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()), folders: this.folders(), held: this.held(), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '' };
+    return { version: said(app.getVersion()), stopped: S.stopped || 0, since: new Date(S.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), allowed: this.allowed(), folderName: path.basename(this.B.folder()) || this.B.folder(), folders: this.folders(), held: this.held(), main: await isMain(), login: app.getLoginItemSettings().openAtLogin, sunset: set && new Date(set).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }), kept: this.B.past.list.length, ready: this.update.ready?.version || '' };
   }
 
   /** Changes one setting. Resolves to an empty text, or to why it could not be done. */
@@ -69,8 +75,8 @@ class Settings {
 
   addWord(w, site) {
     const x = word(w, site), { S } = this.B;
-    if (!x) return false;
-    S.words = [...S.words.filter((o) => o.w !== x.w), x].slice(-12);
+    if (!x || (S.words.length > 11 && !S.words.some((o) => o.w === x.w))) return false;
+    S.words = [...S.words.filter((o) => o.w !== x.w), x];
     this.B.changed();
     return true;
   }
@@ -89,7 +95,8 @@ class Settings {
     this.dialled = '';
     if (!chord) return true;
     const keys = chord.split(' ').map((k) => ({ Backquote: '`', Plus: 'Plus', Minus: '-' }[k] || k)).join('+');
-    try { if (globalShortcut.register(keys, () => { if (!this.lent) this.search(); })) { this.dialled = keys; return true; } } catch {}
+    /* One that was on its way when the bar took the keys counts when it is a second press. A held key comes again after 250 ms at the soonest. */
+    try { if (globalShortcut.register(keys, () => { const t = Date.now(), soon = t - this.rang < 200; this.rang = t; if (!this.lent || soon) this.search(); })) { this.dialled = keys; return true; } } catch {}
     return false;
   }
 
@@ -114,20 +121,26 @@ class Settings {
     if (S.nightBy !== 'win' || this.asking || (!now && Date.now() - this.tools.nightAt < 1000)) return;
     this.asking = true;
     if (nativeTheme.themeSource !== 'system') nativeTheme.themeSource = 'system';
-    const dark = nativeTheme.shouldUseDarkColors;
+    const dark = S.nightWas = nativeTheme.shouldUseDarkColors;
     if (now || dark !== S.night) this.tools.night(dark, 'system');
     this.asking = false;
   }
 
   /* ---------- what is remembered ---------- */
   /** Pages older than the person wants to keep. It runs when the settings close, so trying a choice costs nothing. */
-  trim() { const { history: days } = this.B.S; if (days >= 0) this.lose((x) => !days || x.t < Date.now() - days * DAY); }
+  trim() {
+    const { S } = this.B, { history: days } = S, from = Date.now() - days * DAY;
+    if (days < 0) return;
+    for (const r of S.rooms) if (r.closed.some((c) => (c.t || 0) <= from)) { r.closed = r.closed.filter((c) => (c.t || 0) > from); this.B.changed(); }
+    this.lose((x) => !days || x.t < from, !days);
+  }
 
-  lose(gone) {
+  /** `all` when no page is to be remembered: then the pictures of sites that never were in the list go too. */
+  lose(gone, all) {
     const { S, past } = this.B, out = past.drop(gone);
-    if (!out.length) return 0;
+    if (!out.length && !all) return 0;
     const used = new Set([...past.list, ...S.pins, ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words].map((x) => hostOf(x.url)));
-    for (const h of new Set(out.map((x) => hostOf(x.url)))) if (!used.has(h)) delete S.hosts[h]; // a site's picture would tell it was visited
+    for (const h of all ? Object.keys(S.hosts) : new Set(out.map((x) => hostOf(x.url)))) if (!used.has(h)) delete S.hosts[h]; // a site's picture would tell it was visited
     this.icons.tidy();
     this.suggest.kept.clear();
     this.B.changed();
@@ -139,7 +152,7 @@ class Settings {
     const { S } = this.B, from = what === 'hour' ? Date.now() - 3600000 : what === 'day' ? new Date().setHours(0, 0, 0, 0) : what === 'all' ? 0 : NaN;
     if (Number.isNaN(from)) return 0;
     for (const r of S.rooms) r.closed = r.closed.filter((c) => (c.t || 0) < from);
-    const n = this.lose((x) => x.t >= from);
+    const n = this.lose((x) => x.t >= from, !from);
     if (!from) await Promise.all([session.defaultSession.clearCache(), session.defaultSession.clearHostResolverCache()]).catch(() => {});
     this.B.changed();
     return n;
@@ -148,7 +161,7 @@ class Settings {
   /** What each site was allowed or refused, and where trackers are let through. */
   allowed() {
     const { S } = this.B, sites = new Map(), at = (h) => sites.get(h) || sites.set(h, { site: h, can: [], not: [] }).get(h);
-    for (const [k, yes] of Object.entries(S.allowed)) { const [origin, want] = k.split(' '); if (want === 'both') continue; at(hostOf(origin))[yes ? 'can' : 'not'].push(CAN[want] || want); }
+    for (const [k, yes] of Object.entries(S.allowed)) { const [origin, want] = k.split(' '); if (want === 'both' && yes) continue; /* then each of the two is there as well */ at(hostOf(origin))[yes ? 'can' : 'not'].push(CAN[want] || want); }
     for (const site of Object.keys(S.trusted || {})) at(site).can.push('trackers');
     return [...sites.values()].map((x) => ({ site: x.site, can: [...new Set(x.can)].join(', '), not: [...new Set(x.not)].join(', ') })).filter((x) => x.can || x.not);
   }
@@ -207,9 +220,16 @@ class Settings {
     B.changed();
   }
 
+  /** One of the system's own windows for files. Only one at a time, or a double click would open two. */
+  async choose(kind, options) {
+    if (this.choosing) return { canceled: true };
+    this.choosing = true;
+    try { return await dialog[kind](this.over, options); } finally { this.choosing = false; }
+  }
+
   /* ---------- downloads ---------- */
   async pickFolder() {
-    const { canceled, filePaths: [to] = [] } = await dialog.showOpenDialog(this.over, { title: 'Where downloads go', defaultPath: this.B.folder(), properties: ['openDirectory', 'createDirectory'] });
+    const { canceled, filePaths: [to] = [] } = await this.choose('showOpenDialog', { title: 'Where downloads go', defaultPath: this.B.folder(), properties: ['openDirectory', 'createDirectory'] });
     if (canceled || !to) return '';
     await this.set('folder', to === app.getPath('downloads') ? '' : to);
     return path.basename(to) || to;
@@ -224,7 +244,7 @@ class Settings {
     if (!r) return this.folders();
     let to = '';
     if (!back) {
-      const at = B.folderFor(r), { canceled, filePaths: [one] = [] } = await dialog.showOpenDialog(this.over, { title: `Where downloads from ${r.name} go`, defaultPath: fs.existsSync(at) ? at : B.folder(), properties: ['openDirectory', 'createDirectory'] });
+      const at = B.folderFor(r), { canceled, filePaths: [one] = [] } = await this.choose('showOpenDialog', { title: `Where downloads from ${r.name} go`, defaultPath: fs.existsSync(at) ? at : B.folder(), properties: ['openDirectory', 'createDirectory'] });
       if (canceled || !one) return this.folders();
       to = one;
     }
@@ -240,13 +260,13 @@ class Settings {
   }
 
   async save() {
-    const { canceled, filePath } = await dialog.showSaveDialog(this.over, { title: 'Save your setup', defaultPath: path.join(app.getPath('documents'), 'Hummingbird setup.json'), filters: [{ name: 'Hummingbird setup', extensions: ['json'] }] });
+    const { canceled, filePath } = await this.choose('showSaveDialog', { title: 'Save your setup', defaultPath: path.join(app.getPath('documents'), 'Hummingbird setup.json'), filters: [{ name: 'Hummingbird setup', extensions: ['json'] }] });
     if (canceled || !filePath) return '';
     try { fs.writeFileSync(filePath, JSON.stringify(this.setup(), null, 1)); return 'Saved'; } catch { return 'It could not be saved there'; }
   }
 
   async bring() {
-    const { canceled, filePaths: [from] = [] } = await dialog.showOpenDialog(this.over, { title: 'Bring in a setup', properties: ['openFile'], filters: [{ name: 'Hummingbird setup', extensions: ['json'] }] });
+    const { canceled, filePaths: [from] = [] } = await this.choose('showOpenDialog', { title: 'Bring in a setup', properties: ['openFile'], filters: [{ name: 'Hummingbird setup', extensions: ['json'] }] });
     if (canceled || !from) return '';
     try { return (await this.take(JSON.parse(fs.readFileSync(from, 'utf8')))) ? 'Brought in' : 'That is not a Hummingbird setup'; } catch { return 'That is not a Hummingbird setup'; }
   }
@@ -270,7 +290,8 @@ class Settings {
     }
     if (Array.isArray(file.tools)) S.tools = [...new Set([...S.tools, ...file.tools.filter((t) => /^[a-z]{1,12}$/.test(t))])].slice(0, 12);
     for (const [h, z] of Object.entries(file.zoom || {})) if (Number.isFinite(z) && z >= 0.5 && z <= 3) S.zoom[h] ??= z;
-    for (const [k, v] of Object.entries(file.settings || {})) if (k !== 'folder' && k !== 'history' && Object.hasOwn(PREFS, k)) await this.set(k, v); // a shorter history would delete pages here
+    const theirs = words(file.settings?.words) || [], all = [...S.words.map((o) => theirs.find((x) => x.w === o.w) || o), ...theirs.filter((x) => !S.words.some((o) => o.w === x.w))].slice(0, 12); // short words from here stay as well
+    for (const [k, v] of Object.entries(file.settings || {})) if (k !== 'folder' && k !== 'history' && Object.hasOwn(PREFS, k)) await this.set(k, k === 'words' ? all : v); // a shorter history would delete pages here
     B.changed();
     return true;
   }
@@ -280,7 +301,7 @@ class Settings {
     return {
       held: () => this.held(), folders: () => this.folders(), roomFolder: (id, back) => this.roomFolder(String(id), !!back),
       about: () => this.about(), pref: (k, v) => this.set(k, v), addWord: (w, s) => this.addWord(w, s), forget: (w) => this.forget(w), unallow: (s) => this.unallow(String(s)), memory: () => this.memory(), napPage: (id) => this.nap(id), keepAwake: (id) => this.keepAwake(id),
-      pickFolder: () => this.pickFolder(), saveSetup: () => this.save(), bringSetup: () => this.bring(), checkNew: async () => { const said = await this.update.look(); return this.update.ready ? 'ready' : said; }, restartNew: () => { if (this.update.ready) this.update.install(true); }, makeMain: () => offer().catch(() => false), isMain,
+      pickFolder: () => this.pickFolder(), saveSetup: () => this.save(), bringSetup: () => this.bring(), checkNew: async () => { const said = await this.update.look(); return this.update.ready ? 'ready' : said; }, makeMain: () => offer().catch(() => false), isMain,
       settled: () => { this.trim(); this.B.naps.clear(); },
     };
   }

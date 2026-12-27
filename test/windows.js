@@ -47,7 +47,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   ok('a link opens in the window of its page', await main(({ B }) => { const l2 = B.room().pages, a = l2.find((p) => p.title === 'University'), z = l2.find((p) => /two/.test(p.url)); return z && a.w === z.w; }), await now()); await main(({ B }) => B.close(B.room().pages.find((p) => /two/.test(p.url)).id)); await wait(300);
 
   // two side by side, one of them taken out
-  await main(({ B }, i) => B.show(i), await id('LMS')); await main(({ B }, i) => B.put(i, 1), await id('Other')); await is('two side by side in the second window', '[LMS],[Other] | University,[Video]');
+  await main(({ B }, i) => B.show(i), await id('LMS')); await main(({ B }, i) => B.put(i, 1), await id('Other')); await is('two side by side in the second window', '[LMS],[Other] | [University],Video');
   await main(({ B }, i) => { B.put(i, 0); }, await id('Video')); await is('a page from another window can stand beside this one', 'LMS,[Video],[Other] | [University]'); await main(({ B }) => { const v = B.room().behind[0].w; B.join(B.room().pages.find((p) => p.title === 'Video').id, v); }); await is('a page joins another window', 'University,[Video] | LMS,[Other]');
 
   // rooms
@@ -57,6 +57,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   // minimising
   await wait(400); await main(({ B }) => { B.window.win.minimize(); }); await is('minimised, the other window is in front', 'LMS,[Other] | -University,[Video]'); ok('the bar goes by that one', await until(() => bar.evaluate(() => document.querySelector('#bar').classList.contains('rail')) ) && await main(({ B }) => B.window.visible));
   await main(({ B }, i) => B.show(i), await id('LMS')); await wait(400); await is('it stays minimised while the other is used', '[LMS],Other | -University,[Video]');
+  await main(({ B }) => B.enter('uni')); await wait(400); await main(({ B }) => B.enter('home')); await wait(500); await is('and when its room was left meanwhile', '[LMS],Other | -University,[Video]');
   await main(({ B, over }) => { const late = Date.now() + 3e6; B.naps.shared = () => false; B.S.nap = 5; B.naps.round(Date.now()); B.naps.round(late); }); const vid = await id('Video'); ok('its pages may fall asleep', await until(() => main(({ B }, i) => !B.live.has(i), vid)));
   await main(({ B }) => B.windowAt(B.room().behind[0].w).win.restore()); ok('and wake when it comes back', await until(() => main(({ B }, i) => B.live.has(i) && B.onScreen(i), vid)));
 
@@ -70,7 +71,9 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
 
   // a third window doesn't hide the second
   await main(({ B }) => { B.window.win.setBounds({ x: 760, y: 40, width: 660, height: 600 }); }); await open(u('lms')); await open(u('article')); for (const t of ['LMS', 'Why the sea keeps time']) { await main(({ B }, i) => B.apart(i), await id(t)); await until(() => main(({ B }) => B.window.win.isFocused())); await wait(300); await main(({ B }, i) => B.show(i), await id('Video')); await wait(400); }
-  const spots = await main(({ B }) => [...B.windows.values()].filter((W) => W.visible).map((W) => W.win.getBounds())); ok('three windows, none right on another', spots.length === 3 && spots.every((a, i) => spots.every((c, k) => i === k || Math.abs(a.x - c.x) >= 20 || Math.abs(a.y - c.y) >= 20)), spots); await main(({ B }) => { for (const v of [...B.room().behind]) B.shut(v.w); }); await wait(300);
+  const spots = await main(({ B }) => [...B.windows.values()].filter((W) => W.visible).map((W) => W.win.getBounds())); ok('three windows, none right on another', spots.length === 3 && spots.every((a, i) => spots.every((c, k) => i === k || Math.abs(a.x - c.x) >= 20 || Math.abs(a.y - c.y) >= 20)), spots);
+  await main(({ B }) => { global.turns = 0; const l = [...B.windows.values()].filter((W) => W.visible); for (const { win } of l) win.on('focus', () => { global.turns++; }); for (const { win } of l) win.focus(); }); await wait(600); await main(() => { global.turns = 0; }); await wait(400); const turns = await main(() => global.turns); ok('called one right after the other, they do not go on fighting for the keyboard', !turns, turns); await main(({ B }, i) => B.show(i), await id('Video')); await wait(300);
+  await main(({ B }) => { for (const v of [...B.room().behind]) B.shut(v.w); }); await wait(300);
 
   // the only page of a window
   await main(({ B }, i) => B.close(i), await id('University')); await right('Video'); await menu('Open in a new window'); await is('the only page of a window stays, and a copy opens beside it', '[Video] | [Video]'); ok('what plays does not start twice', await main(({ B }) => !B.live.get(B.page().id).fresh)); await wait(300);

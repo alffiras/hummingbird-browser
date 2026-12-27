@@ -35,7 +35,7 @@ button{cursor:pointer}h2,h3,h4,p,ul{margin:0;padding:0}ul{list-style:none}
 #col .find{display:flex;align-items:center;gap:9px;height:48px;padding:0 5px 0 16px;border-radius:24px;background:var(--paper);box-shadow:0 0 0 1px rgb(0 0 0/.07),0 2px 6px rgb(0 0 0/.16),0 14px 34px -10px rgb(0 0 0/.42)}#col .find .ic{width:19px;height:19px;color:var(--soft)}
 #cq{flex:1;height:100%;outline:0;font-size:16px;font-weight:500}#cq::placeholder{color:var(--soft);opacity:1}
 #col .more{height:38px;padding:0 14px;border-radius:19px;background:var(--lift);font-size:14px;font-weight:600;flex:none}#col .more:hover{background:color-mix(in srgb,var(--ink) 14%,var(--paper))}
-.deck{position:relative}#col .deck{pointer-events:none}.deck:empty{display:none}
+.deck{position:relative}.deck:empty{display:none}
 .deck .card{position:absolute;left:0;top:0;min-height:58px;pointer-events:auto;transition:transform .32s cubic-bezier(.2,.9,.3,1),clip-path .32s cubic-bezier(.2,.9,.3,1);box-shadow:0 0 0 1px rgb(0 0 0/.07),0 -6px 14px -8px rgb(0 0 0/.35),0 12px 28px -12px rgb(0 0 0/.42)}.deck .still{transition:none}.deck .art img{max-height:190px}.deck .b{padding-top:12px}#col.up .deck .card{top:100%}
 .deck>p{box-shadow:0 0 0 1px rgb(0 0 0/.07),0 14px 34px -10px rgb(0 0 0/.42);padding:16px 18px;border-radius:18px;background:var(--paper);font-size:15px;font-weight:500;pointer-events:auto}
 #col>.sheet{box-shadow:0 0 0 1px rgb(0 0 0/.07),0 2px 6px rgb(0 0 0/.16),0 14px 34px -10px rgb(0 0 0/.42)}
@@ -94,7 +94,7 @@ span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:vi
 @media(hover:none){.off_{opacity:1;scale:1}}
 /* the cards */
 .card,.sheet{display:block;width:100%;text-align:start;border-radius:18px;background:var(--paper);color:var(--ink);overflow:hidden;box-shadow:0 1px 2px rgb(60 30 20/.1),0 12px 26px -14px rgb(60 30 20/.42);user-select:none;-webkit-user-select:none;overflow-wrap:anywhere}
-.card{position:relative;cursor:pointer}#grid>.card:hover{box-shadow:0 1px 2px rgb(60 30 20/.1),0 20px 36px -14px rgb(60 30 20/.55)}
+.card{position:relative;cursor:pointer;min-height:50px}#grid>.card:hover{box-shadow:0 1px 2px rgb(60 30 20/.1),0 20px 36px -14px rgb(60 30 20/.55)}
 #grid>.lift,.mini.lift{z-index:9;transition:scale .2s,opacity .2s;cursor:grabbing;pointer-events:none}.mini.lift{position:relative}.lift.small{opacity:.75;scale:.5}
 #main:has(.lift){z-index:7}.lift[data-n]::before{content:attr(data-n);position:absolute;right:8px;top:8px;z-index:3;min-width:30px;height:30px;border-radius:15px;background:var(--hot);color:#fff;font-weight:700;display:grid;place-items:center}
 #grid>.picked,#grid>.picked:hover{box-shadow:0 0 0 4px var(--hot)}
@@ -154,3 +154,5 @@ span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:vi
 @container win (max-width:900px){#all{grid-template-columns:168px minmax(0,1fr);gap:0 14px;padding:0 18px 60px 22px}}
 @container win (max-width:760px){#all{grid-template:max-content auto/minmax(0,1fr)}#side{position:static;display:flex;gap:4px;overflow:auto hidden;padding-bottom:12px;margin-bottom:-12px}#side h3{display:none}#side .row{width:auto;flex:none;padding-right:14px}#side .row>span:not(.rm){max-width:130px}.big{grid-template-columns:minmax(0,1fr);overflow:auto}.lft,.rgt{height:auto;overflow:visible}.lft{min-height:240px;max-height:60cqh}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* each line of a text runs its own way, as in the box it was written in, and a name below it stands on its side */
+:is(.b,.read,.lft.quote) :is(p,small){unicode-bidi:plaintext}

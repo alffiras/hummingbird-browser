@@ -73,6 +73,7 @@ const every = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: tru
   await b.click('[data-move]'); await b.waitForSelector('#mv [data-b]'); await rested(); ok('the settings make way for it', !(await b.$('#st')) && (await floats()).length === 5);
   await keep(6e4); await drag('Me'); await came(/^6 saved/); ok('history no older than it is kept, and what is here is not brought twice', (await past()).map((x) => x.url).join() === 'https://desk.example/' && /^6 saved/.test(await line()) && !(await room('Bookmarks')), [await line(), await past()]);
   await b.keyboard.press('Escape'); ok('Escape ends it, and what came stays', await until(async () => !(await b.$('#mv'))) && !!(await room('Recipes')) && !(await b.$('#bar.mini')));
+  await again(); const n1 = (await rooms()).length; await b.click(from('Brave')); await b.keyboard.press('Escape'); await gone(); await wait(1500); ok('Escape while it is still being read: nothing comes along', (await rooms()).length === n1 && !(await rooms()).some((r) => /^Folder/.test(r.name)), await rooms());
 
   /* ---------- its own icon, dropped on the circle ---------- */
   const cdp = await L.app.context().newCDPSession(b), let_go = async (file) => { const [x, y] = await at('#puck'), d = { x, y, data: { items: [], files: [file], dragOperationsMask: 1 } }; for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, ...d }); };

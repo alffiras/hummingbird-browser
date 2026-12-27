@@ -74,7 +74,10 @@ class Update {
   }
 
   /** The installer unpacks first, then closes the browser, so it is away for only a moment. */
-  run(file, args) { spawn(file, args, { detached: true, stdio: 'ignore', cwd: this.dir /* not the folder that is about to be replaced */ }).on('error', () => { this.started = this.told = false; this.ready = null; this.B.changed(); /* gone or blocked: it is fetched again later */ }).unref(); }
+  run(file, args) {
+    const back = () => { if (!this.started) return; this.started = this.told = false; this.ready = null; this.B.changed(); }; // gone, blocked, or no room on the disk: it is fetched again later
+    spawn(file, args, { detached: true, stdio: 'ignore', cwd: this.dir /* not the folder that is about to be replaced */ }).on('error', back).on('exit', () => { if (this.started && !this.B.quitting) { back(); this.toast('The update could not be put in place. It will be tried again later'); } }).unref(); // one that works closes the browser before it is done
+  }
 }
 
 module.exports = { Update };

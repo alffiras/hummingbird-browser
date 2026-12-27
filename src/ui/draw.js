@@ -26,7 +26,7 @@ window.Draw = class Draw {
     this.was = JSON.stringify(this.marks);
     const box = this.box = Object.assign(document.createElement('div'), { id: 'draw', tabIndex: -1 }), svg = Draw.svg;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Draw on the clip');
-    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" title="Remove this (Del)" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="note" title="Keep it in Notes for good">Save to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div></div><p class="say" role="status"></p><div class="top"><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
+    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" title="Remove this (Del)" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="note" title="Keep it in Notes for good">Add to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div></div><p class="say" role="status"></p><div class="top"><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
     [this.dim, this.board, this.low, this.word, this.top] = box.children;
     [this.canvas, this.hit, this.dots, this.bin] = this.board.children;
     [this.with, this.kit] = this.low.children;
@@ -34,7 +34,7 @@ window.Draw = class Draw {
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.keys = (e) => this.key(e); this.fit_ = () => { this.fit(); this.paint(); };
     for (const l of [this.low, this.top]) l.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b.dataset); });
-    this.with.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // a text being typed goes on
+    for (const l of [this.with, this.kit.querySelector('.hues')]) l.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // a text being typed goes on
     this.with.addEventListener('input', (e) => this.dial({ v: +e.target.value }, true));
     this.with.addEventListener('change', (e) => this.dial({ v: +e.target.value }));
     this.board.addEventListener('wheel', (e) => { if (Draw.tool !== 'blur' || this.held) return; e.preventDefault(); this.more(e.deltaY < 0 ? 1 : -1, this.at(e)); }, { passive: false });
@@ -42,7 +42,9 @@ window.Draw = class Draw {
     this.board.addEventListener('pointerdown', (e) => this.down(e));
     this.board.addEventListener('pointermove', (e) => { if (!this.held) this.over(e); });
     this.board.addEventListener('pointerleave', () => this.show(null));
-    this.dim.addEventListener('click', (e) => { const r = this.board.getBoundingClientRect(), m = 40; if (this.input) return this.typed(); if (e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + Draw.LOW) this.close(); }); // a slip just off the edge or beside the choices closes nothing
+    let pressed = [0, 0]; // where the press began: a stroke that starts beside the clip and ends beside it closes nothing
+    this.dim.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY]; });
+    this.dim.addEventListener('click', (e) => { if (Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 5) return; const r = this.board.getBoundingClientRect(), m = 40; if (this.input) return this.typed(); if (e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + Draw.LOW) this.close(); }); // a slip just off the edge or beside the choices closes nothing
   }
 
   async open() {
@@ -105,7 +107,7 @@ window.Draw = class Draw {
     const now = JSON.stringify(this.marks), same = now === this.was;
     this.sel = -1; this.paint();
     const png = !same && this.marks.length ? this.picture() : '', L = this.marks.filter((m) => m.t === 'blur').flatMap((m) => m.r);
-    const hidden = this.clip.words.flatMap(({ r: [x, y, w, h] }, i) => (L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) ? [i] : [])); // touched at all counts, so no half-hidden word can be found by a search
+    const hidden = this.clip.words.flatMap(({ r: [x, y, w, h] }, i) => (L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) ? [this.head(i)] : [])); // touched at all counts, so no half-hidden word can be found by a search
     const saved = this.D.save(same ? null : this.marks, png, hidden, how);
     await this.fly(how === 'save' || how === 'leave' ? null : this.D.home(this.clip.w / this.clip.h, how), true); // a saved one is in its folder, so it doesn't go to the circle
     this.box.remove();
@@ -211,8 +213,8 @@ window.Draw = class Draw {
   key(e) {
     e.stopImmediatePropagation();
     if (e.target.type === 'range' && /^(Arrow|Home|End|Page)/.test(e.key)) return;
-    const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey;
-    if (cmd && (k === 's' || (k === 'c' && !this.input))) { e.preventDefault(); return this.close(k === 's' ? 'save' : 'copy'); }
+    const own = e.key.toLowerCase(), k = /^[a-z]$/.test(own) ? own : /^Key([A-Z])$/.exec(e.code)?.[1].toLowerCase() || own, cmd = e.ctrlKey || e.metaKey; // while the keyboard types Arabic, letters go by their place
+    if (cmd && ((k === 's' && !e.shiftKey) || (k === 'c' && !this.input))) { e.preventDefault(); return this.close(k === 's' ? 'save' : 'copy'); }
     if (this.input) { if (k === 'escape' || (k === 'enter' && cmd)) { e.preventDefault(); this.typed(); } return; }
     if (cmd && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); return this.step(this.ahead, this.back); }
     if (cmd && k === 'z') { e.preventDefault(); return this.step(this.back, this.ahead); }
@@ -274,7 +276,8 @@ window.Draw = class Draw {
   }
   rect(a, b) { return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])]; }
   straight(a, b) { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 4)) * Math.PI / 4; return [a[0] + d * Math.cos(w), a[1] + d * Math.sin(w)]; }
-  thin(p) { const out = [p[0]]; for (const q of p) if (Math.hypot(q[0] - out.at(-1)[0], q[1] - out.at(-1)[1]) * this.z > 2.5) out.push(q); if (out.length < 2) out.push(p.at(-1)); return out.map((q) => q.map((v) => Math.round(v * 10) / 10)); }
+  /** A line without the points nobody would miss. A dot is a very short line, because one without any length is not drawn. */
+  thin(p) { const out = [p[0]]; for (const q of p) if (Math.hypot(q[0] - out.at(-1)[0], q[1] - out.at(-1)[1]) * this.z > 2.5) out.push(q); if (out.length < 2) out.push([p[0][0] + 0.1, p[0][1]]); return out.map((q) => q.map((v) => Math.round(v * 10) / 10)); }
 
   /* ---------- taking hold of something already drawn ---------- */
   grab(p, any) {
@@ -336,8 +339,21 @@ window.Draw = class Draw {
     const { text: m, old } = this;
     this.untype();
     m.v = m.v.replace(/\s+$/, '');
+    if (m.v && (m.v !== old?.v || m.s !== old.s)) this.settle(m);
     if (JSON.stringify(m) !== JSON.stringify(old) && (m.v || old)) this.change(old ? (m.v ? this.marks.map((x) => (x === old ? m : x)) : this.marks.filter((x) => x !== old)) : [...this.marks, m]), this.sel = this.marks.indexOf(m), this.refresh();
     else this.refresh();
+  }
+  /** A text that was written over the edge of the clip comes inside, or the picture would show only a part of it. A line longer than the clip goes on in the next. */
+  settle(m) {
+    const { w: W, h: H } = this.clip, edge = m.s * 0.25, wide = (v) => this.size({ ...m, v })[2], most = W - 2 * edge;
+    m.v = m.v.split('\n').flatMap((l) => {
+      if (wide(l) <= most) return [l];
+      const out = [];
+      for (const word of l.split(' ')) if (out.length && wide(`${out.at(-1)} ${word}`) <= most) out[out.length - 1] += ` ${word}`; else out.push(word);
+      return out;
+    }).join('\n');
+    const [x, y, w, h] = this.size(m);
+    m.x = Math.max(Math.min(x, edge), Math.min(x, W - edge - w)); m.y = Math.max(Math.min(y, 0), Math.min(y, H - h));
   }
   untype() { this.input.remove(); this.dot.remove(); this.input = this.dot = this.old = null; }
   static font(px) { return `600 ${px}px Onest, "Segoe UI", system-ui, sans-serif`; }
@@ -377,15 +393,21 @@ window.Draw = class Draw {
     if (shape === 'bubble') { const h_ = h * 0.78, [a, b] = round(h_, Math.min(w, h) * 0.24); return `${a}H${x + w * 0.46}L${x + w * 0.24} ${y + h}L${x + w * 0.27} ${y + h_}${b}`; }
     return round(h, shape === 'round' ? Math.min(w, h) * 0.28 : soft).join('');
   }
+  /** Arabic digits as the usual ones, so a number is a number either way. */
+  static latin(t) { return t.replace(/[٠-٩۰-۹]/g, (d) => d.charCodeAt(0) & 15); }
   static has([x, y, w, h], p, m = 0) { return p[0] >= x - m && p[0] <= x + w + m && p[1] >= y - m && p[1] <= y + h + m; }
+  /** A word can lie in several pieces: over two lines, or in Arabic a number and the comma after it. Only the first has its text, the others follow it with `more`. */
+  head(i) { while (this.clip.words[i]?.more) i--; return i; }
+  whole(l) { const out = []; for (const i of l) { out.push(i); for (let n = i + 1; this.clip.words[n]?.more; n++) out.push(n); } return out; }
   /** The words that say one thing with the word at `i`: an address, a number, or a name inside a longer text. That is usually the very thing to hide. */
   thing(i) {
+    i = this.head(i);
     const { words } = this.clip, w = words[i], bare = (t) => t.replace(/^[^\p{L}\p{N}@+]+|[^\p{L}\p{N}]+$/gu, '');
-    const number = (t) => /^[$€£¥₹]?\+?[\d(][\d().,:/-]*\d\W*$/.test(t) && t.replace(/\D/g, '').length > 2, code = (t) => /@|^(https?:|www\.)/i.test(t) || (/\p{L}/u.test(t) && t.replace(/\D/g, '').length > 2), name = (t) => /^\p{Lu}[\p{L}'’-]+$/u.test(bare(t)) && !/^(Dear|Hi|Hello|Hey|The|This|From|To|By|For|With|And|At|In|On|My|Your|Our|If|When|Thanks|Regards)$/.test(bare(t));
-    const run = (is, stop) => { let a = i, b = i; const ok = (j, k) => words[k] && words[j].in[0] === words[k].in[0] && is(words[k].t); while (ok(a, a - 1) && !stop?.test(words[a - 1].t)) a--; while (ok(b, b + 1) && !stop?.test(words[b].t)) b++; return Array.from({ length: b - a + 1 }, (_, n) => a + n); };
-    if (code(w.t)) return [i];
-    if (number(w.t)) return run((t) => /^\+?[\d(][\d().,:/-]*\W*$/.test(t));
-    if (name(w.t)) { const l = run(name, /[.,;:!?)]$/), all = words.filter((x) => x.in[0] === w.in[0]); if (l.length > 1 && l.length < 5 && all.some((x) => /^\p{Ll}/u.test(x.t))) return l; } // two or more capitals in a row, in a text that isn't all capitals
+    const text = (k) => Draw.latin(words[k].t), number = (t) => /^[$€£¥₹]?\+?[\d(][\d().,:/-]*\d\W*$/.test(t) && t.replace(/\D/g, '').length > 2, code = (t) => /@|^(https?:|www\.)/i.test(t) || (/\p{L}/u.test(t) && t.replace(/\D/g, '').length > 2), name = (t) => /^\p{Lu}[\p{L}'’-]+$/u.test(bare(t)) && !/^(Dear|Hi|Hello|Hey|The|This|From|To|By|For|With|And|At|In|On|My|Your|Our|If|When|Thanks|Regards)$/.test(bare(t));
+    const run = (is, stop) => { let a = i, b = i; const ok = (j, k) => words[k] && words[j].in[0] === words[k].in[0] && is(text(k)), next = (k) => { do k++; while (words[k]?.more); return k; }; while (ok(a, this.head(a - 1)) && !stop?.test(words[this.head(a - 1)].t)) a = this.head(a - 1); while (ok(b, next(b)) && !stop?.test(words[b].t)) b = next(b); return Array.from({ length: b - a + 1 }, (_, n) => a + n).filter((n) => !words[n].more); };
+    if (code(text(i))) return this.whole([i]);
+    if (number(text(i))) return this.whole(run((t) => /^\+?[\d(][\d().,:/-]*\W*$/.test(t)));
+    if (name(w.t)) { const l = run(name, /[.,;:!?)]$/), all = words.filter((x) => x.in[0] === w.in[0]); if (l.length > 1 && l.length < 5 && all.some((x) => /^\p{Ll}/u.test(x.t))) return this.whole(l); } // two or more capitals in a row, in a text that isn't all capitals
     return null;
   }
   /** Everything a click at this point could mean, from small to large, and which of them it most likely does. */
@@ -394,7 +416,7 @@ window.Draw = class Draw {
     const put = (g) => { const same = out.findIndex((o) => o.rects.length === g.rects.length && o.rects.every((r, n) => r.every((v, q) => Math.abs(v - g.rects[n][q]) < 4))); if (same >= 0) return same; out.push(g); return out.length - 1; };
     let first = -1;
     if (i >= 0) {
-      put(of([i]));
+      put(of(this.whole([this.head(i)])));
       const own = this.thing(i);
       if (own) first = put(of(own));
       const text = this.groups.filter((g) => g.words?.includes(i)), whole = text.at(-1);
@@ -438,15 +460,16 @@ window.Draw = class Draw {
   hidden(r) { return this.marks.some((m) => m.t === 'blur' && m.r.some((q) => Draw.has(q, [r[0] + r[2] / 2, r[1] + r[3] / 2]))); }
   /** After a word or a name was blurred, the other places where it stands; otherwise the addresses and numbers that still show. */
   same() {
-    const { words } = this.clip, plain = (i, as) => (as ? words[i].t : words[i].t.toLowerCase()).replace(/^[^\p{L}\p{N}@+]+|[^\p{L}\p{N}]+$/gu, ''), out = [];
-    for (const { w: l } of this.marks.filter((m) => m.t === 'blur' && m.w).reverse()) {
+    const { words } = this.clip, all = words.flatMap((w, i) => (w.more ? [] : [i])), plain = (i, as) => (as ? words[i].t : words[i].t.toLowerCase()).replace(/^[^\p{L}\p{N}@+]+|[^\p{L}\p{N}]+$/gu, ''), out = [];
+    for (const { w } of this.marks.filter((m) => m.t === 'blur' && m.w).reverse()) {
+      const l = w.filter((i) => !words[i].more);
       if (l.length > 8 || !l.some((i) => plain(i).length > 1)) continue;
-      const t = l.map(plain).join(' ');
-      for (let i = 0; i + l.length <= words.length; i++) { const run = l.map((_, n) => i + n); if (run.map(plain).join(' ') === t && !run.some((n) => this.hidden(words[n].r))) { out.push(run); i += l.length - 1; } }
+      const t = l.map((i) => plain(i)).join(' ');
+      for (let i = 0; i + l.length <= all.length; i++) { const run = all.slice(i, i + l.length), full = this.whole(run); if (run.map((n) => plain(n)).join(' ') === t && !full.some((n) => this.hidden(words[n].r))) { out.push(full); i += l.length - 1; } }
       if (out.length) return { list: out, text: `Blur “${l.map((i, n) => (n && n < l.length - 1 ? words[i].t : plain(i, true))).join(' ').slice(0, 22).trim()}” everywhere` };
     }
     const used = new Set();
-    words.forEach((w, i) => { if (used.has(i) || !/@|\d/.test(w.t) || this.hidden(w.r)) return; const run = this.thing(i); if (!run) return; const t = run.map((n) => words[n].t).join(''); run.forEach((n) => used.add(n)); if (/.@.+\./.test(t) || (/^\W*\d/.test(t) && t.replace(/\D/g, '').length > 6)) out.push(run); });
+    words.forEach((w, i) => { if (used.has(i) || !/@|\d/.test(Draw.latin(w.t)) || this.whole([i]).every((n) => this.hidden(words[n].r))) return; const run = this.thing(i); if (!run) return; const t = Draw.latin(run.map((n) => words[n].t).join('')); run.forEach((n) => used.add(n)); if (/.@.+\./.test(t) || (/^\W*\d/.test(t) && t.replace(/\D/g, '').length > 6)) out.push(run); });
     return out.length ? { list: out, text: `Blur ${out.length === 1 ? 'the address or number' : `all ${out.length} addresses and numbers`}` } : null;
   }
   all() { const s = this.same(); if (s) this.change([...this.marks, ...s.list.map((l) => this.mark({ rects: this.lines(l.map((i) => this.clip.words[i].r)) }))]); }

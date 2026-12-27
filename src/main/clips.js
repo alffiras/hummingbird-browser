@@ -11,7 +11,8 @@ const STAY = [1, 5, 24]; // hours
 
 /** Clips: pictures taken from pages. A new one can be pasted at once, and leaves when it has been; one that is never pasted
     leaves after the hours chosen in Clips.
-    In S.clips each has: id, at (when it was taken, or last put on the clipboard), url, title, y (how far down the page), box
+    In S.clips each has: id, at (when it was taken, or last put on the clipboard; a clip from before clips had a time has none, and stays until
+    hours are chosen, because nobody was told that it would leave), url, title, y (how far down the page), box
     (its place in the page, with the page's width W), words (the text in it, without what was blurred) and thumb.
     In the clips folder: <id>.png as it was taken, <id>-done.png with what was drawn on it, <id>.json with the pieces and marks;
     in out/ the copies that were dragged into other programs, which may still read them a while after. */
@@ -24,7 +25,6 @@ class Clips {
     this.paste = new Paste(this.dir, (id) => { if (id !== this.open) this.drop(id, true); });
     const { S } = B;
     if (!STAY.includes(S.clipStay)) S.clipStay = 24;
-    for (const c of S.clips) c.at ??= Date.now(); // from before clips had a time: theirs begins now
     this.tidy();
     setInterval(() => this.tidy(), 30000).unref();
     app.on('will-quit', () => this.paste.end());
@@ -38,7 +38,7 @@ class Clips {
   /** `rect` is in the page's own view. */
   async take(id, rect) {
     const { B } = this, run = B.live.get(id), at = B.find(id);
-    if (!run || !at) return null;
+    if (!run || !at || run.err) return null;
     const zoom = run.wc.getZoomFactor(), r = round(rect), box = { x: r.x / zoom, y: r.y / zoom, w: r.width / zoom, h: r.height / zoom };
     const [img, found] = await Promise.all([
       shot(run, r).catch(() => null),
@@ -46,10 +46,10 @@ class Clips {
     ]);
     if (!img || img.isEmpty()) return null;
     const { words = [], pics = [], boxes = [], x = 0, y = 0, W = 0 } = found || {}, name = `${Date.now()}`;
-    if (at.r.secret) for (const w of words) w.t = ''; // the private room keeps no text
+    if (at.r.secret) for (const w of words) w.t = ''; // the private room keeps no text, and below neither the page nor its name
     fs.writeFileSync(this.file(name), img.toPNG());
     fs.writeFileSync(this.file(name, '.json'), JSON.stringify({ w: box.w, h: box.h, words, pics, boxes, marks: [] }));
-    const c = { id: name, at: Date.now(), url: at.p.url, title: at.p.title, y: Math.max(0, Math.round(y + box.y - 80)), box: { x: Math.round(x + box.x), y: Math.round(y + box.y), w: Math.round(box.w), h: Math.round(box.h), W }, words: said(words), thumb: jpeg(img, 320) };
+    const c = { id: name, at: Date.now(), url: at.r.secret ? '' : at.p.url, title: at.r.secret ? at.r.name : at.p.title, y: Math.max(0, Math.round(y + box.y - 80)), box: { x: Math.round(x + box.x), y: Math.round(y + box.y), w: Math.round(box.w), h: Math.round(box.h), W }, words: said(words), thumb: jpeg(img, 320) };
     B.S.clips.push(c);
     while (B.S.clips.length > 200) this.drop(B.S.clips[0].id);
     B.changed();
@@ -68,6 +68,7 @@ class Clips {
   visit(id, scroll) {
     const c = this.get(id), { B } = this;
     if (!c) return;
+    if (!c.url) return void B.emit('say', 'The private room doesn’t remember where that was'); // and it must not open, and be remembered, in another room
     const open = B.room().pages.find((p) => p.url === c.url);
     if (open && B.live.has(open.id)) { B.show(open.id); scroll(open.id, c.y); return; }
     const p = open || B.add(c.url, B.room(), { title: c.title });
@@ -79,7 +80,7 @@ class Clips {
   async copy(id) {
     const c = this.get(id);
     if (!c) return false;
-    c.at = Date.now();
+    if (c.at) c.at = Date.now();
     this.B.changed();
     return this.paste.put(id, this.now(id));
   }
@@ -115,7 +116,7 @@ class Clips {
     for (const c of [...S.clips]) if (c.at <= end && c.id !== this.open) this.drop(c.id);
     try { for (const f of fs.readdirSync(out)) if (fs.statSync(path.join(out, f)).mtimeMs < Date.now() - 36e5 && !S.clips.some((c) => f.startsWith(c.id))) fs.rmSync(path.join(out, f), { recursive: true, force: true }); } catch {}
   }
-  stay(hours) { if (!STAY.includes(hours)) return; this.B.S.clipStay = hours; this.tidy(); this.B.changed(); }
+  stay(hours) { if (!STAY.includes(hours)) return; this.B.S.clipStay = hours; for (const c of this.B.S.clips) c.at ??= Date.now(); this.tidy(); this.B.changed(); }
 
   /* the editor */
   async edit(id) {

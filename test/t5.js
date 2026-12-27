@@ -82,7 +82,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   for (let i = 0; i < 6; i++) await bar.mouse.move(c.x - 200 + (i % 2 ? -70 : 70), c.y, { steps: 3 });
   await wait(300); await bar.screenshot({ path: '/tmp/k-shake.png' }); await bar.mouse.up(); await wait(500);
   ok('a shake closes every page', n0 > 1 && (await R()).n === 0, await R()); ok('the circle is back in its place', d0 === await main(({ B }) => JSON.stringify(B.S.dock)));
-  ok('with a way back', /Undo/.test(await bar.textContent('#tip') + await bar.evaluate(() => document.querySelector('#app')?.textContent || document.body.textContent)));
+  ok('with a way back', /Undo/.test(await bar.textContent('#cards')));
   await bar.click('text=Undo'); ok('Undo brings them back', await until(async () => (await R()).n === n0));
   await wait(1200); const c2 = await box('#puck'); await bar.mouse.move(c2.x, c2.y); await bar.mouse.down(); await bar.mouse.move(c2.x - 300, c2.y + 40, { steps: 12 }); await bar.mouse.move(c2.x - 250, c2.y + 90, { steps: 12 }); await bar.mouse.up(); await wait(400); ok('an ordinary drag closes nothing', (await R()).n === n0);
   await main(({ B }) => B.makeRoom({ name: 'Empty', icon: 'star', color: '#2f9e6b' })); await wait(1200); const all = () => main(({ B }) => B.S.rooms.reduce((n, r) => n + r.pages.length, 0)), n1 = await all(), c3 = await box('#puck');

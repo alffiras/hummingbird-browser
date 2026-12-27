@@ -94,11 +94,28 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   ok('Enter still searches for the word', /Search the web for “Book”/.test(await bar.textContent('#golist .sel')));
   await bar.keyboard.press('ArrowDown'); ok('one key down is Booking.com', /Booking\.com/.test(await bar.textContent('#golist .sel')));
   await bar.keyboard.type('ing'); await wait(500); ok('its whole name puts it first', /Booking\.com/.test(await bar.textContent('#golist .sel')), await rows());
+  await main(({ does }) => { does.asked = does.suggest; does.suggest = async () => ({ sites: [], words: ['wiki how to draw', 'node.js', 'uni.edu'] }); }); const looked = []; for (const w of ['wiki how to draw', 'uni.edu']) { if (!(await bar.$('#goin'))) await bar.keyboard.press('Control+s'); await bar.waitForSelector('#goin'); await bar.fill('#goin', w.slice(0, 3)); await bar.click(`#golist .li:has-text("${w}")`); looked.push(await main(({ B }) => { const { id, url } = B.page(); B.close(id); return url; })); }
+  ok('a suggested search is searched for, also when it begins with a short word or looks like an address', looked.join() === 'https://www.google.com/search?q=wiki%20how%20to%20draw,https://www.google.com/search?q=uni.edu', looked); await main(({ does }) => { does.suggest = does.asked; }); await bar.keyboard.press('Control+s'); await bar.waitForSelector('#goin');
+  const reads = await main(({ does }) => ['node.js', 'index.html', 'C:\\Users\\F\\a.pdf', 'uni.edu/report.pdf', 'https://uni.edu/a b', 'https://uni.edu is down'].map((t) => does.lookUp(t).address)); ok('a file or a folder is searched for, an address is opened, also with a space in it', JSON.stringify(reads) === '[null,null,null,"https://uni.edu/report.pdf","https://uni.edu/a%20b",null]', reads);
   const n = sites.asked.length; for (const t of ['me@uni.edu', 'https://uni.edu/a?token=1', 'uni.edu/private', '192.168.1.1', 'x'.repeat(90)]) { await bar.fill('#goin', t); await wait(180); }
   ok('addresses, mail and long text are not sent', sites.asked.length === n, sites.asked.slice(n)); ok('nor any cookie', sites.asked.every(([, k]) => !k));
   await main(({ B }) => B.past.visit('https://www.booking.com/?chal_t=17&force_referer=', 'Booking.com | Official site')); await bar.fill('#goin', 'Book'); await wait(500);
   const twice = (await rows()).filter((x) => /booking/i.test(x)); ok('a site visited before is listed once, with its plain address', twice.length === 1 && /^Booking\.com\|booking\.com\|/.test(twice[0]), twice);
+  await main(({ B }) => { for (const y of ['http://uni.edu/courses', 'https://www.uni.edu/courses/']) B.past.visit(y, 'Timetable'); }); await bar.fill('#goin', 'Timet'); await until(async () => (await rows()).some((x) => /^Timetable/.test(x))); const once = (await rows()).filter((x) => /^Timetable/.test(x)); ok('with and without www it is one place', once.length === 1, once);
+  await main(({ does }) => { does.suggest = (t) => new Promise((r) => setTimeout(() => r({ sites: [], words: [`${t} later`] }), 700)); }); await bar.fill('#goin', 'Timeta'); await until(async () => (await rows()).some((x) => /^Timetable/.test(x))); const it = await bar.locator('#golist .li').last().boundingBox(); await bar.mouse.move(it.x + 50, it.y + 20); await bar.mouse.move(it.x + 54, it.y + 22); await wait(1100); const held = (await rows()).length; await bar.mouse.move(2, 400); ok('suggestions that come late wait while the pointer is on a result', held === 2 && await until(async () => (await rows()).some((x) => /later/.test(x))), [held, await rows()]); await main(({ does }) => { does.suggest = does.asked; });
   await bar.keyboard.press('Escape');
+
+  // Arabic: names run from right to left, are cut off at their end, and are found without their marks
+  const long = 'مُحَمَّد يكتب عن المدّ والجزر على سواحل الخليج العربي في كل الفصول';
+  await main(({ B }, t) => { B.page().title = t; B.changed(); }, long); await wait(200);
+  const begins = (s) => bar.evaluate((q) => { const e = document.querySelector(q), n = document.createTreeWalker(e, 4).nextNode(), g = document.createRange(), b = e.getBoundingClientRect(); g.setStart(n, 0); g.setEnd(n, 1); const r = g.getBoundingClientRect(); return e.scrollWidth > e.clientWidth && r.left >= b.left - 1 && r.right <= b.right + 1; }, s);
+  await bar.dblclick('#puck'); await wait(600); ok('a long Arabic name in the bar begins at its beginning', await begins('#ttl b')); await bar.dblclick('#puck'); await wait(500);
+  await bar.click('[data-pop=room]'); await wait(400); ok('and in the rooms window', await begins('#pop .pg .nm')); await bar.click('[data-pop=room]'); await wait(300);
+
+  await main(({ B }, u_) => { B.keep('pins', { url: u_, name: 'مَكْتَبَةُ الجامعة' }); B.past.visit(`${u_}old/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1`, 'أخبار الرِّياض'); }, 'https://pinned.example/');
+  await bar.keyboard.press('Control+s'); await bar.waitForSelector('#goin'); await bar.fill('#goin', 'مكتبه'); await wait(500); ok('Arabic is found without its marks, however it is written', (await rows()).some((x) => /pinned\.example/.test(x)), await rows());
+  await bar.fill('#goin', 'اخبار الرياض'); ok('also what was visited before, with its address as it is read', await until(async () => (await rows()).some((x) => /pinned\.example\/old\/أخبار/.test(x)), 2000), await rows());
+  await bar.fill('#goin', 'متى العيد!'); await wait(400); ok('and in an English line it keeps its own direction', /“\u2068متى العيد!\u2069”/.test(await bar.textContent('#golist .sel'))); await bar.keyboard.press('Escape'); await wait(300);
 
   // 1: on top, at the highest place
   ok('always on top', await main(({ over }) => over.isAlwaysOnTop()));

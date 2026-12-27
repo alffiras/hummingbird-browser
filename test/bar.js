@@ -47,6 +47,45 @@ const svg = (b) => `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="4
   const over = await bar.evaluate(() => [...document.querySelectorAll('#ring>span')].map((n) => { const b = n.getBoundingClientRect(); return document.elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2).some((x) => x.closest('#pop') && getComputedStyle(x.closest('#pop')).opacity > 0.1); }));
   ok('a long press then shows them with no window over them', over.length > 1 && !over.includes(true), over); await bar.mouse.up(); await wait(300); await answers('and the circle still answers');
 
+  // two double clicks, one right after the other
+  await small(); { const c = await box('#puck'); await bar.mouse.move(c.X, c.Y); for (const n of [1, 2, 3, 1]) { await bar.mouse.down({ clickCount: n }); await bar.mouse.up({ clickCount: n }); await wait(90); } await wait(600); } // the system counts to three and begins again
+  ok('two double clicks open the names and go back to the icons', await st() === 'rail', await st());
+
+  // Escape in the middle of a drag
+  const dock = () => main(({ B }) => [B.S.dock.e, B.S.dock.p]), stood = await dock(), open_ = () => main(({ B }) => B.S.rooms.map((x) => x.pages.length).join());
+  const drag = async (s, x, y) => { const c = await box(s); await bar.mouse.move(c.X, c.Y); await bar.mouse.down(); await bar.mouse.move(c.X + 15, c.Y + 9, { steps: 3 }); await bar.mouse.move(x, y, { steps: 8 }); await wait(80); await bar.keyboard.press('Escape'); await wait(150); };
+  await drag('#puck', 600, 700); await bar.mouse.up(); await wait(500);
+  ok('Escape puts the circle back where it was', String(await dock()) === String(stood) && await st() === 'rail', [await dock(), await st()]); await answers('and the circle still answers');
+  if (await st() !== 'rail') { await bar.click('#puck'); await wait(500); }
+  const pin1 = await box('#track .pz .t'), n0 = await open_(), order = (await kept()).pins.join();
+  await drag('#track .pz .t', pin1.X + 3, pin1.Y + 70); await bar.mouse.move(pin1.X, pin1.Y); await bar.mouse.up(); await wait(500);
+  ok('Escape leaves a pinned site where it was, and letting go does not open it', await open_() === n0 && (await kept()).pins.join() === order, [n0, await open_()]);
+
+  // Undo after a shake stays while other news comes
+  await main(({ does, over }) => { does.sweep(); setTimeout(() => over.webContents.send('bar', 'card', { id: 9999, text: 'notes.zip is in Downloads', buttons: ['Show it'], stay: false }), 300); }); await wait(700);
+  const cards = () => bar.evaluate(() => [...document.querySelectorAll('.card')].map((e) => e.textContent)); ok('other news leaves Undo alone', (await cards()).length === 2, await cards());
+  await bar.click('.card >> text=Undo'); ok('and it brings the pages back', await until(async () => await open_() === n0), await open_());
+
+  // far more pins and pages than fit
+  const before = await main(({ B }) => { const l = [...B.S.pins]; for (let i = 0; i < 32; i++) B.S.pins.push({ url: `http://p${i}.localhost/`, name: `Pin ${i}`, icon: '' }); return l; });
+  for (const [e, p, way] of [['top', 0.5, 1], ['top', 0.95, -1], ['left', 0.2, 0]]) {
+    await put(e, p); if (await st() !== 'rail') { await bar.click('#puck'); await wait(600); }
+    const c = await box('#puck'), at = () => bar.evaluate(() => { const t = document.querySelector('#track'); return Math.abs(t.scrollLeft) + Math.abs(t.scrollTop); });
+    await bar.mouse.move(c.X + way * 200, c.Y + (way ? 0 : 200)); await bar.mouse.wheel(0, 300); await until(async () => await at() > 200); const a = await at(); await main(({ B }) => B.changed()); await wait(200);
+    ok(`the wheel goes through a bar that is too long, ${e} edge, and it stays there when something changes`, a > 200 && await at() === a, [a, await at()]);
+    await bar.mouse.wheel(0, 9000); await wait(400); const m = await box('#track .mo'), b = await box('#bar'); ok('up to the last tools', m.X > b.x && m.X < b.x + b.width && m.Y > b.y && m.Y < b.y + b.height, [m, b]);
+  }
+  await main(({ B }, l) => { B.S.pins = l; B.room().pages.length && B.window.win?.minimize(); const r = B.room(); r.was = r.pages.length; for (let i = 0; i < 30; i++) r.pages.push({ id: 90000 + i, w: 0, url: `http://far${i}.localhost/`, title: 'A page with a long name that needs all the room there is', icon: '' }); B.changed(); }, before);
+  await put('top', 0.5); await small(); { const c = await box('#puck'); await bar.mouse.move(c.X, c.Y); await bar.mouse.down(); await wait(1100); }
+  const out = await bar.evaluate(() => { const l = [...document.querySelectorAll('#ring .page')].map((e) => e.getBoundingClientRect()); return [l.length, l.filter((q) => q.left < 0 || q.right > innerWidth || q.top < 0 || q.bottom > innerHeight).length]; });
+  ok('held, the circle keeps every one of many pages on the screen', out[0] > 30 && !out[1], out); await bar.keyboard.press('Escape'); await bar.mouse.up();
+  await main(({ B }) => { const r = B.room(); r.pages.length = r.was; delete r.was; B.changed(); }); await put('right', 0.3);
+
+  // the mark of a tool that is on
+  await main(({ B }) => { B.S.night = true; B.S.tools = ['night', ...B.S.tools]; B.changed(); }); await wait(300);
+  for (const e of ['left', 'right', 'top', 'bottom']) { await put(e, 0.3); if (await st() !== 'rail') { await bar.click('#puck'); await wait(600); } const v = await bar.evaluate(() => { const b = document.querySelector('#track [data-t=night]'), t = document.querySelector('#track').getBoundingClientRect(), r = b.getBoundingClientRect(), s = getComputedStyle(b, '::before'), k = r.width / b.offsetWidth, n = (q) => parseFloat(s[q]) * k; return r.x + n('left') >= t.x - 0.5 && r.x + n('left') + n('width') <= t.right + 0.5 && r.y + n('top') >= t.y - 0.5 && r.y + n('top') + n('height') <= t.bottom + 0.5; }); ok(`a tool that is on has its whole mark, ${e} edge`, v); }
+  await main(({ B }) => { B.S.night = false; B.S.tools.shift(); B.changed(); }); await put('right', 0.3);
+
   // icons
   const pics = { small: svg('<circle cx="24" cy="24" r="20" fill="#d8262f"/>'), four: svg(four), tile: svg('<rect width="48" height="48" fill="#0f6cbd"/><circle cx="24" cy="24" r="9" fill="#fff"/>') };
   const s = http.createServer((q_, a) => { const k = q_.url.match(/^\/(\w+)\.svg/)?.[1]; if (pics[k]) { a.setHeader('content-type', 'image/svg+xml'); return a.end(pics[k]); } if (q_.url !== '/') { a.statusCode = 404; return a.end(); } a.setHeader('content-type', 'text/html'); a.end('<title>Shapes</title><link rel="apple-touch-icon" sizes="180x180" href="/tile.svg"><link rel="shortcut icon" href="/four.svg">'); });

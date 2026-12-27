@@ -24,6 +24,11 @@ server.listen(0, '127.0.0.1', async () => {
   const btns = await bar.$$eval('#panel .btns .b', (l) => l.map((b) => { const r = document.createRange(), q = b.getBoundingClientRect(); r.selectNodeContents(b); return [Math.round(q.width), q.y, r.getClientRects().length, q.width - r.getBoundingClientRect().width]; }));
   ok('both buttons are equally wide, side by side, with their words on one line', btns.length === 2 && btns[0][0] === btns[1][0] && btns[0][1] === btns[1][1] && btns.every((b) => b[2] === 1 && b[3] > 16), btns);
 
+  /* the codes are those of the page, and of the page as it is now */
+  const got = () => bar.evaluate(() => [...document.querySelector('.strips').querySelectorAll('button')].map((b) => b.textContent)), over = (h) => main(({ B }, x) => B.live.get(B.page().id).wc.executeJavaScript(`document.querySelector('#over')?.remove();document.body.insertAdjacentHTML('beforeend',${JSON.stringify(x)});0`), h);
+  await over('<div id=over style="position:fixed;inset:0;background:#f7f3ec"><div style="height:90px;background:#0b3d91"></div><p>Some words to read here</p><div style="width:160px;height:60px;background:#ff6600"></div></div>'); await wait(300);
+  await bar.click('#bk'); await bar.click('[data-t=colour]'); ok('opened again, it shows the page as it is now, with its very codes', await until(async () => { const l = await got(); return ['#f7f3ec', '#0b3d91', '#ff6600'].every((c) => l.includes(c)); }), await got()); await over(''); await bar.click('#bk'); await bar.click('[data-t=colour]'); await wait(300);
+
   /* the circle */
   await main(({ B }) => { B.S.picked = []; B.changed(); }); await bar.click('[data-pick="1"]'); await bar.waitForSelector('#cover.on');
   const c0 = await bar.evaluate(() => { const r = document.querySelector('#cover').getBoundingClientRect(); return [r.x, r.y, r.width, r.height, devicePixelRatio]; }), at = (x, y) => [c0[0] + (x + 0.5) / c0[4], c0[1] + (y + 0.5) / c0[4]], to = (x, y) => bar.mouse.move(...at(x, y));
@@ -41,6 +46,7 @@ server.listen(0, '127.0.0.1', async () => {
   ok('and copies it', await app.evaluate(({ clipboard }) => clipboard.readText()) === '#12ab34');
   await bar.waitForSelector('[data-pick="1"]'); ok('the circle goes away', !(await code()) && !(await bar.$('#cover.on, #cover.eyed'))); await wait(300); await shot('after');
   await bar.click('[data-pick="1"]'); await to(650, 200); await until(code); await bar.click('[data-pick="0"]'); ok('Cancel takes nothing', !(await code()) && (await picked()).length === 1);
+  await bar.click('[data-pick="1"]'); await bar.waitForSelector('#cover.on'); await main(({ B }) => { B.close(B.page().id); }); ok('the page closes while one picks: the tool says there is none', await until(async () => /Open a page/.test(await bar.textContent('#ttl')) && !(await bar.$('#cover.on, [data-pick="0"]'))), await bar.textContent('#ttl'));
   ok('no errors', !errors.length, errors);
   await app.close(); server.close(); done();
 });

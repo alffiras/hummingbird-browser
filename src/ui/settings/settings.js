@@ -26,7 +26,7 @@ window.Settings = (() => {
   const ON = [[true, 'On'], [false, 'Off']];
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.', MOST = 40; // circles at once
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
-  const KEYS = { seek: 'Search, in any app', find: 'Find on the page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text' };
+  const KEYS = { seek: 'Search, in any app', find: 'Find on page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text' };
   const SLIDE = { size: { a: 44, z: 84, step: 2, w: (v) => v }, text: { a: 80, z: 150, step: 5, w: () => 46 } };
   const caps = (s) => s.split(' ').map((k) => `<i>${esc({ Left: '←', Right: '→', Up: '↑', Down: '↓', Plus: '+', Minus: '−' }[k] || k)}</i>`).join('');
   const line = (label, control, note = '', id = '') => `<div class="ln" data-row="${label}"><span>${label}${note || id ? `<small${id ? ` id="${id}"` : ''}>${note}</small>` : ''}</span>${control}</div>`;
@@ -85,7 +85,7 @@ window.Settings = (() => {
       if (this.on) return;
       this.on = true; this.place(); this.dress(); this.box.classList.add('on'); this.scale = 0.06;
       this.bird.jump(...this.D.home()); this.home(true); this.bloom.focus({ preventScroll: true });
-      this.last = performance.now(); requestAnimationFrame((t) => this.frame(t)); this.D.opened();
+      this.last = this.born = performance.now(); requestAnimationFrame((t) => this.frame(t)); this.D.opened();
     }
     close() {
       if (!this.on || this.leaving) return;
@@ -143,9 +143,9 @@ window.Settings = (() => {
     slider(k, label) { const { a, z } = SLIDE[k]; return `<div class="grow ${k === 'text' ? 'text' : ''}" data-slide="${k}" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${a}" aria-valuemax="${z}" aria-valuenow="${this.S[k]}"><i></i><span class="knob">${k === 'text' ? 'Aa' : ''}</span></div>`; }
     nightNote() { const { nightBy } = this.S, { sunset } = this.about; return nightBy === 'sun' ? (sunset ? `Next sunset is at ${sunset}` : 'The sun does not set today') : nightBy === 'win' ? 'Dark when Windows is dark' : 'You switch it in Tools'; }
     sends() { const { engine, hints } = this.S; return !hints ? 'Nothing is sent before you press Enter' : engine === 'brave' ? 'From what you have used before' : `Sends what you type to ${NAMES[engine]}`; }
-    keepNote() { const n = this.about.kept; return this.S.history === -1 ? `${n.toLocaleString('en')} pages kept so far` : this.S.history ? 'Older pages go when you close this' : 'What is kept now goes when you close this'; }
+    keepNote() { const n = this.about.kept; return this.S.history === -1 ? `${n.toLocaleString('en')} ${n === 1 ? 'page' : 'pages'} kept so far` : this.S.history ? 'Older pages go when you close this' : 'What is kept now goes when you close this'; }
     leafOf() {
-      const { S, about } = this;
+      const { S, about } = this, full = S.words.length > 11; // no room for another short word
       return {
         look: () => `<div class="flowers" data-row="Colour" role="radiogroup" aria-label="Colour">${Object.keys(TINTS).map((t) => `<button role="radio" data-tint="${t}" aria-checked="${S.tint === t}" aria-label="${TINTS[t].name}" title="${TINTS[t].name}">${petal(t)}</button>`).join('')}</div>
           ${line('Size of the bar', this.slider('size', 'Size of the bar'), 'Its circle, as big as it will be')}
@@ -153,11 +153,11 @@ window.Settings = (() => {
           ${line('Night mode', this.pick('nightBy', [['me', 'When I say'], ['sun', 'At sunset'], ['win', 'Like Windows']], 'Night mode'), this.nightNote(), 'dusk')}`,
         search: () => `${line('Search with', this.pick('engine', Object.entries(NAMES), 'Search with'))}
           ${line('Suggest while I type', this.pick('hints', ON, 'Suggest while I type'), this.sends(), 'sends')}
-          <div class="ln top" data-row="Short words"><span>Short words<small>Type one, then what you want</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}`}</div></div>`,
+          <div class="ln top" data-row="Short words"><span>Short words<small>${full ? 'These are all that fit' : 'Type one, then what you want'}</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `${full ? '' : `<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>`}${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}`}</div></div>`,
         privacy: () => `<div class="count"><b>${about.stopped.toLocaleString('en')}</b><span>trackers and ads stopped since ${esc(about.since)}</span></div>
           ${line('Keep my history', this.pick('history', [[0, 'Never'], [7, 'A week'], [90, '3 months'], [-1, 'Always']], 'Keep my history'), this.keepNote(), 'kept')}
           <div class="ln" data-row="Forget now"><span>Forget now<small>Press and hold. You stay signed in</small></span><div class="holds">${[['hour', 'Last hour'], ['day', 'Today'], ['all', 'Everything']].map(([k, l]) => `<button class="hold" data-wipe="${k}"><i></i><span>${l}</span></button>`).join('')}</div></div>
-          <div class="ln top" data-row="What sites may do"><span>What sites may do<small>The cross makes them ask again</small></span><div class="yes">${about.allowed.length ? about.allowed.map((a) => `<span class="wd"><b>${esc(a.site)}</b>${esc([a.can, a.not && `no ${a.not}`].filter(Boolean).join(', '))}<button data-unallow="${esc(a.site)}" aria-label="Make ${esc(a.site)} ask again">${g('x')}</button></span>`).join('') : '<em>No site asked for anything yet</em>'}</div></div>`,
+          <div class="ln top" data-row="What sites may do"><span>What sites may do<small>The cross makes them ask again</small></span><div class="yes">${about.allowed.length ? about.allowed.map((a) => `<span class="wd"><b title="${esc(a.site)}">${esc(a.site)}</b><span class="may">${esc([a.can, a.not && `no ${a.not}`].filter(Boolean).join(', '))}</span><button data-unallow="${esc(a.site)}" aria-label="Make ${esc(a.site)} ask again">${g('x')}</button></span>`).join('') : '<em>No site asked for anything yet</em>'}</div></div>`,
         memory: () => `<div class="count"><b id="mb">${this.mem.total ?? '…'}</b><span>MB in use</span><button class="do" data-lines="1" aria-pressed="${!!this.lined}">${this.lined ? 'Only pages' : 'Every part'}</button></div>
           <div class="parts"><div><i></i><i></i><i></i></div>${['Pages', 'Graphics', 'The browser itself'].map((l) => `<span><u></u>${l}<b></b></span>`).join('')}</div>
           <div class="bubs">${this.mem.pages.length || this.lined ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
@@ -191,14 +191,16 @@ window.Settings = (() => {
       }
     }
     async tint(t, b) {
-      if (t === this.S.tint) return;
+      if (t === (this.wish || this.S.tint)) return;
+      this.wish = t; // the flower clicked last counts, also when the bird is still on its way to another one or the person already went on
       const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, ready = Bird.ready(t);
       $$('[data-tint]', this.leaf).forEach((e) => e.setAttribute('aria-checked', e === b));
       const back = await this.bird.sip(x, y, 84 * this.k);
-      if (!back) return;
-      await ready;
+      if (this.wish !== t) return;
+      this.wish = '';
+      if (back) await ready;
       Object.assign(this.v, { was: this.v.tint, tint: t, wash: 0, from: [Cloth.CX + (x - this.ox) / this.k, Cloth.CY + (y - this.oy) / this.k] });
-      this.bird.tint = t; this.D.set('tint', t); this.dress(t); b.classList.add('sip'); setTimeout(() => b.classList.remove('sip'), 500); this.grow(); back();
+      this.bird.tint = t; this.D.set('tint', t); this.dress(t); b.classList.add('sip'); setTimeout(() => b.classList.remove('sip'), 500); this.grow(); back?.();
     }
 
     /* ---------- memory: a circle for each page ---------- */
@@ -332,12 +334,13 @@ window.Settings = (() => {
       if (!this.on || this.leaving) return;
       e.stopPropagation(); // nothing here is for the bar
       if (this.hearing) return this.listen(e);
+      if (e.altKey && e.key === 'F4') { e.preventDefault(); return this.close(); } // it would end the whole browser, whose bar this window belongs to
       const field = e.target.matches?.('input'), i = TABS.findIndex(([k]) => k === this.tab), side = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (e.key === 'Escape') { e.preventDefault(); if (this.adding) { this.adding = false; return this.draw(); } if (this.query) return this.seek(''); return this.tab ? this.home() : this.close(); }
       const s = e.target.closest?.('.grow'), h = e.target.closest?.('[data-wipe]'), p = e.target.closest?.('.pick');
       if (s && side) { e.preventDefault(); const n = s.dataset.slide, { a, z, step } = SLIDE[n]; this.D.set(n, Bird.clamp(this.S[n] + (/Right|Up/.test(e.key) ? step : -step), a, z)); return this.grow(); }
       if (p && side) { e.preventDefault(); const l = $$('button', p), to = l[(l.indexOf(e.target) + side + l.length) % l.length]; to.focus(); return this.change(to); }
-      if (h && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.hold(h); return addEventListener('keyup', () => dispatchEvent(new PointerEvent('pointerup')), { once: true }); }
+      if (h && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.hold(h); return addEventListener('keyup', () => dispatchEvent(new PointerEvent('pointerup')), { once: true, capture: true }); } // before the one in wire(), which lets no key go further
       if (field || e.ctrlKey || e.altKey || e.metaKey) return;
       if (side) { e.preventDefault(); return this.show(TABS[(i + side + TABS.length) % TABS.length][0]); }
       if (e.key === 'Enter' && this.found && !this.tab) { e.preventDefault(); return this.show(this.found[0], this.found[1]); }
@@ -375,9 +378,9 @@ window.Settings = (() => {
       if (d.main) { await D.ask('makeMain'); clearInterval(this.beat); this.beat = setInterval(async () => { if (await D.ask('isMain')) { clearInterval(this.beat); this.about.main = true; this.draw(); } }, 2000); return; }
       if (d.move) return wait('Looking', D.move(this).then((some) => (some ? '' : 'None found on this PC')));
       if (d.save) return wait('Saving', D.ask('saveSetup'));
-      if (d.bring) { const said = await D.ask('bringSetup'); this.v.tint === S.tint || (await Bird.ready(S.tint), Object.assign(this.v, { was: this.v.tint, tint: S.tint, wash: 0 }), this.bird.tint = S.tint, this.dress()); if (said) await wait(said, Promise.resolve(said)); return; }
+      if (d.bring) { const said = await D.ask('bringSetup'); this.about = await D.ask('about'); /* its rooms too, and by then the bar knows them */ const { tint } = this.S; this.v.tint === tint || (await Bird.ready(tint), Object.assign(this.v, { was: this.v.tint, tint, wash: 0 }), this.bird.tint = tint, this.dress()); this.grow(); if (said) await wait(said, Promise.resolve(said)); return; }
       if (d.news) return D.news(this);
-      if (d.restart) return D.ask('restartNew');
+      if (d.restart) return D.update(this);
       if (d.check) return wait('Looking', D.ask('checkNew').then(async (r) => { if (r === 'ready') { this.about = await D.ask('about'); this.draw(); return ''; } return { same: 'You have the newest', new: 'Fetching a newer one', off: 'No connection' }[r] || 'You have the newest'; }));
     }
     wire() {
@@ -387,7 +390,7 @@ window.Settings = (() => {
       addEventListener('keydown', (e) => this.key(e), { signal, capture: true });
       addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });
       box.addEventListener('contextmenu', (e) => e.preventDefault());
-      box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bloom')) this.close(); });
+      box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bloom') && performance.now() - this.born > 500) this.close(); }); // the second half of a double click in the menu does not close them again
       this.nest.addEventListener('click', () => { if (this.tab) this.home(); else { this.bird.loop(410 * this.k, 371 * this.k, this.ox, this.oy); this.greet('<b>Whee</b>'); setTimeout(() => { if (!this.tab && !this.query) this.greet(); }, 1600); } });
       nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { if (b.dataset.tab === this.tab) this.home(); else this.show(b.dataset.tab, this.found?.[0] === b.dataset.tab ? this.found[1] : ''); } });
       for (const [ev, on] of [['pointerover', 1], ['pointerout', 0]]) nav.addEventListener(ev, (e) => { const b = e.target.closest('[data-tab]'); if (b && !this.tab && !this.query) this.greet(on ? `<b>${TABS.find(([k]) => k === b.dataset.tab)[2]}</b>` : ''); });

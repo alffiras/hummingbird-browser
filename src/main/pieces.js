@@ -30,10 +30,10 @@ function pieces(box) { // `box` is in the page's own pixels, measured from the t
       if (late()) return;
       range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
       let first = true;
-      for (const q of range.getClientRects()) { // a long word can go over two lines
+      for (const q of range.getClientRects()) { // a long word can go over two lines, and in Arabic a number and the comma after it are two pieces
         const r = cut(q, dx, dy);
         if (!r || !seen(e, q.left + q.width / 2, q.top + q.height / 2)) continue;
-        words.push({ r, t: first ? m[0].slice(0, 200) : '', in: owner(e) });
+        words.push({ r, t: first ? m[0].slice(0, 200) : '', in: owner(e), ...(!first && { more: true }) });
         first = false;
       }
     }

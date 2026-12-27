@@ -1,13 +1,19 @@
 'use strict';
-const { tidy, hostOf } = require('./address');
+const { isWeb, tidy, hostOf } = require('./address');
+
+/** For comparing: without the marks over and under letters, and with one way to write those that people mix up in Arabic. Like fold in the bar and in Notes. */
+const fold = (s) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0640\u064b-\u065f\u0670]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 
 /** Pages visited before, so search can offer them. */
 class Past {
-  constructor(store) { this.store = store; this.list = store.data.list; this.off = () => false; }
+  constructor(store) { this.store = store; this.list = store.data.list = store.data.list.filter((x) => isWeb(x?.url)); this.off = () => false; }
 
-  visit(url, title) {
+  /** `was` is the address this one takes the place of, when a page renames itself again and again. That is one visit, or it would push all others out. */
+  visit(url, title, was) {
     if (this.off()) return;
-    const key = tidy(url), i = this.list.findIndex((x) => tidy(x.url) === key);
+    const key = tidy(url), old = was && tidy(was) !== key ? this.list.findIndex((x) => x.url === was && x.n === 1) : -1;
+    if (old >= 0) this.list.splice(old, 1);
+    const i = this.list.findIndex((x) => tidy(x.url) === key);
     const x = i >= 0 ? this.list.splice(i, 1)[0] : { url, title: '', n: 0 };
     x.n++; x.t = Date.now(); if (title) x.title = title.slice(0, 200);
     this.list.unshift(x);
@@ -19,10 +25,10 @@ class Past {
 
   /** Best matches first: the address starts with it, then visited often and lately. */
   match(text, n = 5) {
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = fold(text).split(/\s+/).filter(Boolean);
     if (!words.length) return [];
     const score = (x) => {
-      const host = hostOf(x.url), hay = `${x.title} ${x.url}`.toLowerCase();
+      const host = hostOf(x.url), hay = fold(`${x.title} ${x.url}`);
       if (!words.every((w) => hay.includes(w))) return 0;
       return 1 + (host.startsWith(words[0]) ? 20 : 0) + Math.min(x.n, 20) + Math.max(0, 10 - (Date.now() - x.t) / 864e5) + (new URL(x.url).pathname === '/' ? 6 : 0);
     };

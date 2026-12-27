@@ -25,12 +25,11 @@ h1,h2,h3,p{margin:0}
 [data-gx=l] #inn{left:0}[data-gx=r] #inn{right:0}[data-gx=c] #inn{left:50%;translate:-50% 0}[data-gy=t] #inn{top:0}[data-gy=b] #inn{bottom:0}
 [data-o=v][data-rev="1"] #inn,.menu[data-rev="1"] #inn{flex-direction:column-reverse}
 [data-o=h] #inn{flex-direction:row;align-items:center}[data-o=h][data-rev="1"] #inn{flex-direction:row-reverse}
-.rail[data-o=h] #inn{padding-right:20px}.rail[data-o=h][data-rev="1"] #inn{padding:6px 6px 6px 20px}
 .wide #inn{width:min(312px,calc(100vw - 24px));padding:12px;gap:10px}
 #head{flex:none;display:flex;align-items:center;gap:12px;touch-action:none;cursor:grab}
 #head:active{cursor:grabbing}
 #ttl{flex:1;display:none;line-height:1.25}.wide #ttl{display:block}
-#ttl b{display:block;font-weight:600;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ttl small{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ttl b{display:block;text-align:left;font-weight:600;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ttl small{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* the circle stays put when the bar opens with names */
 .menu #head{margin:-6px -6px 0}.menu[data-rev="1"] #head{margin:0 -6px -6px}.menu[data-gx=r] #head{flex-direction:row-reverse}.menu[data-gx=r] #ttl{padding-left:18px}
 #bk{display:none;flex:none;width:44px;height:44px;border-radius:50%;place-items:center;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--f) 45%,transparent)}
@@ -38,7 +37,7 @@ h1,h2,h3,p{margin:0}
 .drill #bk{display:grid}.drill #puck{display:none}
 #puck{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;cursor:inherit;touch-action:none;
   background:conic-gradient(var(--h) calc(var(--pr,0)*1%),color-mix(in srgb,var(--f) 30%,transparent) 0)}
-#puck i{width:41px;height:41px;border-radius:50%;overflow:hidden;display:block;background:var(--b);pointer-events:none}
+#puck i{width:41px;height:41px;border-radius:50%;overflow:hidden;display:block;font-style:normal;background:var(--b);pointer-events:none}
 #puck svg{display:block;width:100%;height:100%}
 #track{display:flex;flex-direction:inherit;align-items:center;gap:2px;overflow:auto;scrollbar-width:none}
 #track::-webkit-scrollbar{display:none}
@@ -60,7 +59,7 @@ h1,h2,h3,p{margin:0}
 .t em{position:absolute;right:8px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--h)}
 .t.w{padding:0 16px 0 12px;font-weight:600;font-size:15px}
 :focus-visible{outline:3px solid var(--h,#0a5cff);outline-offset:-3px}
-#puck:focus-visible{outline-offset:0;outline-color:var(--f)}
+#puck:focus-visible{outline-offset:0;outline-color:var(--f)}#track .t:focus-visible{outline-offset:-5px}
 /* open pages, as small white dots side by side at the shrunk circle. They come once it has shrunk and are gone before it grows. */
 #dots{position:absolute;z-index:21;width:0;height:0;pointer-events:none;opacity:0;scale:.8;transition:left var(--go),top var(--go),opacity .1s,scale .1s}
 #dots.on{opacity:1;scale:1;transition:left var(--go),top var(--go),opacity .2s .2s,scale .3s .2s cubic-bezier(.3,1.5,.5,1)}
@@ -119,7 +118,7 @@ h1,h2,h3,p{margin:0}
 .strips{border-radius:18px;overflow:hidden}.strips>div{display:flex}
 .strips button{flex:1 1 0;min-width:0;height:68px;display:grid;place-items:center;font-size:13px;font-weight:600;line-height:1;outline-offset:-4px}
 .strips button:focus-visible{outline-color:currentColor}
-.step{display:flex;align-items:center;gap:8px}.step output{flex:1;text-align:center;font-size:28px;font-weight:600}
+.step{display:flex;align-items:center;gap:8px}.step .b{width:44px;padding:0;display:grid;place-items:center}.step output{flex:1;text-align:center;font-size:28px;font-weight:600}
 /* a page as a little sheet of paper, so it never looks like a saved site */
 .sheet{clip-path:path('M8 0H22L32 10V31a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7V7a7 7 0 0 1 7-7z')}
 .sheet{position:relative;display:block;width:32px;height:38px;background:var(--tn);flex:none}
@@ -203,7 +202,7 @@ h1,h2,h3,p{margin:0}
 .rm .ic{width:19px;height:19px}
 .rm.plus{background:none;color:var(--f);box-shadow:none;border:1.5px dashed color-mix(in srgb,var(--f) 60%,transparent)}.rm.plus .ic{width:16px;height:16px}
 .rooms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:12px}
-.rooms button{display:grid;justify-items:center;gap:5px;padding:6px 2px;border-radius:18px;font-size:13px;line-height:1.2}
+.rooms button{display:grid;justify-items:center;gap:5px;padding:6px 0;border-radius:18px;font-size:13px;line-height:1.2}
 .rooms button:hover,.rooms button.open{background:color-mix(in srgb,var(--f) 15%,transparent)}
 .rooms span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rooms .rm{width:44px;height:44px}.rooms .rm .ic{width:23px;height:23px}
@@ -212,7 +211,7 @@ h1,h2,h3,p{margin:0}
   box-shadow:inset 0 0 0 1px rgb(255 255 255/.24),0 20px 46px -10px rgb(0 0 0/.5);transform-origin:var(--ox,0) var(--oy,50%)}
 #pop.on{display:block}#pop.fresh{animation:popin .3s cubic-bezier(.3,1.4,.5,1)}
 @keyframes popin{from{opacity:0;scale:.6}}
-#pop header{display:flex;align-items:center;gap:10px;padding:0 0 4px 6px}#pop header b{flex:1;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:72px}
+#pop header{display:flex;align-items:center;gap:10px;padding:0 0 4px 6px}#pop header b{flex:1;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:72px;text-align:left}
 #pop header button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}#pop header button:hover{scale:1.2}#pop header .ic{width:19px;height:19px}
 .apps{display:grid;grid-template-columns:repeat(var(--n),76px);gap:4px}
 .app{display:grid;justify-items:center;gap:6px;padding:8px 2px;border-radius:20px;color:inherit;text-decoration:none;font-size:13px;line-height:1.2;text-align:center;cursor:pointer;-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none}
@@ -220,13 +219,16 @@ h1,h2,h3,p{margin:0}
 .app>i{width:52px;height:52px;border-radius:17px;overflow:hidden;display:grid;place-items:center;font:600 23px Onest,sans-serif}
 .app>i>svg:not(.ic){width:52px;height:52px;display:block}
 .app>i.add{background:none;border:1.5px dashed color-mix(in srgb,var(--f) 60%,transparent);box-shadow:none}
-.app>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app[data-t]{align-content:start}.app[data-t]>span{white-space:normal}
 #pop.fresh .app{animation:popin .34s cubic-bezier(.3,1.5,.5,1) calc(40ms*min(var(--i),14)) backwards}
 #pop form{width:min(296px,calc(100vw - 48px));display:grid;gap:8px;padding:4px}
 #pop input,#panel #rname{width:100%;height:48px;border:0;border-radius:16px;padding:0 14px;color:var(--f);font-size:16px;background:color-mix(in srgb,var(--f) 16%,transparent)}
-#pop ::placeholder{color:var(--f);opacity:.7}#pop form p{font-size:14px;line-height:1.4}
+#pop ::placeholder{color:var(--f);opacity:.85}#pop form p{font-size:14px;line-height:1.4}
 #pop .b{background:color-mix(in srgb,var(--f) 13%,transparent)}#pop .b.hot{background:var(--f);color:var(--k)}#pop .err{font-weight:600}
-.edit{display:grid;gap:12px}.edit .top{display:flex;align-items:center;gap:12px}.edit .top .rm{width:56px;height:56px}.edit .top .rm .ic{width:29px;height:29px}
+.edit{display:grid;gap:12px}
+/* on a low screen the window scrolls, and its buttons stay in sight */
+.edit>.btns{position:sticky;bottom:0;z-index:1;margin-top:-10px!important;padding-top:10px;background:linear-gradient(transparent,var(--new) 10px)}
+.edit .top{display:flex;align-items:center;gap:12px}.edit .top .rm{width:56px;height:56px}.edit .top .rm .ic{width:29px;height:29px}
 .icons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1px}.icons button{height:36px;border-radius:14px;display:grid;place-items:center}
 .icons button:hover{background:color-mix(in srgb,var(--f) 14%,transparent)}.icons button[aria-pressed=true]{background:var(--f);color:var(--k)}
 .cols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}.cols>*{height:44px;display:grid;place-items:center;position:relative}
@@ -269,14 +271,15 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 #lens.low b{top:auto;bottom:calc(100% + 10px)}
 #cover.pickon{cursor:crosshair}#cover.on{background:rgb(0 0 0/.01)}#cover.quick{background:rgb(0 0 0/.16)}
 /* questions from sites, and news about downloads */
-#cards{position:absolute;z-index:31;display:grid;gap:10px;width:max-content;max-width:min(400px,calc(100vw - 24px))}
-.card{display:grid;gap:12px;padding:16px 18px;border-radius:22px;background:#fff;color:#161616;box-shadow:0 16px 40px -8px rgb(0 0 0/.45);font-size:15px;font-weight:500;line-height:1.4;overflow-wrap:anywhere;animation:popin .24s cubic-bezier(.3,1.3,.5,1)}
-.card div{display:flex;gap:8px}.card button{min-height:40px;padding:0 18px;border-radius:20px;background:#ececf0;font-weight:600;font-size:15px}.card button:hover{background:#dfdfe6}.card button.hot{background:#161616;color:#fff}.card button.hot:hover{background:#33343c}
+/* outside #app, above the settings, What's new and the editor, which lie over all of that: a question must be seen */
+#cards{position:fixed;z-index:31;display:grid;gap:10px;width:max-content;max-width:min(400px,calc(100vw - 24px))}
+.card{display:grid;gap:12px;padding:16px 18px;border-radius:22px;background:#fff;color:#161616;box-shadow:0 16px 40px -8px rgb(0 0 0/.45);font-size:15px;font-weight:500;line-height:1.4;overflow-wrap:anywhere;text-wrap:pretty;animation:popin .24s cubic-bezier(.3,1.3,.5,1)}
+.card input{min-width:0;height:44px;padding:0 14px;border:0;border-radius:14px;background:#ececf0;color:#161616;font:inherit}.card input:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #161616}.card div{display:flex;gap:8px}.card button{min-height:40px;padding:0 18px;border-radius:20px;background:#ececf0;font-weight:600;font-size:15px}.card button:hover{background:#dfdfe6}.card button.hot{background:#161616;color:#fff}.card button.hot:hover{background:#33343c}
 /* an icon keeps the shape its site gave it: nothing around it cuts it or lies behind it. Only a picture that fills its square to the corners gets them softened */
 :is(.pin,.app>i,.li i,.rs i,.who>i,.page>i,.cd .nm i,#carry i):has(>img){overflow:visible;background:none}img.solid{border-radius:24%}
 /* a sheet or a preview takes the site's colour, which would swallow the icon, so its paper is plain there */
-.sheet:has(>img.clear){--tn:#fff!important;--tk:#161616!important}.sheet:has(>img.light){--tn:#3d3d3d!important;--tk:#fff!important}.th>span:has(>img.clear){background:#fff}.th>span:has(>img.light){background:#3d3d3d}
-.inky #track .pin>img.light,.inky #panel .pin>img.light,.inky #panel .li img.light,.dinky #pop .app img.light,.dinky #pop .pg img.light,.dinky #ring :is(.pin,.page>i)>img.light,#ring>.page.hit>i>img.light,.dinky #ctx img.light{filter:invert(1)}
+.sheet:has(>img.clear){--tn:#fff!important;--tk:#161616!important}.sheet:has(>img.light){--tn:#3d3d3d!important;--tk:#fff!important}.dinky #ctx .sheet:has(>img.clear){--tn:#dfe2e6!important}.th>span:has(>img.clear){background:#fff}.th>span:has(>img.light){background:#3d3d3d}
+.inky #track .pin>img.light,.inky #panel .pin>img.light,.inky #panel .li img.light,.dinky #pop .app img.light,.dinky #pop .pg img.light,.dinky #ring :is(.pin,.page>i)>img.light,#ring>.page.hit>i>img.light,.dinky #ctx :not(.sheet)>img.light{filter:invert(1)}
 .pin.pict{border-radius:9px}#puck i>img.solid{border-radius:0}#puck i:has(>img.clear),#puck i:has(>img.light){padding:6px}#puck i:has(>img.light){background:#3d3d3d}#puck i:has(>img.clear){background:#fff}
 .li i.pict{background:none}
 /* a room without a colour is as clear as the bar */
@@ -295,9 +298,10 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .wide .pins .pin{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .pin{translate:0 -4px;scale:1.12}
 .rooms .rm{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.rooms button:hover,.rooms button.open{background:none}.rooms button:hover .rm{translate:0 -4px;scale:1.08}
 /* a tool in use, or an open window, has a light at the edge of the bar */
-#track .t[aria-pressed=true]::before,#track .t.open::before{content:"";position:absolute;width:4px;height:20px;border-radius:2px;background:var(--f);left:-5px}
-[data-side=right] #track .t[aria-pressed=true]::before,[data-side=right] #track .t.open::before{left:auto;right:-5px}
-[data-o=h] #track .t[aria-pressed=true]::before,[data-o=h] #track .t.open::before{width:20px;height:4px;left:12px;bottom:-5px}[data-side=top][data-o=h] #track .t[aria-pressed=true]::before,[data-side=top][data-o=h] #track .t.open::before{bottom:auto;top:-5px}
+#track .t[aria-pressed=true]::before,#track .t.open::before{content:"";position:absolute;width:4px;height:20px;border-radius:2px;background:var(--f);left:0} /* inside the track, which cuts off what stands out of it, also while the icon is a little larger under the pointer */
+#track [data-pop=room].open::before{content:none} /* its round picture fills the place, and its window shows that it is open */
+[data-side=right] #track .t[aria-pressed=true]::before,[data-side=right] #track .t.open::before{left:auto;right:0}
+[data-o=h] #track .t[aria-pressed=true]::before,[data-o=h] #track .t.open::before{width:20px;height:4px;left:12px;bottom:2px}[data-side=top][data-o=h] #track .t[aria-pressed=true]::before,[data-side=top][data-o=h] #track .t.open::before{bottom:auto;top:2px}
 /* tools */
 #ctx:has(.tr){width:292px}#ctx .tr{display:flex;gap:2px;border-radius:15px}#ctx .tr .mi{flex:1}#ctx .tr.lit{background:color-mix(in srgb,var(--f) 11%,transparent)}#ctx .tr+.tr{margin-top:1px}
 #ctx .tr small{margin-left:auto;font-size:13px;font-weight:600}
@@ -332,3 +336,8 @@ svg.snd{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-wi
 .cd .nm{display:flex;align-items:center;gap:7px;height:32px;padding:0 3px;font-size:14px}.cd .nm b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}.cd.sel .nm b{font-weight:600}
 .cd .nm i{flex:none;width:18px;height:18px;border-radius:5px;overflow:hidden;display:grid;place-items:center;font:600 11px Onest,sans-serif}.cd .nm img{width:18px;height:18px}
 .inky .cd:not(.sel) .nm img.light{filter:invert(1)}.cd.sel .nm img.light{filter:invert(1)}
+/* a name in Arabic runs from right to left inside its own line, so that its end is cut off where there is no room, never its beginning. Beside an icon it still starts at the icon */
+:is(#ttl b,.tile>span,.sh span,.li b,.li small,.mi .nm,.pt .mi span,#ctx .who span,#ctx .mi span,#look .nm span,.rooms span,#pop header b,.app>span,.rs span,#ring>b){unicode-bidi:plaintext}
+:is(#ttl b,.tile>span,.sh span,.li b,.li small,#ctx .who span,#ctx .mi span,#look .nm span,#pop header b,.rs span){text-align:left}
+/* lines this close would cut the marks over and under Arabic letters, so what is shown reaches a little further than the line */
+:is(#ttl b,.li b,.rooms span:last-child,.app>span){padding-block:4px;margin-block:-4px}

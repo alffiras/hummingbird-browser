@@ -20,6 +20,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(
 .own{position:absolute;right:6px;top:0;height:var(--strip);display:flex;align-items:center;gap:2px}
 /* the open pages: an icon and a name each, without boxes; the one on screen lies on a soft light. The empty end stays free to move the window by */
 .tabs{flex:1;min-width:0;height:var(--strip);margin:0 0 0 4px;display:flex;gap:2px;overflow:hidden;position:relative;font-size:12.5px;line-height:var(--strip)}.end .tabs{margin-right:44px}
+/* a narrow right page: its icon or name needs that room, and there is still the left one's strip to move the window by */
+.tight .tabs{margin-right:0}#strip .tight .forward:disabled{display:none}
 .tabs.more{mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent)}
 .tab{position:relative;flex:none;height:100%;padding:0 7px;display:flex;align-items:center;gap:7px;overflow:hidden;cursor:pointer;outline:none;-webkit-app-region:no-drag;transition:width .2s cubic-bezier(.3,1,.4,1),opacity .15s}
 .still .tab{transition:none}.tab::before{content:"";position:absolute;inset:3px 0;border-radius:8px;transition:background .15s}
@@ -31,6 +33,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(
 .tab.cut b{--fade:14px}.tab.on b{font-weight:600;opacity:1;margin-right:18px}.tab:hover b{opacity:1}
 #strip .tab .close{position:absolute;right:4px;top:calc(50% - 9px);width:18px;height:18px;border-radius:6px;opacity:0}#strip .tab.on .close,#strip .tab:hover .close,#strip .tab .close:focus-visible{opacity:1}#strip .close svg{width:11px;height:11px;stroke-width:2.4}
 .tab:not(.on):hover b{--fade:30px;mask-size:calc(100% - 12px) 100%;mask-repeat:no-repeat}
+.tab:not(.on):hover b:dir(rtl){margin-right:12px;mask-size:auto} /* the cross stands where an Arabic name begins, so the name makes room for it */
 .tab.slim{padding:0;justify-content:center}.tab.slim b,#strip .tab.slim .close{display:none}
 .tab.busy i{animation:busy .8s ease-in-out infinite alternate}@keyframes busy{to{opacity:.35}}
 /* the two pages of a pair wear the same mark */

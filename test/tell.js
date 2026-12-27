@@ -44,6 +44,16 @@ server.listen(0, '127.0.0.1', async () => {
   await main((f) => { f.B.changed(); }); await until(() => b.isVisible('#tell'));
   await main((f) => f.B.emit('say', 'A word beside the bar')); await wait(350);
   ok('a message stands clear of it', !over(await box('#tell'), await box('#tip')), [await box('#tell'), await box('#tip')]);
+  await b.waitForSelector('#tip.on', { state: 'hidden', timeout: 9000 }).catch(() => {});
+  await set({ dock: { e: 'top', p: 0.5 } }); await main((f) => f.over.webContents.send('bar', 'card', { id: 'x', text: 'A question under the bar', buttons: ['Fine'] })); await wait(700); await main((f) => f.B.changed()); await wait(200);
+  ok('so does a question under a bar at the top', !over(await box('#tell'), await box('#cards')) && !over(await box('#bar'), await box('#cards')), [await box('#tell'), await box('#bar'), await box('#cards')]);
+  await b.click('#track [data-pop=room]'); await b.waitForSelector('#pop.on'); await wait(400); ok('and it keeps off the rooms window', !over(await box('#pop'), await box('#cards')), [await box('#pop'), await box('#cards')]); await b.keyboard.press('Escape'); await b.mouse.click(700, 700).catch(() => {}); await wait(300);
+  if (await b.$('#bar.mini')) { await b.click('#puck'); await wait(500); } await b.click('#track [data-pop=room]', { button: 'right' }); await b.waitForSelector('#ctx.on'); await wait(250); ok('and a right-click menu', !over(await box('#ctx'), await box('#cards')), [await box('#ctx'), await box('#cards')]); await b.keyboard.press('Escape'); await wait(200);
+  await b.evaluate(() => document.querySelector('.card[data-id=x]').remove());
+  await until(async () => (await wide()) < 40, 12000); await set({ dock: { e: 'right', p: 0.5 } }); await wait(500); await b.mouse.move(700, 700); if (!(await b.$('#bar.menu'))) await b.dblclick('#puck'); await b.waitForSelector('#bar.menu', { timeout: 4000 }).catch(() => {}); await wait(900);
+  const t = await box('#tell'), n = await box('#ttl'), pad = await b.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#ttl')).paddingLeft));
+  ok('in the bar with names the name of the page is clear of it, also when it was small before', t.r <= n.x + pad, [t, n, pad]);
+  await set({ dock: { e: 'left', p: 0.3 }, mode: 'rail' }); await wait(500);
 
   /* ---------- pressed ---------- */
   await b.click('#tell'); await wait(200);

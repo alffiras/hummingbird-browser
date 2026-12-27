@@ -1,11 +1,13 @@
 // The open pages in the strip: their names, widths and order, their menu and preview, and the circle's names.
-const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('./kit'), { shortName } = require('../src/main/address');
+const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('./kit'), { shortName, toAddress } = require('../src/main/address');
 (async () => {
   for (const [title, url, to] of [
     ['How bees fly - YouTube', 'https://www.youtube.com/watch?v=1', 'How bees fly'], ['Hummingbird - Wikipedia', 'https://en.wikipedia.org/wiki/Hummingbird', 'Hummingbird'],
     ['GitHub - a/b: A thing', 'https://github.com/a/b', 'a/b: A thing'], ['Pull requests · a/b · GitHub', 'https://github.com/a/b', 'Pull requests · a/b'], ['Inbox (12) - me@x.com - Gmail', 'https://mail.google.com/', 'Inbox (12) - me@x.com'],
     ['Plan - Google Docs', 'https://docs.google.com/d/1', 'Plan'], ['Rain again | BBC News', 'https://www.bbc.co.uk/news', 'Rain again'], ['Well-made chairs - Comfort first', 'https://shop.com.au/', 'Well-made chairs - Comfort first'],
-    ['YouTube', 'https://www.youtube.com/', 'YouTube'], ['', 'https://www.youtube.com/', 'YouTube'], ['LMS', 'https://lms.uni.edu/', 'LMS']]) ok(`“${title}” is called “${to}”`, shortName(title, url) === to, shortName(title, url));
+    ['YouTube', 'https://www.youtube.com/', 'YouTube'], ['', 'https://www.youtube.com/', 'YouTube'], ['LMS', 'https://lms.uni.edu/', 'LMS'], ['', 'https://موقع.السعودية/', 'موقع']]) ok(`“${title}” is called “${to}”`, shortName(title, url) === to, shortName(title, url));
+  ok('an Arabic number is looked up, an Arabic address is opened', toAddress('٣.٥') === null && toAddress('موقع.السعودية') === 'https://xn--4gbrim.xn--mgberp4a5d4ar/');
+  ok('an address with a name and password opens without them, and is no search', toAddress('https://me:secret@site.com/a?b=1') === 'https://site.com/a?b=1' && toAddress('http://me@localhost:80/') === 'http://localhost/' && toAddress('me@site.com') === null);
 
   const port = await sites.start(), u = (n, p = '/') => `http://${n}.localhost:${port}${p}`;
   const { app, bar, errors, main } = await launch(fresh());
@@ -16,7 +18,8 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   await until(async () => (await tabs()).every((t) => t.pic)); await wait(400); let t = await tabs();
   ok('every open page is there with its icon and name', t.map((x) => x.name).join() === 'University,LMS,Video' && t.every((x) => x.pic && !x.cut), t);
   ok('the one on screen is marked', t.map((x) => +x.now).join('') === '001', t); ok('the bar has none of them', !(await bar.$('#track [data-show]')));
-  await top.mouse.click(...await tabAt(app, 0)); ok('one click shows a page', await until(() => main(({ B }) => B.page().title === 'University' && B.window.shown.join() === `${B.page().id}`))); await wait(300);
+  await top.mouse.click(...await tabAt(app, 0)); ok('one click shows a page', await until(() => main(({ B }) => B.page().title === 'University' && B.window.shown.join() === `${B.page().id}`))); await wait(800);
+  ok('and its picture does not lie over it while the pointer stays there', !(await on('#look'))); await top.mouse.move(400, 400); await wait(300); await top.mouse.move(...await tabAt(app, 0)); await wait(700); ok('until it comes back to the name', /University/.test(await bar.textContent('#look')) && await on('#look')); await top.mouse.move(400, 400); await wait(900);
 
   // preview: rests on a page, follows to the next, and stays while the pointer is in it
   await top.mouse.move(...await tabAt(app, 1)); await wait(150); ok('passing over shows nothing', !(await on('#look'))); await wait(700); ok('resting shows the page', await on('#look') && /LMS/.test(await bar.textContent('#look')));
@@ -43,7 +46,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   await top.keyboard.press('Escape'); await wait(200); ok('Escape puts it back', await bar.evaluate(() => document.querySelector('#carry').style.display === 'none') && await main(({ B }) => B.room().panes.length === 1) && !(await top.$('.tab.away,.tab.held'))); await top.mouse.up();
   await top.mouse.move(...await tabAt(app, 0)); await top.mouse.down(); await top.mouse.move(100, 300, { steps: 5 }); await top.mouse.up(); ok('let go there, two pages stand side by side', await until(() => main(({ B }) => B.room().panes.map((id) => B.find(id).p.title).join() === 'LMS,University')));
   await wait(300); ok('the right page is above itself, the others on the left', await top.evaluate(() => [...document.querySelectorAll('.name')].map((n) => [...n.querySelectorAll('.tab')].map((e) => e.textContent).join('+')).join('|')) === 'LMS+Video|University');
-  await main(({ B }) => B.put(B.page().id, 2));
+  await main(({ B }) => B.put(B.room().pages.find((p) => p.title === 'University').id, 2));
 
   // many pages: names shorten, then only icons stay, and the one on screen keeps its name
   await main(({ B }, l) => { for (const x of l) B.open(x, { quiet: true }); }, [...Array(9)].map((_, i) => u('article', `/${i}`))); await until(async () => (await tabs()).length === 12 && (await tabs()).at(-1).name.length > 20); await wait(500); t = await tabs();
@@ -67,5 +70,10 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   ok('the circle shows them with their names', r.map((x) => x[0]).join() === 'Video,University' && r[0][4] <= r[1][3] + 1, r);
   await bar.mouse.move(r[1][2] - 8, (r[1][3] + r[1][4]) / 2, { steps: 4 }); ok('a name can be aimed at, not only its icon', await bar.evaluate(() => document.querySelector('#ring .hit em')?.textContent === 'University')); await bar.mouse.up(); ok('letting go opens it', await until(() => main(({ B }) => B.window.visible && B.page().title === 'University')));
   await wait(500); ok('and the bar is as it was', await bar.evaluate(() => document.querySelector('#bar').classList.contains('rail')));
+
+  // a page opened from another one goes on when that one is closed
+  await open(u('uni', '/list')); const list = await main(({ B }) => B.page().id), web = () => app.windows().find((w) => w.url() === u('uni', '/list')); await web().click('#n'); await until(() => main(({ B }) => /three/.test(B.page().url)));
+  await main(({ B }, i) => B.show(i), list); await web().click('#n', { button: 'middle' }); const born = await until(() => main(({ B }) => { const l = B.room().pages.filter((p) => /three/.test(p.url)).map((p) => p.id); return l.length === 2 && l; }));
+  await main(({ B }, i) => B.close(i), list); await wait(600); ok('closing a page leaves those opened from it running', await main(({ B }, l) => l?.every((i) => B.live.has(i) && !B.live.get(i).wc.isDestroyed()), born)); await main(({ B }, l) => l.forEach((i) => B.close(i)), born || []);
   ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });

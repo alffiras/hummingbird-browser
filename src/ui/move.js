@@ -99,7 +99,7 @@ window.MoveIn = class {
     if (this.busy || this.over || this.got) return;
     if (b.none) return this.nothing(b);
     const { D } = this, { bar } = D, rest = [...this.box.querySelectorAll('[data-b]')].filter((x) => x !== e);
-    this.busy = true; clearTimeout(this.soon); this.box.classList.remove('lean'); D.ask('focusBar');
+    this.busy = this.eating = true; clearTimeout(this.soon); this.box.classList.remove('lean'); D.ask('focusBar');
     for (const x of rest) x.classList.add('away');
     const slow = setTimeout(() => this.over || this.tell(`Looking through ${b.name}`), 700), taking = D.ask('moveTake', b.id).catch(() => null);
     if (e) {
@@ -114,8 +114,8 @@ window.MoveIn = class {
     taking.then(() => { done = true; });
     do await gulp(); while (!done && !this.over && !this.calm.matches); // it chews for as long as it takes
     const got = await taking;
-    clearTimeout(slow);
-    if (this.over) return;
+    clearTimeout(slow); this.eating = false;
+    if (this.over) return D.ask(this.no ? 'moveUndo' : 'moveRest'); // closed before anything was seen of it: then nothing comes along
     this.got = got && (got.sites || got.pages) ? { b, ...got } : null;
     this.busy = false;
     this.draw();
@@ -154,7 +154,7 @@ window.MoveIn = class {
     this.over = true; clearTimeout(this.soon);
     const { D, box } = this, rooms = asked ? [...box.querySelectorAll('.room')] : [];
     box.inert = true; box.classList.remove('lean'); box.classList.add('home'); D.bar.style.transform = '';
-    D.ask('moveRest');
+    this.no = asked === true; if (!this.eating) D.ask('moveRest');
     this.finish = () => { this.finish = null; if (rooms.length) box.remove(); else setTimeout(() => box.remove(), 220); D.done(this.got?.rooms.length || 0, asked, this.first); };
     if (rooms.length) {
       await this.out(rooms, 0, true);

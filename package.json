@@ -9,7 +9,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/t1.js && node test/t2.js && node test/t3.js && node test/t4.js && node test/t5.js && node test/t6.js && node test/t7.js && node test/t8.js && node test/t9.js && node test/bar.js && node test/fits.js && node test/rooms.js && node test/tmove.js && node test/play.js && node test/pages.js && node test/turn.js && node test/clip.js && node test/sharp.js && node test/colours.js && node test/windows.js && node test/snap.js && node test/notes.js && node test/news.js && node test/tell.js && node test/arrive.js && sh test/setup.sh",
+    "test": "node test/t1.js && node test/t2.js && node test/t3.js && node test/t4.js && node test/t5.js && node test/t6.js && node test/t7.js && node test/t8.js && node test/t9.js && node test/bar.js && node test/fits.js && node test/rooms.js && node test/tmove.js && node test/play.js && node test/pages.js && node test/browse.js && node test/tools.js && node test/keys.js && node test/keep.js && node test/turn.js && node test/clip.js && node test/sharp.js && node test/colours.js && node test/windows.js && node test/between.js && node test/snap.js && node test/notes.js && node test/news.js && node test/tell.js && node test/arrive.js && sh test/setup.sh",
     "lists": "node build/lists.js",
     "dist": "sh build/make.sh"
   },

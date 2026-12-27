@@ -3,6 +3,7 @@ const path = require('path');
 const { BrowserWindow, screen } = require('electron');
 const { shortName } = require('./address');
 const { edge } = require('./edge');
+const { actionFor } = require('./keys');
 
 const STRIP = 28; // the slim strip above a page, in the page's own colour, with every open page of the room in it
 const GAP = 8; // between two pages
@@ -65,6 +66,13 @@ class PageWindow {
       if (cmd === 'browser-forward') this.browser.history(1);
     });
     win.webContents.on('did-finish-load', () => { if (this.win !== win) return; /* closed before it was there */ this.sent = new Set(); this.sentFor = null; this.paint(); });
+    win.webContents.on('before-input-event', (e, i) => { // the strip or the message of a page that failed has the keyboard
+      const act = actionFor(i, S.keys);
+      if (!act) return;
+      if (act !== 'esc' && act !== 'up') e.preventDefault();
+      this.browser.emit('key', act);
+    });
+    win.webContents.on('render-process-gone', () => setTimeout(() => { if (this.win === win && win.webContents.isCrashed()) win.webContents.reload(); }, 300)); // it shares the bar's process, and the strip is drawn again as well
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     return win;
@@ -74,8 +82,13 @@ class PageWindow {
   landing(c) {
     const b = this.win.getNormalBounds(), a = screen.getDisplayNearestPoint(c).workArea, width = Math.min(b.width, a.width - 60), height = Math.min(b.height, a.height - 60);
     const fit = (v, from, room) => Math.round(Math.max(from, Math.min(v, from + room)));
-    return { x: fit(c.x - Math.min(120, width / 4), a.x, a.width - width), y: fit(c.y - STRIP / 2, a.y, a.height - height), width, height };
+    const q = { x: fit(c.x - Math.min(120, width / 4), a.x, a.width - width), y: fit(c.y - STRIP / 2, a.y, a.height - height), width, height }, B = this.browser, moves = B.pagesIn(B.room(), this.w).length < 2; // then it is this window that goes there
+    for (let i = 0; i < 9 && this.taken(q, moves && this); i++) { q.x = Math.max(a.x, q.x - 36); q.y = Math.max(a.y, q.y - 36); } // near the edges large windows end up in one place, and one would hide the other
+    return q;
   }
+
+  /** Whether a window other than `but` stands right there. */
+  taken(q, but) { return [...this.browser.windows.values()].some((W) => { const o = W !== but && W.visible && W.win.getBounds(); return o && Math.abs(o.x - q.x) < 20 && Math.abs(o.y - q.y) < 20; }); }
 
   get strip() { return STRIP; }
 
@@ -102,9 +115,8 @@ class PageWindow {
     const at = (e) => (dock.e === e && d.id === this.browser.display().id ? BAR : m), left = a.x + at('left'), right = a.x + a.width - at('right'), top = a.y + at('top'), low = a.y + a.height - at('bottom');
     const L = b.x - m - left, R = right - b.x - b.width - m, width = Math.min(b.width, Math.max(L, R));
     const away = (q) => { const w = Math.min(q.width, right - left - step), h = Math.min(q.height, low - top - step); return { width: w, height: h, x: Math.max(left, Math.min(q.x + step, right - w)), y: Math.max(top, Math.min(q.y + step, low - h)) }; };
-    const covers = (q) => [...this.browser.windows.values()].some((W) => { const o = W.visible && W.win.getBounds(); return o && Math.abs(o.x - q.x) < 20 && Math.abs(o.y - q.y) < 20; });
     let q = !this.fills && width >= 640 ? { ...b, width, x: R >= L ? b.x + b.width + m : b.x - m - width } : away(b);
-    for (let i = 0; i < 9 && covers(q); i++) q = away(q);
+    for (let i = 0; i < 9 && this.taken(q); i++) q = away(q);
     return q;
   }
 
@@ -138,6 +150,9 @@ class PageWindow {
     win.destroy();
   }
 
+  /** Its room is back, and it was minimised there: so it is again. */
+  lower() { this.away = false; this.win.minimize(); }
+
   /** `calm` when another window has the keyboard already. */
   hide(calm = false) {
     if (!this.win || !(this.win.isVisible() || this.win.isMinimized())) return;
@@ -147,9 +162,10 @@ class PageWindow {
     if (mine) this.browser.emit('alone'); // or Windows would hand the keyboard to whichever app is behind
   }
 
+  /** Only a page that hasn't the keyboard is given it: that brings its window to the front as well, and two windows would take it from each other for ever. */
   focusPage() {
-    const v = this.view, wc = v && this.browser.live.get(v.panes[v.focus])?.wc;
-    if (wc && !wc.isDestroyed() && this.visible) wc.focus();
+    const v = this.view, run = v && this.browser.live.get(v.panes[v.focus]), wc = run?.err ? this.win?.webContents : run?.wc; // the message of a page that failed is drawn by the window itself
+    if (wc && !wc.isDestroyed() && this.visible && !wc.isFocused()) wc.focus();
   }
 
   /** The whole screen, for a film or with F11. */
@@ -172,6 +188,9 @@ class PageWindow {
   toggleMax() { this.max = !(this.max || this.all); this.all = false; this.stretch(); }
   toggleAll() { this.all = !this.all; this.stretch(); }
 
+  /** The least part of the width one of two pages has: no page gets narrower than 260 px. */
+  get least() { return Math.max(22, Math.min(50, 26000 / (this.win?.getContentSize()[0] || 1200))); }
+
   /** Where each page on screen sits, in the window's own coordinates. */
   rects() {
     if (!this.win) return [];
@@ -180,7 +199,7 @@ class PageWindow {
     if (this.full) return [{ id: this.full, x: 0, y: 0, width: w, height: h }];
     const top = STRIP, height = Math.max(0, h - STRIP);
     if (panes.length < 2) return panes.map((id) => ({ id, x: 0, y: top, width: w, height }));
-    const a = Math.round((w - GAP) * ratio / 100);
+    const { least } = this, a = Math.round((w - GAP) * Math.max(least, Math.min(100 - least, ratio)) / 100); // also when the window got smaller since; larger again, they are as before
     return [{ id: panes[0], x: 0, y: top, width: a, height }, { id: panes[1], x: a + GAP, y: top, width: w - GAP - a, height }];
   }
 
@@ -189,9 +208,11 @@ class PageWindow {
     const rects = this.rects(); this.shown = rects.map((r) => r.id);
     const box = this.win.contentView, { live, peeks } = this.browser, now = JSON.stringify(rects.map((r) => [r, !!live.get(r.id)?.err]));
     if (now !== this.laid) { this.laid = now; if (peeks.where === this || (peeks.run && rects.some((r) => live.get(r.id) === peeks.run))) peeks.stop(); }
+    let turned = false; // the page that is used failed, or is back: the keyboard goes along
     for (const { id, ...r } of rects) {
       const run = live.get(id);
       if (!run) continue;
+      if (id === this.view?.panes[this.view.focus] && run.view.getVisible() === !!run.err) turned = true;
       if (!box.children.includes(run.view)) for (const W of this.browser.windows.values()) if (W !== this) W.win?.contentView.removeChildView(run.view); // it came from another window
       if (!box.children.includes(run.view)) box.addChildView(run.view, 0); // under the page it replaces, which goes once this one has drawn
       run.view.setBounds(r);
@@ -199,6 +220,7 @@ class PageWindow {
       run.sized(r.width);
       run.view.setVisible(!run.err); // a page that failed shows its message instead
     }
+    if (turned && this.win.isFocused()) this.focusPage();
     const gone = box.children.filter((v) => v !== peeks.run?.view && ![...live].some(([id, run]) => run.view === v && rects.some((r) => r.id === id)));
     clearTimeout(this.clearing);
     if (gone.length) this.clearing = setTimeout(() => { if (this.win) for (const v of gone) if (box.children.includes(v)) box.removeChildView(v); }, 70);
@@ -250,7 +272,7 @@ class PageWindow {
     const pics = {};
     for (const { icon } of pages) { const i = B.S.icons[icon] || B.faces.get(icon); if (i && !this.sent.has(icon)) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
     this.win.webContents.send('paint', {
-      room: r.id, now: p?.id, more: r.behind.length > 0, pics, tabs: pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: (B.hostOf(q.url)[0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, sound: !!B.live.get(q.id)?.sound && !B.onScreen(q.id), duo: !two && !!v.split?.includes(q.id) })),
+      room: r.id, now: p?.id, more: r.behind.length > 0, pics, tabs: pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: ([...((B.hostOf(q.url).startsWith('xn--') && q.title) || B.hostOf(q.url))][0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, sound: !!B.live.get(q.id)?.sound && !B.onScreen(q.id), duo: !two && !!v.split?.includes(q.id) })),
       night, two, full: !!this.full, max: this.max || this.all, round: this.corner, strip: STRIP, system: BUTTONS && !this.whole,
       panes: this.rects().map((r) => {
         const q = B.find(r.id)?.p, run = B.live.get(r.id), tone = (!run?.err && run?.tone) || (night ? '#141414' : '#ffffff');

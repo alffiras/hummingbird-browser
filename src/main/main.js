@@ -10,7 +10,7 @@ const { Tools } = require('./tools');
 const { Clips } = require('./clips');
 const { Notes } = require('./notes');
 const { Suggest } = require('./suggest');
-const { setRules } = require('./rules');
+const { setRules, setQuestions } = require('./rules');
 const { Settings } = require('./settings');
 const { MoveIn } = require('./movein');
 const { short } = require('./words');
@@ -24,6 +24,7 @@ const { plainAgent } = require('./agent');
 const { moved, own } = require('./move');
 const { isWeb, hostOf, shortName, toAddress } = require('./address');
 const { engine, searchFor } = require('./engines');
+const { actionFor } = require('./keys');
 
 if (!app.isPackaged && process.env.HUMMINGBIRD_DATA) app.setPath('userData', process.env.HUMMINGBIRD_DATA);
 if (app.isPackaged) app.setPath('userData', own(moved(path.join(app.getPath('appData'), 'Floating Bar'), app.getPath('userData')), app.getVersion(), require('../../package.json').fresh));
@@ -79,6 +80,7 @@ function start() {
     }
   }
   over.on('blur', () => send('blur'));
+  over.webContents.on('before-input-event', (e, i) => { if (actionFor(i) === 'up') send('key', 'up'); }); // once more, in line after `search`: the bar can see the key itself before it knows that search was asked for
 
   const send = (...a) => { if (!over.isDestroyed()) over.webContents.send('bar', ...a); };
 
@@ -117,26 +119,38 @@ function start() {
   const rectOf = (id) => (B.onScreen(id) ? B.windowOf(id).rects().find((r) => r.id === id) : null), placeOf = (id) => { const r = rectOf(id); return r && inBar(r, B.windowOf(id)); };
   function picture() {
     const live = {};
-    for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
+    for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting ? { is: 'news', version: said(app.getVersion()) } : null, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 10) / 10 : B.zoomOf(B.page()?.url), live, open: see, full: !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting ? { is: 'news', version: said(app.getVersion()) } : null, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: see && !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
   B.on('changed', () => send('state', picture()));
-  for (const e of ['key', 'say', 'found', 'page-down', 'page-left', 'page-gone', 'clip-gone']) B.on(e, (...a) => send(e, ...a));
+  for (const e of ['say', 'found', 'page-down', 'page-left', 'page-gone', 'clip-gone']) B.on(e, (...a) => send(e, ...a));
 
   /* ---------- small cards beside the bar: a question from a site, or news about a download ---------- */
   const cards = new Map();
   let card = 0;
   /* A question goes with the page `wc` that asked it: once that is closed or shows another site there is nothing left to answer. */
-  const ask = (text, buttons, wc) => new Promise((done) => {
-    const id = ++card, host = hostOf(wc?.getURL()), over_ = () => { cards.get(id)?.(-1); send('card-gone', id); }, on = (e, url) => { if (hostOf(url) !== host) over_(); };
-    cards.set(id, (i) => { cards.delete(id); if (wc && !wc.isDestroyed()) { wc.off('destroyed', over_); wc.off('did-navigate', on); } done({ yes: i === 0, dismissed: i < 0 }); });
-    if (wc) { wc.once('destroyed', over_); wc.on('did-navigate', on); }
-    send('card', { id, text, buttons, stay: true });
+  /* `fields` are lines to fill in, {label, value, secret}; what was written comes back in `values`. */
+  const ask = (text, buttons, wc, fields) => new Promise((done) => {
+    const id = ++card, host = hostOf(wc?.getURL()), over_ = () => { cards.get(id)?.(-1); send('card-gone', id); }, on = (e, url) => { if (fields || hostOf(url) !== host) over_(); }, off = (e) => { if (fields && e.isMainFrame && !e.isSameDocument) over_(); } /* it is loaded again, and asks anew */, front = !!fields && B.idOf(wc) === B.page()?.id;
+    cards.set(id, (i, values) => { cards.delete(id); if (wc && !wc.isDestroyed()) { wc.off('destroyed', over_); wc.off('did-navigate', on); wc.off('did-start-navigation', off); } done({ yes: i === 0, dismissed: i < 0, values: Array.isArray(values) ? values.map(String) : [] }); if (front) does.focusPage(); });
+    if (wc) { wc.once('destroyed', over_); wc.on('did-navigate', on); wc.on('did-start-navigation', off); }
+    const film = front && B.window.full;
+    if (film) { B.live.get(film)?.wc.executeJavaScript('document.exitFullscreen()').catch(() => {}); B.fullScreen(film, false); } // the bar is hidden over it, and the question with it; a page that waits for its answer hears of it only then
+    if (front) for (const ms of [0, 350]) setTimeout(() => { if (cards.has(id)) over.focus(); }, ms); // the page's window may only just be opening, and takes the keyboard when it is there
+    const put = () => { if (cards.has(id)) send('card', { id, text, buttons, stay: true, fields, front, site: !!wc }); };
+    if (film) setImmediate(put); else put(); // after the bar has heard that it is seen again
   });
+  /** Before something ends that is still going. Asked for twice, the later question takes the place of the first. */
+  const sure = async (text, go) => {
+    for (const [k, answer] of cards) if (answer.sure === text) { answer(-1); send('card-gone', k); }
+    const said = ask(text, [go, 'Wait']);
+    cards.get(card).sure = text;
+    return (await said).yes;
+  };
   const toast = (text, button) => { const id = ++card; if (button) cards.set(id, (i) => { if (i === 0) button[1](); }); send('card', { id, text, buttons: button ? [button[0]] : [], stay: false }); };
 
   /* Only the shake says it, as one can shake by accident. The window's x closes what it shows, and that is what was asked for. */
@@ -149,6 +163,7 @@ function start() {
   B.naps.bar = over.webContents;
   const anew = B.naps.anew = new Anew(over, { send, load: draw });
   setRules(B, { ask, toast, bar: over.webContents });
+  setQuestions(B, ask);
   /* Asking for every font takes the bar some 20 MB, so it is done once a week. */
   if (!S.fonts?.length || !(Date.now() - S.fontsAt < 7 * 864e5)) over.webContents.once('did-finish-load', () => over.webContents.executeJavaScript('queryLocalFonts().then((l) => [...new Set(l.map((f) => f.family))])', true).then((l) => { S.fonts = l; S.fontsAt = Date.now(); shield.cover(l); B.save(); }).catch(() => {}));
   /* ---------- the private room: a session that is only in memory, and wiped when the room is left ---------- */
@@ -166,10 +181,14 @@ function start() {
   B.on('icons', (id, urls) => { const at_ = B.find(id); if (at_) icons.fromPage(hostOf(at_.p.url), urls.map((href) => ({ href, size: 0 })), at_.r.secret ? hidden : undefined, true); });
   B.on('icon-new', (key, icon) => send('icon', key, icon));
   B.on('icon-wanted', (url) => icons.fromSite(url));
-  B.on('alone', () => over.focus());
+  let lost = 0, got = 0; // when a page window let go of the keyboard, and when the bar took it
+  B.on('window-blur', () => { lost = Date.now(); }); over.on('focus', () => { got = Date.now(); });
+  B.on('alone', () => { lost = Date.now(); over.focus(); });
   B.on('opened', (run) => { if (S.night) tools.darken(run); });
   B.on('zoom', (id, step) => { const size = tools.zoom(step, id); if (size) B.emit('say', `Text size ${size}%`); });
-  B.on('key', (k) => { if (k === 'seek' || k === 'find') over.focus(); });
+  /** A film on the whole screen hides the bar, so it goes back into its page before the bar takes the keyboard. */
+  const unhide = async () => { const W = B.window; const film = W.full; if (film) B.live.get(film)?.wc.executeJavaScript('document.exitFullscreen()').catch(() => {}); for (let i = 0; i < 40 && W.full; i++) await new Promise((r) => setTimeout(r, 25)); if (film && W.full === film) B.fullScreen(film, false); /* one that hangs doesn't answer */ await new Promise((r) => setTimeout(r, 25)); /* the bar knows it by then */ };
+  B.on('key', async (k) => { if (k === 'seek' || k === 'find') { if (B.window.full && k === 'find') await unhide(); /* search shows over it */ over.focus(); } send('key', k); });
 
   /* ---------- messages from web pages: every one is checked against the page it says it is from ---------- */
   const from = (e) => { const hit = [...B.live].find(([, r]) => r.wc === e.sender); return hit && e.senderFrame === e.sender.mainFrame ? { id: hit[0], run: hit[1] } : null; };
@@ -177,9 +196,9 @@ function start() {
   ipcMain.on('page:select', (e, d) => {
     const f = from(e);
     const o = f && placeOf(f.id);
-    if (!o || typeof d?.text !== 'string') return;
+    if (!o || B.windowOf(f.id).full || typeof d?.text !== 'string') return;
     const z = f.run.wc.getZoomFactor();
-    send('select', { text: d.text.slice(0, 5000), x: o.x + num(d.x) * z, y: o.y + num(d.y) * z, w: num(d.w) * z, h: num(d.h) * z });
+    send('select', { id: f.id, text: d.text.slice(0, 5000), x: o.x + num(d.x) * z, y: o.y + num(d.y) * z, w: num(d.w) * z, h: num(d.h) * z });
   });
   ipcMain.on('page:drag', (e, d) => { const f = from(e), url = isWeb(d?.url) ? String(d.url) : '', image = typeof d?.image === 'string' && /^(https?|data|blob):/.test(d.image) ? d.image : ''; if (f && (url || image)) send('link-drag', { url, name: String(d.name || '').slice(0, 60), image, id: f.id }); });
   ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; if (taken === 'lost') return send('link-off'); const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
@@ -189,13 +208,13 @@ function start() {
     if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size), touch: !!x.touch })), B.secret(f.id) ? hidden : undefined);
   });
   B.on('menu', async (id, d) => {
-    if (!placeOf(id)) return;
+    if (!placeOf(id) || B.windowOf(id).full) return;
     B.focusPane(id);
     over.focus();
     const seen = d.mediaType === 'image' && d.hasImageContents ? d.srcURL : d.isEditable || d.selectionText.trim() ? '' : await notes.beneath(id, d.x, d.y), o = placeOf(id);
     if (!o) return;
     send('menu', {
-      x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: seen, covered: !!seen && !d.hasImageContents,
+      id, x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: seen, covered: !!seen && !d.hasImageContents,
       field: d.isEditable, can: d.editFlags, wrong: d.misspelledWord, fix: d.dictionarySuggestions.slice(0, 4),
       at: { x: d.x, y: d.y }, guarded: shield.guards(B.find(id)?.p.url),
     });
@@ -214,7 +233,7 @@ function start() {
     if (what === 'large') return W.toggleMax();
     if (!B.room().pages.some((p) => p.id === id)) return;
     if (what === 'show') return B.show(id);
-    if (what === 'close') return B.close(id);
+    if (what === 'close') return B.part(id);
     if (!W.shown.includes(id)) return;
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
   });
@@ -241,7 +260,7 @@ function start() {
     if (what === 'land') { if (pull?.id === id) { pulled(); send('tab', what, id, 0, 0); } return; }
     if (what === 'down') { B.toFront(W.w); return send('page-down', !!more); }
     if (what !== 'leave' && !B.room().pages.some((p) => p.id === id)) return;
-    if (what === 'sort') return B.sort(id, x);
+    if (what === 'sort') { B.sort(id, x); return W.focusPage(); } // the press took the keyboard to the strip
     if (what === 'menu') over.focus();
     const at_ = inBar({ x: num(x), y: num(y) }, W);
     if (!['lift', 'move', 'drop'].includes(what)) return send('tab', what, id, at_.x, at_.y, !!more);
@@ -259,22 +278,23 @@ function start() {
   const page = () => B.page();
   const wc = () => B.live.get(page()?.id)?.wc;
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
+  let sought = null; // the page that is searched for a word
   const does = {
     ready: () => { if (anew.as) return { ...picture(), icons: S.icons, as: anew.as }; for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
-    updateNow: async () => { if (!update.ready || (B.loads.size && !(await ask('A download is still going. Updating stops it.', ['Update', 'Wait'])).yes)) return false; update.install(true); return true; },
+    updateNow: async () => { if (!update.ready || (B.loads.size && !await sure('A download is still going. Updating stops it.', 'Update')) || (await B.naps.typed() && !await sure('What you typed in a page is not sent yet. Updating loses it.', 'Update'))) return false; update.install(true); return true; },
     icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
-    visit: (url) => B.visit(url),
+    visit: (url, been) => B.visit(url, !!been),
     go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
-    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
+    show: (id) => B.show(id), close: (id) => B.part(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
     swap: () => B.swap(),
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
     back: () => B.history(-1), forward: () => B.history(1), reload: () => B.reload(), 'reload-hard': () => B.reload(true),
     enter: (id, focus) => B.enter(id, focus), makeRoom: (o) => B.makeRoom(o), editRoom: (id, o) => B.editRoom(id, o), deleteRoom: (id) => B.deleteRoom(id), emptyRoom: (id) => B.emptyRoom(id),
     keep: (where, x, i, from) => B.keep(where, x, i, from), drop: (where, url) => B.drop(where, url),
-    saveTyped: (where, name, text) => { const url = toAddress(text); if (!url) return false; B.keep(where, { url, name }); return true; },
+    saveTyped: (where, name, text) => { const url = toAddress(text); if (!url) return false; B.keep(where, { url, name, typed: true }); return true; },
     set: (key, v) => {
       if (key === 'tools' && Array.isArray(v)) S.tools = v.filter((t) => typeof t === 'string').slice(0, 12);
       if (key === 'mode') S.mode = v === 'menu' ? 'menu' : 'rail';
@@ -286,7 +306,8 @@ function start() {
       if (['left', 'right', 'top', 'bottom'].includes(e)) S.dock = { ...S.dock, e, p: Math.max(0, Math.min(1, num(p))) };
       B.changed();
     },
-    find: (text, next) => { if (text) wc()?.findInPage(String(text), { findNext: !next }); }, findStop: () => wc()?.stopFindInPage('clearSelection'),
+    find: (text, next, back) => { const w = wc(); if (sought !== w) does.findStop(); if (!text || !w) return; sought = w; w.findInPage(String(text), { findNext: !next, forward: !back }); },
+    findStop: () => { if (sought && !sought.isDestroyed()) { sought.stopFindInPage('clearSelection'); tools.hold(sought); } sought = null; }, // another page may be on screen by now
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
     clipPicture: async (src) => { const c = await clips.takePicture(src), o = c && placeOf(page()?.id); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
@@ -297,19 +318,22 @@ function start() {
     near: async (id, x, y) => { const o = toWindow(id, x, y), n = o && await tools.near(id, o.x, o.y); return n && { ...n, x: n.x + x - o.x, y: n.y + y - o.y }; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : B.peeks.see(id)) : B.naps.kept.get(id)?.thumb || ''; },
     copy: (text) => clipboard.writeText(String(text)),
-    edit: (what, word) => { const w = wc(); B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
+    editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
+    edit: (what, word) => { const w = wc(); if (what === 'paste' && w) B.live.get(page().id).wrote = true; /* as good as typed */ B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
     picture: (what, src, at_) => { if (what === 'copy') wc()?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc()?.downloadURL(src); },
     trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),
-    full: () => { const w = B.window.win; if (w && B.window.visible) B.window.toggleAll(); },
+    full: () => { const w = B.window.win; if (B.window.full) return unhide(); if (w && B.window.visible) B.window.toggleAll(); },
     lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text) }),
     suggest: (text) => suggest.ask(String(text).trim()), siteIcon: (host) => suggest.icon(String(host)),
     clipThumb: (id) => S.clips.find((c) => c.id === id)?.thumb,
     resting: (how) => anew.resting(how), drawn: () => anew.back(),
-    answer: (id, i) => { const f = cards.get(id); cards.delete(id); f?.(i); },
+    answer: (id, i, values) => { const f = cards.get(id); cards.delete(id); f?.(i, values); },
     focusPage: () => { if (B.window.visible) { B.window.win.focus(); B.window.focusPage(); } },
+    /* only when it came from a page: from another app, the page window would jump in front of it */
+    giveBack: () => { if (Math.abs(got - lost) < 400) does.focusPage(); },
     focusBar: () => over.focus(),
-    quit: () => app.quit(),
+    quit: async () => { if (!B.loads.size || await sure('A download is still going. Quitting stops it.', 'Quit')) app.quit(); },
   };
   ipcMain.handle('bar', async (e, name, args) => {
     if (e.sender !== over.webContents) throw new Error('Not allowed');
@@ -319,7 +343,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'updateNow'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
@@ -328,9 +352,10 @@ function start() {
   /* The shortcut for search. It works in every app: the bar comes to the screen the person is on, and takes the keyboard. */
   let outside = false; // it was pressed in another app
   const search = () => {
+    const away = !B.window.win?.isFocused();
     if (!over.isFocused()) {
       const { id } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-      outside = !B.window.win?.isFocused();
+      outside = away;
       if (id !== S.dock.d && outside) { S.dock.d = id; refit(); }
       if (!over.isVisible()) over.show();
       over.moveTop(); over.focus();
@@ -344,10 +369,22 @@ function start() {
     over.hide(); over.showInactive(); // Windows hands the keyboard to the app behind a window that goes
   };
   tray.setToolTip('Hummingbird Browser');
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => does.quit() }]));
   tray.on('click', findBar);
   const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, search });
   let seeking = false; // search is open
+  /* The bar's process ended by itself: short of memory, a fault, or the Task Manager. A new one draws the bar, or it would be gone for
+     good. What was open in it is lost, so nothing may go on waiting for that, and least of all may its window keep the pointer. */
+  let died = 0;
+  over.webContents.on('render-process-gone', () => {
+    if (anew.as) return; // meant to; anew.js has it drawn again
+    if (solid) { solid = B.naps.touched = false; over.setIgnoreMouseEvents(true, { forward: true }); }
+    does.seeking(false); endPull();
+    for (const f of [...cards.values()]) f(-1);
+    cards.clear();
+    setTimeout(() => { if (!B.quitting && !over.isDestroyed() && over.webContents.isCrashed()) draw(); }, Date.now() - died < 10000 ? 5000 : 0); // not in a rush when it keeps happening
+    died = Date.now();
+  });
   does.seeking = (on) => { seeking = !!on; settings.lend(seeking && over.isFocused()); };
   over.on('focus', () => settings.lend(seeking)); over.on('blur', () => settings.lend(false));
   const moving = new MoveIn(B, { icons, settings, fresh });
@@ -357,7 +394,7 @@ function start() {
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
   if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { B.quitting = true; store.flush(); pastStore.flush(); notes.flush(); });
+  app.on('before-quit', () => { B.quitting = true; settings.trim(); store.flush(); pastStore.flush(); notes.flush(); });
 
   if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, icons }; // for the tests
 }

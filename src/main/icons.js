@@ -26,11 +26,13 @@ class Icons {
     return r.ok ? r : null;
   }
 
-  async fetch(url, from) {
+  async fetch(url, from, page) {
     if (url.startsWith('data:image/')) return url.length < 400000 ? url : null;
     if (!/^https?:/.test(url)) return null;
     try {
-      const r = await this.get(url, from);
+      const { shield } = this.B, far = !!page && shield.outsider(url, page); // an icon on another company's server follows the same rules as everything else in a page
+      if (far && shield.refuses(url, page)) return null;
+      const r = await this.get(url, from, far ? 'omit' : undefined);
       if (!r) return null;
       const b = Buffer.from(await r.arrayBuffer());
       return b.length && b.length <= 600000 ? picture(b) : null;
@@ -55,7 +57,7 @@ class Icons {
     const big = (l) => [...l].sort((a, b) => sizeOf(b) - sizeOf(a)), best = [...big(all.filter((x) => !x.touch)).slice(0, 4), ...big(all.filter((x) => x.touch)).slice(0, 1)];
     const key = crypto.createHash('sha1').update(best.map((x) => x.href).join()).digest('hex').slice(0, 12), { S, faces } = this.B;
     if (!best.length || (ses ? faces.has(key) : this.tried.has(key) || (S.hosts[host] === key && S.icons[key]?.v === 2))) return;
-    const got = (await Promise.all(best.map((x) => this.fetch(x.href, ses)))).filter(Boolean);
+    const got = (await Promise.all(best.map((x) => this.fetch(x.href, ses, `https://${host}/`)))).filter(Boolean);
     if (!got.length) return;
     if (!ses) this.tried.add(key);
     this.asked.set(key, { host, secret: !!ses });
@@ -93,7 +95,8 @@ class Icons {
 
   /** Forget icons nothing uses any more. */
   tidy() {
-    const { S } = this.B, hosts = Object.entries(S.hosts).slice(-400);
+    const { S } = this.B, open = [...S.pins, ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words, ...this.B.past.list].map((x) => hostOf(x.url));
+    const hosts = Object.entries(S.hosts).filter(([h]) => S.history !== 0 || open.includes(h)).slice(-400); // without a history, a site's picture must not tell that it was visited
     const used = new Set([...hosts.map(([, k]) => k), ...S.pins.map((x) => x.icon), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages].map((x) => x.icon))]);
     S.hosts = Object.fromEntries(hosts);
     for (const k of Object.keys(S.icons)) if (!used.has(k)) delete S.icons[k];

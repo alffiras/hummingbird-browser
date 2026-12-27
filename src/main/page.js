@@ -1,6 +1,6 @@
 'use strict';
 const path = require('path');
-const { WebContentsView, app, dialog } = require('electron');
+const { Menu, WebContentsView, app, dialog } = require('electron');
 const { isWeb, hostOf } = require('./address');
 const { actionFor } = require('./keys');
 const { goOn } = require('./naps');
@@ -18,13 +18,14 @@ const FAILED = {
   '-310': 'The site keeps sending the page in circles. Clearing it from another tab or signing in again may help.',
 };
 
-const webPreferences = (secret, behind) => ({ ...(secret && { partition: 'private' }), ...(behind && { focusOnNavigation: false }), // the keyboard stays with the page on screen
-  preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, disableHtmlFullscreenWindowResize: true });
+const webPreferences = (secret, behind) => ({ ...(secret && { partition: 'private' }), ...(behind !== undefined && { focusOnNavigation: false }), // the keyboard stays where it is: only the small windows a page opens, which say nothing about `behind`, take it as they load
+  preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, safeDialogs: true, safeDialogsMessage: 'No more messages from this page', disableHtmlFullscreenWindowResize: true });
 
-/** The small picture of a page: its top left part in the shape of a preview (16:11, 256 wide), drawn at twice that size so it is sharp.
+/** The small picture of a page: its top left part (top right, where it is read from right to left) in the shape of a preview (16:11, 256 wide), drawn at twice that size so it is sharp.
     Shrinking the whole page instead left a very wide one too low to fill the preview, and it was blown up again. */
-function small(img) {
+function small(img, right) {
   const { width: w, height: h } = img.getSize(), cut = { x: 0, y: 0, width: Math.min(w, Math.round(h * 16 / 11)), height: Math.min(h, Math.round(w * 11 / 16)) };
+  if (right) cut.x = w - cut.width;
   return `data:image/jpeg;base64,${img.crop(cut).resize({ width: 512, height: 352, quality: 'best' }).toJPEG(88).toString('base64')}`;
 }
 
@@ -39,7 +40,8 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   const rest = !webContents && B.naps.take(p.id); // it was asleep
   const view = webContents ? new WebContentsView({ webContents }) : new WebContentsView({ webPreferences: { ...webPreferences(B.secret(p.id), behind), ...(rest && !rest.fresh && { autoplayPolicy: 'document-user-activation-required' }) } });
   const wc = view.webContents;
-  view.setBackgroundColor(rest?.tone || (B.S.night ? '#141414' : '#ffffff'));
+  const paper = () => { if (!wc.isDestroyed()) view.setBackgroundColor(B.S.night ? '#141414' : '#ffffff'); };
+  if (rest?.tone) { view.setBackgroundColor(rest.tone); wc.once('dom-ready', paper); } else paper(); // no white flash as it wakes; then a page that names no colour stands on white again
   const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
 
   /* Sites are made for a browser's window, which is never narrower than 500 px. In the half of a window there can be less, and then
@@ -60,11 +62,13 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     }, ms);
   };
 
-  run.go = (url) => { if (wc.isDestroyed()) return; run.err = null; wc.loadURL(url).catch(() => {}); };
+  /** The page failed, or is no longer failed when `err` is null: its message takes its place, or it takes that of its message, with the keyboard. */
+  run.fail = (err) => { if (!err && !run.err) return; run.err = err; const W = B.windowOf(p.id); W.layout(); if (W.win?.isFocused() && W.view?.panes[W.view.focus] === p.id) W.focusPage(); };
+  run.go = (url) => { if (wc.isDestroyed()) return; run.fail(null); wc.loadURL(url).catch(() => {}); };
   run.snap = async (still = () => true) => {
     try {
-      const img = await wc.capturePage();
-      if (!img.isEmpty() && still()) run.thumb = small(img);
+      const [img, right] = await Promise.all([wc.capturePage(), Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: "getComputedStyle(document.body || document.documentElement).direction === 'rtl'" }]).catch(() => false), new Promise((done) => setTimeout(done, 200, false))])]);
+      if (!img.isEmpty() && still()) run.thumb = small(img, right);
     } catch {}
     return run.thumb;
   };
@@ -81,14 +85,32 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
   guard(B, wc, run, secret);
 
-  wc.on('page-title-updated', (e, title) => { p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); });
+  wc.on('page-title-updated', (e, title) => { run.titled = true; p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); });
   wc.on('did-start-loading', () => { run.loading = true; B.windowOf(p.id).paint(); B.changed(); });
-  wc.on('did-stop-loading', () => { run.loading = false; run.store = null; run.measure(300); if (B.naps.stale) B.naps.gone(); B.windowOf(p.id).paint(); B.windowOf(p.id).look(p.id); B.peeks.want(p.id); B.changed(); });
-  wc.on('dom-ready', () => { setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
+  /* A site in trouble may answer with a number and an empty page. */
+  const bare = async () => {
+    const { code } = run, url = wc.getURL();
+    if (!(code >= 400) || run.err || !(await wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: "/^text\\/(html|plain)$/.test(document.contentType) && !document.title && !document.scripts.length && !document.body?.textContent.trim() && !document.body?.querySelector(':not(pre)')" }]).catch(() => false))) return;
+    if (wc.isDestroyed() || run.err || run.loading || wc.getURL() !== url) return;
+    run.fail({ title: "This page didn't open", text: code === 404 || code === 410 ? `${hostOf(url)} has no such page. Check the address.` : code < 500 ? `${hostOf(url)} refused to show it.` : `${hostOf(url)} has a problem of its own. Try again in a while.`, code: `HTTP ${code}` });
+    B.changed();
+  };
+  wc.on('did-stop-loading', () => { run.loading = false; bare(); run.store = null; run.measure(300); if (B.naps.stale) B.naps.gone(); B.windowOf(p.id).paint(); B.windowOf(p.id).look(p.id); B.peeks.want(p.id); B.changed(); });
+  /* A page without a title is never announced, and would keep the name of the one before it. A file is called by its own name. */
+  const named = async () => {
+    const url = wc.getURL(), title = await wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: 'document.title' }]).catch(() => null);
+    if (title === null || run.titled || wc.isDestroyed() || run.err || !isWeb(url) || wc.getURL() !== url) return;
+    const u = new URL(url); let file = u.pathname.split('/').pop(); try { file = decodeURIComponent(file); } catch {}
+    const name = title || (/\.\w{2,5}$/.test(file) ? file : '');
+    if (p.title !== name) { p.title = name.slice(0, 200); B.windowOf(p.id).paint(); B.changed(); }
+  };
+  wc.on('dom-ready', () => { named(); setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
   wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.windowOf(p.id).paint(); B.changed(); });
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { if (run.err) { run.err = null; B.windowOf(p.id).layout(); } run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { run.fail(null); run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
+  let place_ = -1, renamed = ''; // where in its history the page is, and the address it last gave itself there
   const arrived = (url) => {
     if (!isWeb(url)) return;
+    const was = p.url;
     if (hostOf(url) !== hostOf(p.url)) p.icon = hosts[hostOf(url)] || '';
     p.url = url;
     const h = wc.navigationHistory;
@@ -96,25 +118,28 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     const from = Math.max(0, h.getActiveIndex() - 15);
     p.trail = { index: h.getActiveIndex() - from, entries: all.slice(from, from + 20) };
     if (p.trail.index >= p.trail.entries.length) p.trail.index = p.trail.entries.length - 1;
-    if (!secret && !run.rest) B.past.visit(url, wc.getTitle());
+    const same = h.getActiveIndex() === place_ && all[place_ - 1]?.url !== was; // it changed its address where it stands, as a map does with every step
+    place_ = h.getActiveIndex();
+    if (!secret && !run.rest) B.past.visit(url, wc.getTitle(), same && renamed === was ? was : '');
+    renamed = same ? url : '';
     B.windowOf(p.id).paint();
     B.changed();
   };
-  wc.on('did-navigate', (e, url) => { arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; run.text = B.zoomOf(url); run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
-  wc.on('did-navigate-in-page', (e, url, main) => { if (main) { arrived(url); run.tries = 0; run.size(); run.measure(600); } });
+  wc.on('did-navigate', (e, url, code) => { run.code = code; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate-in-page', (e, url, main) => { if (main) { arrived(url); B.emit('page-moved', p.id); run.tries = 0; run.size(); run.measure(600); } });
   wc.on('did-fail-load', (e, code, text, url, main) => {
     if (!main || code === -3) return; // -3: the load was replaced by another one
     // An address typed without "https" may belong to an old site that only speaks http, as other browsers assume.
     if (run.typed && url.startsWith('https:') && [-100, -101, -102, -107, -109, -118].includes(code)) { run.typed = false; run.go(url.replace(/^https/, 'http')); return; }
     const plain = isWeb(url) && [-100, -101, -102, -107, -109, -113, -118, -200, -201, -202].includes(code) && B.shield.links.fallBack(url);
     if (plain) return run.go(plain);
-    if (isWeb(url)) p.url = url;
+    if (isWeb(url)) { if (hostOf(url) !== hostOf(p.url)) p.icon = hosts[hostOf(url)] || ''; if (url !== p.url) p.title = ''; p.url = url; } // not the name of the page before it
     const cert = code <= -200 && code > -300;
-    run.err = { title: cert ? 'This connection is not private' : "This page didn't open", text: cert ? `${hostOf(url)} can't prove it is the real site, so the page was not opened. Check that your PC's clock is right, or tell the site's owner.` : FAILED[code] || 'Something went wrong while opening it.', code: text };
-    B.windowOf(p.id).layout();
+    run.fail({ title: cert ? 'This connection is not private' : "This page didn't open", text: cert ? `${hostOf(url)} can't prove it is the real site, so the page was not opened. Check that your PC's clock is right, or tell the site's owner.` : FAILED[code] || 'Something went wrong while opening it.', code: text });
     B.changed();
   });
-  wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; run.err = { title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }; B.windowOf(p.id).layout(); B.changed(); });
+  wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit') return; B.fullScreen(p.id, false); run.fail({ title: 'This page stopped working', text: 'Try again to open it fresh.', code: d.reason }); B.changed(); });
+  wc.once('close', () => { if (!run.napping) B.close(p.id); }); // it closed itself, as pages do after a sign-in
   wc.on('focus', () => { if (B.peeks.run === run) B.peeks.where.focusPage(); else B.focusPane(p.id); });
   wc.on('found-in-page', (e, r) => { if (r.finalUpdate) B.emit('found', { n: r.matches, i: r.activeMatchOrdinal }); });
   wc.on('enter-html-full-screen', () => B.fullScreen(p.id, true));
@@ -125,13 +150,17 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   wc.on('before-input-event', (e, i) => {
     const act = actionFor(i, B.S.keys);
     if (!act) return;
-    if (act !== 'esc') e.preventDefault();
+    if (act === 'esc') { if (wc.isLoadingMainFrame()) wc.stop(); } else if (act !== 'up') e.preventDefault();
     B.emit('key', act);
   });
   wc.on('will-prevent-unload', (e) => {
     if (run.napping) return run.stay();
-    const stay = dialog.showMessageBoxSync(B.windowOf(p.id).win, { type: 'question', message: `Leave ${hostOf(p.url)}?`, detail: 'Changes you made there may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true });
-    if (stay === 0) e.preventDefault();
+    if (run.stays && !B.onScreen(p.id)) { // what it asks about is seen: nothing is drawn while a question waits, so the page comes first and is asked again
+      B.show(p.id);
+      if (!run.shown) { run.shown = true; run.stays(); return void setTimeout(() => { if (B.live.get(p.id) === run) B.part(p.id); }, 300); }
+    }
+    run.shown = false;
+    if (leaves(B.windowOf(p.id).win, p.url)) e.preventDefault(); else run.stays?.();
   });
 
   B.emit('opened', run);
@@ -145,21 +174,26 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
 /** Rules for anything that shows a website: where it may go, and what may open from it. */
 function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = false) {
-  wc.on('input-event', (e, i) => { if (!/^mouse(Move|Enter|Leave)$/.test(i.type)) B.naps.stir(); if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) { run.input = Date.now(); if (/key/i.test(i.type)) run.wrote = true; if (i.type === 'mouseDown') B.emit('page-down', i.button === 'right'); } });
+  const heard = (key) => { B.naps.stir(); run.input = Date.now(); if (key) run.wrote = true; };
+  wc.on('input-event', (e, i) => { if (!/^mouse(Move|Enter|Leave)$/.test(i.type)) B.naps.stir(); if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) heard(/key/i.test(i.type)); });
+  /* That one hears nothing of a frame from another site, such as Google's sign-in button. These two hear every press. */
+  wc.on('before-mouse-event', (e, i) => { if (i.type === 'mouseDown') { heard(); B.emit('page-down', i.button === 'right'); } });
+  wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown') heard(true); });
   wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
-  wc.setWindowOpenHandler(({ url, disposition }) => {
-    if (url && url !== 'about:blank' && !isWeb(url) && !url.startsWith('blob:')) return { action: 'deny' };
-    if (Date.now() - run.input > 5000) { B.emit('say', `Blocked a pop-up from ${hostOf(wc.getURL())}`); return { action: 'deny' }; }
+  wc.setWindowOpenHandler(({ url, disposition, features }) => {
+    const apart = disposition === 'new-window' && !features; // a link clicked with Shift: a window like any other, not a small one without a strip
+    if (url && url !== 'about:blank' && !isWeb(url) && !url.startsWith('blob:')) { if (Date.now() - run.input < 5000) B.emit('outside', wc, url); return { action: 'deny' }; } // a mail address, a phone number
+    if (Date.now() - run.input > 5000 || run.input === run.used) { B.emit('say', `Blocked a pop-up from ${hostOf(wc.getURL())}`); return { action: 'deny' }; }
+    run.used = run.input; // one click or key opens one page, or a single click could fill the screen
     // Sign-in and payment pop-ups ask for their own small window, and need to talk to the page that opened them.
-    if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences(secret) } };
+    if (disposition === 'new-window' && !apart) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences(secret) } };
     return {
-      action: 'allow', overrideBrowserWindowOptions: { webPreferences: webPreferences(secret, disposition === 'background-tab') },
+      action: 'allow', outlivesOpener: true /* or closing this page, or its falling asleep, would end every page opened from it */, overrideBrowserWindowOptions: { webPreferences: webPreferences(secret, disposition === 'background-tab') },
       createWindow: (options) => {
-        const from = B.find(idOf(B, wc)), p = B.add(isWeb(url) ? url : 'about:blank', from?.r, from && { w: from.p.w }); // in the window it was opened from
+        const from = B.find(idOf(B, wc)), p = B.add(isWeb(url) ? url : 'about:blank', from?.r, from && { w: from.p.w, by: from.p.id }); // in the window it was opened from
         const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' });
         B.live.set(p.id, r);
-        if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in a new page'); } else B.show(p.id);
-        r.wc.once('close', () => { if (!r.napping) B.close(p.id); });
+        if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in a new page'); } else if (apart && from) B.apart(p.id); else B.show(p.id);
         if (r.wc.opener) { run.kids++; r.wc.once('destroyed', () => run.kids--); }
         return r.wc;
       },
@@ -169,11 +203,25 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
     win.setMenu(null);
     guard(B, win.webContents, { input: 0, kids: 0, own: run.own }, secret); // what it opens in turn belongs to the same page
     run.own.add(win); win.once('closed', () => run.own.delete(win));
-    const name = () => win.setTitle(`${hostOf(win.webContents.getURL())} - ${win.webContents.getTitle()}`);
+    const name = () => win.setTitle(`${hostOf(win.webContents.getURL()) || hostOf(wc.isDestroyed() ? '' : wc.getURL()) || 'New page'} - ${win.webContents.getTitle()}`); // an empty one that a page writes in belongs to that page
     win.on('page-title-updated', (e) => { e.preventDefault(); name(); });
     win.webContents.on('did-navigate', name);
+    /* It has no bar and no strip, so the usual keys and the right-click menu of a field are its own. */
+    const { webContents: w } = win, h = w.navigationHistory;
+    const can = { close: () => win.close(), reload: () => w.reload(), 'reload-hard': () => w.reloadIgnoringCache(), back: () => h.canGoBack() && h.goBack(), forward: () => h.canGoForward() && h.goForward(), print: () => w.print({}, () => {}) };
+    w.on('before-input-event', (e, i) => { const act = actionFor(i, B.S.keys); if (Object.hasOwn(can, act)) { e.preventDefault(); can[act](); } });
+    w.on('will-prevent-unload', (e) => { const u = w.getURL(); if (leaves(win, isWeb(u) || wc.isDestroyed() ? u : wc.getURL())) e.preventDefault(); }); // without an answer it could not be closed at all
+    w.on('context-menu', (e, d) => {
+      if (!d.isEditable && !d.selectionText.trim()) return;
+      const rows = d.isEditable ? [['cut', 'Cut', d.editFlags.canCut], ['copy', 'Copy', d.editFlags.canCopy], ['paste', 'Paste', d.editFlags.canPaste], ['selectAll', 'Select all', true]] : [['copy', 'Copy', true]];
+      Menu.buildFromTemplate(rows.map(([what, label, enabled]) => ({ label, enabled, click: () => w[what]() }))).popup({ window: win });
+    });
+    win.webContents.on('did-fail-load', (e, code, text, url, main) => { if (main && code !== -3) win.setTitle(`${hostOf(url)} - ${code <= -200 && code > -300 ? "can't prove it is the real site" : "didn't open"}`); });
   });
 }
+
+/** Asks whether to leave a page that says it holds something unsaved. */
+const leaves = (win, url) => dialog.showMessageBoxSync(win, { type: 'question', message: `Leave ${hostOf(url)}?`, detail: 'Changes you made there may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true }) === 0;
 
 const idOf = (B, wc) => [...B.live].find(([, r]) => r.wc === wc)?.[0];
 

@@ -21,6 +21,8 @@ window.NoteLook = (D) => {
   const HUE = { red: '#d8262f', orange: '#f0923a', yellow: '#ffcf4d', green: '#3f8a4a', blue: '#1f6fb5', purple: '#8e6bf2', pink: '#f3a6b5', brown: '#7a4a2b', white: '#ffffff', black: '#1c1613' };
   const PALE = ['#ffd9d2', '#ffe08a', '#cfe8c6', '#c5e2f5', '#e3d6fb'];
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  /* as people type it: café is also cafe, and أحمد is also احمد */
+  const fold = (s) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0640\u064b-\u065f\u0670]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 
   /* ---------- days ---------- */
   const midnight = (t) => new Date(t).setHours(0, 0, 0, 0);
@@ -49,6 +51,8 @@ window.NoteLook = (D) => {
   }
   const texts = new WeakMap(); // everything in a card that can be found; forgotten when it changes
   const sees = (c) => { let t = texts.get(c); if (!t) texts.set(c, t = [c.t, c.x, c.by, c.words, c.from, c.mine, c.site, ...c.tags, ...(c.items || []).map((i) => i[0]), ...(c.cols || [])].join(' ').toLowerCase()); return t; };
+  const folded = new WeakMap(), says = (c, v) => { let t = folded.get(c); if (sees(c).includes(v)) return true; if (t === undefined) folded.set(c, t = fold(sees(c))); return t.includes(fold(v)); };
+  const calls = (c, v) => sees(c).includes(v) && new RegExp(`(?<![\\p{L}\\p{N}])${v}(?![\\p{L}\\p{N}])`, 'u').test(sees(c)); // the word itself: red, but not covered
   const face = (h) => D.face(h);
   const FACET = {
     kind: { t: 'Kind', i: 'all', has: (c, v) => c.k === v, of: (c) => [c.k], say: (v) => KIND[v][0], ic: kindIcon },
@@ -56,14 +60,14 @@ window.NoteLook = (D) => {
     tag: { t: 'Tag', i: 'tag', has: (c, v) => c.tags.includes(v), of: (c) => c.tags, say: (v) => v, ic: () => ic('tag') },
     colour: { t: 'Colour', i: 'colour', has: (c, v) => names(c).includes(v) || c.tags.includes(v), of: (c) => names(c).filter((n) => HUE[n]), say: cap, ic: (v) => `<i class="sw" style="background:${HUE[v] || '#9a9a9a'}"></i>` },
     day: { t: 'Day', i: 'clock', has: (c, v) => (TIME[v] ? TIME[v](c) : new Date(c.at).getMonth() === MONTHS.indexOf(v)), of: (c) => Object.keys(TIME).filter((k) => TIME[k](c)), say: cap, ic: () => ic('clock') },
-    text: { t: 'Word', i: 'seek', has: (c, v) => sees(c).includes(v) || inSight(c, v), of: () => [], say: (v) => `“${v}”`, ic: () => ic('seek') },
+    text: { t: 'Word', i: 'seek', has: (c, v) => says(c, v) || inSight(c, v), of: () => [], say: (v) => `“${v}”`, ic: () => ic('seek') },
   };
   /* filters of one kind widen each other (red or blue), different kinds narrow (red, and stairs) */
   function match(c, F, skip) {
     const g = {};
     for (const x of F) {
       if (x.f === skip || !FACET[x.f]) continue;
-      const ok = FACET[x.f].has(c, x.v);
+      const ok = FACET[x.f].has(c, x.v) || (!!x.w && !x.not && calls(c, x.w)); // “blue” was typed: what is blue, and what says so
       if (x.not ? ok : x.f === 'text' && !ok) return false;
       if (!x.not && x.f !== 'text') g[x.f] ||= ok;
     }
@@ -72,9 +76,10 @@ window.NoteLook = (D) => {
   /* a typed word is understood as a kind, a colour or a day, else as plain text */
   function read(w) {
     if (w[0] === '-' && w.length > 1) return { ...read(w.slice(1)), not: 1 };
-    if (TIME[w] || MONTHS.includes(w)) return { f: 'day', v: w };
+    if (Object.hasOwn(TIME, w)) return { f: 'day', v: w };
+    if (MONTHS.includes(w)) return { f: 'day', v: w, w };
     const k = Object.keys(KIND).find((x) => KIND[x].slice(1).includes(w)), g = w === 'gray' ? 'grey' : w;
-    return k ? { f: 'kind', v: k } : HUE[g] || g === 'grey' ? { f: 'colour', v: g } : { f: 'text', v: w };
+    return k ? { f: 'kind', v: k, w } : Object.hasOwn(HUE, g) || g === 'grey' ? { f: 'colour', v: g, w } : { f: 'text', v: w };
   }
   const SMALL = ['in', 'the', 'from', 'with', 'of', 'a', 'and', 'my', 'about'];
   function parse(typed) {
@@ -129,5 +134,5 @@ window.NoteLook = (D) => {
     return { k: 'note', x: s, say: '' };
   }
 
-  return { KIND, HUE, TIME, FACET, cap, days, ago, ink, names, colsOf, sees, forget: (c) => texts.delete(c), learn, means, inSight, unlearn: () => means.clear(), match, parse, same, art, items, nameOf, bg, web, paper, thumb, guess };
+  return { KIND, HUE, TIME, FACET, cap, days, ago, ink, names, colsOf, sees, forget: (c) => { texts.delete(c); folded.delete(c); }, learn, means, inSight, unlearn: () => means.clear(), match, parse, same, art, items, nameOf, bg, web, paper, thumb, guess };
 };

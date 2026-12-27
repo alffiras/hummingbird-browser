@@ -11,12 +11,17 @@ function start() {
 
   const typing = (el) => !!el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.localName));
 
+  /* the reading view (tools.js) shows its words out of reach of the page's scripts, and of these; so there the menu goes by the pointer */
+  const reader = () => document.getElementById('hummingbird-reader');
+  let down = 0;
+  addEventListener('mousedown', (e) => { down = e.clientY; }, true);
+
   addEventListener('mouseup', (e) => {
     if (!e.isTrusted || e.button) return;
     setTimeout(() => {
       const g = getSelection(), text = g ? g.toString().trim() : '';
       if (!text || !g.rangeCount || typing(document.activeElement)) return;
-      const r = g.getRangeAt(0).getBoundingClientRect();
+      const r = reader() ? new DOMRect(e.clientX - 1, Math.min(down, e.clientY) - 14, 2, Math.abs(e.clientY - down) + 28) : g.getRangeAt(0).getBoundingClientRect();
       if (r.width) ipcRenderer.send('page:select', { text: text.slice(0, 5000), x: r.x, y: r.y, w: r.width, h: r.height });
     }, 10);
   }, true);
@@ -33,15 +38,15 @@ function start() {
   addEventListener('dragend', (e) => { if (e.isTrusted) ipcRenderer.send('page:drop', e.dataTransfer.dropEffect !== 'none'); }, true);
 
   let waiting = false;
-  addEventListener('scroll', () => {
-    if (waiting) return;
+  addEventListener('scroll', (e) => {
+    if (waiting || ![window, document, reader()].includes(e.target)) return;
     waiting = true;
     setTimeout(() => {
       waiting = false;
-      const d = document.documentElement, most = d.scrollHeight - innerHeight;
-      ipcRenderer.send('page:scroll', most > 0 ? Math.min(100, Math.round(scrollY / most * 100)) : 0);
+      const d = reader(), most = d ? d.scrollHeight - d.clientHeight : document.documentElement.scrollHeight - innerHeight;
+      ipcRenderer.send('page:scroll', most > 0 ? Math.min(100, Math.round((d ? d.scrollTop : scrollY) / most * 100)) : 0);
     }, 120);
-  }, { passive: true });
+  }, { passive: true, capture: true });
 
   addEventListener('DOMContentLoaded', () => {
     if (!/^https?:$/.test(location.protocol)) return;

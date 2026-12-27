@@ -182,7 +182,8 @@ class Naps {
     if (this.why) return false;
     const { wc } = run, h = wc.navigationHistory, rest = { fresh: run.fresh, tone: run.tone, thumb: run.thumb, scroll: run.scroll };
     if (!run.err) {
-      const looks = await Promise.all(wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(`(${look})(${!!run.wrote}, ${f === wc.mainFrame})`).catch(() => null)));
+      const looks = await Promise.race([Promise.all(wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(`(${look})(${!!run.wrote}, ${f === wc.mainFrame})`).catch(() => null))), new Promise((done) => setTimeout(done, 3000))]);
+      if (!looks) { this.why = 'It does not answer'; return false; } // a page that hangs never says whether something was written in it
       if (looks.some((x) => x?.typed)) { this.why = 'You wrote something in it'; return false; }
       rest.origin = looks[0]?.origin; rest.store = looks[0]?.store; rest.video = looks[0]?.video;
     }
@@ -191,13 +192,13 @@ class Naps {
     run.napping = true;
     return new Promise((done) => {
       const stay = () => { run.napping = false; this.why = 'It holds something unsaved'; run.seen = Date.now(); wc.removeListener('destroyed', gone); clearTimeout(late); done(false); }; // the page said it holds something unsaved
-      const late = setTimeout(stay, 5000);
+      const late = setTimeout(() => { this.why = 'It is taking long to close'; done(false); }, 5000); // it may still go, and `gone` has to hear of that
       const gone = () => {
         clearTimeout(late);
         if (B.live.get(id) === run) {
           B.live.delete(id);
           this.kept.set(id, rest);
-          for (const W of B.windows.values()) W.win?.contentView.removeChildView(run.view);
+          for (const W of B.windows.values()) { W.win?.contentView.removeChildView(run.view); if (W.full === id) { W.full = null; W.stretch(); } } // its film doesn't fill the screen any more when it wakes, and there would be no way out
           if (B.windowOf(id).visible && B.windowOf(id).view?.panes.includes(id)) B.present(false);
           B.changed();
           this.gone();
@@ -218,6 +219,13 @@ class Naps {
     const h = run.wc.navigationHistory, at = { url: this.B.find(id)?.p.url, index: h.getActiveIndex(), entries: h.getAllEntries(), tone: run.tone, thumb: run.thumb, scroll: run.scroll };
     const x = await Promise.race([run.wc.executeJavaScript(`(${look})(false, true)`).catch(() => null), new Promise((done) => setTimeout(done, 600))]); // a page still loading doesn't answer
     return { ...at, origin: x?.origin, store: x?.store, video: x?.video };
+  }
+
+  /** Whether something that was typed in a page and not sent would be lost now. */
+  async typed() {
+    const frames = [...this.B.live.values()].filter((r) => r.wrote && !r.err && !r.wc.isDestroyed()).flatMap((r) => r.wc.mainFrame.framesInSubtree);
+    const looks = await Promise.all(frames.map((f) => Promise.race([f.executeJavaScript(`(${look})(true, false)`).catch(() => null), new Promise((done) => setTimeout(done, 600))])));
+    return looks.some((x) => x?.typed);
   }
 
   take(id) { const rest = this.kept.get(id); this.kept.delete(id); return rest; }

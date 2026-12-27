@@ -40,7 +40,7 @@ jobs:
         if: steps.next.outputs.go == 'yes'
         run: |
           node build/lists.js
-          for n in t1 t2 t4 t5 t6 t7 t8 t9 bar tell pages tmove play clip sharp colours news arrive; do sh test/still.sh test/$n.js; done
+          for n in t1 t2 t4 t5 t6 t7 t8 t9 bar tell pages tmove play clip sharp colours news arrive keep; do sh test/still.sh test/$n.js; done
           sh test/setup.sh
           sh test/desk.sh test/rooms.js
           sh test/desk.sh test/clipdrag.js
@@ -49,6 +49,10 @@ jobs:
           sh test/desk.sh test/notes.js
           sh test/desk.sh test/turn.js
           sh test/desk.sh test/t3.js
+          sh test/desk.sh test/browse.js
+          sh test/desk.sh test/tools.js
+          sh test/desk.sh test/keys.js
+          sh test/desk.sh test/between.js
       - name: Installer
         if: steps.next.outputs.go == 'yes'
         run: sh build/make.sh

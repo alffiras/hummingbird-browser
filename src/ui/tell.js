@@ -49,7 +49,7 @@ window.Tell = class {
     if (on_ && this.b.matches('.on') && this.b.matches('.in') !== !!inside) this.b.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], { duration: 380 }); // it has another place now, and comes there once the bar has grown
     this.b.classList.toggle('on', on_); this.b.classList.toggle('in', !!inside);
     if (!on_) return;
-    const across = side === 'top' || side === 'bottom', full = this.b.querySelector('u').offsetWidth + SMALL, half = full * K / 2;
+    const across = side === 'top' || side === 'bottom', full = this.b.querySelector('u').scrollWidth + SMALL, half = full * K / 2;
     this.b.parentNode.style.setProperty('--told', `${full + 16}px`);
     s.scale = K === 1 ? '' : K; s.left = s.right = 'auto';
     let way = 'l'; // the edge that stays where it is when the word comes and goes

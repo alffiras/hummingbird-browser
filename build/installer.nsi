@@ -33,8 +33,11 @@ VIAddVersionKey "LegalCopyright" "Firas"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Var Open ; "0" when the browser was open: what taskkill says once it found one
+
 !macro CloseApp
   nsExec::Exec 'taskkill /IM "${EXE}"' ; ask it to close first, so it can save
+  Pop $Open
   nsExec::Exec 'taskkill /IM "${OLD}.exe"'
   Sleep 1200
   nsExec::Exec 'taskkill /F /IM "${EXE}"'
@@ -122,10 +125,12 @@ Section
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   open: ; a quiet install must not take the screen from what the person is doing, so it opens the bar only when asked, and quietly
   StrCmp $Loud 1 loud
+  StrCmp $Open 0 again ; closed for the update and opened again while this one was still unpacking: it must not vanish from under the person
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/RUN" $1
   IfErrors done
+  again:
   Exec '"$INSTDIR\${EXE}" --quiet'
   Goto done
   loud:

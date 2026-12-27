@@ -1,7 +1,7 @@
 'use strict';
 const { EventEmitter } = require('events');
 const path = require('path');
-const { app, screen } = require('electron');
+const { app, dialog, screen } = require('electron');
 const { isWeb, hostOf, siteName, tidy } = require('./address');
 const { PageWindow } = require('./window');
 const { openView, idOf } = require('./page');
@@ -50,10 +50,13 @@ class Browser extends EventEmitter {
     this.quitting = false;
     this.hostOf = hostOf;
     this.S.mode = 'rail'; // it always opens as just the bar
+    this.S.rooms = this.S.rooms.filter((r) => r?.id); // never trust a file blindly
+    for (const r of this.S.rooms) for (const k of ['sites', 'pages', 'panes', 'closed']) if (!Array.isArray(r[k])) r[k] = [];
     if (!this.S.rooms.some((r) => r.secret) && !this.S.noPrivate) this.S.rooms.push(structuredClone(PRIVATE));
-    if (this.S.rooms.find((r) => r.id === this.S.cur)?.secret) this.S.cur = this.S.rooms[0].id;
-    for (const r of this.S.rooms) { // never trust a file blindly
-      r.pages = r.pages.filter((p) => isWeb(p.url));
+    if (!this.S.rooms.some((r) => !r.secret)) this.S.rooms.unshift(structuredClone(FRESH.rooms[0])); // all others could be deleted once
+    if (this.S.rooms.find((r) => r.id === this.S.cur)?.secret) this.S.cur = this.S.rooms.find((r) => !r.secret).id;
+    for (const r of this.S.rooms) {
+      r.pages = r.pages.filter((p) => isWeb(p?.url));
       this.mend(r);
       r.clear ??= r.id === 'home' && r.color === '#ff8a3d'; // a room has no colour until one is chosen for it
     }
@@ -170,20 +173,20 @@ class Browser extends EventEmitter {
 
   open(url, { quiet = false, typed = false, title = '' } = {}) {
     if (!isWeb(url)) return null;
-    const p = this.add(url, this.room(), { title });
+    const p = this.add(url, this.room(), { title, ...(quiet && { by: this.page()?.id }) });
     const run = this.wake(p, { typed, behind: quiet });
     if (!quiet) this.show(p.id);
     else { run.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); this.changed(); }
     return p;
   }
 
-  /** A saved site: go to the page it already has open in this room, or open it. */
-  visit(url) {
+  /** A saved site: go to the page it already has open in this room, or open it. `been`: a page from the history, where only the very same one will do. */
+  visit(url, been = false) {
     const r = this.room(), key = tidy(url), root = new URL(url).pathname === '/';
-    const p = r.pages.find((q) => q.from === key || tidy(q.url) === key) || (root && r.pages.find((q) => hostOf(q.url) === hostOf(url)));
+    const p = r.pages.find((q) => (!been && q.from === key) || tidy(q.url) === key) || (root && !been && r.pages.find((q) => hostOf(q.url) === hostOf(url)));
     if (p) return this.show(p.id);
     const q = this.open(url);
-    if (q) q.from = key;
+    if (q && !been) q.from = key;
   }
 
   show(id) {
@@ -254,9 +257,11 @@ class Browser extends EventEmitter {
   present(focus = true) {
     const r = this.room(), all = [...this.windows.values()];
     if (!r.panes.length) { for (const W of all) W.hide(); return this.changed(); }
+    const film = this.window.full;
+    if (film && !r.panes.includes(film)) { this.live.get(film)?.wc.executeJavaScript('document.exitFullscreen()').catch(() => {}); this.fullScreen(film, false); } // or it would lie over the page that was asked for
     this.snapHidden();
     this.page().t = Date.now();
-    for (const v of r.behind) { const W = this.windowAt(v.w); if (!W.win?.isMinimized() || W.away) this.fill(W, false); } // one the person minimised stays so
+    for (const v of r.behind) { const W = this.windowAt(v.w), { low } = v; delete v.low; if (low && W.win) W.lower(); else if (!W.win?.isMinimized() || W.away) this.fill(W, false); } // one the person minimised stays so
     this.fill(this.window, focus);
     this.clear(focus);
     this.changed();
@@ -275,10 +280,11 @@ class Browser extends EventEmitter {
     setImmediate(() => this.tidy());
   }
 
-  /** A page went from window `w` of a room. When it was the last one there, the other windows stay as they are and none takes the keyboard. */
-  after(r, w, ended) {
+  /** A page went from window `w` of a room. When it was the last one there, the other windows stay as they are and none takes the keyboard.
+      One that wasn't `seen` leaves the keyboard where it is, as with search. */
+  after(r, w, ended, seen = true) {
     if (r !== this.room()) return;
-    if (ended && r.pages.length) this.clear(); else if (ended || this.windowAt(w).visible) this.present(w === r.w);
+    if (ended && r.pages.length) this.clear(); else if (ended || this.windowAt(w).visible) this.present(w === r.w && (seen || this.windowAt(w).win.isFocused()));
   }
 
   focusPane(id) {
@@ -294,21 +300,21 @@ class Browser extends EventEmitter {
 
   close(id) {
     const at = this.find(id);
-    if (!at) return;
-    const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p);
+    if (!at || this.live.get(id)?.stays) return; // `part` waits for its answer
+    const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p), seen = this.viewOf(r, w).panes.includes(id);
     r.closed = [...r.closed, { url: p.url, title: p.title, t: Date.now() }].slice(-15);
     r.pages.splice(r.pages.indexOf(p), 1);
-    this.after(r, w, this.leave(r, id, w, k));
+    this.after(r, w, this.leave(r, id, w, k, p.by), seen);
     this.end(id);
     this.changed();
   }
 
-  /** Page `id`, once number `k` in window `w`, is gone from it: show the other half of its pair, or a neighbour. True when it was the last one there. */
-  leave(r, id, w, k) {
+  /** Page `id`, once number `k` in window `w`, is gone from it: show the other half of its pair, the page it was opened from (`by`), or a neighbour. True when it was the last one there. */
+  leave(r, id, w, k, by) {
     const v = this.viewOf(r, w), left = this.pagesIn(r, w), seen = v.panes.includes(id), other = v.panes.find((x) => x !== id);
     if (!left.length) { this.empty(r, w); return true; }
     if (v.split?.includes(id)) v.split = null;
-    if (seen) this.arrange(v, other ?? left[Math.max(0, k - 1)].id);
+    if (seen) this.arrange(v, other ?? (left.find((p) => p.id === by) || left[Math.max(0, k - 1)]).id);
     return false;
   }
 
@@ -327,11 +333,25 @@ class Browser extends EventEmitter {
       W.win?.contentView.removeChildView(run.view);
     }
     for (const w of run.own) w.destroy();
-    run.wc.once('destroyed', () => this.naps.sweep().catch(() => {}));
-    if (!run.wc.isDestroyed()) run.wc.close();
+    const swept = () => this.naps.sweep().catch(() => {});
+    if (run.wc.isDestroyed()) return void swept();
+    run.wc.once('destroyed', swept);
+    run.wc.close();
   }
 
-  closeOthers(id) { const at = this.find(id); if (at) { for (const q of this.pagesIn(at.r, at.p.w)) if (q.id !== id) this.close(q.id); this.show(id); } }
+  /** The person closes page `id`. One that was used may hold something unsaved, and then it asks first, as it does when it is loaded again. */
+  part(id) {
+    const run = this.live.get(id);
+    if (!run?.input || run.err || run.wc.isDestroyed()) return this.close(id);
+    if (run.stays) return; // it is on its way already
+    let left = 10; // one that hangs answers nothing in a second. Only time in which it could answer counts: the question of another page stops everything here
+    const { wc } = run, gone = () => { clearInterval(late); run.stays = null; if (this.live.get(id) === run) this.close(id); }, late = setInterval(() => { if (!--left) gone(); }, 100);
+    run.stays = () => { clearInterval(late); wc.off('destroyed', gone); run.stays = null; };
+    wc.once('destroyed', gone);
+    wc.close({ waitForBeforeUnload: true });
+  }
+
+  closeOthers(id) { const at = this.find(id); if (at) { this.show(id); for (const q of this.pagesIn(at.r, at.p.w)) if (q.id !== id) this.part(q.id); } }
   reopen() { const c = this.room().closed.pop(); if (c) this.open(c.url, { title: c.title }); }
 
   /** Put a page on the left (0), on the right (1) or on its own (2). */
@@ -372,8 +392,9 @@ class Browser extends EventEmitter {
 
   setRatio(v) {
     const r = this.room();
+    if (r.panes.length < 2) return; // one of the two closed while the divider was held
     if (v < 12 || v > 88) { r.panes = [r.panes[v < 12 ? 1 : 0]]; r.split = null; r.focus = 0; r.ratio = 50; return this.present(); }
-    const least = Math.max(22, Math.min(50, 26000 / (this.window.win?.getContentSize()[0] || 1200))); // no page gets narrower than 260 px
+    const { least } = this.window;
     r.ratio = Math.max(least, Math.min(100 - least, v));
     this.window.layout();
     this.changed();
@@ -389,7 +410,18 @@ class Browser extends EventEmitter {
   reload(hard) {
     const p = this.page(), run = p && this.live.get(p.id);
     if (!run) return;
-    if (run.err) run.go(p.url); else if (hard) run.wc.reloadIgnoringCache(); else run.wc.reload();
+    if (run.err) return run.go(p.url);
+    if (run.posted) return this.resend(run, p);
+    if (hard) run.wc.reloadIgnoringCache(); else run.wc.reload();
+  }
+
+  /** A page that came from a form: loading it again sends the form again. The engine alone would do nothing at all then, so it is asked here, as other browsers do. */
+  async resend(run, p) {
+    if (run.asking) return;
+    run.asking = true;
+    const { response } = await dialog.showMessageBox(this.windowOf(p.id).win, { type: 'question', message: 'Send the form again?', detail: `${hostOf(p.url)} made this page from what you sent. Loading it again sends that once more, so something could be ordered or posted twice.`, buttons: ['Send again', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true });
+    run.asking = false;
+    if (!response && !run.wc.isDestroyed()) run.wc.executeJavaScript('location.reload()').catch(() => {});
   }
 
   fullScreen(id, on) {
@@ -399,11 +431,58 @@ class Browser extends EventEmitter {
     W.stretch();
     W.layout();
     this.changed();
+    if (on) this.fillWhole(W, id);
   }
 
-  /** A window's own close button: every page in it closes, without a word. Minimising is what keeps them. */
-  shut(w = this.room().w) {
-    const r = this.room(), gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15);
+  /** While a picture is taken of a page, such as the two rows that give the strip its colour, the engine shows it in full screen no larger
+      than that picture, and leaves it so: a film is then a thin line on black. Setting its size again, once that picture is there, puts it right. */
+  async fillWhole(W, id) {
+    for (const ms of [120, 300, 800, 2000]) {
+      await new Promise((r) => setTimeout(r, ms));
+      const run = this.live.get(id), full = () => W.full === id && W.win && this.live.get(id) === run && !run.wc.isDestroyed();
+      if (!full()) return;
+      const [w, h] = await run.wc.executeJavaScriptInIsolatedWorld(1207, [{ code: '[innerWidth, innerHeight]' }]).catch(() => []), z = run.wc.isDestroyed() ? 1 : run.wc.getZoomFactor();
+      if (!full()) return;
+      const [{ id: _, ...r }] = W.rects();
+      if (w * z < r.width - 8 || h * z < r.height - 8) { run.view.setBounds({ ...r, height: r.height - 1 }); run.view.setBounds(r); }
+    }
+  }
+
+  /** Whether page `id` was used and holds something unsaved. It is asked the way the engine asks when a page closes, but nothing closes yet: that comes once the person said so. */
+  async holds(id) {
+    const run = this.live.get(id);
+    if (!run?.input || run.err || run.stays || run.wc.isDestroyed()) return false;
+    const code = "(() => { if (!navigator.userActivation.hasBeenActive) return false; const e = document.createEvent('BeforeUnloadEvent'); e.initEvent('beforeunload', false, true); dispatchEvent(e); return e.defaultPrevented || !!e.returnValue; })()";
+    const said = Promise.all(run.wc.mainFrame.framesInSubtree.map((f) => f.executeJavaScript(code).catch(() => false)));
+    return (await Promise.race([said, new Promise((r) => setTimeout(r, 1000, []))])).includes(true); // one that hangs answers nothing
+  }
+
+  /** A window's own close button. A page with something unsaved asks first, once for the whole window. */
+  async shut(w = this.room().w) {
+    const r = this.room(), W = this.windowAt(w), used = this.pagesIn(r, w).filter((p) => this.live.get(p.id)?.input);
+    if (W.asking) return;
+    if (used.length) {
+      W.asking = true;
+      try { if (!await this.mayShut(r, w, used)) return; } finally { W.asking = false; }
+    }
+    this.shutNow(r, w);
+  }
+
+  async mayShut(r, w, used) {
+    const held = await Promise.all(used.map((p) => this.holds(p.id))), hold = used.filter((p, i) => held[i] && p.w === w && this.live.has(p.id)), all = this.pagesIn(r, w).length;
+    if (this.quitting) return false;
+    if (!hold.length || !this.windowAt(w).win) return true;
+    if (r === this.room() && !hold.some((p) => this.onScreen(p.id))) this.show(hold[0].id); // what it asks about is seen
+    const stop = new AbortController(), quit = () => stop.abort(); // the setup and Quit don't wait for an answer
+    app.once('before-quit', quit);
+    const hosts = [...new Set(hold.map((p) => hostOf(p.url)))], { response } = await dialog.showMessageBox(this.windowAt(w).win, { type: 'question', message: all > 1 ? `Close all ${all} pages?` : `Leave ${hosts[0]}?`, detail: `Changes you made ${all > 1 ? `on ${hosts.length > 3 ? `${hosts.length} sites` : hosts.join(', ')}` : 'there'} may not be saved.`, buttons: [all > 1 ? 'Close all' : 'Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true, signal: stop.signal });
+    app.off('before-quit', quit);
+    return !response && !this.quitting;
+  }
+
+  /** Every page of window `w` closes, without a word. Minimising is what keeps them. */
+  shutNow(r, w) {
+    const gone = this.pagesIn(r, w), t = Date.now(), closed = [...r.closed, ...gone.map((p) => ({ url: p.url, title: p.title, t }))].slice(-15);
     if (!gone.length) return;
     if (!r.behind.length) this.sweep([r]);
     else {
@@ -436,7 +515,8 @@ class Browser extends EventEmitter {
     const was = this.room();
     this.S.cur = id;
     if (was.id === id) return;
-    if (was.secret) this.forget(was);
+    for (const v of was.behind) { const W = this.windows.get(v.w); if (W?.win?.isMinimized() && !W.away) v.low = true; }
+    if (was.secret) { for (const W of this.windows.values()) if (W.full) W.hide(); this.forget(was); } // a film's window leaves the whole screen when it shows again; hidden halfway, it kept it and covered the bar
     if (this.room().secret) this.emit('say', 'Nothing in here is remembered');
   }
 
@@ -491,11 +571,11 @@ class Browser extends EventEmitter {
 
   deleteRoom(id) {
     const gone = this.S.rooms.find((r) => r.id === id);
-    if (this.S.rooms.length < 2 || !gone) return;
+    if (!gone || (!gone.secret && !this.S.rooms.some((r) => !r.secret && r !== gone))) return; // the private room can't be the only one
     if (gone.secret) { this.S.noPrivate = true; this.forget(gone); } else this.emptyRoom(id);
     const here = this.S.cur === id;
     this.S.rooms = this.S.rooms.filter((r) => r.id !== id);
-    if (here) this.S.cur = this.S.rooms.find((r) => !r.secret)?.id || this.S.rooms[0].id;
+    if (here) this.S.cur = this.S.rooms.find((r) => !r.secret).id;
     this.changed();
   }
 
@@ -510,6 +590,7 @@ class Browser extends EventEmitter {
     let i = Number.isInteger(at) ? at : list.length;
     const item = k >= 0 ? list.splice(k, 1)[0] : { url, name: clean(x.name, 40) || siteName(url), icon: x.icon || this.S.hosts[hostOf(url)] || '' };
     if (k >= 0 && k < i) i--;
+    if (k >= 0 && x.typed) item.name = clean(x.name, 40) || item.name; // a site saved once more by hand takes the name given now
     list.splice(i, 0, item);
     if (!item.icon) this.emit('icon-wanted', url);
     if (from && this.list(from) !== list) this.drop(from, url);
@@ -542,7 +623,7 @@ class Browser extends EventEmitter {
   }
 }
 
-const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n).replace(/[\u200d\ud800-\udbff]+$/, ''); // never half an emoji
 const hex = (c) => (/^#[\da-f]{6}$/i.test(c) ? c.toLowerCase() : '#8e6bf2');
 
 module.exports = { Browser, FRESH, clean };

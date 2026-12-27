@@ -28,6 +28,7 @@ window.Notes = {
     box.replaceChildren(add);
     box.onclick = (e) => { const x = e.target.closest('.x'), p = e.target.closest('.pick'); if (x) { c.tags = c.tags.filter((t) => t !== x.dataset.off); set(); } else if (p) pick(p.textContent); };
     add.onkeydown = (e) => { const v = add.value.trim().toLowerCase(); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); add.value = ''; set(); };
+    add.onblur = () => add.onkeydown({ key: 'Enter' }); // written, and then a click somewhere else
     draw();
     return draw;
   },
@@ -82,17 +83,18 @@ window.Notes = {
       return c;
     }
     function sheet(site) {
-      const e = document.createElement('div'), p = site && D.page(), had = p && C.some((c) => D.same(c, p) && c.k !== 'note' && !c.box && c.k !== 'picture' && c.k !== 'words' && c.k !== 'colour');
+      const e = document.createElement('div'), p = site && D.page(), had = p && C.some((c) => D.same(c, p) && !c.far && ['page', 'video', 'book', 'recipe', 'thing'].includes(c.k));
       e.className = 'sheet';
       e.innerHTML = `<textarea dir="auto" aria-label="Write a note" placeholder="${site ? `A note about ${esc(site)}` : 'Write something'}"></textarea><div><span aria-live="polite"></span><button class="go"></button></div>`;
       const t = $('textarea', e), s = $('span', e), b = $('button', e);
       const look = () => { const g = guess(t.value); b.hidden = !g && (!p || had); b.textContent = g ? 'Keep' : 'Save this page'; b.classList.toggle('calm', !g); s.textContent = g ? g.say : ''; if (S.all) place(); };
       const done = async () => {
         const g = guess(t.value);
-        if (!g && (!p || had)) return;
+        if ((!g && (!p || had || Date.now() - keep.at < 500)) || b.disabled) return; // pressed twice, the second one doesn't mean the page
         b.disabled = true; t.value = draft = ''; ask('noteDraft', '');
         const c = g ? await keep(site && !g.url ? { ...g, url: `https://${site}/` } : g) : await ask('notePage', p.id);
-        b.disabled = false; D.bump();
+        if (g) keep.at = Date.now();
+        b.disabled = false; look(); D.bump();
         if (!g && c) took(c);
         if (S.all) { S.f = []; q.value = ''; draw(); fresh(c); } else column(true);
         if (c?.small || c?.bare) ask('noteLook', c.id).then((n) => n && seen([n]));
@@ -116,22 +118,24 @@ window.Notes = {
     const col = $('#col');
     let deck = null, near = [];
     function column(on) {
+      const words = $('#cq')?.value || ''; // a card was opened or removed: what was searched for stays
       col.replaceChildren(); col.hidden = !on; clearTimeout(rest.t); deck = null;
       if (!on) return;
       const site = host_(), sh = sheet(site), find = document.createElement('div');
       near = site ? C.filter((c) => c.site === site).sort(byTime).slice(0, 8) : [];
       find.className = 'find';
-      find.innerHTML = `${ic('seek')}<input id="cq" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search all your notes" placeholder="Search your notes"><button class="more"></button>`;
+      find.innerHTML = `${ic('seek')}<input id="cq" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search all your notes" placeholder="Search notes"><button class="more"></button>`;
       deck = document.createElement('div'); deck.className = 'deck';
       col.append(find, sh, deck);
       const i = $('input', find);
       i.oninput = () => { sh.hidden = !!i.value.trim(); deal(); };
       i.onkeydown = (e) => { if (e.key === 'Enter') everything(i.value); else if (e.key === 'Escape' && i.value) { e.preventDefault(); e.stopPropagation(); i.value = ''; i.oninput(); } };
       $('.more', find).onclick = () => everything(i.value);
+      i.value = words; sh.hidden = !!words.trim();
       seat(); deal(); seat(); frame();
       const n = D.icon();
       [...col.children].forEach((e, k) => { const r = e.getBoundingClientRect(); e.style.animationDelay = `${k * 35}ms`; e.style.setProperty('--dx', `${n.left - r.left}px`); e.style.setProperty('--dy', `${n.top - r.top}px`); });
-      $('textarea', sh).focus({ preventScroll: true });
+      (words ? i : $('textarea', sh)).focus({ preventScroll: true });
     }
     /** The cards under the sheet: those of this site, or what the line above finds in all notes. */
     function deal() {
@@ -202,7 +206,7 @@ window.Notes = {
     function rise(n) { if (calm) return; const b = win.getBoundingClientRect(); win.animate([{ transform: `translate(${n.left - b.left}px,${n.top - b.top}px) scale(${Math.min(1, n.width / b.width)},${Math.min(1, n.height / b.height)})`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,1,.3,1)' }); }
 
     /* ---------- everything ---------- */
-    const grid = $('#grid'), page_ = $('#all'), els = new Map(), heads = new Map(), MORE = 90;
+    const grid = $('#grid'), page_ = $('#all'), els = new Map(), heads = new Map(), stood = new Map(), MORE = 90; // stood: the place of a card that is drawn anew, or it would come flying over the others when its picture or tags arrive
     let blank = null, most = MORE; // how many cards are drawn; more come while scrolling
     function everything(words = '') {
       S.all = true; column(false); q.value = words;
@@ -217,24 +221,24 @@ window.Notes = {
     const inCol = (c, k) => !k.not.includes(c.id) && (k.ids.includes(c.id) || (k.F.length > 0 && match(c, k.F)));
     const inPlace = (c) => (S.place.t === 'room' ? c.r === S.place.id : S.place.t === 'col' ? inCol(c, col_(S.place.id)) : true);
     const pool = () => (S.place.t === 'gone' ? GONE : C.filter(inPlace)), terms = () => [...S.f, ...parse(q.value)];
-    /* the newest first; when words were typed, the cards that have them come before those that only look like them, the best of these first */
+    /* the newest first; when words were typed, the cards that have them come before those that only look like them, the best of these first. Of a colour or a kind what is so comes before what only says so */
     const far = (c, w) => { for (const v of w) if (!L.sees(c).includes(v)) return 1 + (L.means.get(v)?.ids.get(c.id) ?? 500); return 0; };
-    function found(l, t) { const w = t.filter((x) => x.f === 'text' && !x.not).map((x) => x.v); return l.filter((c) => match(c, t)).sort((a, b) => (w.length ? far(a, w) - far(b, w) : 0) || byTime(a, b)); }
+    function found(l, t) { const w = t.filter((x) => x.f === 'text' && !x.not).map((x) => x.v), k = t.filter((x) => x.w && !x.not), only = (c) => k.filter((x) => !FACET[x.f].has(c, x.v)).length; return l.filter((c) => match(c, t)).sort((a, b) => (k.length ? only(a) - only(b) : 0) || (w.length ? far(a, w) - far(b, w) : 0) || byTime(a, b)); }
     const hits = () => { const t = terms(), l = pool(); return S.place.t === 'gone' ? l.filter((c) => match(c, t)) : found(l, t); };
     function go(to) { S.place = to; S.pick.clear(); pull(''); most = MORE; draw(); page_.scrollTo({ top: 0 }); }
 
     /* the side: where cards live. A card let go on a line is put there. */
-    let naming = null, moved = false;
+    let naming = null, moved = false, drop_ = null; // drop_ ends what is being dragged, without a change
     function side() {
       const row = (t, id, i, name, n) => `<button class="row" data-go="${t}:${id}" ${t === 'all' ? '' : `data-drop="${t}:${id}"`} aria-current="${S.place.t === t && (S.place.id || '') === id}">${i}<span dir="auto">${esc(name)}</span><b>${n}</b></button>`;
       const dot = (c, i) => `<i style="background:${c}">${ic(i)}</i>`, n = {};
       for (const c of C) n[c.r] = (n[c.r] || 0) + 1;
-      const y = $('#side').scrollTop;
+      const { scrollTop: y, scrollLeft: x } = $('#side');
       $('#side').innerHTML = `${row('all', '', dot('#fff', 'all'), 'Everything', C.length)}<h3>Rooms</h3>${rooms().map((r) => row('room', r.id, chip(r), r.name, n[r.id] || 0)).join('')}
         <h3>Collections</h3>${COLS.map((k) => row('col', k.id, dot(k.c, 'stack'), k.t, C.filter((c) => inCol(c, k)).length)).join('')}
         ${naming ? `<label class="row"><i style="background:#fff">${ic('stack')}</i><input id="cname" maxlength="28" dir="auto" placeholder="Its name" aria-label="Name of the collection"></label>` : `<button class="row" id="cnew" data-drop="new:"><i>${ic('plus')}</i><span>New collection</span></button>`}
         <h3></h3>${GONE.length || S.place.t === 'gone' ? row('gone', '', `<i>${ic('bin')}</i>`, 'Removed', GONE.length) : `<span class="row" data-drop="gone:"><i>${ic('bin')}</i><span>Remove</span></span>`}`;
-      $('#side').scrollTop = y;
+      $('#side').scrollTo(x, y);
       const i = $('#cname');
       if (!i) return;
       i.focus();
@@ -258,7 +262,7 @@ window.Notes = {
     function facets() {
       const line = $('#facets'), P = pool(), T = terms();
       line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('stack')}Make a collection</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
-      const many = {}, on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v)), at_ = $('#often').scrollLeft;
+      const many = Object.create(null), on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v)), at_ = $('#often').scrollLeft;
       for (const c of P) if (match(c, T, on.size ? '' : 'tag')) for (const t of c.tags) many[t] = (many[t] || 0) + 1;
       $('#often').innerHTML = [...on, ...Object.keys(many).filter((t) => !on.has(t)).sort((a, b) => many[b] - many[a] || a.localeCompare(b))].slice(0, 24).map((t) => `<button data-tag="${esc(t)}" aria-pressed="${on.has(t)}"><span dir="auto">${esc(t)}</span>${on.has(t) ? ic('shut') : `<b>${many[t]}</b>`}</button>`).join('');
       $('#often').scrollLeft = at_;
@@ -267,7 +271,7 @@ window.Notes = {
       if (!pulled) return;
       if (pulled === 'by') d.innerHTML = Object.entries(BY).map(([k, t]) => `<button data-by="${k}" aria-pressed="${S.by === k}"><span>${t}</span></button>`).join('');
       else {
-        const f = FACET[pulled], n = {};
+        const f = FACET[pulled], n = Object.create(null);
         for (const c of P) if (match(c, T, pulled)) for (const v of new Set(f.of(c))) n[v] = (n[v] || 0) + 1;
         for (const x of T) if (x.f === pulled && !x.not) n[x.v] ??= 0;
         const ks = pulled === 'day' ? Object.keys(TIME).filter((k) => n[k] != null) : Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
@@ -279,7 +283,7 @@ window.Notes = {
     $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) { naming = { F: terms(), ids: [] }; side(); $('#cname')?.scrollIntoView({ block: 'nearest' }); } };
     const withTag = (v) => { const x = { f: 'tag', v }, i = S.f.findIndex((y) => same(x, y)); if (i < 0) S.f.push(x); else S.f.splice(i, 1); most = MORE; draw(); };
     $('#often').onclick = (e) => { const b = e.target.closest('[data-tag]'); if (b) withTag(b.dataset.tag); };
-    $('#often').addEventListener('wheel', (e) => { if (e.deltaY) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaY; } }, { passive: false });
+    for (const s of ['#often', '#side']) $(s).addEventListener('wheel', (e) => { const b = e.currentTarget; if (e.deltaY && b.scrollWidth > b.clientWidth) { e.preventDefault(); b.scrollLeft += e.deltaY; } }, { passive: false }); // in a small window the rooms stand in a row too
     $('#end').onclick = () => D.close(true);
     $('#drop').onclick = (e) => {
       const b = e.target.closest('button');
@@ -304,7 +308,7 @@ window.Notes = {
       shelf(pins);
       const h = hits().filter((c) => !pins.includes(c)), shown = groups(h).flatMap(([, l]) => l).slice(0, most), show = new Set(shown.map((c) => c.id));
       for (const [id, e] of els) if (!show.has(id) && (e.classList.contains('off') || !(get(id) || GONE.some((c) => c.id === id)))) { e.remove(); els.delete(id); }
-      for (const c of shown) if (!els.has(c.id)) { const e = paper(c); els.set(c.id, e); grid.append(e); }
+      for (const c of shown) if (!els.has(c.id)) { const e = paper(c); e.style.transform = stood.get(c.id) || ''; stood.delete(c.id); els.set(c.id, e); grid.append(e); }
       for (const [id, e] of els) { e.classList.toggle('off', !show.has(id)); e.classList.toggle('picked', S.pick.has(id)); e.tabIndex = show.has(id) ? 0 : -1; }
       const words = T.filter((t) => t.f === 'text' && !t.not).map((t) => t.v);
       for (const c of shown) { // found by words that the card itself doesn't show
@@ -360,7 +364,7 @@ window.Notes = {
     const sized = new ResizeObserver(() => { if (S.all) place(); });
     sized.observe(grid);
     function fresh(c) { const e = c && els.get(c.id); if (!e || calm) return; const to = e.style.transform; e.style.transition = 'none'; e.style.transform = `${to} scale(.6)`; e.style.opacity = 0; void e.offsetWidth; e.style.transition = ''; e.style.transform = to; e.style.opacity = ''; }
-    const redo = (c) => { els.get(c.id)?.remove(); els.delete(c.id); };
+    const redo = (c) => { stood.set(c.id, els.get(c.id)?.style.transform || ''); els.get(c.id)?.remove(); els.delete(c.id); };
     function shelf(pins) {
       const s = $('#shelf');
       s.innerHTML = '';
@@ -410,7 +414,7 @@ window.Notes = {
     page_.addEventListener('pointerdown', (e) => {
       moved = false;
       if (e.button) return;
-      const el = e.target.closest('#grid .card,.mini'), x = e.clientX, y = e.clientY, listen = (mv, up) => { const off = () => { for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) removeEventListener(k, f, true); }, end = () => { off(); up(); }; for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) addEventListener(k, f, true); };
+      const el = e.target.closest('#grid .card,.mini'), x = e.clientX, y = e.clientY, listen = (mv, up) => { const off = () => { drop_ = null; for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) removeEventListener(k, f, true); }, end = () => { off(); up(true); }; drop_ = () => { off(); up(false); }; for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) addEventListener(k, f, true); };
       if (S.place.t === 'gone') return;
       if (!el) {
         if (e.target.closest('button,input,textarea,label,.sheet,#find,#drop,#side') || x > page_.getBoundingClientRect().left + page_.clientWidth) return;
@@ -439,8 +443,9 @@ window.Notes = {
         for (const n of $$('.over')) n.classList.remove('over');
         if (to && !(pinned && to.id === 'shelf')) to.classList.add('over');
         el.classList.toggle('small', !!to?.dataset.drop);
-      }, () => {
+      }, (landed) => {
         if (!on) return;
+        if (!landed) to = null;
         box.classList.remove('lifting'); el.classList.remove('lift', 'small'); delete el.dataset.n; el.style.translate = el.style.rotate = '';
         const cs = S.pick.has(c.id) ? [...S.pick].map(get).filter(Boolean) : [c];
         if (to?.id === 'shelf') { if (!pinned) for (const o of cs) { o.pin = 1; change(o, 'pin'); } } else if (to?.dataset.drop) {
@@ -450,7 +455,7 @@ window.Notes = {
           if (t === 'col') { const k = col_(id); for (const o of cs) { k.not = k.not.filter((v) => v !== o.id); if (!k.ids.includes(o.id)) k.ids.push(o.id); } saveCols(); say(`Put in ${k.t}`); }
           if (t === 'new') naming = { F: [], ids: cs.map((o) => o.id) };
           if (t === 'gone') letGo(...cs);
-        } else if (pinned) { c.pin = 0; change(c, 'pin'); }
+        } else if (pinned && landed) { c.pin = 0; change(c, 'pin'); }
         draw(); setTimeout(() => { moved = false; });
       });
     });
@@ -500,12 +505,16 @@ window.Notes = {
       ($('#body') || big).focus({ preventScroll: true });
     }
     function list(c, touch) {
-      const u = $('.lft ul', op), save = () => { change(c, 'items'); touch(); list(c, touch); };
+      const u = $('.lft ul', op), half = $('#add')?.value || '', save = () => { change(c, 'items'); touch(); list(c, touch); };
       u.innerHTML = `${c.items.map((i, n) => `<li class="${i[1] ? 'done' : ''}"><button data-n="${n}" aria-pressed="${!!i[1]}"><span class="ck">${ic('tick')}</span><span dir="auto">${esc(i[0])}</span></button><button class="x" data-x="${n}" aria-label="Remove ${esc(i[0])}">${ic('shut')}</button></li>`).join('')}<li><input id="add" dir="auto" aria-label="Add a line" placeholder="Add a line"></li>`;
+      $('#add').value = half;
       u.onclick = (e) => { const b = e.target.closest('[data-n]'), x = e.target.closest('[data-x]'); if (x) c.items.splice(+x.dataset.x, 1); else if (b) { const i = c.items[b.dataset.n]; i[1] = i[1] ? 0 : 1; } else return; save(); };
-      $('#add').onkeydown = (e) => { const v = e.target.value.trim(); if (e.key !== 'Enter' || !v) return; c.items.push([v, 0]); save(); $('#add').focus(); };
+      $('#add').onkeydown = (e) => { const v = e.target.value.trim(); if (e.key !== 'Enter' || !v) return; c.items.push([v, 0]); e.target.value = ''; save(); $('#add').focus(); };
     }
+    /** A line or a tag that was typed without Enter counts too when the card closes. */
+    function whole() { for (const i of $$('#add,.tags .addt', op)) if (i.value.trim()) i.onkeydown({ key: 'Enter', target: i }); }
     function shut() {
+      whole();
       const c = get(S.open);
       S.open = null; op.hidden = true; op.innerHTML = ''; box.classList.remove('one');
       if (op.touched && c) redo(c);
@@ -580,6 +589,7 @@ window.Notes = {
       const t = e.composedPath()[0], typing = t.matches?.('input,textarea'), plain = !e.ctrlKey && !e.metaKey && !e.altKey;
       if (e.key === 'Escape') {
         e.preventDefault(); e.stopPropagation();
+        if (drop_ && moved) return drop_();
         if (past) past.end(); else if (S.open) shut(); else if (pulled) pull(''); else if (!wy.hidden) ways(false); else if (S.pick.size) { S.pick.clear(); draw(); } else if (S.all && terms().length) { S.f = []; q.value = ''; draw(); } else D.close(true);
         return;
       }
@@ -606,9 +616,9 @@ window.Notes = {
       if (S.all) { S.f = []; q.value = ''; draw(); c.forEach(fresh); } else D.kept(c[0]);
       D.bump();
     }
-    host.addEventListener('paste', (e) => { const l = [...e.clipboardData.files]; if (l.length) { e.preventDefault(); files(l); } });
+    host.addEventListener('paste', (e) => { const l = [...e.clipboardData.files], writing = e.composedPath()[0].matches?.('input,textarea') && e.clipboardData.getData('text/plain').trim(); if (l.length && !writing) { e.preventDefault(); files(l); } });
     host.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
-    host.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) files([...e.dataTransfer.files]); });
+    host.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); files([...e.dataTransfer.files]); } else if (!e.composedPath()[0].matches?.('input,textarea')) e.preventDefault(); });
 
     /** The browser has looked at pictures meanwhile: their tags, and the words in them. */
     function seen(l) {
@@ -625,7 +635,8 @@ window.Notes = {
       get all() { return S.all; }, seen,
       /** The bar was drawn anew: it may have moved, or the page is another one. */
       news() { host.style.colorScheme = D.night() ? 'dark' : 'light'; if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck .on') && !$('#cq')?.value) seat(); this.at = k; },
-      off() { removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
+      span: () => { const r = (S.all ? win : col).getBoundingClientRect(), p = S.all ? 0 : 30; return [r.left + p, r.top, r.right - p, r.bottom]; }, // where it stands; the column has 30 px of nothing at its sides
+      off() { drop_?.(); whole(); removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
     };
   },
 };

@@ -5,11 +5,30 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const told = /^(https?|about|blob|data):/.test(location.protocol) ? ipcRenderer.sendSync('veil', location.href) : null;
+if (told?.no) { try { contextBridge.executeInMainWorld({ func: unasked, args: [told.no] }); } catch {} }
+if (told) { try { contextBridge.executeInMainWorld({ func: prompts, args: [(text, value) => ipcRenderer.sendSync('page:prompt', text, value)] }); } catch {} }
 if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent] }); } catch {} }
 if (told?.hold) { try { contextBridge.executeInMainWorld({ func: hold, args: [ipcRenderer.invoke('veil:held')] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
 if (told?.store) { try { if (!sessionStorage.length) for (const [k, v] of JSON.parse(told.store)) sessionStorage.setItem(k, v); } catch {} } // the page was asleep
+
+/** Runs inside the page. The engine has no prompt() and stops the page's script with a fault; the bar asks instead. */
+function prompts(ask) {
+  window.prompt = new Proxy(window.prompt, { apply: (t, self, [text = '', value = '']) => ask(String(text), String(value)) });
+}
+
+/** Runs inside the page. The engine knows only yes and no, so to a site nobody was asked about yet it says that it was refused, and many
+    sites then never ask. Such a site hears that it may ask, as in any browser; `no` is what the person did refuse. */
+function unasked(no) {
+  const { apply, getOwnPropertyDescriptor: desc, defineProperty } = Reflect, said = new Set(no);
+  const asks = { geolocation: 'geolocation', notifications: 'notifications', video_capture: 'camera', audio_capture: 'microphone', clipboard_read: 'clipboard-read', midi: 'midi' }; // the engine's own names
+  const change = (o, name, part, f) => { const d = o && desc(o, name); if (d?.[part]) defineProperty(o, name, { ...d, [part]: new Proxy(d[part], { apply: (t, self, args) => f(apply(t, self, args), self) }) }); };
+  change(window.PermissionStatus?.prototype, 'state', 'get', (v, self) => (v === 'denied' && asks[self.name] && !said.has(asks[self.name]) ? 'prompt' : v));
+  if (!isSecureContext) return;
+  change(window.Notification, 'permission', 'get', (v) => (v === 'denied' && !said.has('notifications') ? 'default' : v));
+  change(window.Notification, 'requestPermission', 'value', (p) => p?.then?.((v) => { if (v === 'denied') said.add('notifications'); return v; }) ?? p);
+}
 
 /** Runs inside the page, so it can use nothing from outside itself. */
 function veil(seed, mute, agent) {

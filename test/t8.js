@@ -9,6 +9,8 @@ const server = http.createServer((q, r) => {
   if (u === '/worker.js') { r.setHeader('content-type', 'text/javascript'); return r.end('oninstall = () => skipWaiting(); onactivate = (e) => e.waitUntil(clients.claim()); onfetch = () => {};'); }
   if (u.startsWith('/works')) return r.end('<title>works</title><script>navigator.serviceWorker.register("/worker.js")</script>');
   if (u.startsWith('/write')) return r.end('<title>write</title><textarea id=t></textarea>');
+  if (u === '/bye') return r.end('<title>bye</title><button id=b onclick="window.close()">done</button>');
+  if (u === '/late') return r.end('<title>late</title><button id=b>x</button><script>addEventListener("beforeunload",()=>{const t=Date.now();while(Date.now()-t<6500);})</script>');
   if (u.startsWith('/search')) return r.end('<title>search</title><input type=search id=t>');
   if (u.startsWith('/guard')) return r.end('<title>guard</title><input type=search id=t><script>addEventListener("beforeunload",(e)=>e.preventDefault())</script>');
   r.end(`<title>${u}</title>${LONG}<form method=post action=/form><button id=b>go</button></form><a id=pop href="#" onclick="window.open('/child','x','width=300,height=300');return false">pop</a><script>window.at=document.readyState;window.was=sessionStorage.getItem('k')</script>`);
@@ -43,6 +45,7 @@ server.listen(0, async () => {
   ok('and what the site kept for this visit, before its own code runs', await back.evaluate(() => window.was) === 'kept');
 
   const w = await open('/write'); await w.click('#t'); await w.keyboard.type('my essay');
+  const m1 = await open('/write2'); await m1.click('#t'); await app.evaluate(({ clipboard }) => clipboard.writeText('from the menu')); await main((f) => f.does.edit('paste')); await until(() => m1.evaluate(() => document.querySelector('#t').value));
   const s = await open('/search'); await s.click('#t'); await s.keyboard.type('cats');
   const g = await open('/guard'); await g.click('#t'); await g.keyboard.type('x');
   const p = await open('/p'); await p.click('#b'); await until(() => p.url().endsWith('/form'));
@@ -51,6 +54,7 @@ server.listen(0, async () => {
   await main((f, o) => { f.B.S.allowed[`${o} notifications`] = true; }, 'http://127.0.0.1:1');
   await pass(20);
   ok('a page with something typed in it stays', await awake('/write') && await view('/write').evaluate(() => document.querySelector('#t').value) === 'my essay');
+  ok('also when it was pasted from the menu', await awake('/write2')); await main((f, i) => f.B.close(i), await id('/write2'));
   ok('a search box doesn\'t count', !(await awake('/search')));
   ok('a page that says it holds unsaved work stays', await awake('/guard') && await view('/guard').evaluate(() => 1) === 1);
   ok('the answer to a sent form stays', await awake('/form'));
@@ -60,6 +64,10 @@ server.listen(0, async () => {
   ok('a site that may send notifications stays', await awake('/m'));
   await main((f, o) => { delete f.B.S.allowed[`${o} notifications`]; }, base);
 
+  await main((f) => { for (const x of [...f.B.room().pages]) f.B.close(x.id); }); await wait(300);
+  const bye = await open('/bye'); await bye.click('#b'); ok('a page that closes itself is gone from the room', await until(() => main((f) => !f.B.room().pages.length && !f.B.live.size), 2000));
+  const late = await open('/late'); await late.click('#b'); await open('/last'); await main(async (f, i) => { await f.B.naps.sleep(i); }, await id('/late')); await wait(2500);
+  await main((f, i) => f.does.show(i), await id('/late')); ok('a page that takes long to say goodbye can be opened again', await until(() => main((f) => { const x = f.B.live.get(f.B.page().id); return x && !x.wc.isDestroyed() && x.wc.getURL().endsWith('/late'); }), 3000));
   await main((f) => { for (const x of [...f.B.room().pages]) f.B.close(x.id); }); await wait(300);
   const workers = () => app.evaluate(({ session }) => Object.keys(session.defaultSession.serviceWorkers.getAllRunning()).length);
   await open('/works'); await until(workers); await open('/works2'); await main((f) => f.B.close(f.B.page().id)); await wait(2500);
@@ -132,6 +140,10 @@ server.listen(0, async () => {
   const sound = () => app.evaluate(({ app: a }) => a.getAppMetrics().filter((m) => /Audio/.test(m.serviceName)).length), tone = async () => { await open('/tone'); await main((f) => f.B.live.get(f.B.page().id).wc.executeJavaScript('{ const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.start(); c.resume(); } 1', true)); return until(async () => await sound() && main((f) => [...f.B.live.values()].some((r) => r.wc.isCurrentlyAudible())), 8000); };
   ok('(a page plays)', await tone()); await main((f) => f.does.sweep()); await rest(); ok('the process for sound ends as well', await until(async () => !(await sound()), 3000));
   ok('and is there again for the next sound', await tone()); await main((f) => f.does.sweep());
+  await open('/one'); await open('/two'); const was1 = await its(); await main((f) => { f.B.naps.touched = true; process.kill(f.over.webContents.getOSProcessId(), 'SIGKILL'); });
+  const drawn = (js, strip) => main((f, [x, s]) => { const wc = s ? f.B.window.win.webContents : f.over.webContents; return wc.isCrashed() || wc.isLoading() ? null : wc.executeJavaScript(x); }, [js, strip]);
+  ok('a bar whose process ended is drawn again', await until(async () => await drawn("!!document.querySelector('#track .t')") && await its() !== was1, 8000));
+  ok('and so is the strip above the pages', await until(async () => await drawn("document.querySelectorAll('.tab').length", true) === 2, 8000));
   ok('no errors', !L.errors.length, L.errors);
   await app.close(); done();
 });

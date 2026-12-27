@@ -50,7 +50,21 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
     await press(ICON); a = await press(room('uni')); b = await box(room('uni')); const p = await box('#pop'), k = await box('#bar'); shot(`/tmp/r-${e}.png`);
     ok(`the rooms stay under the pointer with the bar at the ${e}`, await on() && b.x === a.x && b.y === a.y, [a, b]);
     ok('and the window beside the bar', p.b <= k.t || p.t >= k.b || p.r <= k.l || p.l >= k.r, [p, k]);
+    await press(room('private')); const m = await box('#tip'), q = await box('#pop'); ok('what is said about the private room is not hidden by it', await bar.evaluate(() => document.querySelector('#tip.on')?.textContent === 'Nothing in here is remembered') && (m.b <= q.t || m.t >= q.b || m.r <= q.l || m.l >= q.r), [m, q]);
     x('mousemove', 300, 300); await wait(1000); ok('and it goes', !(await on()));
   }
+  await main(({ B }) => { B.S.dock = { ...B.S.dock, e: 'left', p: 0.25 }; B.enter('home'); B.changed(); }); await wait(900);
+  await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500); await press(ICON); await press(room('home')); ok('a click on the room one is in brings its minimised pages back', await main(({ B }) => B.window.visible && B.S.cur === 'home')); x('mousemove', ...away); await wait(1000);
+  await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500); a = await go(ICON); x('mousedown', 1); await wait(600); b = await box('#ring>span:first-child'); x('mousemove', b.x, b.y); await wait(200); x('mouseup', 1); await wait(600); ok('and so does sliding onto it', await main(({ B }) => B.window.visible));
+
+  const type = async (name, url) => { await press(ICON); await press('#pop [data-add]'); await press('#sname'); x('type', name); await press('#surl'); x('type', url); x('key', 'Return'); await wait(500); };
+  await type('Maps', u('maps')); await type('My maps', u('maps')); ok('a site saved again takes the name given now', await main(({ B }) => B.room().sites.map((s) => s.name).join()) === 'My maps', await main(({ B }) => B.room().sites));
+  await main(({ B }, y) => { B.keep('home', { url: y, name: `${'x'.repeat(39)}\u{1f600}` }); B.editRoom('uni', { name: 'غرفة الدراسة والعمل في المنزل' }); }, u('video')); await wait(300); ok('a long name is not cut in the middle of an emoji', await main(({ B }) => B.room().sites.at(-1).name) === 'x'.repeat(39));
+  await press(ICON); ok('an Arabic name reads from its beginning', await bar.evaluate((q) => getComputedStyle(document.querySelector(q).lastElementChild).direction, room('uni')) === 'rtl');
+
+  const edit = async (id) => { await go(room(id)); x('click', 3); await wait(300); await press('#ctx [data-a="0"]'); }, list = () => main(({ B }) => B.S.rooms.map((r) => r.id).join());
+  await edit('uni'); await go('#panel [data-roomdel]'); x('click', '--repeat', 2, '--delay', 80, 1); await wait(600); ok('a double click on Delete room only asks', await list() === 'home,uni,private' && /and its pages/.test(await bar.textContent('[data-roomdel]')));
+  await press('#panel [data-roomdel]'); ok('the next click deletes it', await list() === 'home,private', await list());
+  await press(ICON); await edit('home'); ok('the last room beside the private one stays', !(await bar.$('[data-roomdel]')) && await main(({ B }) => { B.deleteRoom('home'); return B.S.rooms.length; }) === 2); x('key', 'Escape'); await wait(300);
   ok('no errors', !errors.length, errors); await app.close(); sites.stop(); done();
 })().catch((e) => { console.error('STOPPED', e.message.slice(0, 600)); process.exit(2); });

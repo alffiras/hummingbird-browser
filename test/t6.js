@@ -19,9 +19,10 @@ const server = https.createServer({ key: fs.readFileSync(file('k')), cert: fs.re
   if (q.url.startsWith('/go?to=')) { r.statusCode = 302; r.setHeader('set-cookie', 'trail=1; Max-Age=9999; Path=/; Secure'); r.setHeader('location', q.url.slice(7)); return r.end(); }
   if (q.url === '/set') { r.setHeader('set-cookie', ['who=1; Max-Age=9999; Path=/; SameSite=None; Secure', 'here=1; Max-Age=9999; Path=/; SameSite=None; Secure; Partitioned']); r.setHeader('access-control-allow-origin', '*'); return r.end(''); }
   if (q.url.startsWith('/in')) { r.setHeader('content-type', 'text/html'); return r.end('<script>document.cookie="js=1; SameSite=None; Secure";parent.postMessage({c:document.cookie,n:navigator.hardwareConcurrency},"*")</script>'); }
+  if (q.url === '/ic.svg') { r.setHeader('content-type', 'image/svg+xml'); r.setHeader('set-cookie', 'icon=1; Max-Age=9999; Path=/; SameSite=None; Secure'); return r.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#0a4bb8"/></svg>'); }
   r.setHeader('content-type', 'text/html');
   const P = server.address().port;
-  r.end(`<title>${host}</title><body>hello<ins class="adsbygoogle" data-ad-client=x id=ad style="display:block;height:90px;background:red">ad</ins><div id=late></div>
+  r.end(`<title>${host}</title><link rel="icon" href="https://friend.example:${P}/ic.svg"><link rel="icon" href="https://eviltracker.net:${P}/ic.svg"><body>hello<ins class="adsbygoogle" data-ad-client=x id=ad style="display:block;height:90px;background:red">ad</ins><div id=late></div>
   <img src="https://trackersimulator.org:${P}/?action=tracking_tally"><img src="https://eviltracker.net:${P}/x.gif"><img src="https://do-not-tracker.org:${P}/x.gif"><script src="https://www.google-analytics.com:${P}/analytics.js"></script>
   <img src="https://widget.example:${P}/set"><img src="https://friend.example:${P}/set"><img src="https://news.example:${P}/own.png">
   <iframe src="https://widget.example:${P}/in"></iframe><script>addEventListener('message',e=>window.told=e.data)</script>`);
@@ -31,6 +32,7 @@ server.listen(0, '127.0.0.1', async () => {
   process.env.HUMMINGBIRD_RULES = 'MAP * 127.0.0.1';
   const go = async (L, url) => { await L.main((f, u) => f.does.go(u), url); return until(() => L.app.windows().find((w) => w.url() === url)); };
   let L = await launch(data);
+  await L.app.evaluate(({ session }) => session.defaultSession.cookies.set({ url: 'https://friend.example/', name: 'known', value: '1', secure: true, sameSite: 'no_restriction', expirationDate: Date.now() / 1000 + 9999 }));
   await go(L, `https://friend.example:${P}/fp`);
   await wait(500);
   let w = await go(L, `https://news.example:${P}/`);
@@ -39,6 +41,8 @@ server.listen(0, '127.0.0.1', async () => {
   ok('trackers get nothing', !to('trackersimulator.org').length && !to('eviltracker.net').length && !to('do-not-tracker.org').length && !to('www.google-analytics.com').length, seen);
   ok("the site's own pictures and widgets load", to('news.example').some((x) => x.url === '/own.png') && to('widget.example').length === 2);
   ok('ad gap is closed', await w.evaluate(() => getComputedStyle(document.querySelector('#ad')).display) === 'none');
+  const drawn = to('friend.example').filter((x) => x.url === '/ic.svg');
+  ok('a site\'s icon from another company is fetched without cookies', drawn.length > 0 && drawn.every((x) => !x.cookie) && !(await L.app.evaluate(async ({ session }) => (await session.defaultSession.cookies.get({ name: 'icon' })).length)), drawn);
   await w.evaluate(() => { late.innerHTML = '<div>x</div><div id="ad-affiliate">y</div>'; });
   ok('an ad that comes later is closed too', await until(() => w.evaluate(() => getComputedStyle(late.children[1]).display === 'none')));
   const cookies = await L.app.evaluate(async ({ session }) => (await session.defaultSession.cookies.get({})).map((c) => c.domain));
@@ -98,6 +102,9 @@ server.listen(0, '127.0.0.1', async () => {
   ok('the other rooms do not know of it', await jar('') === 0 && await jar('private') === 1);
   await L.main((f) => f.does.enter('home')); await wait(600);
   ok('leaving it forgets everything', await jar('private') === 0 && await L.main((f) => f.B.S.rooms.find((r) => r.secret).pages.length) === 0 && !gone('secret.example'));
+
+  await L.main(async (f, u) => { f.does.enter('private'); f.notes.does.noteLink(u, 'kept in there'); f.does.enter('home'); f.notes.inUse = true; await f.notes.lookBack(); f.notes.inUse = false; }, `https://kept.example:${P}/login`); await wait(300);
+  ok('a link kept in there is not asked for from another room', !to('kept.example').length && await L.main((f) => f.notes.data.cards.some((c) => /kept/.test(c.url))), to('kept.example'));
 
   const yt = seen.length; w = await go(L, `https://www.youtube.com:${P}/`); await wait(800);
   ok('YouTube is left alone', seen.slice(yt).some((x) => x.host === 'trackersimulator.org'));

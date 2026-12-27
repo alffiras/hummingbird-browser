@@ -8,6 +8,7 @@ const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(b
 let release = { version: '99.0.0', digest: `sha256:${sum}` };
 const server = http.createServer((q, r) => {
   if (q.url.endsWith('.exe')) return r.end(body);
+  if (q.url.endsWith('.page')) { r.setHeader('content-type', 'text/html'); return r.end('<title>Letter</title><textarea></textarea>'); }
   r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
 });
 server.listen(0, '127.0.0.1', async () => {
@@ -67,10 +68,20 @@ server.listen(0, '127.0.0.1', async () => {
   await bar.click('#tell'); ok('a download is not stopped without asking', await says('A download is still going'));
   await bar.click('.card button:has-text("Wait")'); ok('and goes on when told to', !(await main((f) => f.runs.length)) && await until(() => bar.evaluate(() => !document.querySelector('#tell').disabled)));
   await main((f) => f.B.loads.clear());
+  const letter = `http://127.0.0.1:${server.address().port}/write.page`; await main((f, u) => { f.B.open(u); }, letter);
+  const pg = await until(() => app.windows().find((w) => w.url() === letter)); await pg.click('textarea'); await pg.keyboard.type('Half a letter'); await wait(150);
+  await bar.click('#tell'); ok('nor is something half written lost without asking', await says('What you typed in a page is not sent yet'));
+  await bar.click('.card button:has-text("Wait")'); ok('and it stays when told to', !(await main((f) => f.runs.length)) && await until(() => bar.evaluate(() => !document.querySelector('#tell').disabled)));
+  await bar.click('#puck', { button: 'right' }); await bar.waitForSelector('#ctx.on'); if (!(await bar.$('#ctx [data-row]'))) await bar.click('#ctx >> text=Tools'); await wait(120); await bar.click('#ctx >> text=Settings'); await bar.waitForSelector('#st.on'); await wait(900); await bar.click('[data-tab=pc]'); await bar.click('.leaf.in [data-restart]');
+  ok('the button in the settings asks as well', await says('What you typed in a page is not sent yet') && !(await main((f) => f.runs.length)));
+  await bar.click('.card button:has-text("Wait")'); ok('and waits when told to', await until(() => bar.evaluate(() => !document.querySelector('#st') && !document.querySelector('#tell').disabled)));
+  await pg.fill('textarea', ''); // nothing left to lose
   await bar.click('#tell');
   const runs = await until(async () => { const r = await main((f) => f.runs); return r.length && r; });
   ok('Update runs the installer and opens the bar again', runs?.length === 1 && runs[0][1].join() === '/S,/RUN', runs);
   ok('only once', (await main((f) => { f.update.install(false); return f.runs.length; })) === 1);
+  await main((f, node) => { delete f.update.run; f.update.run(node, ['-e', '0']); }, process.execPath); // an installer that ends without closing the browser
+  ok('one that could not be put in place is said so, and offered again later', await says('The update could not be put in place') && await main((f) => !f.update.ready && !f.update.started && !f.update.told) && await until(() => bar.evaluate(() => !document.querySelector('#tell.on'))));
   ok('no errors', !errors.length, errors);
   await wait(100); await app.close(); server.close(); done();
 });

@@ -19,7 +19,7 @@ const ctx = $('#ctx'), drop = $('#drop'), carry = $('#carry'), cards = $('#cards
 let S = null, icons = {};
 const thumbs = new Map(), clipThumbs = new Map();
 /* what is open right now; none of this is remembered */
-let mini = false, tool = null, room = null, adding = false, err = '', sel = '', float = null, drag = null, picking = false;
+let mini = false, tool = null, room = null, adding = false, err = '', sel = '', selOn = 0, float = null, drag = null, picking = false;
 let staying = false, copied = ''; // the clip settings are open; the clip that was just copied
 let quick = false; // the clip tool came from its shortcut: only the page waits for a box, Clips stays shut
 let pulling = ''; // the clip whose picture is being dragged out
@@ -39,7 +39,7 @@ const front = (url) => { try { const u = new URL(url); return u.pathname === '/'
 const tidy = (url) => { try { const u = new URL(url); if (!/^#[/!]/.test(u.hash)) u.hash = ''; return u.href.replace(/\/$/, ''); } catch { return url; } };
 const same = (a, b) => tidy(a.url) === tidy(b.url);
 /* a page being saved: a site's front page takes the site's own short name */
-const asSite = (p) => ({ url: p.url, name: front(p.url) ? '' : (p.title || '').slice(0, 40), icon: p.icon });
+const asSite = (p) => ({ url: p.url, name: front(p.url) ? '' : (p.title || '').slice(0, 40).replace(/[\ud800-\udbff]$/, ''), icon: p.icon });
 const openAll = () => S.rooms.reduce((n, o) => n + o.pages.length, 0); // in every room
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -55,7 +55,7 @@ const rv = (o) => (o.clear ? '--rc:#c9d0d2;--rk:#161616' : `--rc:${o.color};--rk
 const ri = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(RI[k] || RI.star)[1]}</svg>`;
 const chip = (o) => `<span class="rm ${o.clear ? 'glass' : ''}" style="${rv(o)}">${ri(o.icon)}</span>`;
 const tintOf = (x) => icons[x.icon]?.tint || RC[[...hostOf(x.url)].reduce((a, c) => a + c.codePointAt(0), 0) % 9];
-const letter = (x) => esc([...(x.name || hostOf(x.url) || '?')][0].toUpperCase());
+const letter = (x) => { const h = hostOf(x.url); return esc([...(x.name || (h.startsWith('xn--') && x.title) || h || '?')][0].toUpperCase()); }; // an address in Arabic letters travels as xn--, so its title tells more
 const pic = (x) => (icons[x.icon] ? `<img class="${icons[x.icon].kind || ''}" src="${icons[x.icon].png}" alt="" draggable="false">` : '');
 const face = (x) => { const c = tintOf(x); return icons[x.icon] ? `<i class="pict">${pic(x)}</i>` : `<i style="background:${c};color:${ink(c)}">${letter(x)}</i>`; };
 const face2 = (x) => (icons[x.icon] ? `<i class="pin pict">${pic(x)}</i>` : face(x).replace('<i ', '<i class="pin" '));
@@ -140,7 +140,7 @@ async function drawIcon(key, all) {
 
 /* ---------- drawing the bar ---------- */
 /* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
-const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
+const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
 function match(old, now) {
   const known = new Map([...old.childNodes].map((n) => [mark(n), n]));
   let at = old.firstChild;
@@ -171,7 +171,7 @@ const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools'
 const state = () => (sel ? 'sel' : tool && !quick ? 'drill' : mini ? 'mini' : S.mode);
 const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
-const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span>${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
+const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span dir="auto">${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
 const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && [room_(), ...room_().behind].some((v) => v.panes.includes(p.id));
 const has = (t) => (t === 'note' ? !!S.noted?.[hostOf(page()?.url)] : t === 'clip' ? S.clips.length > 0 : false);
 const isOn = (t) => (t === 'read' ? !!live(page()).read : t === 'night' ? S.night : t === 'note' && !!notes);
@@ -182,7 +182,7 @@ const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for h
 const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
 let glass = '';
 function paintGlass(o, st, live_) {
-  const deep = st === 'menu' || st === 'drill', a = bodyOf(o), hue = o.clear ? '' : o.color;
+  const deep = /^(menu|drill|sel)$/.test(st), a = bodyOf(o), hue = o.clear ? '' : o.color;
   const dark = o.clear || ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#ffffff' : dark ? o.color : blend(o.color, '#000000', 0.55);
   const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? S.night ? '#e2e5e6' : '#fcfdfd' : o.color; // what holds words is solid, or the page's words would be read through it
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */
@@ -213,22 +213,22 @@ function drawBar() {
   if (busy || pulling) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
   const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
   paintGlass(tool === 'room' && ed ? ed : r, st);
-  app.style.display = S.full ? 'none' : '';
+  app.style.display = S.full && tool !== 'go' ? 'none' : ''; // a film has the screen to itself, until search is asked for
   if (!bar.classList.contains(st)) bar.dataset.from = bar.dataset.o || ''; // how it lay before: icons that leave a standing bar fade where they are
   bar.classList.remove('mini', 'rail', 'menu', 'drill', 'sel', 'wide', 'seek', 'decked');
   bar.classList.add(st);
   if (st === 'menu' || st === 'drill') bar.classList.add('wide');
   if (tool === 'go') { bar.classList.add('seek'); bar.classList.toggle('decked', deck.length > 0); bar.style.setProperty('--cols', deck.length === 4 || deck.length > 6 ? 4 : 3); }
-  if (seeking !== (tool === 'go')) { seeking = !seeking; if (!seeking) turning = false; ask('seeking', seeking); }
+  if (seeking !== (tool === 'go')) { seeking = !seeking; if (!seeking) turning = false; ask('seeking', seeking); setTimeout(feel); }
   const face_ = $('i', puck);
   face_.className = p ? '' : 'mark';
   put(face_, p ? pic(p) || `<span style="display:grid;place-items:center;height:100%;font-weight:600;font-size:19px;background:${base};color:${ink(base)}">${letter(p)}</span>` : mark_());
   puck.style.setProperty('--pr', p ? live(p).scroll || 0 : 0);
   puck.setAttribute('aria-label', `${mini ? 'Open' : 'Shrink'} the bar. ${mini ? `${openAll() ? plural(openAll(), 'page') : 'No page'} open. ` : ''}Double-click, or Shift and Enter, for ${S.mode === 'menu' ? 'icons only' : 'the names'}. Press and hold to pick a page or pinned site. Drag, or use arrow keys, to move it.`);
-  put(ttl, st === 'drill' ? `<b>${esc(tool === 'room' ? ed?.name || 'New room' : staying ? 'Clip settings' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' && !staying ? `<button id="stay" aria-label="Clip settings" title="Clip settings">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b>${esc(p ? nameOf(p) : r.name)}</b><small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>` : '');
+  put(ttl, st === 'drill' ? `<b dir="auto">${esc(tool === 'room' ? ed?.name || 'New room' : staying ? 'Clip settings' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' && !staying ? `<button id="stay" aria-label="Clip settings" title="Clip settings">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b dir="auto">${esc(p ? nameOf(p) : r.name)}</b>${p && nameOf(p) === hostOf(p.url) ? '' : `<small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>`}` : '');
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
-  put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
+  put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to Notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
     : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${S.pins.length ? '' : 'none'}" role="group" aria-label="Pinned sites">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
   track.scrollLeft = keep[0]; track.scrollTop = keep[1];
   drawPanel(st);
@@ -247,22 +247,22 @@ function drawBar() {
 }
 
 const SUB = {
-  go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(room_().name)}`),
+  go: () => 'The web, open pages, rooms and tools', pages: () => (room_().panes.length > 1 ? 'Two side by side' : `${plural(pages().length, 'page')} open in ${esc(apart(room_().name))}`),
   clip: () => (staying ? 'How long they wait to be pasted' : !page() ? 'Open a page to clip from it' : S.clips.length ? `${plural(S.clips.length, 'clip')} saved` : 'Drag over the page'), colour: () => (picking ? 'Click anything on the page' : page() ? `From ${esc(hostOf(page().url))}` : 'Open a page to take its colours'),
   find: () => esc(hostOf(page()?.url)), zoom: () => esc(hostOf(page()?.url)), room: () => (ed?.secret ? 'Forgets everything when you leave' : ed?.id ? `${plural(ed.sites.length, 'site')} saved` : 'Name it and make it yours'),
 };
 
-const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm">${esc(nameOf(p))}</span>${heard(p) ? SND : ''}</button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
+const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" aria-current="${isNow(p)}" ${isNow(p) ? 'aria-pressed="true"' : ''}>${face2(p)}<span class="nm" dir="auto">${esc(nameOf(p))}</span>${heard(p) ? SND : ''}</button><button data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`;
 /* while a page window shows, the strip in it has the open pages; the bar lists them only when there is none */
 const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to${keyFor('seek', S.keys) ? `<kbd>${esc(keyFor('seek', S.keys))}</kbd>` : ''}</button>
   ${roomGrid()}
   <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}${S.pins.length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
-  ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(room_().name)}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
-  <div class="sh"><span>Saved in ${esc(room_().name)}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
+  ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(apart(room_().name))}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
+  <div class="sh"><span>Saved in ${esc(apart(room_().name))}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
   ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="pt">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}<span>${ALL[t]}</span>${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
 
 /* how much longer a clip that isn't pasted stays */
-const leftOf = (c) => { const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
+const leftOf = (c) => { if (!c.at) return 'Stays here'; const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
 /* clips keep their own shape: those that share a row are equally high and fill it, a wide one has a row to itself */
 const shapeOf = (c) => Math.round(clamp(c.shape, 0.8, 4) * 100) / 100;
 function rowsOf(l) {
@@ -275,17 +275,17 @@ function rowsOf(l) {
 const codeInk = (c) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#161616' : '#ffffff'; };
 const strips = (a, first = a.length > 4 ? Math.ceil(a.length / 2) : a.length) => `<div class="strips">${[a.slice(0, first), a.slice(first)].filter((l) => l.length).map((l) => `<div>${l.map((c) => `<button data-copy="${c}" aria-label="Copy ${c}" style="background:${c};color:${codeInk(c)}">${c}</button>`).join('')}</div>`).join('')}</div>`;
 const PANEL = {
-  go: () => `<input type="text" id="goin" placeholder="Search, or type an address" aria-label="Search or type an address" autocomplete="off" spellcheck="false" value="${esc(q)}"><div class="list" id="golist">${goList()}</div>`,
-  room: () => { const [h, sat, v] = hsv(ed.color), own = !ed.clear && !RC.includes(ed.color); return `<div class="edit" style="${rv(ed)}"><div class="top">${chip(ed)}<input type="text" id="rname" maxlength="24" placeholder="Room name" aria-label="Room name" autocomplete="off" value="${esc(ed.name)}"></div>
+  go: () => `<input type="text" id="goin" dir="auto" placeholder="Search, or type an address" aria-label="Search or type an address" autocomplete="off" spellcheck="false" value="${esc(q)}"><div class="list" id="golist">${goList()}</div>`,
+  room: () => { const [h, sat, v] = hsv(ed.color), own = !ed.clear && !RC.includes(ed.color); return `<div class="edit" style="${rv(ed)}"><div class="top">${chip(ed)}<input type="text" id="rname" maxlength="24" dir="auto" placeholder="Room name" aria-label="Room name" autocomplete="off" value="${esc(ed.name)}"></div>
     ${mixing ? `<div class="mix" style="--hue:${h}"><div id="pad" tabindex="0" role="slider" aria-label="Shade" aria-valuetext="${ed.color}"><i style="left:${sat}%;top:${100 - v}%"></i></div><input type="range" id="hue" class="hue" min="0" max="359" value="${h}" aria-label="Colour"><div class="hex"><u></u><input type="text" id="rhex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Colour code" value="${ed.color}">${'EyeDropper' in window ? `<button data-eye="1" aria-label="Take a colour from the screen" title="Take a colour from the screen">${ic('colour')}</button>` : ''}</div></div>`
     : `<div class="icons" role="group" aria-label="Icon">${Object.entries(RI).map(([k, x]) => `<button data-icon="${k}" aria-label="${x[0]}" aria-pressed="${ed.icon === k}">${ri(k)}</button>`).join('')}</div>`}
     <div class="cols" role="group" aria-label="Colour"><button data-col="clear" aria-label="Clear, no colour" title="Clear" aria-pressed="${!!ed.clear}"><u class="none"></u></button>${RC.map((c) => `<button data-col="${c}" aria-label="Colour ${c}" aria-pressed="${!ed.clear && ed.color === c}"><u style="background:${c}"></u></button>`).join('')}<button data-mix="1" aria-label="Mix your own colour" title="Mix your own" aria-expanded="${mixing}" aria-pressed="${own}"><u class="any" style="--own:${own ? ed.color : 'transparent'}"></u></button></div>
     <label class="see"><span>Transparency<b id="seen">${100 - bodyOf(ed)}%</b></span><input type="range" id="rsee" min="${100 - MOST}" max="${100 - LEAST}" value="${100 - bodyOf(ed)}"></label>
-    <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${S.rooms.length > 1 ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
+    <div class="btns" style="margin:0">${ed.id ? `<button class="b hot" data-roomdone="1">Done</button>${ed.secret || S.rooms.some((o) => !o.secret && o.id !== ed.id) ? `<button class="b" data-roomdel="1">${sure ? 'Delete it and its pages' : 'Delete room'}</button>` : ''}` : '<button class="b hot" data-roomdone="1">Create room</button>'}</div></div>`; },
   pages: () => `<div class="tiles">${pages().map((p) => `<div class="tile ${isShown(p) ? 'on' : ''}">${thumb(p)}<span>${esc(nameOf(p))}</span><button class="go" data-show="${p.id}" aria-label="Show ${esc(nameOf(p))}"></button><button class="x" data-close="${p.id}" aria-label="Close ${esc(nameOf(p))}">${X}</button></div>`).join('')}</div><p style="margin-top:10px">Drag a page to the left or right to see two at once. Shake the circle to close them all.</p>${S.open && room_().panes.length > 1 ? '<div class="btns"><button class="b hot" data-alone="1">Show only one</button></div>' : ''}`,
   clip: () => (staying ? `<div class="hours" role="group" aria-label="How long clips wait to be pasted">${[[1, '1 hour'], [5, '5 hours'], [24, 'A day']].map(([h, l]) => `<button class="mi" data-stay="${h}" aria-pressed="${S.clipStay === h}">${l}${S.clipStay === h ? ic('tick') : ''}</button>`).join('')}</div>` : S.clips.length ? `<div class="clips">${rowsOf(S.clips).map((l) => `<div>${l.map((c) => `<div class="tile" draggable="true" data-pull="${c.id}" style="--s:${shapeOf(c)}"><div class="th"><img data-clipimg="${c.id}" src="${clipThumbs.get(c.id + c.rev) || ''}" alt="" draggable="false"><button class="cp" data-copyclip="${c.id}" aria-label="Copy the clip of ${esc(c.title || hostOf(c.url))}">${copied === c.id ? `${ic('tick')}Copied` : `${ic('copy')}Copy`}</button></div><span>${esc(c.title || hostOf(c.url))}<small>${leftOf(c)}</small></span><button class="go" data-clip="${c.id}" aria-label="Go back to where you clipped ${esc(c.title || hostOf(c.url))}"></button><button class="x" data-unclip="${c.id}" aria-label="Remove clip">${X}</button></div>`).join('')}</div>`).join('')}</div><p style="margin-top:10px">${page() ? 'Drag over the page to add another. ' : ''}Click a clip to go back to it, or drag it into any app.</p>` : '<p>Draw a box around anything. It is ready to paste at once, and waits here until you have pasted it.</p>'),
-  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-6))}` : ''}${page() ? `<div class="btns even"><button class="b hot" data-pick="1">Pick a colour</button>${palette?.length ? '<button class="b" data-keepcols="1">Save to Notes</button>' : ''}</div>` : ''}`),
-  find: () => '<input type="text" id="findin" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
+  colour: () => (picking ? '<p>Its colour is copied and kept here.</p><div class="btns"><button class="b" data-pick="0">Cancel</button></div>' : `${page() && palette?.length ? strips(palette) : ''}${S.picked.length ? `<p style="margin:12px 0 8px">Picked by you</p>${strips(S.picked.slice(-6))}` : ''}${page() ? `<div class="btns even"><button class="b hot" data-pick="1">Pick a colour</button>${palette?.length ? '<button class="b" data-keepcols="1">Add to Notes</button>' : ''}</div>` : ''}`),
+  find: () => '<input type="text" id="findin" dir="auto" placeholder="Find a word" aria-label="Find on page" autocomplete="off"><div class="btns" style="align-items:center"><button class="b" data-next="1">Next</button><p id="fcount">Type a word</p></div>',
   zoom: () => `<div class="step"><button class="b" data-z="-0.1" aria-label="Smaller">${ic('zoom').replace('ic"', 'ic" style="width:16px"')}</button><output>${Math.round(S.zoom * 100)}%</output><button class="b" data-z="0.1" aria-label="Larger">${ic('zoom')}</button></div>`,
 };
 let drawn = '';
@@ -294,13 +294,13 @@ function drawPanel(st, again) {
   const k = st === 'drill' ? tool + (staying ? ' stay' : '') : '';
   if (drawn === 'find' && k !== 'find') ask('findStop');
   if (!k) { put(panel, ''); drawn = ''; return; }
-  if (k === drawn && !again && /^(go|find|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } return; } // someone may be typing here
+  if (k === drawn && !again && /^(go|find|room)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } if (tool === 'find' && foundOn && foundOn !== page()?.id) find(); return; } // someone may be typing here
   const y = drawn === k ? panel.scrollTop : 0;
   panel.drawn_ = null;
   put(panel, PANEL[tool](), drawn !== k);
   panel.scrollTop = y;
   if (tool === 'clip') for (const c of S.clips) if (!clipThumbs.has(c.id + c.rev)) { clipThumbs.set(c.id + c.rev, ''); ask('clipThumb', c.id).then((t) => { clipThumbs.set(c.id + c.rev, t || ''); const i = $(`[data-clipimg="${c.id}"]`, panel); if (i && t) i.src = t; }); }
-  if (tool === 'colour' && page() && palettePage !== page().id + page().url) { palettePage = page().id + page().url; palette = null; ask('palette').then((a) => { palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); }
+  if (tool === 'colour' && page() && (drawn !== k || palettePage !== page().id + page().url)) { const at = page().id + page().url; if (at !== palettePage) palette = null; palettePage = at; ask('palette').then((a) => { if (at !== palettePage || `${a}` === `${palette}`) return; palette = a; if (tool === 'colour') drawPanel(state(), true); place(); }); } // each time it opens, as the page may look different by now
   if (tool === 'pages') for (const p of pages()) freshThumb(p.id);
   if (drawn !== k) { const i = $('#goin,#findin', panel) || (tool === 'room' && !ed.id && $('#rname')); if (i) { ask('focusBar'); i.focus({ preventScroll: true }); if (tool === 'go') i.select(); } }
   drawn = k;
@@ -316,11 +316,13 @@ async function freshThumb(id) {
 /* ---------- search ---------- */
 const NONE = { q: '', past: [], sites: [], address: null };
 let found = NONE, online = { q: '', sites: [], words: [] }, asking = 0, chosen = '';
-const listAgain = () => { const l = $('#golist'); if (l) { put(l, goList()); place(); } };
+let aimed = false, tardy = null, spot_ = null, lay = null, went = false; // spot_ is where the pointer is, lay where it was at the last letter, and whether it went away from there; aimed: the pointer went to a result since the last letter; what was suggested since then waits until it leaves, or the results would move away under it
+const lateOnes = () => { if (tardy?.q === q.trim()) { online = tardy; listAgain(); } tardy = null; aimed = false; };
+const listAgain = () => { const l = $('#golist'); if (l) { put(l, goList()); place(); feel(); } };
 async function lookUp() {
   const t = q.trim();
   clearTimeout(asking);
-  if (t) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { online = { q: t, ...r }; listAgain(); } }, 90);
+  if (t) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { tardy = { q: t, ...r }; if (!aimed) lateOnes(); } }, 90);
   const r = t ? await ask('lookUp', t) : NONE;
   if (t !== q.trim()) return;
   found = { ...r, q: t };
@@ -333,24 +335,30 @@ function guess(x) {
   if (!icons[key] && !borrowed.has(host)) { borrowed.add(host); ask('siteIcon', host).then(async (d) => { const i = d && await paintIcon(d); if (i) { icons[key] = i; listAgain(); } }); }
   return { k: 'visit', v: x.url, url: x.url, a: x.name, b: host, i: face({ ...x, icon: key }), exact: x.exact };
 }
+/* what is typed finds a word also without its marks, and whichever way its letters are written: محمد finds مُحَمَّد, as in Notes */
+const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0640\u064b-\u065f\u0670]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+/* an Arabic text inside an English line keeps its own direction, or its last ! or ? goes to the wrong side */
+const apart = (t) => (/[\u0590-\u08ff]/.test(t) ? `\u2068${t}\u2069` : t);
+/* the letters of an address as they are read, not as %D8%A7; anything but letters and digits stays as it is */
+const plainly = (u) => u.replace(/(?:%[89a-f][\da-f])+/gi, (m) => { try { const t = decodeURIComponent(m); return /^[\p{L}\p{M}\p{N}]+$/u.test(t) ? t : m; } catch { return m; } });
 function goItems() {
-  const t = q.trim(), low = t.toLowerCase(), m = (s) => String(s).toLowerCase().includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => String(s).toLowerCase().startsWith(low));
+  const t = q.trim(), low = fold(t), m = (s) => fold(s).includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => fold(s).startsWith(low));
   const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: `${face(p)}${heard(p) ? SND : ''}` }));
   const saved = [...room_().sites, ...S.pins, ...(t ? S.rooms.filter((o) => o.id !== S.cur).flatMap((o) => o.sites) : [])].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
   /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
   const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
-  const past = t ? found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: x.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80), i: face(x) }; }) : [];
+  const past = t ? found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: plainly(x.url.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), i: face(x), been: true }; }) : [];
   const rooms = S.rooms.filter((o) => o.id !== S.cur).map((o) => ({ k: 'enter', v: o.id, a: o.name, b: `Room, ${plural(o.pages.length, 'page')} open`, i: `<i>${chip(o)}</i>` }));
   const tools = t ? Object.entries(TOOLS).map(([k, l]) => ({ k: 'run', v: k, a: l, b: 'Tool', i: `<i>${toolIcon(k)}</i>` })) : [];
-  const seen = new Set(), all = [...open, ...saved, ...rooms, ...tools, ...past].filter((x) => { const k = x.url ? tidy(x.url) : x.k + x.v; if (seen.has(k) || (t && !m(x.a) && !m(x.b) && !past.includes(x))) return false; seen.add(k); return true; });
+  const seen = new Set(), all = [...open, ...saved, ...rooms, ...tools, ...past].filter((x) => { const k = x.url ? tidy(x.url).replace(/^https?:\/\/(www\.)?/i, '') : x.k + x.v; if (seen.has(k) || (t && !m(x.a) && !m(x.b) && !past.includes(x))) return false; seen.add(k); return true; });
   if (!t) return all.slice(0, 7);
-  const like = (s) => String(s).toLowerCase().includes(low), hosts = new Set(all.filter((x) => x.url && (x.k === 'show' || front(x.url))).map((x) => hostOf(x.url)));
+  const like = m, hosts = new Set(all.filter((x) => x.url && (x.k === 'show' || front(x.url))).map((x) => hostOf(x.url)));
   const sites = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!like(x.name) && !like(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
-  const words = online.words.filter((w) => w.toLowerCase() !== low && (online.q === t || like(w))).map((w) => ({ k: 'web', v: w, a: w, b: `Search ${S.searcher}`, i: `<i>${ic('go')}</i>` }));
+  const words = online.words.filter((w) => w.toLowerCase() !== t.toLowerCase() && (online.q === t || like(w))).map((w) => ({ k: 'plain', v: w, a: w, b: `Search ${S.searcher}`, i: `<i>${ic('go')}</i>` }));
   /* a short word at the front says where to look */
-  const [, w_, after = ''] = /^(\S+)(?:\s+(.*))?$/.exec(t), sw = S.words.find((x) => x.w === w_.toLowerCase());
-  if (sw) return [{ k: 'web', v: t, a: after ? `${sw.name}: ${after}` : `Open ${sw.name}`, b: after ? 'Search there' : hostOf(sw.url), i: face({ name: sw.name, url: sw.url, icon: sw.icon }) }, { k: 'plain', v: t, a: `Search the web for “${t}”`, b: S.searcher, i: `<i>${ic('go')}</i>` }, ...all.slice(0, 5)];
-  const typed = found.q === t && found.address ? { k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` } : { k: 'web', v: t, a: `Search the web for “${t}”`, b: S.searcher, i: `<i>${ic('go')}</i>` };
+  const [, w_, after = ''] = /^(\S+)(?:\s+([^]*))?$/.exec(t), sw = S.words.find((x) => x.w === w_.toLowerCase());
+  if (sw) return [{ k: 'web', v: t, a: after ? `${sw.name}: ${apart(after)}` : `Open ${sw.name}`, b: after ? 'Search there' : hostOf(sw.url), i: face({ name: sw.name, url: sw.url, icon: sw.icon }) }, { k: 'plain', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: `<i>${ic('go')}</i>` }, ...all.slice(0, 5)];
+  const typed = found.q === t && found.address ? { k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` } : { k: 'web', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: `<i>${ic('go')}</i>` };
   if (found.q === t && found.address) return [typed, ...all.slice(0, 5), ...sites.slice(0, 2)];
   const first = all.filter(starts), rest = all.filter((x) => !first.includes(x));
   const sure_ = sites.filter((x) => x.exact), likely = sites.filter((x) => !x.exact);
@@ -361,7 +369,7 @@ function goItems() {
 /* Before anything is typed the open pages stand under the search bar, the one used last in front. Holding Ctrl and pressing S
    again goes through them, as Alt and Tab do through windows, and letting go of Ctrl opens the one it stopped at. */
 let lies = null; // where the pointer lies since search opened: the card under it is not pointed at until it moves
-let deck = [], at_ = -1, begin = 0, turning = false, seeking = false; // page ids, the chosen one, where to begin, and whether the keys that opened search are still held
+let deck = [], at_ = -1, begin = 0, turning = false, letAt = -1e4, seeking = false; // page ids, the chosen one, where to begin, whether the keys that opened search are still held, and when they were let go
 const decked = () => deck.map((id) => pages().find((p) => p.id === id)).filter(Boolean);
 const deckList = (L) => `<div class="deck ${lies ? 'still' : ''}" role="group" aria-label="Open pages">${L.map((p, i) => `<button class="cd ${i === at_ ? 'sel' : ''}" data-show="${p.id}" ${isShown(p) ? 'aria-current="true"' : ''}>${thumb(p)}<span class="nm">${face(p)}<b dir="auto">${esc(brief(p))}</b></span></button>`).join('')}</div>`;
 function turn(d) {
@@ -372,15 +380,22 @@ function turn(d) {
   listAgain();
   $('#golist .sel')?.scrollIntoView({ block: 'nearest' });
 }
-const goList = () => { if (!q.trim() && decked().length) return deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+const goList = () => { if (!q.trim() && decked().length) return deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
 /* search was left without going anywhere: the keyboard goes back to the page or the app it came from */
-const unseek = () => { dismiss(); ask('leave'); };
+const unseek = () => {
+  const film = S.full && document.hasFocus();
+  dismiss();
+  if (!film) return ask('leave');
+  let late = 0;
+  const go = () => { clearTimeout(late); removeEventListener('keyup', go, true); if (document.hasFocus()) ask('leave'); };
+  addEventListener('keyup', go, true); late = setTimeout(go, 1500); // over a film only once Escape is let go: that would end the film
+};
 /* Ctrl S: the bar becomes one search box, in the middle of the page or of the desktop */
 function seek(text = '', outside = false) {
   closeCtx();
-  if (tool === 'go' && !text) { if (!decked().length) return unseek(); turning = true; return turn(1); }
+  if (tool === 'go' && !text) { if (!decked().length) return unseek(); turning = true; turn(1); if (performance.now() - letAt < 80) landed(); return; } // the news that the keys were let go can come first
   if (drag) return;
-  mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] };
+  mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] }; tardy = null; aimed = false;
   const a = area(), now = page()?.id;
   deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; begin = now && !outside ? 1 : 0; turning = false; lies = {};
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
@@ -392,8 +407,8 @@ function seek(text = '', outside = false) {
 
 /* ---------- the pop-out of a room ---------- */
 let popped = '', poppedAs = '', held = null; // held: the place and size the rooms window opened with
-const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span>${esc(x.name)}</span></button>`;
-const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b>${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
+const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span dir="auto">${esc(x.name)}</span></button>`;
+const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
 /* the width and height that fit every room, so the rooms stay where they are while going from one to another
    and while one more page is opened */
 function largest() {
@@ -406,13 +421,13 @@ function largest() {
 }
 function drawPop(keepForm = true) {
   const o = theRoom();
-  if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; held = been = null; clearTimeout(parting); parting = 0; return; }
+  if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; held = been = null; clearTimeout(parting); parting = 0; if (tip.classList.contains('on')) tipAt(); return; }
   const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = room + S.cur + adding, y0 = popped === k ? pop.scrollTop : 0;
   if (popped === k && adding && keepForm) return;
   pop.style.cssText = `${rv(o)};--rn:${Math.min(4, S.rooms.length + 1)}`;
   pop.setAttribute('aria-label', o.name);
   put(pop, room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
-    : adding ? `<header>${chip(o)}<b>${esc(o.name)}</b></header><form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>` : inside(o), popped.endsWith('true') || adding);
+    : adding ? `<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" dir="auto" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" dir="auto" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>` : inside(o), popped.endsWith('true') || adding);
   const a = S.mode === 'menu' ? $('[data-addsite]', panel) : $(`[data-pop="${room === 'more' ? 'more' : 'room'}"]`, track);
   if (!a) { room = null; pop.className = ''; return; }
   const b = a.getBoundingClientRect(), n0 = inn.getBoundingClientRect(), W = app.clientWidth, H = app.clientHeight;
@@ -420,6 +435,7 @@ function drawPop(keepForm = true) {
   poppedAs = room;
   const all = room === 'room' && !adding && (held || largest()), up = bar.dataset.o === 'h' && bar.dataset.side === 'bottom';
   if (all) { pop.style.minWidth = `${all[0]}px`; if (up) pop.style.minHeight = `${Math.min(all[1], R.y - 24)}px`; }
+  if (bar.dataset.o === 'h') pop.style.maxHeight = `${(up ? R.y : H - R.y - R.h) - 24}px`; // beside the bar, however much is open, and never over its icons
   const w = pop.offsetWidth, h = pop.offsetHeight, cx = R.x + b.left - n0.left + b.width / 2, cy = R.y + b.top - n0.top + b.height / 2;
   let x, y;
   if (bar.dataset.o === 'h') { x = cx - w / 2; y = R.y - h - 12; if (y < 12) y = R.y + R.h + 12; } else { x = R.x + R.w + 16; if (x + w > W - 12) x = R.x - w - 16; y = Math.min(cy - h / 2, H - (all ? all[1] : h) - 12); }
@@ -428,6 +444,7 @@ function drawPop(keepForm = true) {
   if (all) held = [all[0], all[1], x, y];
   pop.style.left = `${x}px`; pop.style.top = `${y}px`; pop.scrollTop = y0;
   pop.style.setProperty('--ox', `${clamp(cx - x, 0, w)}px`); pop.style.setProperty('--oy', `${clamp(cy - y, 0, h)}px`);
+  cardsOff();
   if (popped !== k && adding) { ask('focusBar'); $(here ? '[data-savehere]' : '#sname', pop)?.focus(); }
   popped = k;
 }
@@ -506,6 +523,15 @@ function sit(to) {
   flows.push(pane.animate([{ inset: from }, { inset: '0px' }], PACE), see.animate([{ clipPath: `inset(${from} round var(--half))` }, { clipPath: 'inset(0px round var(--half))' }], PACE));
   if (Math.abs(dx) + Math.abs(dy) > 0.5) flows.push(bar.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }], PACE));
 }
+/* A question or a message keeps off the rooms window, Notes and a right-click menu: it moves beside them, or below, for as long as they are open. */
+let seatOf = [0, 0]; // where the cards stand when nothing is in their way
+function cardsOff() {
+  let [x, y] = seatOf;
+  const w = cards.offsetWidth, h = cards.offsetHeight, W = app.clientWidth, H = app.clientHeight, L = h ? [pop, ctx].filter((e) => e.classList.contains('on')).map((e) => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]).concat(notes?.span ? [notes.span()] : []) : [];
+  const free = ([a, b]) => a >= 12 && b >= 12 && a + w <= W - 12 && b + h <= H - 12 && !L.some((r) => a < r[2] && a + w > r[0] && b < r[3] && b + h > r[1]);
+  if (L.length && !free([x, y])) [x, y] = L.flatMap((r) => [[r[2] + 12, y], [r[0] - w - 12, y], [x, r[3] + 12], [x, r[1] - h - 12]]).filter(free).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0] || [x, y];
+  cards.style.left = `${x}px`; cards.style.top = `${y}px`;
+}
 function place() {
   const W = app.clientWidth, H = app.clientHeight, st = state(), wide = st === 'menu' || st === 'drill', m = EDGE, K = big();
   if (!W) return;
@@ -513,6 +539,7 @@ function place() {
   bar.dataset.side = side;
   inn.style.zoom = K === 1 ? '' : K; bar.style.setProperty('--half', `${HALF * K}px`);
   const O = bar.dataset.o = wide ? 'w' : st === 'sel' || along ? 'h' : 'v', free = !!(float || drag);
+  const at = [track.scrollLeft, track.scrollTop]; // measuring lets the track go, and it would jump back to its first icon
   const need = st === 'rail' ? natural() * K : 0, [cx, cy] = spot(S.dock), across = O === 'h', c = across ? cx : cy, all = across ? W : H;
   let rev = false, most = all - 2 * m, gx = 'c', gy = side === 'bottom' ? 'b' : 't';
   if (!free) {
@@ -525,6 +552,7 @@ function place() {
   bar.dataset.rev = rev ? 1 : 0; bar.dataset.gx = gx; bar.dataset.gy = gy;
   bar.style.setProperty('--mw', `${(across ? most : W - 2 * m) / K}px`); bar.style.setProperty('--mh', `${(across ? H - 2 * m : most) / K}px`);
   fitRail(most / K);
+  if (st === 'rail') [track.scrollLeft, track.scrollTop] = at;
   const w = Math.round(inn.offsetWidth * K), h = Math.round(inn.offsetHeight * K), half = HALF * K, round = !(float && !drag); // `round`: it hangs on its circle
   let x, y;
   if (drag) { x = Math.round(drag.x - w / 2); y = Math.round(drag.y - h / 2); }
@@ -537,7 +565,8 @@ function place() {
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
   if (tip.classList.contains('on')) tipAt();
   const a = area();
-  cards.style.left = `${clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12)}px`; cards.style.top = `${clamp(a.none ? (S.dock.e === 'bottom' ? R.y - 14 : H - 24) - cards.offsetHeight : a.y + 14, 12, H - cards.offsetHeight - 12)}px`;
+  const cl = clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12), under = side === 'top' && R.x < cl + cards.offsetWidth + 12 && R.x + R.w > cl - 12 && R.y + R.h > a.y; // the bar hangs where they would come, so they come below it
+  seatOf = [cl, clamp(a.none ? (S.dock.e === 'bottom' ? R.y - 14 - (tell?.takes ? tell.takes.h + 14 : 0) : H - 24) - cards.offsetHeight : under ? R.y + R.h + 12 + (tell?.takes ? tell.takes.h + 14 : 0) : a.y + 14, 12, H - cards.offsetHeight - 12)]; cardsOff();
 }
 /* a new version, or what is new in it: one button beside the circle, and in the first line of the bar with names (tell.js) */
 let tell = null, born = null; // born: how the bar stood in the process before this one
@@ -553,10 +582,14 @@ function tipAt() {
   if (y < 8) y = R.y + R.h + d;
   if (R.side === 'left') { x = R.x + R.w + d; y = tipY ?? R.y; }
   if (R.side === 'right') { x = R.x - w - d; y = tipY ?? R.y; }
+  if (tipX === undefined && tipY === null && pop.className) { // what is open beside the bar would hide it: beyond that then, or beside it
+    const q = pop.getBoundingClientRect(), H = app.clientHeight, clear = ([v, u]) => v >= 12 && v + w <= W - 12 && u >= 8 && u + h <= H - 8 && !(v < q.right && v + w > q.left && u < q.bottom && u + h > q.top);
+    [x, y] = [[x, y], ...(R.side === 'left' || R.side === 'right' ? [] : [[x, q.top > R.y ? q.bottom + 10 : q.top - h - 10]]), [q.right + 10, y], [q.left - w - 10, y]].find(clear) || [x, y];
+  }
   tip.style.left = `${clamp(x, 12, W - w - 12)}px`; tip.style.top = `${clamp(y, 8, app.clientHeight - h - 8)}px`;
 }
 /* News goes by itself after `ms`, wherever the pointer went meanwhile. A name (0) stays until the pointer leaves what it names. */
-function say(t, ms = 1900, cx, cy) { clearTimeout(tt); named = !ms; tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
+function say(t, ms = 1900, cx, cy) { clearTimeout(tt); named = !ms; tip.dir = ms ? '' : 'auto'; tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
 /* the name of a button, just above it */
 function nameTip(b) {
   const c = b.getBoundingClientRect();
@@ -604,17 +637,21 @@ look.addEventListener('click', (e) => {
 });
 
 /* ---------- doing things ---------- */
-function shutAll() { mover?.end(); notesOff(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; }
+function shutAll() { mover?.end(); notesOff(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
 function dismiss() { if (notes || room || tool || float || sel || picking) { shutAll(); drawBar(); } }
+/* Whatever took the keyboard is done with it: the page has it again, or the next letters would be lost and the numbers would open tools. */
+function giveBack() { if (S.open && document.hasFocus() && !(room || tool || notes || noting || desk || drawing || mover || drag || sel || ctxOn() || $('.card input:focus'))) ask('giveBack'); } // nor while a name and password are written, when the bar goes back to its circle by itself
 /* from the rooms window under the pointer, a page or site opens behind it and the window stays */
 const fromRoom = () => room === 'room' && !!been;
 function show(id, stay) { if (!stay) shutAll(); hush(); used(); ask('show', id); drawBar(); }
-function visit(url, stay) { if (!stay) shutAll(); hush(); used(); ask('visit', url); drawBar(); }
+function visit(url, stay, been) { if (!stay) shutAll(); hush(); used(); ask('visit', url, been); drawBar(); }
 function enter(id) { hush(); used(); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); ask('enter', id); drawBar(); }
+/* the room they are in has pages, and none shows: after a start, or when its windows are minimised. Choosing it brings them back, as any other room would */
+const unseen = () => !S.open && pages().length > 0;
 /* into a room; the window stays and shows its sites and pages, and keeps the keyboard, so nothing takes the window away */
 function pickRoom(id) {
   hush(); used();
-  if (id !== S.cur) { S.cur = id; ask('enter', id, false); }
+  if (id !== S.cur || unseen()) { S.cur = id; ask('enter', id, false); }
   drawBar();
 }
 function openPop(k, add) { hush(); used(); const off = room === k && adding === !!add; shutAll(); room = off ? null : k; adding = !off && !!add; err = ''; if (mini) { mini = false; home = true; } if (room) ask('focusBar'); drawBar(); }
@@ -625,7 +662,7 @@ function use(t) {
   notesOff();
   if (t === 'night') { ask('night'); return drawBar(); }
   if (!page() && ['read', 'find', 'zoom'].includes(t)) { drawBar(); return say('Open a page first'); }
-  if (t === 'read') { drawBar(); return ask('read').then((ok) => { if (!ok) say('There is no article to read on this page'); }); }
+  if (t === 'read') { drawBar(); return ask('read').then((ok) => { if (ok) giveBack(); else say('There is no article to read on this page'); }); }
   picking = false;
   tool = tool === t && !quick ? null : t; quick = false;
   float = null;
@@ -640,44 +677,47 @@ function goHome(ms) {
   going = setTimeout(() => {
     if (mini) { home = false; return; }
     if (solid || busy || room || tool || notes || sel || picking || drag || linkDrag || ctxOn()) return goHome(1200);
-    hush(); setMini(true);
+    hush(); setMini(true); giveBack();
   }, ms);
 }
 const isPinned = (x) => S.pins.some((o) => same(o, x));
 /** `from` is the room it is dragged out of: a site is either pinned or saved there, so it moves. */
 function pin(x, i, from) { const moved = !!from || isPinned(x); ask('keep', 'pins', x, i, from); say(moved ? 'Moved' : 'Pinned in every room'); }
-const step = (d) => { ask('zoom', d).then(() => setTimeout(() => page() && say(`Text size ${Math.round(S.zoom * 100)}%`), 60)); };
+const step = (d) => { ask('zoom', d).then((v) => v && setTimeout(() => page() && say(`Text size ${Math.round(S.zoom * 100)}%`), 60)); };
 
 /* every shortcut, whether it was pressed in a page or on the bar */
 function act(k) {
   const n = /^room-(\d)$/.exec(k);
   if (n) { const o = S.rooms[n[1] - 1]; if (o) { enter(o.id); say(o.name); } return; }
+  if (k === 'up') return landed();
   if (k === 'seek') return seek();
   if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } return use('find'); }
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
-  if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
+  if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); if (room_().panes.every((id) => S.live[id]?.err)) return say(BARE); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
-  if (k === 'esc') { if (mover) return mover.end(true); if (ctx.classList.contains('on')) return closeCtx(); return tool === 'go' ? unseek() : dismiss(); }
+  if (k === 'esc') { if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (tool === 'go') return unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
 /* ---------- clicks ---------- */
 ttl.addEventListener('click', (e) => { if (e.target.closest('#stay')) { staying = true; drawBar(); $('[aria-pressed=true]', panel)?.focus({ preventScroll: true }); } });
 $('#bk').addEventListener('click', () => { if (picking || staying) { picking = staying = false; return drawBar(); } tool = null; drawBar(); });
+let keyed = ''; // the button in the bar that opened something by a key: the keys go into what it opened, and Escape brings them back to it
 track.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || carried) return;
   const d = b.dataset;
-  if (d.pop) return openPop(d.pop);
+  keyed = e.detail ? '' : d.pop ? `[data-pop=${d.pop}]` : d.t ? `[data-t=${d.t}]` : '';
+  if (d.pop) { openPop(d.pop); return void (keyed && room && ($('.now', pop) || $('button', pop))?.focus({ preventScroll: true })); }
   if (d.url) return visit(d.url);
   if (d.t) return use(d.t);
   const t = sel, p = page();
   shutAll();
   if (d.sel === 'copy') { copy(t, 'Text'); ask('focusPage'); return drawBar(); }
-  if (d.sel === 'note' && p) { drawBar(); return keepNote(ask('noteWords', t), 'Those words could not be kept'); }
-  if (d.sel === 'go') return seek(t.slice(0, 200));
-  if (d.sel === 'find') { tool = 'find'; drawBar(); $('#findin').value = t.slice(0, 80); return find(); }
+  if (d.sel === 'note' && p) { drawBar(); giveBack(); return keepNote(ask('noteWords', t), 'Those words could not be kept'); }
+  if (d.sel === 'go') return seek(t.replace(/\s+/g, ' ').trim().slice(0, 200)); // words from several lines go into one
+  if (d.sel === 'find') { tool = 'find'; drawBar(); $('#findin').value = t.split('\n')[0].trim().slice(0, 80); return find(); } // a page is searched line by line
 });
 bar.addEventListener('pointermove', (e) => {
   if (!lies) return;
@@ -696,6 +736,8 @@ bar.addEventListener('pointermove', (e) => {
 });
 bar.addEventListener('pointerleave', () => { cancelAnimationFrame(lens); lens = 0; bar.classList.remove('lit'); });
 track.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+/* along the top and bottom the wheel goes through the icons sideways, away from the circle first, as it does down the sides */
+track.addEventListener('wheel', (e) => { unname(); if (bar.dataset.o !== 'h' || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); track.scrollLeft += e.deltaY * (bar.dataset.rev === '1' ? -1 : 1); }, { passive: false });
 let hx = -1, hy = -1; // a redraw under a still pointer is not a hover
 for (const k of ['pointermove', 'pointerdown']) addEventListener(k, (e) => { hx = e.clientX; hy = e.clientY; }, true);
 track.addEventListener('pointerover', (e) => {
@@ -713,6 +755,7 @@ panel.addEventListener('pointerover', (e) => {
   if (lookId) lookOff(120);
   if (b) nameTip(b); else unname();
 });
+panel.addEventListener('wheel', () => { if (state() === 'menu') { unname(); lookOff(); } }, { passive: true }); // what it names moves away under the pointer
 panel.addEventListener('pointerleave', () => { if (state() === 'menu') { unname(); lookOff(220); } });
 
 pop.addEventListener('click', (e) => {
@@ -729,7 +772,7 @@ pop.addEventListener('click', (e) => {
   else if (d.cancel) dismiss();
   else if (d.savehere) { ask('keep', S.cur, asSite(page())); saved(); }
 });
-function saved() { shutAll(); err = ''; drawBar(); say(`Saved to ${room_().name}`); }
+function saved() { shutAll(); err = ''; drawBar(); say(`Saved to ${apart(room_().name)}`); }
 pop.addEventListener('submit', async (e) => {
   e.preventDefault();
   const nm = $('#sname').value.trim(), raw = $('#surl').value.trim();
@@ -748,14 +791,15 @@ panel.addEventListener('click', (e) => {
   if (d.enter) enter(d.enter);
   else if (d.newroom) editRoom();
   else if (d.addsite) openPop('room', true);
-  else if (d.visit) visit(d.visit);
+  else if (d.visit) visit(d.visit, false, !!d.been);
   else if (d.plain !== undefined) { shutAll(); hush(); ask('search', d.plain); drawBar(); }
   else if (d.web !== undefined) { shutAll(); hush(); ask('go', d.web); drawBar(); }
   else if (d.show) show(+d.show);
   else if (d.icon || d.col) { if (d.icon) ed.icon = d.icon; else if (d.col === 'clear') ed.clear = true; else { ed.color = d.col; ed.clear = false; } if (ed.id) ask('editRoom', ed.id, d.icon ? { icon: ed.icon } : ed.clear ? { clear: true } : { color: ed.color }); redo(); $(d.icon ? `[data-icon="${d.icon}"]` : `[data-col="${d.col}"]`, panel)?.focus({ preventScroll: true }); }
   else if (d.mix) { mixing = !mixing; if (mixing && ed.clear) recolour(ed.color); redo(); }
   else if (d.eye) new EyeDropper().open().then((x) => { recolour(x.sRGBHex); redo(); }, () => {});
-  else if (d.roomdel) { if (!sure) { sure = true; redo(); $('[data-roomdel]', panel).focus({ preventScroll: true }); } else { ask('deleteRoom', ed.id); say(`${ed.name} deleted`); shutAll(); drawBar(); } }
+  else if (d.roomdel) { if (!sure) { sure = e.timeStamp; redo(); $('[data-roomdel]', panel).focus({ preventScroll: true }); } else if (e.timeStamp - sure > 500) { // the second click of a double click is no answer
+    ask('deleteRoom', ed.id); say(`${apart(ed.name)} deleted`); shutAll(); drawBar(); } }
   else if (d.roomdone) { if (!ed.name.trim()) { say('Give the room a name first'); return $('#rname').focus(); } if (ed.id) ask('editRoom', ed.id, { name: ed.name }); else ask('makeRoom', ed); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); drawBar(); }
   else if (d.run === 'go') seek();
   else if (d.run) { if (d.run === 'pages') { tool = 'pages'; float = null; drawBar(); } else { tool = null; use(d.run); } }
@@ -778,13 +822,16 @@ panel.addEventListener('input', (e) => {
   if (t.id === 'hue') { const [, sat, v] = shade; shade = [+t.value, sat, v]; mixed(); }
   if (t.id === 'rhex' && /^#?[0-9a-f]{6}$/i.test(t.value.trim())) { const c = `#${t.value.trim().replace('#', '').toLowerCase()}`; shade = hsv(c); recolour(c); }
   if (t.id === 'rsee') { ed.glass = 100 - t.value; $('#seen').textContent = `${t.value}%`; paintGlass(ed, 'rail', true); preview(); keepRoom({ glass: ed.glass }); }
-  if (t.id === 'goin') { q = t.value; cur = 0; chosen = ''; at_ = -1; turning = false; listAgain(); lookUp(); }
+  if (t.id === 'goin') { q = t.value; tardy = null; aimed = went = false; lay = spot_; cur = 0; chosen = ''; at_ = -1; turning = false; listAgain(); lookUp(); }
   if (t.id === 'findin') find();
 });
+panel.addEventListener('mousemove', (e) => { if (tool !== 'go') return; if (aimed && !e.target.closest('#golist')) lateOnes(); else if (went && e.target.closest('.li')) aimed = true; }, { passive: true });
+panel.addEventListener('mouseleave', () => { if (aimed) lateOnes(); });
 panel.addEventListener('keydown', async (e) => {
   if (e.target.id === 'rname' && e.key === 'Enter') $('[data-roomdone]', panel).click();
-  if (e.target.id === 'findin' && e.key === 'Enter') find(true);
-  if (e.target.id !== 'goin' || e.isComposing) return;
+  if (e.target.id === 'findin' && e.key === 'Enter') find(true, e.shiftKey); // Shift goes back
+  if (tool !== 'go' || (e.target.id !== 'goin' && !/^Arrow/.test(e.key)) || e.isComposing) return;
+  $('#goin').focus({ preventScroll: true });
   if (/^Arrow/.test(e.key) && $('.deck', panel)) {
     e.preventDefault();
     const c = +bar.style.getPropertyValue('--cols'), d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key], to = at_ + d;
@@ -825,7 +872,8 @@ panel.addEventListener('keydown', (e) => {
   if (!d) return;
   e.preventDefault(); shade = [shade[0], clamp(shade[1] + d[0], 0, 100), clamp(shade[2] + d[1], 0, 100)]; mixed();
 });
-function find(next) { const t = $('#findin')?.value || ''; if (!t) { ask('findStop'); $('#fcount').textContent = 'Type a word'; return; } ask('find', t, next); }
+let foundOn = 0; // the page it was looked for on
+function find(next, back) { const t = $('#findin')?.value || ''; foundOn = page()?.id; if (!t) { ask('findStop'); $('#fcount').textContent = 'Type a word'; return; } ask('find', t, next, back); }
 
 /* ---------- the ring: hold the circle, move onto a page or a pinned site, let go ---------- */
 let ringOn = false, spots = [], hit = null, rim = 0, mid = [0, 0];
@@ -847,13 +895,15 @@ function around(cx, cy, n, r, gap, grow, way, m = 32) { // `m` keeps them clear 
   }
   return { out, far };
 }
-/* A name needs room beside its icon, so pages stand in a curved column, outside the pinned sites and on the side with more space. */
-const ROW = 46, COLUMN = 262;
+/* A name needs room beside its icon, so pages stand in a curved column, outside the pinned sites and on the side with more space.
+   What does not fit in one goes into another beside it, on the same rows and curve, and to the other side of the circle once the screen ends. */
+const ROW = 46, COLUMN = 262, NAMED = 240; // NAMED: how far a page reaches from the middle of its icon, at most
 function column(cx, cy, n, r) {
-  const W = app.clientWidth, H = app.clientHeight, m = 32, way = cx < W / 2 ? 1 : -1, most = Math.max(1, Math.floor((H - 2 * m) / ROW) + 1), out = [];
+  const W = app.clientWidth, H = app.clientHeight, m = 32, most = Math.min(n, Math.max(1, Math.floor((H - 2 * m) / ROW) + 1)), top = clamp(cy - (most - 1) / 2 * ROW, m, H - m - (most - 1) * ROW), tall = Math.max(r, 1.2 * Math.max(cy - top, top + (most - 1) * ROW - cy)), out = [];
+  const side = cx < W / 2 ? 1 : -1, fits = (way) => Math.max(0, Math.floor(((way > 0 ? W - cx : cx) - 8 - r - NAMED) / COLUMN) + 1), here = fits(side), there = fits(-side);
   for (let c = 0; out.length < n; c++) {
-    const k = Math.min(n - out.length, most), top = clamp(cy - (k - 1) / 2 * ROW, m, H - m - (k - 1) * ROW), tall = Math.max(r, 1.2 * Math.max(cy - top, top + (k - 1) * ROW - cy));
-    for (let i = 0; i < k; i++) { const y = top + i * ROW; out.push({ x: cx + way * (r * Math.sqrt(1 - ((y - cy) / tall) ** 2) + c * COLUMN), y, way }); }
+    const k = Math.min(n - out.length, most), over = c >= here && c < here + there, way = over ? -side : side, from = clamp(Math.round((cy - top) / ROW - (k - 1) / 2), 0, most - k);
+    for (let i = from; i < from + k; i++) { const y = top + i * ROW, x = cx + way * (r * Math.sqrt(1 - ((y - cy) / tall) ** 2) + (over ? c - here : c) * COLUMN); out.push({ x: way > 0 ? Math.min(x, W - 8 - NAMED) : Math.max(x, 8 + NAMED), y, way }); }
   }
   return out;
 }
@@ -894,7 +944,7 @@ function aim(x, y) {
   const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
   b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
 }
-function closeRing(pick) { const o = pick && hit; ringOn = false; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur) enter(o.r.id); } else if (o) visit(o.s.url); }
+function closeRing(pick) { const o = pick && hit; ringOn = false; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o) visit(o.s.url); }
 
 track.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-pop=room]');
@@ -943,9 +993,12 @@ function clean() {
   const f = loose;
   loose = null; f?.();
   lifted?.end(); lifted = null;
-  linkOff(); pulling = ''; carried = false;
+  linkOff(); pulling = ''; carried = spent = false;
   if (ringOn) closeRing(false);
 }
+/* Escape ends a drag while the button is still down. Letting go of it later is no click on what lies there. */
+let spent = false;
+const spend = () => { spent = true; addEventListener('pointerup', () => setTimeout(() => { spent = false; }, 60), { once: true, capture: true }); };
 addEventListener('pointerdown', (e) => { clean(); if (!puck.contains(e.target)) clearTimeout(folding); }, true);
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { loose = null; }, true);
 const near = (x, y) => { const W = app.clientWidth, H = app.clientHeight, a = [['left', x], ['right', W - x], ['top', y], ['bottom', H - y]].sort((m, n) => m[1] - n[1])[0][0]; return { e: a, p: clamp(a === 'left' || a === 'right' ? y / H : x / W, 0, 1) }; };
@@ -980,10 +1033,10 @@ head.addEventListener('pointerdown', (e) => {
     const x = drag.x, y = drag.y, d = near(x, y);
     drag = null; mini = wasMini;
     bar.classList.remove('drag');
-    if (!shook) { S.dock = { ...S.dock, ...d }; ask('dock', d.e, d.p, x, y); } // after a shake it goes back to where it was
+    if (!shook && u.type !== 'escape') { S.dock = { ...S.dock, ...d }; ask('dock', d.e, d.p, x, y); } // after a shake, or with Escape, it goes back to where it was
     drawBar();
   };
-  loose = () => up({ type: 'pointercancel' });
+  loose = (why) => up({ type: why || 'pointercancel' });
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
 /* One click opens the bar at once. A second one right after it goes to the bar with names, or from there back to the icons. An open
@@ -994,12 +1047,12 @@ const names = ({ st, back }) => { hush(); used(); shutAll(); home = st === 'mini
 puck.addEventListener('click', (e) => {
   if (moved) return;
   clearTimeout(folding);
-  if (e.detail === 2 && first) { names(first); first = null; return; }
-  first = { st: state(), back: home };
+  if (e.detail && first?.n && (e.detail === first.n + 1 || (e.detail === 1 && first.n === 3 && e.timeStamp - first.at < 500))) { names(first); first = null; return; } // the system counts quick clicks to three and begins again
+  first = { st: state(), back: home, n: e.detail, at: e.timeStamp };
   hush(); used();
   if (mover) { mover.end(); return setMini(false); } // from moving in straight to the open bar
   if (mini || !e.detail) return setMini(!mini);
-  folding = setTimeout(() => { if (!mini && !drag && !ringOn) setMini(true); }, PAIR);
+  folding = setTimeout(() => { if (!mini && !drag && !ringOn) { setMini(true); giveBack(); } }, PAIR);
 });
 puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return names({ st: state(), back: home }); } const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
 
@@ -1028,7 +1081,7 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
 /* Carries a page or site with the pointer. A page pulled out of the strip is carried by the steps handed back, and by nothing else, because that window has the pointer then. */
 function take(it, sx, sy, strip = false) {
   carried = false;
-  const { x } = it, label = nameOf(it.p || x);
+  const { x } = it, label = apart(nameOf(it.p || x));
   let on = false, back = false, z = null, at = 0, zone = null, into_;
   const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = small ? face(x) : thumb(it.p); };
   const mv = (m, free) => {
@@ -1049,7 +1102,7 @@ function take(it, sx, sy, strip = false) {
     }
     const nb = noteBtn(), N = nb?.getBoundingClientRect(), into = !!N && within(N, X_, Y, 6);
     nb?.classList.toggle('want', into);
-    if (into) { if (z === 'pin') zone.classList.remove('hot'); z = 'note'; drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; say('Save it to Notes', 0, N.left + N.width / 2, N.top); return; }
+    if (into) { if (z === 'pin') zone.classList.remove('hot'); z = 'note'; drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; say('Add it to Notes', 0, N.left + N.width / 2, N.top); return; }
     if (z === 'note') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
     if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
@@ -1072,8 +1125,8 @@ function take(it, sx, sy, strip = false) {
     setTimeout(() => { carried = false; }, 60);
     if (strip) { lifted = null; drawBar(); goHome(1200); }
   };
-  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteKeep', { k: 'page', url: x.url, t: nameOf(x) }), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
-  const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); } };
+  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteLink', x.url, nameOf(x)), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
+  const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); spend(); } };
   if (!strip) { addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true); }
   return { mv, up, end };
 }
@@ -1083,8 +1136,10 @@ for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
   const line = b.parentElement, sx = e.clientX, sy = e.clientY, row = () => [...line.children].filter((x) => !x.hidden);
   const mid = (x) => { const c = x.getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; };
   let on = false;
+  const next = b.nextSibling;
   carried = false;
   const mv = (m) => {
+    if (m.buttons === 0) return end(); // let go where nobody told the bar
     if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 8) return;
     if (!on) { on = carried = true; hush(); b.classList.add('held'); }
     b.style.translate = '';
@@ -1093,8 +1148,9 @@ for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
     const [p, q] = mid(b);
     b.style.translate = `${m.clientX - p}px ${m.clientY - q}px`;
   };
+  const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); line.insertBefore(b, next); end(); spend(); } };
   const end = () => {
-    for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end]]) removeEventListener(k, f, true);
+    for (const [k, f] of [['pointermove', mv], ['pointerup', end], ['pointercancel', end], ['keydown', key]]) removeEventListener(k, f, true);
     b.style.translate = ''; b.classList.remove('held');
     if (!on) return;
     S.tools = [...line.children].map((x) => x.dataset.t || x.dataset.run);
@@ -1103,15 +1159,15 @@ for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
     setTimeout(() => { carried = false; }, 60);
   };
   loose = end;
-  addEventListener('pointermove', mv, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+  addEventListener('pointermove', mv, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true);
 });
-app.addEventListener('click', (e) => { if (carried) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+app.addEventListener('click', (e) => { if (carried || spent) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 /* a link dragged out of a page: the page says when it starts and ends, and the pointer's place comes from the main process */
 let linkDrag = null, linkTo = null;
 function linkOver(x, y) {
   const z = pinsNow(), a = area(), f = (x - a.x) / a.w, inPage = !a.none && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
   const n = noteBtn(), N = n?.getBoundingClientRect();
-  linkTo = N && within(N, x, y, 14) ? 'note' : !linkDrag.url ? null : z && within(z.getBoundingClientRect(), x, y, 12) ? 'pin' : within(bar.getBoundingClientRect(), x, y, 6) ? 'open' : inPage && f < 0.14 ? 0 : inPage && f > 0.86 ? 1 : null;
+  linkTo = N && within(N, x, y, 14) ? 'note' : linkDrag && !linkDrag.url ? null : z && within(z.getBoundingClientRect(), x, y, 12) ? 'pin' : within(bar.getBoundingClientRect(), x, y, 6) ? 'open' : inPage && f < 0.14 ? 0 : inPage && f > 0.86 ? 1 : null;
   bar.classList.toggle('lent', linkTo === 'pin');
   z?.classList.toggle('hot', linkTo === 'pin'); n?.classList.toggle('want', linkTo === 'note');
   const side = linkTo === 0 || linkTo === 1;
@@ -1125,7 +1181,7 @@ function linkEnd(x, y, taken) {
   linkOver(x, y);
   const to = linkTo;
   linkOff();
-  if (to === 'note') return d.image ? keepNote(ask('notePicture', d.id, d.image), 'That picture could not be kept') : keepNote(ask('noteKeep', { k: 'page', url: d.url, t: d.name || hostOf(d.url) }), 'That link could not be kept');
+  if (to === 'note') return d.image ? keepNote(ask('notePicture', d.id, d.image), 'That picture could not be kept') : keepNote(ask('noteLink', d.url, d.name), 'That link could not be kept');
   if (to === null || (taken && typeof to === 'number')) return;
   if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in a new page'); } else ask('put', d.url, to);
 }
@@ -1133,12 +1189,14 @@ function linkEnd(x, y, taken) {
 const linkIn = (e) => !linkDrag && !pulling && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
 const fileIn = (e) => !linkDrag && !pulling && e.dataTransfer?.types.includes('Files'); // a program's icon from the desktop: another browser to move in from
 bar.addEventListener('dragover', (e) => { if (fileIn(e)) return e.preventDefault(); if (!linkIn(e)) return; e.preventDefault(); linkOver(e.clientX, e.clientY); });
-bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); } });
+const linkGone = () => { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); };
+bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) linkGone(); });
 bar.addEventListener('drop', (e) => {
   e.preventDefault();
   if (fileIn(e)) { const f = e.dataTransfer.files[0], at = window.bar.pathOf(f); return /^image\//.test(f?.type) ? keepNote(ask('noteFile', at, f.name), 'That picture could not be opened') : dropped(at); } // a picture is kept in Notes
   const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).split('\n')[0].trim();
-  if (linkDrag || !/^https?:\/\//.test(url)) return;
+  if (linkDrag) return;
+  if (!/^https?:\/\//.test(url)) return linkGone();
   linkDrag = { url, name: '' };
   linkEnd(e.clientX, e.clientY, false);
 });
@@ -1147,8 +1205,12 @@ bar.addEventListener('drop', (e) => {
    Nothing in it repeats what a click, a drag or the bar already does; a tool is either pinned in the bar or listed here. ---------- */
 let acts = [], ctxAt = [0, 0], shutOnly = false, blurred = 0; // shutOnly: this right-click closed a menu, so it opens none
 const ctxOn = () => ctx.classList.contains('on');
-function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; }
-const saveRows = (x) => [!isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], !room_().sites.some((o) => same(o, x)) && ['save', `Save to ${room_().name}`, () => { ask('keep', S.cur, x); say(`Saved to ${room_().name}`); }]];
+function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; cardsOff(); }
+/* Closed by a key the menu gives the keyboard back to what had it: a button reached with the keys, a field, or the page. */
+let ctxOf = null;
+const deepest = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e; };
+function leaveCtx() { const e = ctxOf; closeCtx(); if (e?.isConnected && e.offsetParent) e.focus({ preventScroll: true }); else giveBack(); }
+const saveRows = (x) => [!isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], !room_().sites.some((o) => same(o, x)) && ['save', `Save to ${apart(room_().name)}`, () => { ask('keep', S.cur, x); say(`Saved to ${apart(room_().name)}`); }]];
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
 const toolRow = (t) => [t === 'night' ? 'dim' : t, ALL[t], () => { tool = null; use(t); }, t === 'night' || t === 'read' ? { on: isOn(t) } : undefined];
 const setTools = (l) => { S.tools = l; ask('set', 'tools', l); drawBar(); };
@@ -1174,12 +1236,12 @@ const CTX = {
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [...pictureRows(d), { who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], linkRow(x), ...saveRows(x), ['copy', 'Copy link', () => copy(d.link, 'Link')]]; },
-  field: (d) => [...d.fix.map((w) => ['tick', w, () => ask('edit', 'fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => ask('edit', 'cut')], d.can.canCopy && ['copy', 'Copy', () => ask('edit', 'copy')], ['note', 'Paste', () => ask('edit', 'paste')], ['read', 'Select all', () => ask('edit', 'selectAll')]],
-  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span>${esc(nameOf(p))}</span>` }, ...moreOf(p), noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
-  saved: (x, where) => [{ who: `${face(x)}<span>${esc(x.name)}</span>` }, linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${x.name} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy address', () => copy(x.url, 'Address')], where !== 'pins' && ['shut', `Remove from ${room_().name}`, () => { ask('drop', where, x.url); say(`${x.name} removed`); }]],
-  room: (o) => [{ who: `${chip(o)}<span>${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
+  field: (d, does = (what, word) => ask('edit', what, word)) => [...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]],
+  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [{ who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...moreOf(p), noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
+  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], ['copy', 'Copy link', () => copy(x.url, 'Link')], where !== 'pins' && ['shut', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
+  room: (o) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ['pen', 'Edit room', () => editRoom(o)]],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
-  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Save to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
 function openCtx(items, x, y, calm) {
   unsnap(true);
@@ -1187,10 +1249,11 @@ function openCtx(items, x, y, calm) {
   acts = [];
   const act_ = (f) => acts.push(f) - 1;
   ctxAt = [x, y];
+  if (!ctxOn()) { const e = deepest(); ctxOf = e?.matches(':focus-visible') && e !== ctx ? e : null; }
   closeCtx(); hush(); used();
   acts = [];
   ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}</div>`
-    : a.to ? `<div class="to">Save to<div>${a.to.map((o) => { const has = o.sites.some((s) => same(s, a.x)); return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (!has) ask('keep', o.id, a.x); say(has ? `${o.name} already has it` : `Saved to ${o.name}`); })}" aria-label="${has ? `Already in ${esc(o.name)}` : `Save to ${esc(o.name)}`}" title="${esc(o.name)}${has ? ', already has it' : ''}">${chip(o)}</button>`; }).join('')}</div></div>`
+    : a.to ? `<div class="to">Save to<div>${a.to.map((o) => { const has = o.sites.some((s) => same(s, a.x)); return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (!has) ask('keep', o.id, a.x); say(has ? `${apart(o.name)} already has it` : `Saved to ${apart(o.name)}`); })}" aria-label="${has ? `Already in ${esc(o.name)}` : `Save to ${esc(o.name)}`}" title="${esc(o.name)}${has ? ', already has it' : ''}">${chip(o)}</button>`; }).join('')}</div></div>`
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
     : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
   ctx.className = calm ? 'on still' : 'on';
@@ -1198,12 +1261,18 @@ function openCtx(items, x, y, calm) {
   /* beside the thin bar, never across its icons */
   const L = clamp(slim === 'left' ? b.right + 8 : slim === 'right' ? b.left - w - 8 : x + w + 14 > W ? x - w - 2 : x + 2, 12, W - w - 12), T = clamp(slim === 'top' ? b.bottom + 8 : slim === 'bottom' ? b.top - h - 8 : y + h + 14 > H ? y - h - 2 : y + 2, 12, H - h - 12);
   ctx.style.left = `${L}px`; ctx.style.top = `${T}px`; ctx.style.setProperty('--ox', `${x - L}px`); ctx.style.setProperty('--oy', `${y - T}px`);
-  ctx.scrollTop = 0;
+  ctx.scrollTop = 0; cardsOff();
   ctx.focus({ preventScroll: true });
 }
 app.addEventListener('contextmenu', (e) => {
   const t = e.target;
   if (shutOnly) { shutOnly = false; return e.preventDefault(); }
+  if (t.closest('#goin,#findin')) { // the bar's own boxes, with the same menu as a box on a page
+    e.preventDefault();
+    const some = t.selectionStart < t.selectionEnd;
+    openCtx(CTX.field({ fix: [], can: { canCut: some, canCopy: some } }, (what) => { t.focus({ preventScroll: true }); ask('editHere', what); }), e.clientX, e.clientY);
+    return;
+  }
   if (t.closest('input,textarea')) return;
   e.preventDefault();
   if (ringOn || drag || carried || t.closest('#ctx')) return;
@@ -1221,12 +1290,12 @@ app.addEventListener('contextmenu', (e) => {
   if (t.closest('#bar')) at(CTX.tools());
 });
 ctx.addEventListener('mousedown', (e) => e.preventDefault());
-ctx.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const f = acts[+b.dataset.a]; closeCtx(); f(); });
+ctx.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const f = acts[+b.dataset.a]; closeCtx(); f(); setTimeout(giveBack, 0); });
 ctx.addEventListener('keydown', (e) => {
   const B = $$('button', ctx), i = B.indexOf(document.activeElement), k = e.key;
   e.stopPropagation();
   const j = k === 'ArrowDown' || k === 'ArrowRight' ? i + 1 : k === 'ArrowUp' || k === 'ArrowLeft' ? (i < 0 ? 0 : i) - 1 : k === 'Home' ? 0 : k === 'End' ? -1 : null;
-  if (j !== null) { e.preventDefault(); B.at(j % B.length)?.focus(); } else if (k === 'Escape' || k === 'Tab') { e.preventDefault(); closeCtx(); }
+  if (j !== null) { e.preventDefault(); B.at(j % B.length)?.focus(); } else if (k === 'Escape' || k === 'Tab') { e.preventDefault(); leaveCtx(); }
 });
 addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); if (shutOnly || !ctx.contains(e.target)) closeCtx(); }, true);
 
@@ -1246,11 +1315,13 @@ async function openSettings() {
   desk = new window.Settings({
     about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf, chip,
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
-    set(k, v) { S[k] = v; if (k === 'size') place(); clearTimeout(asked); if (k !== 'size' && k !== 'text') return ask('pref', k, v); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
-    opened: () => app.classList.add('flown'),
-    closed: () => { const { after } = desk; desk = null; worn(false); app.classList.remove('flown'); place(); ask('settled'); if (after) after(); else if (S.open) ask('focusPage'); },
+    set(k, v) { S[k] = v; if (k === 'size') place(); if (k === 'rest' && v === 'stay') { mini = home = false; drawBar(); } if (k !== 'size' && k !== 'text') return ask('pref', k, v); clearTimeout(asked); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
+    opened: () => { app.classList.add('flown'); bar.inert = true; /* Tab stays in the settings */ ask('focusBar'); }, // a second click in the menu may have given the page the keyboard
+    closed: () => { const { after } = desk; desk = null; bar.inert = false; worn(false); app.classList.remove('flown'); place(); ask('settled'); if (after) after(); else giveBack(); },
     /** Its window goes, and the other browsers of this PC come out. How many there are. */
     news(st) { desk.after = () => openNews(true); st.close(); },
+    /** The same as the button beside the circle, which asks first when something would be lost. */
+    update(st) { desk.after = () => (S.tell?.is === 'update' && tell.press ? tell.press() : ask('updateNow')); st.close(); },
     async move(st) { const l = await others(); if (l.length && st.on) { desk.after = () => moveIn(l); st.close(); } return l.length; },
   });
   await desk.open();
@@ -1268,11 +1339,11 @@ async function openNews(again) {
   desk = new window.News({
     what, get S() { return S; }, home: puckAt, ic,
     opened: () => { app.classList.add('flown'); ask('newsTold'); },
-    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); place(); if (S.open) ask('focusPage'); },
+    closed: () => { desk = null; app.classList.remove('flown'); ask('settled'); place(); giveBack(); },
   });
   await desk.open();
 }
-const hint = () => say(`Press ${keyFor('seek', S.keys) || 'Ctrl K'} to search or open a site, in any app. Drag the round handle to move the bar.`, 12000);
+const hint = () => say(`Press ${keyFor('seek', S.keys) || 'Ctrl K'} to search or open a site, in any app. Drag the circle to move the bar.`, 12000);
 
 /* ---------- moving in from another browser: it floats around the circle (move.js) ---------- */
 let mover = null;
@@ -1300,7 +1371,7 @@ function moveIn(found, first, drop) {
       if (!came && new_) say('You can still bring your things in later: Settings, This PC', 6000);
       if (came) say('The first icon in the bar opens your rooms', 3500);
       if (new_) setTimeout(() => { if (!S.hinted && !mover && !desk) hint(); }, came ? 3700 : 6200);
-      if (S.open) ask('focusPage');
+      giveBack();
     },
   }, drop ? [] : found, first);
   if (drop) { mover.draw(); mover.eat(drop); } else mover.start();
@@ -1323,6 +1394,8 @@ function drawCover() {
   if (on) Object.assign(cover.style, { inset: `${a.y}px auto auto ${a.x}px`, width: `${a.w}px`, height: `${a.h}px` });
   if (!on || !picking) lensOff();
 }
+const BARE = 'There is nothing to clip here'; // a page that didn't open: its message is the browser's own, and under it all is white
+let unbox = null; // ends the box that is being drawn, without a clip
 const rectAt = (x, y) => S.rects.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 
 /* While a colour is picked, a circle goes along with the pointer: the dots of the page around it, enlarged, with the one that a click takes in
@@ -1385,9 +1458,11 @@ cover.addEventListener('pointerdown', (e) => {
   const x0 = e.clientX, y0 = e.clientY;
   let r = null;
   cover.setPointerCapture(e.pointerId);
-  bar.style.visibility = 'hidden';
+  bar.style.visibility = 'hidden'; hush();
   const mv = (m) => { const x = clamp(m.clientX, P.x, P.x + P.w), y = clamp(m.clientY, P.y, P.y + P.h); r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; Object.assign(lasso.style, { display: 'block', left: `${r.x - a.x}px`, top: `${r.y - a.y}px`, width: `${r.w}px`, height: `${r.h}px` }); };
-  const up = () => { cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); shutAll(); hush(); drawBar(); ask('clip', P.id, r).then((c) => { if (c) snap(c, r); else say('That could not be clipped'); if (S.open) ask('focusPage'); }); };
+  const end = () => { unbox = null; cover.removeEventListener('pointermove', mv); lasso.style.display = 'none'; bar.style.visibility = ''; };
+  unbox = () => { end(); drawCover(); }; // Escape, or something else opened
+  const up = () => { if (!unbox) return; end(); if (!r || r.w < 24 || r.h < 24) return say('Drag a larger area'); if (S.live[P.id]?.err) { shutAll(); drawBar(); ask('focusPage'); return say(BARE); } shutAll(); hush(); drawBar(); ask('clip', P.id, r).then((c) => { if (c) snap(c, r); else say('That could not be clipped'); if (S.open) ask('focusPage'); }); };
   cover.addEventListener('pointermove', mv);
   cover.addEventListener('lostpointercapture', up, { once: true });
 });
@@ -1402,8 +1477,9 @@ function snapAt(shape) {
   let w = Math.min(168, 116 * shape), h = w / shape;
   if (h < 40) h = 40;
   if (w < 56) { w = 56; h = Math.min(116, w / shape); }
-  const x = e === 'left' ? R.x + R.w + gap : e === 'right' ? R.x - gap - w : cx - w / 2, y = e === 'top' ? R.y + R.h + gap : e === 'bottom' ? R.y - gap - h - 34 : cy - h / 2;
-  return { left: clamp(x, 12, W - w - 12), top: clamp(y, 12, H - h - 46), width: w, height: h };
+  const out = Math.max(0, (142 - w) / 2), off = Math.max(gap, out + 4); // its words are wider than a narrow picture
+  const x = e === 'left' ? R.x + R.w + off : e === 'right' ? R.x - off - w : cx - w / 2, y = e === 'top' ? R.y + R.h + gap : e === 'bottom' ? R.y - gap - h - 34 : cy - h / 2;
+  return { left: clamp(x, 12 + out, W - w - 12 - out), top: clamp(y, 12, H - h - 46), width: w, height: h };
 }
 function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   unsnap();
@@ -1419,12 +1495,12 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   Object.assign(b.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px` }); pc.style.height = `${to.height}px`;
   if (r && !calm) pc.animate([{ transform: `translate(${r.x - to.left}px,${r.y - to.top}px) scale(${r.w / to.width},${r.h / to.height})` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.4,.1,.2,1)' });
   $('em', b).animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 650 });
-  const n = document.createElement('button'), e = S.dock.e;
-  n.id = 'snapnote'; n.title = 'Save to Notes'; n.setAttribute('aria-label', 'Save this clip to Notes'); n.innerHTML = ic('note');
-  Object.assign(n.style, { left: `${e === 'right' ? to.left - 54 : to.left + to.width + 10}px`, top: `${to.top + to.height / 2 - 22}px` });
+  const n = document.createElement('button'), back = S.dock.e === 'right' || to.left + to.width + 60 > app.clientWidth; // the button for notes stands where there is room
+  n.id = 'snapnote'; n.title = 'Add to Notes'; n.setAttribute('aria-label', 'Add this clip to Notes'); n.innerHTML = ic('note');
+  Object.assign(n.style, { left: `${back ? to.left - 54 : to.left + to.width + 10}px`, top: `${to.top + to.height / 2 - 22}px` });
   const x = document.createElement('button'); // on the far corner, clear of the one for notes
   x.id = 'snapshut'; x.title = 'Throw this clip away'; x.setAttribute('aria-label', 'Throw this clip away'); x.innerHTML = X;
-  Object.assign(x.style, { left: `${(e === 'right' ? to.left + to.width : to.left) - 17}px`, top: `${to.top - 17}px` });
+  Object.assign(x.style, { left: `${clamp((back ? to.left + to.width : to.left) - 17, 2, app.clientWidth - 36)}px`, top: `${Math.max(2, to.top - 17)}px` });
   x.addEventListener('pointerenter', () => clearTimeout(me.wait)); x.addEventListener('pointerleave', () => me.rest(2500));
   x.addEventListener('click', () => { unsnap(); ask('dropClip', c.id); });
   app.append(n, x);
@@ -1433,7 +1509,7 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
   b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });
   n.addEventListener('pointerenter', () => clearTimeout(me.wait)); n.addEventListener('pointerleave', () => me.rest(2500));
-  n.addEventListener('click', () => { n.remove(); clipNote(c.id, img); me.rest(2500); });
+  n.addEventListener('click', () => { clipNote(c.id, img); unsnap(); }); // the card of the note comes in the same place, and under it only the cross of this one was left to press
   b.addEventListener('focus', () => clearTimeout(me.wait)); b.addEventListener('blur', () => me.rest(2500));
   b.addEventListener('click', () => draw(c.id, img.src, img.getBoundingClientRect()));
 }
@@ -1474,9 +1550,9 @@ async function draw(id, thumb_, from) {
     app,
     home: (v, how) => { shape = v; if (how === 'note') return forNotes.icon(); return snapAt(Math.max(0.5, Math.min(3, v))); },
     save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
-    closed(now, how) { drawing = null; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how !== 'save' && how !== 'leave') snap(now, null, shape); if (S.open && document.hasFocus()) ask('focusPage'); },
+    closed(now, how) { drawing = null; bar.inert = false; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how !== 'save' && how !== 'leave') snap(now, null, shape); giveBack(); },
   }, c, from);
-  if (e && await e.open()) { drawing = e; return; }
+  if (e && await e.open()) { if (drawing) { drawing = e; bar.inert = true; /* Tab stays in the editor */ } return; }
   drawing = null; ask('clipDone', id, null);
   say('That clip could not be opened');
 }
@@ -1492,7 +1568,7 @@ const forNotes = {
   icon: () => (noteBtn() || (puck.offsetParent ? puck : bar)).getBoundingClientRect(), // what they come out of
   bar: () => ({ R, side: S.dock.e, W: app.clientWidth, H: app.clientHeight }),
   bump: () => noteBtn()?.animate([{ scale: 1 }, { scale: 1.4 }, { scale: 0.9 }, { scale: 1 }], { duration: 500 }),
-  kept: (c) => window.Notes.kept(forNotes, c), close: (back) => { notesOff(back); drawBar(); }, changed: () => drawBar(), done: () => { if (!notes) ask('notesShut'); },
+  kept: (c) => window.Notes.kept(forNotes, c), close: (back) => { notesOff(back); drawBar(); }, changed: () => drawBar(), done: () => { if (!notes) { ask('notesShut'); giveBack(); } },
 };
 async function readyNotes() { if (!window.Notes) await Promise.all(['notes/look.js', 'notes/notes.js'].map(load)); forNotes.dir ??= await ask('noteDir'); }
 async function notesOn() {
@@ -1504,7 +1580,7 @@ async function notesOn() {
   if (!noting) return n.off(); // something else was opened meanwhile
   noting = false; notes = n; drawBar();
 }
-function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('focusPage'); }
+function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('giveBack'); }
 /* something was sent to Notes from outside them: it shows a moment beside the icon, where it can be given tags */
 async function keepNote(card_, fail) {
   const [c] = await Promise.all([card_.catch(() => null), readyNotes()]);
@@ -1512,6 +1588,7 @@ async function keepNote(card_, fail) {
   forNotes.bump();
   if (notes) { notesOff(); drawBar(); }
   forNotes.kept(c);
+  giveBack(); // the card can have tags, but most go on with the page
 }
 /* a clip goes to Notes: its picture flies into the icon, and the clip itself stays what it was, waiting to be pasted */
 function clipNote(id, from) {
@@ -1526,43 +1603,63 @@ function clipNote(id, from) {
 }
 
 /* ---------- cards: a site asking for something, or news about a download ---------- */
-function card({ id, text, buttons, stay }) {
-  const c = document.createElement('div'), p = document.createElement('p');
+function card({ id, text, buttons, stay, fields = [], front, site }) {
+  const c = document.createElement('div'), p = document.createElement('p'), since = performance.now();
   c.className = 'card'; c.dataset.id = id; p.textContent = text; c.append(p);
-  const done = (i) => { if (!c.isConnected) return; c.remove(); ask('answer', id, i); place(); };
-  if (buttons.length) { const row = document.createElement('div'); buttons.forEach((b, i) => { const n = document.createElement('button'); n.textContent = b; if (!i) n.className = 'hot'; n.addEventListener('click', () => done(i)); row.append(n); }); c.append(row); }
-  if (!stay) { for (const o of $$('.card:not(.stay)', cards)) o.remove(); setTimeout(() => done(-1), buttons.length ? 9000 : 3500); } else c.classList.add('stay');
+  const lines = fields.map((f) => { const n = document.createElement('input'); n.type = f.secret ? 'password' : 'text'; n.value = f.value || ''; n.placeholder = f.label; n.setAttribute('aria-label', f.label); n.dir = 'auto'; n.autocomplete = 'off'; c.append(n); return n; });
+  const done = (i) => { if (!c.isConnected) return; c.remove(); ask('answer', id, i, lines.map((n) => n.value)); place(); };
+  if (lines.length) c.addEventListener('keydown', c.keys = (e) => { if (e.isComposing || !['Enter', 'Escape'].includes(e.key) || e.target.localName !== 'input') return; e.preventDefault(); e.stopPropagation(); done(e.key === 'Enter' ? 0 : 1); });
+  if (buttons.length) { const row = document.createElement('div'); buttons.forEach((b, i) => { const n = document.createElement('button'); n.textContent = b; if (!i) n.className = 'hot'; n.addEventListener('click', () => { if (!site || performance.now() - since > 600) { done(i); giveBack(); } }); /* a page can have its question appear right under a double click */ row.append(n); }); c.append(row); }
+  const back = buttons[0] === 'Undo'; // the way back after a shake keeps its time, whatever other news comes meanwhile
+  c.classList.toggle('back', back);
+  if (!stay) { for (const o of $$(back ? '.card:not(.stay)' : '.card:not(.stay,.back)', cards)) o.remove(); setTimeout(() => done(-1), buttons.length ? 9000 : 3500); } else c.classList.add('stay');
   cards.append(c);
   place();
+  if (front && lines[0]) { lines[0].focus(); lines[0].select(); }
 }
 
-/* ---------- only the bar and what it opens catch the pointer; everywhere else it falls through to the desktop ---------- */
-let solid = false;
+/* What lies under a card, the settings or the editor, takes every key for itself; those pressed in the card are the card's. */
+addEventListener('keydown', (e) => { const c = (desk || drawing) && e.target.closest?.('.card'); if (c) { e.stopImmediatePropagation(); c.keys?.(e); } }, true);
+
+/* ---------- only the bar and what it opens catch the pointer; everywhere else it falls through to the desktop.
+   While the settings are on their way it doesn't, or the second half of a double click would land in the page ---------- */
+let solid = false, pressed_ = { t: -1e4, x: 0, y: 0 }, near_ = [0, 0]; // near_: where the pointer is; pressed_: the last press. What was under it may have made way, and the second press of a double click would land in the program behind
 function probe(x, y) {
+  near_ = [x, y];
   if (lifted) return;
   watch(x, y);
-  const t = busy ? app.firstElementChild : document.elementFromPoint(x, y), on = !!t && t !== app && t !== document.body && t !== document.documentElement;
+  spot_ = [x, y]; lay ||= spot_; if (Math.hypot(x - lay[0], y - lay[1]) > 3) went = true;
+  const t = busy || (desk && !desk.on) || (performance.now() - pressed_.t < 400 && Math.hypot(x - pressed_.x, y - pressed_.y) < 6) ? app.firstElementChild : document.elementFromPoint(x, y), on = !!t && t !== app && t !== document.body && t !== document.documentElement;
   if (on === solid) return;
   solid = on;
   window.bar.solid(on);
   if (on) clearTimeout(going); else goHome(document.hasFocus() ? 4000 : 700);
   if (!on && !busy) { unname(); if (lookId) lookOff(160); }
 }
+/** Search came up under a pointer that lies still, or went away there: a click is for what is seen at that place now. */
+const feel = () => { if (spot_ && !busy) probe(...spot_); };
 addEventListener('mousemove', (e) => probe(e.clientX, e.clientY), true);
-addEventListener('pointerdown', () => { busy = true; }, true);
+addEventListener('pointerdown', (e) => { busy = true; pressed_ = { t: performance.now(), x: e.clientX, y: e.clientY }; setTimeout(() => probe(...near_), 420); }, true);
 addEventListener('click', () => { busy = false; }, true);
+addEventListener('click', (e) => { const on = e.composedPath(); if (e.detail && (on.includes(bar) || on.includes(pop)) && !on.includes(puck)) setTimeout(giveBack, 0); }); // with the mouse, when it left nothing open; someone who goes through the bar with Tab stays in it
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { setTimeout(() => { busy = false; if (late) { late = false; drawBar(); } probe(e.clientX, e.clientY); }, 0); }, true);
 
 addEventListener('keydown', (e) => {
   if (ringOn && e.key === 'Escape') { e.preventDefault(); return closeRing(false); }
+  if (drag && e.key === 'Escape') { e.preventDefault(); const f = loose; loose = null; f?.('escape'); spend(); return void (late = true); }
   if (drag || drawing) return;
   const does = (shift) => actionFor({ type: 'keyDown', key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift, isAutoRepeat: e.repeat }, S.keys), k = does(e.shiftKey);
-  if (tool === 'go' && e.shiftKey && does(false) === 'seek' && decked().length) { e.preventDefault(); turning = true; return turn(-1); } // with Shift it goes back
+  const plain = tool === 'go' && e.shiftKey && chordOf({ key: e.key, code: e.code, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
+  if (plain && (plain === keyFor('seek', S.keys) || (!k && does(false) === 'seek')) && decked().length) { e.preventDefault(); if (e.repeat) return; turning = true; return turn(-1); } // with Shift it goes back, once for each press
   if (k) { e.preventDefault(); return act(k); }
-  if (e.target.matches?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === '/') { e.preventDefault(); seek(); } else if (/^[1-9]$/.test(e.key) && S.tools[e.key - 1]) { e.preventDefault(); use(S.tools[e.key - 1]); }
+  if (e.composedPath()[0].matches?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return; // also the line for a tag, which stands in a tree of its own
+  if (tool === 'go') { if (e.key === 'Backspace' || (e.key.length === 1 && e.key !== ' ')) $('#goin')?.focus({ preventScroll: true }); return; } // after a click beside it or the Tab key, letters still go to the search box
+  const n = /^[1-9]$/.test(e.key) ? e.key : !e.shiftKey && /^Digit([1-9])$/.exec(e.code)?.[1]; // Arabic keyboards may type ١ or ظ on these keys
+  if (e.key === '/' || (e.code === 'Slash' && /[^\0-\x7f]/.test(e.key))) { e.preventDefault(); seek(); } else if (n && S.tools[n - 1]) { e.preventDefault(); use(S.tools[n - 1]); }
 });
-addEventListener('keyup', (e) => { if (!turning || !/^(Control|Alt|Meta)$/.test(e.key)) return; e.preventDefault(); turning = false; $('.deck .sel', panel)?.click(); });
+/* the keys that went through the open pages were let go: the chosen one opens */
+function landed() { letAt = performance.now(); if (!turning) return; turning = false; $('.deck .sel', panel)?.click(); }
+addEventListener('keyup', (e) => { if (tool !== 'go' || !/^(Control|Alt|Meta)$/.test(e.key)) return; if (turning) e.preventDefault(); landed(); });
 
 /* ---------- the open pages in the strip above the window: their preview, their menu, and one that is pulled out ---------- */
 let lifted = null;
@@ -1581,7 +1678,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
@@ -1594,13 +1691,13 @@ const NEWS = {
   say: (t) => say(t, 2400),
   'card-gone': (id) => { $(`.card[data-id="${id}"]`, cards)?.remove(); place(); },
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
-  select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
-  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return; } if (d.field) return openCtx(CTX.field(d), d.x, d.y); if (d.link) return openCtx(CTX.link(d), d.x, d.y); if (d.text) { sel = d.text; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX.page(d), d.x, d.y); },
+  select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; selOn = d.id; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
+  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return giveBack(); } if (!d.field && !d.link && d.text) { sel = d.text; selOn = d.id; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX[d.field ? 'field' : d.link ? 'link' : 'page'](d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
   'page-down': (right) => { linkOff(); shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
   here: () => { mini = false; drawBar(); say('Here it is'); },
@@ -1636,7 +1733,7 @@ ask('ready').then((s) => {
   const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); if (s.as) shown(); };
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
-  addEventListener('resize', () => { closeCtx(); drawBar(); if (mover && !mover.busy) mover.draw(); });
+  addEventListener('resize', () => { closeCtx(); held = null; drawBar(); if (mover && !mover.busy) mover.draw(); });
   if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted) hint(); }, 700);
 });
 }

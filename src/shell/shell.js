@@ -30,7 +30,7 @@ function headOf(i) {
 }
 
 /* ---------- the open pages: one press shows a page ---------- */
-const SLIM = 30, SHORT = 76, LONG = 190, OWN = 420, NAMED = 56, GAP = 2; // how wide a page may be: only its icon, a short name, a long name, the one on screen; with less than NAMED the name goes
+const SLIM = 30, SHORT = 60, LONG = 190, OWN = 420, NAMED = 56, GAP = 2; // how wide a page may be: only its icon, a short name, a long name, the one on screen; with less than NAMED the name goes
 const tabs = new Map(), pics = {}, gauge = document.createElement('canvas').getContext('2d');
 let last = null, press = null;
 const wide = (t) => { gauge.font = `600 12.5px Onest, "Segoe UI", sans-serif`; return Math.ceil(gauge.measureText(t).width); };
@@ -61,16 +61,17 @@ function dress(t, p, s) {
 function fit(h, L) {
   const own = L.filter((t) => t.on), rest = L.filter((t) => !t.on), all = h.tabs.clientWidth - GAP * (L.length - 1);
   let left = all;
-  for (const t of own) { t.w = Math.min(t.need, OWN, rest.length ? Math.max(160, all * 0.36) : Math.max(SHORT, all)); left -= t.w; }
+  for (const t of own) { t.w = Math.min(t.need, OWN, rest.length ? Math.max(160, all * 0.36) : Math.max(SLIM, all)); left -= t.w; }
   let most = LONG, n = rest.length, some = left;
   for (const w of rest.map((t) => Math.min(t.need, LONG)).sort((a, b) => a - b)) { if (w * n > some) { most = Math.max(SLIM, Math.floor(some / n)); break; } some -= w; n--; }
   for (const t of rest) t.w = Math.min(t.need, most);
   for (const t of L) { t.el.style.width = `${t.w}px`; t.el.classList.toggle('slim', t.w < NAMED); t.el.classList.toggle('cut', t.w < t.need); }
   const sum = L.reduce((a, t) => a + t.w + GAP, -GAP), [me] = own;
   h.tabs.classList.toggle('more', sum > h.tabs.clientWidth + 1);
-  if (!me || h.seen === me.id) return;
+  const from = me && L.slice(0, L.indexOf(me)).reduce((a, t) => a + t.w + GAP, 0), grown = h.seen === me?.id && me.w > h.span && from >= h.tabs.scrollLeft && from < h.tabs.scrollLeft + h.tabs.clientWidth; // its name came later and is longer
+  if (me) h.span = me.w;
+  if (!me || (h.seen === me.id && !grown)) return;
   h.seen = me.id;
-  const from = L.slice(0, L.indexOf(me)).reduce((a, t) => a + t.w + GAP, 0);
   const bring = () => h.seen === me.id && h.tabs.scrollTo({ left: Math.max(0, Math.min(Math.max(h.tabs.scrollLeft, from + me.w + 24 - h.tabs.clientWidth), from - 24)), behavior: 'smooth' });
   bring(); setTimeout(bring, 230); // and again once the widths have settled, as it can only go as far as they reach
 }
@@ -92,17 +93,19 @@ function arrange(s) {
 document.fonts.ready.then(() => { for (const t of tabs.values()) t.wide = 0; if (last) arrange(last); });
 
 /* Resting on a page shows a picture of it, and the next one at once. */
-let over = 0, resting = 0, warm = 0;
+let over = 0, resting = 0, warm = 0, quiet = null; // quiet: where a page was pressed. Its picture would lie over the page that was asked for, so none comes until the pointer has left its name
 const rest = (now) => { clearTimeout(resting); if (warm > 0) { window.shell.tab('leave', over, 0, 0, now); warm = -performance.now(); } over = 0; };
 strip.addEventListener('pointerover', (e) => {
   const el = e.target.closest('.tab'), id = el ? +el.dataset.id : 0;
   if (id === over || press) return;
+  if (quiet && (id === quiet.id || Math.hypot(e.clientX - quiet.x, e.clientY - quiet.y) < 4)) return; // or the names moved, and not the pointer
+  quiet = null;
   const soon = warm > 0 || performance.now() + warm < 400;
   if (!id) return rest();
   clearTimeout(resting); over = id;
   resting = setTimeout(() => { warm = 1; const r = el.getBoundingClientRect(); window.shell.tab('hover', id, r.left + r.width / 2, r.bottom, el.classList.contains('slim')); }, soon ? 0 : 450);
 });
-strip.addEventListener('pointerleave', () => { if (!press) rest(); });
+strip.addEventListener('pointerleave', () => { if (!press) { quiet = null; rest(); } });
 
 /* Dragged along the strip a page changes places; pulled out of it, the bar carries it on: to its pins and notes, to the strip of
    another window, or anywhere else, where it gets a window of its own. Whatever takes the pointer away ends it. */
@@ -143,7 +146,7 @@ strip.addEventListener('pointermove', (e) => {
 strip.addEventListener('pointerup', (e) => {
   if (!press) return;
   const { id, el, way } = press;
-  if (way === 'out') tell('drop', e);
+  if (way === 'out') tell('drop', e); else quiet = { id, x: e.clientX, y: e.clientY };
   if (way === 'slide') window.shell.tab('sort', id, +el.nextElementSibling?.dataset.id || 0);
   letGo();
   if (!way) window.shell.act('show', id);
@@ -172,7 +175,7 @@ window.shell.onPaint((s) => {
   s.panes.forEach((p, i) => {
     const h = headOf(i);
     h.id = p.id; h.el.dataset.id = p.id;
-    h.el.classList.toggle('end', p === end);
+    h.el.classList.toggle('end', p === end); h.el.classList.toggle('tight', s.two && p === end && p.width < 380);
     Object.assign(h.el.style, { left: `${p.x}px`, width: `${p.width}px`, background: p.tone, color: p.ink }); h.el.classList.toggle('pale', p.ink !== '#ffffff');
     h.back.disabled = !p.back; h.fwd.disabled = !p.fwd;
   });
