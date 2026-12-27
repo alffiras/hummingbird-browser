@@ -1,94 +1,16 @@
-# Looks for a newer engine every day, and makes a release when there is one or when the version was raised by hand.
-# Nothing is released unless every test passes. The browser finds the new release by itself.
 name: Release
-on:
-  schedule:
-    - cron: '23 3 * * *'
-  push:
-    branches: [main]
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
-  contents: write
-concurrency: release
+  contents: read
 jobs:
-  look:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
-    outputs:
-      go: ${{ steps.next.outputs.go }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts
-      - name: Newest engine
-        run: node build/engine.js
-      - name: Is this version out already?
-        id: next
-        run: |
-          version=$(node -p "require('./package.json').version")
-          case "$version" in *-*) echo "A test version is never released."; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0;; esac
-          if gh release view "v$version" >/dev/null 2>&1; then echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
-  # Four computers at once, and each goes on to its end, so one run shows everything that fails.
-  tests:
-    needs: look
-    if: needs.look.outputs.go == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        names:
-          - t1 t2 t4 t5 t6 t7 t8 t9 bar tell
-          - pages tmove play clip sharp colours news arrive keep setup
-          - rooms clipdrag windows snap notes
-          - turn fits t3 browse tools keys between
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
       - run: npm ci && npx install-electron --no
-      - name: Newest engine
-        run: node build/engine.js
-      - name: Tools for the tests
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy xvfb openbox picom xdotool ffmpeg imagemagick fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
-      - name: Tests
-        run: |
-          node build/lists.js
-          sh test/run.sh ${{ matrix.names }}
-  release:
-    needs: [look, tests]
-    if: needs.look.outputs.go == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci && npx install-electron --no
-      - name: Newest engine
-        run: node build/engine.js
-      - name: Tools for the installer
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy xvfb ffmpeg imagemagick nsis gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
-      - name: Installer
-        run: sh build/make.sh
-      - name: Release
-        run: |
-          version=$(node -p "require('./package.json').version")
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git diff --cached --quiet || git commit -m "Version $version: newest engine"
-          git push
-          gh release create "v$version" "dist/Hummingbird-Browser-Setup-$version.exe" --target "$(git rev-parse HEAD)" --title "Hummingbird Browser $version" --notes "The browser installs this by itself."
+      - run: sudo apt-get update -q; sudo apt-get install -qy xvfb openbox picom xdotool ffmpeg imagemagick fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+      - run: sh test/desk.sh test/notes.js

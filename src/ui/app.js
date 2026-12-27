@@ -1608,7 +1608,8 @@ async function notesOn() {
   if (!noting) return n.off(); // something else was opened meanwhile
   noting = false; notes = n; drawBar();
 }
-function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('giveBack'); }
+window.LOG = []; for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'blur', 'focus', 'focusin', 'dragstart']) addEventListener(k, (e) => { const t = e.composedPath()[0]; LOG.push([Math.round(performance.now()), k, e.key || '', t?.id || t?.className || t?.tagName || 'window', document.activeElement?.id || document.activeElement?.tagName].join(' ')); }, true);
+function notesOff(back) { if (notes) LOG.push(new Error('OFF ' + document.hasFocus()).stack); noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('giveBack'); }
 /* something was sent to Notes from outside them: it shows a moment beside the icon, where it can be given tags */
 async function keepNote(card_, fail) {
   const [c] = await Promise.all([card_.catch(() => null), readyNotes()]);
