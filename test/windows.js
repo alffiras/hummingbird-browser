@@ -67,7 +67,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await wait(200); ok('without a word', !(await bar.textContent('#cards')), await bar.textContent('#cards'));
   await main(({ B }) => { B.reopen(); B.reopen(); }); await main(({ B }, i) => B.apart(i), await id('LMS')); await main(({ B }, i) => B.join(i, B.window.w), await id('Other')); await main(({ B }, i) => B.show(i), await id('LMS')); await is('two windows again', 'Other,[LMS] | University,[Video]');
   await main(({ B }, i) => B.close(i), await id('Other')); await main(({ B }, i) => B.close(i), await id('LMS')); await is('the last page takes its window along', 'University,[Video]'); ok('nothing of it stays', await until(async () => await wins() === 1 && await main(({ B }) => B.room().pages.length === 2 && [...B.live.keys()].every((i) => B.find(i)) && B.windows.size === 1)), await main(({ B }) => [B.live.size, B.windows.size]));
-  ok('one window: its x is for the room again', /in this room/.test(await tops()[0].getAttribute('.shut', 'title')));
+  ok('one window: its x is for the room again', await until(async () => /in this room/.test(await tops()[0].getAttribute('.shut', 'title'))));
 
   // a third window doesn't hide the second
   await main(({ B }) => { B.window.win.setBounds({ x: 760, y: 40, width: 660, height: 600 }); }); await open(u('lms')); await open(u('article')); for (const t of ['LMS', 'Why the sea keeps time']) { await main(({ B }, i) => B.apart(i), await id(t)); await until(() => main(({ B }) => B.window.win.isFocused())); await wait(300); await main(({ B }, i) => B.show(i), await id('Video')); await wait(400); }
