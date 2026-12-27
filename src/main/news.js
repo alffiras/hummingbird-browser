@@ -13,8 +13,8 @@ const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9';
 const NEWS = [
-  { id: 'circle', in: V, name: 'Circle', title: 'Click the circle once, or twice', text: 'One click opens the bar, and another closes it. Two quick clicks open the wide bar, with your rooms, sites and tools.', lines: [
-    ['Two quick clicks on the wide bar', 'Back to the narrow one'],
+  { id: 'circle', in: V, name: 'Circle', title: 'Click the circle once, or twice', text: 'One click opens the bar, and another closes it. A double click opens the wide bar, with your rooms, sites and tools.', lines: [
+    ['Double click again', 'Back to the narrow one'],
     ['A line that fills up around the circle', 'Something is downloading. A tick means that the file is there'],
   ] },
   { id: 'pages', in: V, name: 'Pages', title: 'Your open pages moved to the top', text: 'They are no longer in the bar. Point at one to see it, click to go there, and close it with its small x.', lines: [
