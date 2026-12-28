@@ -42,7 +42,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   const wc = view.webContents;
   const paper = () => { if (!wc.isDestroyed()) view.setBackgroundColor(B.S.night ? '#141414' : '#ffffff'); };
   if (rest?.tone) { view.setBackgroundColor(rest.tone); wc.once('dom-ready', paper); } else paper(); // no white flash as it wakes; then a page that names no colour stands on white again
-  const run = { view, wc, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
+  const run = { view, wc, at: rest ? p.url : '' /* where it has arrived */, loading: false, err: null, reading: false, scroll: 0, thumb: '', typed, input: 0, wrote: false /* something was typed here since it opened */, kids: 0, own: new Set() /* the small windows it opened */, seen: Date.now(), ...(rest && { rest, store: rest.store && { origin: rest.origin, data: rest.store }, tone: rest.tone, thumb: rest.thumb, scroll: rest.scroll }) };
 
   /* Sites are made for a browser's window, which is never narrower than 500 px. In the half of a window there can be less, and then
      the site's edge is cut off with no way to see it. So a page that needs more room than it has is shown smaller, whole. */
@@ -125,7 +125,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     B.windowOf(p.id).paint();
     B.changed();
   };
-  wc.on('did-navigate', (e, url, code) => { run.code = code; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate', (e, url, code) => { run.code = code; run.at = url; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
   wc.on('did-navigate-in-page', (e, url, main) => { if (main) { arrived(url); B.emit('page-moved', p.id); run.tries = 0; run.size(); run.measure(600); } });
   wc.on('did-fail-load', (e, code, text, url, main) => {
     if (!main || code === -3) return; // -3: the load was replaced by another one

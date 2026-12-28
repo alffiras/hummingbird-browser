@@ -651,13 +651,27 @@ const used = () => { if (!S.hinted) { S.hinted = true; ask('set', 'hinted', true
 let ct, lt, lookId = 0;
 function lookOff(ms) { clearTimeout(lt); const f = () => { look.classList.remove('on'); lookId = 0; }; if (ms) lt = setTimeout(f, ms); else f(); }
 /* `r` is where the page's name is: in the bar's list, or in the strip above the pages. There the close button is left out, unless the name was too narrow for one (`x`). */
+const LOCK = (open) => `<svg viewBox="0 0 24 24" ${open ? 'aria-hidden="true"' : 'role="img" aria-label="Private connection"'}><rect x="5.500" y="10.500" width="13" height="9.500" rx="2.500"/><path d="${open ? 'M8.500 10.500V7.500a3.500 3.500 0 0 1 6.800-1.200' : 'M8.500 10.500V7.500a3.500 3.500 0 0 1 7 0v3'}"/></svg>`;
+/** The address under a page's name: the site, softer what stands behind it, and how it is connected. */
+const placeOf = (p) => {
+  const { site, rest, way } = S.ways[p.id] || {}, ar = /^[\u0621-\u064a]/.test(site);
+  return `<small class="at">${way === 'private' ? LOCK() : ''}<span class="${ar ? 'ar' : ''}"><bdi dir="${ar ? 'rtl' : 'ltr'}">${esc(site || '')}</bdi></span>${rest ? `<i dir="ltr">${esc(rest)}</i>` : ''}</small>${way === 'open' ? `<small class="bare">${LOCK(true)}Not secure</small>` : ''}`;
+};
+const called = (p) => `<b dir="auto">${esc(nameOf(p))}</b>${placeOf(p)}`;
+/** The page went on to another address, or got its name, while its picture shows. */
+function relook() {
+  const p = lookId && pages().find((o) => o.id === lookId), box = $('.nm>div', look);
+  if (!p || !box || look.said === called(p)) return;
+  box.innerHTML = look.said = called(p);
+  $('[data-link]', look).dataset.link = p.url;
+}
 function lookAt(id, r, strip, x) {
   clearTimeout(lt);
   const p = pages().find((x) => x.id === id);
   if (!p) return;
   if (lookId !== id) {
     lookId = id;
-    look.innerHTML = `${thumb(p)}<button class="go" data-show="${id}" tabindex="-1" aria-label="Show ${esc(nameOf(p))}"></button><div class="nm"><span>${esc(nameOf(p))}<small>${esc(hostOf(p.url))}</small></span><button class="cl" data-link="${esc(p.url)}" tabindex="-1" aria-label="Copy link to ${esc(nameOf(p))}" title="Copy link">${ic('link')}</button>${strip && !x ? '' : `<button class="cl" data-close="${id}" title="Close" tabindex="-1" aria-label="Close ${esc(nameOf(p))}">${X}</button>`}</div>`;
+    look.innerHTML = `${thumb(p)}<button class="go" data-show="${id}" tabindex="-1" aria-label="Show ${esc(nameOf(p))}"></button><div class="nm"><div>${look.said = called(p)}</div><button class="cl" data-link="${esc(p.url)}" tabindex="-1" aria-label="Copy link to ${esc(nameOf(p))}" title="Copy link">${ic('link')}</button>${strip && !x ? '' : `<button class="cl" data-close="${id}" title="Close" tabindex="-1" aria-label="Close ${esc(nameOf(p))}">${X}</button>`}</div>`;
     freshThumb(id);
   }
   const w = look.offsetWidth, h = look.offsetHeight;
@@ -1797,7 +1811,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },

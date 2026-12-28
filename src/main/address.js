@@ -45,6 +45,24 @@ function tidy(url) {
 
 const isLocal = (host) => host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
 
+/** On this PC or in this home or office, where a page has no need to be secure. */
+const isNear = (host) => !host.includes('.') && !host.startsWith('[') || /\.(localhost|local|lan|internal|home\.arpa)$/.test(host) || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/.test(host) || /^\[(::1\]|f[cd]|fe[89ab])/.test(host);
+
+/** How the connection to an address is: 'private', 'open' when anyone on the way can read along, or '' where that says nothing. */
+function wayOf(url) {
+  try { const u = new URL(url); return u.protocol === 'https:' ? 'private' : u.protocol === 'http:' && !isNear(u.hostname) ? 'open' : ''; } catch { return ''; }
+}
+
+/** An address to read: the site itself, and what stands behind it. An address in other letters stays xn--, as letters that only look like
+    others could pretend to be another site. Only one that is Arabic from end to end is written as it is: nothing in it looks like Latin. */
+function toRead(url) {
+  let u; try { u = new URL(url); } catch { return { site: '', rest: '' }; }
+  const own = domainToUnicode(u.hostname), arabic = own.includes('.') && /^[\u0621-\u063a\u0641-\u064a.]+$/.test(own);
+  let rest = u.pathname + u.search + u.hash;
+  try { const r = decodeURI(rest); if (!/[\s\p{C}\p{Z}]/u.test(r)) rest = r; } catch {}
+  return { site: arabic ? own + (u.port && `:${u.port}`) : hostOf(url), rest: rest === '/' ? '' : rest.slice(0, 200) };
+}
+
 /* Names of files and of tools such as node.js: no site ends like this. With https:// or a slash behind it, it still opens. */
 const FILES = /^[^/?#:]+\.(js|mjs|jsx|ts|tsx|css|html?|php|aspx|json|xml|txt|pdf|docx?|xlsx?|pptx?|csv|jpe?g|png|gif|webp|svg|psd|dwg|dxf|skp|mp[34]|exe|msi|dll|ini|apk|cpp|rar)$/i;
 
@@ -61,4 +79,4 @@ function toAddress(text) {
   } catch { return null; }
 }
 
-module.exports = { isWeb, isLocal, hostOf, siteName, shortName, tidy, toAddress };
+module.exports = { isWeb, isLocal, wayOf, toRead, hostOf, siteName, shortName, tidy, toAddress };

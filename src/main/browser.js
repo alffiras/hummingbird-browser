@@ -2,7 +2,7 @@
 const { EventEmitter } = require('events');
 const path = require('path');
 const { app, dialog, screen } = require('electron');
-const { isWeb, hostOf, siteName, tidy } = require('./address');
+const { isWeb, hostOf, siteName, tidy, wayOf } = require('./address');
 const { PageWindow } = require('./window');
 const { openView, idOf } = require('./page');
 const { Naps } = require('./naps');
@@ -165,6 +165,12 @@ class Browser extends EventEmitter {
   folder() { return this.S.folder || app.getPath('downloads'); }
   /** Every download goes to the Downloads folder until the person chooses another one, for all rooms or for one. */
   folderFor(r) { return (this.S.byroom && r?.folder) || this.folder(); }
+  /** How page `p` is connected (see wayOf). Nothing is said of one that failed or has not arrived where its address says. */
+  way(p) {
+    const run = this.live.get(p.id), from = (url) => { try { return new URL(url).origin; } catch { return ''; } };
+    return run && (run.err || !from(run.at) || from(run.at) !== from(p.url)) ? '' : wayOf(p.url);
+  }
+
   onScreen(id) { return [...this.windows.values()].some((W) => W.visible && W.shown.includes(id)); }
 
   /* ---------- pages ---------- */

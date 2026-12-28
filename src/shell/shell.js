@@ -2,7 +2,7 @@
 /* Around the pages: a slim strip above each with its arrows, the open pages and the window's buttons, messages for pages that failed, and the grip between two pages. */
 const strip = document.getElementById('strip'), panes = document.getElementById('panes'), grip = document.getElementById('grip');
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
+const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', open: 'M5.500 10.500h13v9.500h-13zM8.500 10.500V7.500a3.500 3.500 0 0 1 6.800-1.200', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
 const draw = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DRAW[n]}"/></svg>`;
 function button(what, label, id = 0) {
   const b = make('button', what);
@@ -36,21 +36,21 @@ let last = null, press = null;
 const wide = (t) => { gauge.font = `600 12.5px Onest, "Segoe UI", sans-serif`; return Math.ceil(gauge.measureText(t).width); };
 function tabOf(id) {
   if (tabs.has(id)) return tabs.get(id);
-  const el = make('div', 'tab'), face = make('i'), name = make('b'), x = button('close', 'Close this page', id), note = make('u'), t = { id, el, face, name, x, key: null };
-  note.innerHTML = draw('sound');
+  const el = make('div', 'tab'), face = make('i'), name = make('b'), x = button('close', 'Close this page', id), note = make('u', 'note'), bare = make('u', 'bare'), t = { id, el, face, name, x, key: null };
+  note.innerHTML = draw('sound'); bare.innerHTML = draw('open');
   el.dataset.id = id; el.tabIndex = 0; el.setAttribute('role', 'tab'); name.dir = 'auto'; el.style.width = '0px';
   el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); window.shell.act('show', id); } });
-  el.append(face, note, name, x);
+  el.append(face, note, bare, name, x);
   tabs.set(id, t);
   return t;
 }
 function dress(t, p, s) {
   const on = s.panes.some((q) => q.id === t.id), pic = pics[p.icon], letter = p.letter, key = pic ? p.icon : `~${letter}`;
-  t.el.classList.toggle('on', on); t.el.classList.toggle('now', t.id === s.now); t.el.classList.toggle('busy', p.load); t.el.classList.toggle('duo', p.duo); t.el.classList.toggle('sound', p.sound);
-  t.el.setAttribute('aria-selected', t.id === s.now); t.el.setAttribute('aria-label', p.sound ? `${p.name}, playing sound` : p.name);
+  t.el.classList.toggle('on', on); t.el.classList.toggle('now', t.id === s.now); t.el.classList.toggle('busy', p.load); t.el.classList.toggle('duo', p.duo); t.el.classList.toggle('sound', p.sound); t.el.classList.toggle('open', p.open);
+  t.el.setAttribute('aria-selected', t.id === s.now); t.el.setAttribute('aria-label', `${p.name}${p.open ? ', not secure' : ''}${p.sound ? ', playing sound' : ''}`);
   if (t.name.textContent !== p.name) { t.name.textContent = p.name; t.wide = 0; }
   t.wide ||= wide(p.name);
-  t.need = Math.max(SHORT, 38 + t.wide + (on ? 18 : 0) + (p.sound ? 18 : 0)); t.on = on;
+  t.need = Math.max(SHORT, 38 + t.wide + (on ? 18 : 0) + (p.sound ? 18 : 0) + (p.open ? 18 : 0)); t.on = on;
   if (t.key === key) return;
   t.key = key;
   if (!pic) { t.face.className = ''; t.face.textContent = letter; return; }

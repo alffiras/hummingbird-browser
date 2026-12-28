@@ -172,7 +172,10 @@ h1,h2,h3,p{margin:0}
 @media(prefers-reduced-motion:reduce){#ctx.on{animation:none}}
 #look{position:absolute;z-index:23;width:252px;padding:8px 8px 6px;border-radius:22px;background:#fff;color:#161616;box-shadow:0 14px 40px -6px rgb(0 0 0/.45);opacity:0;visibility:hidden;transition:opacity .14s,visibility .14s}
 #look.on{opacity:1;visibility:visible}#look .th{border-radius:15px}
-#look div.nm{display:flex;align-items:center;min-height:44px;padding-left:8px;font-weight:600;font-size:15px}#look .nm span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#look small{display:block;font-weight:400;font-size:13px}
+#look div.nm{display:flex;align-items:center;min-height:44px;padding-left:8px;font-weight:600;font-size:15px}#look .nm div{flex:1;min-width:0;white-space:nowrap;padding:3px 0}#look .nm b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+/* the address. When it is too long the end behind the site goes first; of the site itself its beginning goes, because its end says whose it is */
+#look small{display:flex;align-items:center;font-weight:400;font-size:13px;line-height:18px}#look small span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;direction:rtl;font-weight:500}#look small .ar{direction:ltr}#look small i{flex:0 9999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:#6b6d76}
+#look small svg{flex:none;width:13px;height:13px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round}#look .bare{color:#b3261e;font-weight:600}
 #look .cl{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}#look .cl:hover{background:#ececf0}#look .cl .ic{width:19px;height:19px;stroke-width:1.9}#look .cl svg:not(.ic){width:14px;height:14px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
 #look>.go{position:absolute;inset:8px 8px 52px;border-radius:15px;z-index:1}
 .pg .mi{gap:12px}.pg .pin,.pg .pin>img{width:28px;height:28px}.pg .pin{border-radius:8px;font-size:14px}
@@ -349,7 +352,7 @@ svg.snd{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-wi
 .cd .nm i{flex:none;width:18px;height:18px;border-radius:5px;overflow:hidden;display:grid;place-items:center;font:600 11px Onest,sans-serif}.cd .nm img{width:18px;height:18px}
 .inky .cd:not(.sel) .nm img.light{filter:invert(1)}.cd.sel .nm img.light{filter:invert(1)}
 /* a name in Arabic runs from right to left inside its own line, so that its end is cut off where there is no room, never its beginning. Beside an icon it still starts at the icon */
-:is(#ttl b,.tile>span,.sh span,.li b,.li small,.mi .nm,.pt .mi span,#ctx .who span,#ctx .mi span,#look .nm span,.rooms span,#pop header b,.app>span,.rs span,#ring>b){unicode-bidi:plaintext}
+:is(#ttl b,.tile>span,.sh span,.li b,.li small,.mi .nm,.pt .mi span,#ctx .who span,#ctx .mi span,#look .nm b,.rooms span,#pop header b,.app>span,.rs span,#ring>b){unicode-bidi:plaintext}
 :is(#ttl b,.tile>span,.sh span,.li b,.li small,#ctx .who span,#ctx .mi span,#look .nm span,#pop header b,.rs span){text-align:left}
 /* lines this close would cut the marks over and under Arabic letters, so what is shown reaches a little further than the line */
 :is(#ttl b,.li b,.rooms span:last-child,.app>span){padding-block:4px;margin-block:-4px}

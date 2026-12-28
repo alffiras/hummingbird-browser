@@ -81,6 +81,11 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const MORE = [
+  { in: '1.12.0-test.2', icon: 'link', name: 'Address', lines: [
+    ['Rest on a page’s name at the top', 'Its address stands under the name. The button beside it still copies it'],
+    ['A closed lock', 'The connection is private: nobody on the way can read along. It does not say that the site is honest'],
+    ['“Not secure”', 'Others on the way could read what you type. Such a page also has an open lock beside its name'],
+  ] },
   { in: '1.12.0-test.1', icon: 'down', name: 'Downloads', lines: [
     ['Right-click, Tools, Downloads', 'Every file you downloaded in the last 30 days. Pin it to keep it in the bar'],
     ['Click a file', 'It opens. A program is only shown in its folder'],
