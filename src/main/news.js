@@ -83,6 +83,8 @@ const HABITS = [
 const MORE = [
   { in: '1.11.5', icon: 'pages', name: 'Pages', lines: [
     ['A page that is frozen', 'The browser tells you, and you can wait or close it'],
+    ['Films at night', 'The lines for sound and time stay light, as the site made them'],
+    ['A taskbar that hides itself', 'No thin gap is left under a large window'],
   ] },
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],

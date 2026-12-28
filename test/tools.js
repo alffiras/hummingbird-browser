@@ -5,6 +5,7 @@ const T = 'The tide leans toward the moon and the water follows it along the coa
 const story = (h, t) => `<article><h1>${h}</h1>${`<p>${t.repeat(9)}</p>`.repeat(9)}<p><a id=l href="#end">To the end</a></p><h2 id=end>The end</h2><p>A quokka. ${t.repeat(9)}</p></article>`;
 const PAGES = {
   '/story': story('Why the sea keeps time', T), '/arabic': story('لماذا يحفظ البحر الوقت', A), '/plain': '<h1 id=h>Plain</h1><p id=a style="width:300px">first line</p><p id=b style="width:300px">second line</p><input id=f><p>third line</p><div style="height:2000px"></div>',
+  '/player': `<div id=movie style="position:relative;width:480px;height:270px;background:#000"><div><video id=v muted autoplay style="width:480px;height:270px"></video></div><div id=vol style="position:absolute;left:20px;bottom:20px;width:100px;height:8px;background:#fff"></div></div><p id=under style="width:300px;background:#eee;color:#111">&nbsp;</p><canvas id=c width=480 height=270 hidden></canvas><script>const g = c.getContext('2d'); let n = 0; setInterval(() => { g.fillStyle = n++ % 2 ? '#302020' : '#312020'; g.fillRect(0, 0, 480, 270); }, 60); v.srcObject = c.captureStream();</script>`,
   '/film': '<div id=film style="background:#d8262f;height:200px"><button id=b onclick="film.requestFullscreen()">Full</button></div>',
 };
 (async () => {
@@ -54,6 +55,14 @@ const PAGES = {
   const host = await open(u('/plain', 'three')); await host.evaluate((s) => { document.body.innerHTML = `<iframe src="${s}" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>`; }, u('/plain', 'four')); await wait(600);
   await run(({ does }) => { does.night(); }); ok('a frame of another site turns dark too', await until(async () => await paper() < 60), await paper());
   await run(({ B }) => { B.show(B.room().pages[0].id); }); await wait(250); ok('no white strip over a page that was behind', await main(({ B }) => { const { tone } = B.live.get(B.page().id); return !tone || parseInt(tone.slice(1, 3), 16) < 60; })); await run(({ does }) => { does.night(); });
+
+  // night: what lies on a film keeps its colours, on a site with a dark look of its own and on a light one; words beside the film don't
+  for (const n of ['five', 'six']) {
+    const f = await open(u('/player', n)); if (n === 'six') await f.evaluate(() => { document.body.style.cssText = 'background:#0f0f0f;color:#fff'; });
+    await run(({ does }) => { does.night(); }); await wait(900);
+    const c = async (s) => { const b = await f.locator(s).boundingBox(); return main(async ({ B }, [x, y]) => (await B.live.get(B.page().id).wc.capturePage({ x, y, width: 1, height: 1 })).toBitmap()[0], [Math.round(b.x + 5), Math.round(b.y + b.height / 2)]); };
+    ok(`the line for the sound stays white at night${n === 'six' ? ' on a dark site' : ''}`, await until(async () => await c('#vol') > 240), await c('#vol')); ok('and a light box under the film is dark', await c('#under') < 80, await c('#under')); await run(({ does }) => { does.night(); });
+  }
 
   // a film on the whole screen; the test tool counts as someone recording the page, and the engine then shows a film as small as the last picture taken of it, so none is taken
   await run(({ B }) => { B.window.look = async () => {}; });
