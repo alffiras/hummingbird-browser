@@ -1,6 +1,6 @@
 'use strict';
 const path = require('path');
-const { BrowserWindow, screen } = require('electron');
+const { BaseWindow, BrowserWindow, screen } = require('electron');
 const { shortName } = require('./address');
 const { edge } = require('./edge');
 const { actionFor } = require('./keys');
@@ -26,6 +26,7 @@ class PageWindow {
     this.all = false; // F11
     this.max = false;
     this.sent = null; // icons the strip already has; null until it can listen
+    this.hem = null; // the thin line that closes the gap at a hidden taskbar
     this.away = false; // put out of sight with its room, not minimised by the person
   }
 
@@ -60,7 +61,7 @@ class PageWindow {
        next start, so it waits a moment to see if the bar was closed too. */
     win.on('close', (e) => { if (!this.browser.quitting) { e.preventDefault(); setTimeout(() => { if (!this.browser.quitting) this.browser.shut(this.w); }, 150); } });
     const tones = setInterval(() => { if (this.visible) this.lookAll(); }, 1500);
-    win.on('closed', () => { clearInterval(tones); if (this.win === win) this.win = this.sent = null; });
+    win.on('closed', () => { clearInterval(tones); this.hem?.destroy(); this.hem = null; if (this.win === win) this.win = this.sent = null; });
     win.on('app-command', (e, cmd) => { // the side buttons of a mouse
       if (cmd === 'browser-backward') this.browser.history(-1);
       if (cmd === 'browser-forward') this.browser.history(1);
@@ -224,7 +225,21 @@ class PageWindow {
     const gone = box.children.filter((v) => v !== peeks.run?.view && ![...live].some(([id, run]) => run.view === v && rects.some((r) => r.id === id)));
     clearTimeout(this.clearing);
     if (gone.length) this.clearing = setTimeout(() => { if (this.win) for (const v of gone) if (box.children.includes(v)) box.removeChildView(v); }, 70);
+    this.sew();
     this.paint();
+  }
+
+  /** Where the taskbar hides itself, the engine keeps a large window two pixels short of that side, or the taskbar would never come up over it.
+      The desktop could be seen there. A line in the page's colour, a window of its own that lets the pointer through, lies over it, and the taskbar still comes. */
+  sew() {
+    const at = this.visible && this.max && !this.whole ? gapAt(this.win.getContentBounds(), screen.getDisplayMatching(this.win.getBounds())) : null;
+    if (!at) { if (this.hem?.isVisible()) this.hem.hide(); return; }
+    if (!this.hem) {
+      this.hem = new BaseWindow({ ...at, parent: this.win, show: false, frame: false, thickFrame: false, roundedCorners: false, hasShadow: false, resizable: false, focusable: false, skipTaskbar: true, backgroundColor: this.lined || '#ffffff' });
+      this.hem.setIgnoreMouseEvents(true);
+    }
+    this.hem.setBounds(at);
+    if (!this.hem.isVisible()) this.hem.showInactive();
   }
 
   /** The strip takes the colour the page has along its top, so the two read as one, and the window's edge the one along its side. */
@@ -255,7 +270,7 @@ class PageWindow {
   dress() {
     const { win } = this, id = this.shown.at(-1), run = this.browser.live.get(id), tone = (!run?.err && run?.tone) || (this.browser.S.night ? '#141414' : '#ffffff');
     const line = (!run?.err && run?.edge) || tone;
-    if (line !== this.lined) { this.lined = line; edge(win, line); }
+    if (line !== this.lined) { this.lined = line; edge(win, line); this.hem?.setBackgroundColor(line); }
     const k = this.whole ? 'none' : tone;
     if (BUTTONS && k !== this.barred) { this.barred = k; win.setTitleBarOverlay(this.whole ? { color: '#00000000', symbolColor: '#00000000', height: 1 } : bar(tone)); }
   }
@@ -280,6 +295,16 @@ class PageWindow {
       }),
     });
   }
+}
+
+/** The side of the screen a large window stays a little short of, as a place of two pixels: `c` is the room for pages, `d` the screen. Where a taskbar can be seen, or nothing is missing, null. */
+function gapAt(c, { bounds: b, workArea: a }) {
+  if (['x', 'y', 'width', 'height'].some((k) => a[k] !== b[k])) return null;
+  const short = (n) => n > 0 && n <= 3, right = b.x + b.width, low = b.y + b.height;
+  if (short(low - c.y - c.height)) return { x: b.x, y: low - 2, width: b.width, height: 2 };
+  if (short(c.x - b.x)) return { x: b.x, y: b.y, width: 2, height: b.height };
+  if (short(right - c.x - c.width)) return { x: right - 2, y: b.y, width: 2, height: b.height };
+  return null;
 }
 
 const can = (run, what) => !!run && !run.wc.isDestroyed() && run.wc.navigationHistory[what]();

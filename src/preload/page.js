@@ -4,6 +4,33 @@
 const { ipcRenderer, webFrame } = require('electron');
 
 if (self === top) start(); // frames inside a page have nothing to tell
+films();
+
+/* At night the engine darkens whatever is light and leaves drawings alone. Over a film that turned the lines for the sound and the
+   time black beside their white icons, so what lies on a film keeps its own colours: the player is said to be dark already. */
+function films() {
+  const players = new WeakMap(), area = (r) => r.width * r.height;
+  let told = false;
+  const dark = (el) => { const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [255, 255, 255]).map(Number); return a > 0.9 && Math.max(r, g, b) < 60; };
+  const find = ({ target: film }) => {
+    if (film.localName !== 'video') return;
+    const f = film.getBoundingClientRect();
+    if (f.width < 60 || f.height < 60) return;
+    /* the player is the farthest element that is no larger than the film, or stands around it as its black edges; anything larger can have words beside the film */
+    let player = null;
+    for (let el = film.parentElement, n = 0; el && el !== document.body && n < 9; el = el.parentElement, n++) {
+      const r = el.getBoundingClientRect();
+      if ((r.width <= f.width * 1.05 && r.height <= f.height * 1.05) || (area(r) <= area(f) * 4 && dark(el))) player = el;
+    }
+    const was = players.get(film);
+    if (was === player) return;
+    was?.removeAttribute('data-film-player');
+    if (!player) return void players.delete(film);
+    if (!told) { told = true; webFrame.insertCSS('@media(prefers-color-scheme:dark){[data-film-player]{color-scheme:dark!important}}', { cssOrigin: 'user' }); }
+    players.set(film, player); player.setAttribute('data-film-player', '');
+  };
+  for (const e of ['loadedmetadata', 'playing', 'resize']) addEventListener(e, find, true);
+}
 
 function start() {
   /* Sites like YouTube forbid scripts to write HTML. The browser's own questions (world 1207) would have to obey that too, unless they have rules of their own. */
