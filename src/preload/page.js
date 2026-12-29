@@ -3,7 +3,7 @@
    and which icons the site names. Nothing is handed to the site itself. */
 const { ipcRenderer, webFrame } = require('electron');
 
-if (self === top) start(); // frames inside a page have nothing to tell
+if (self === top) { start(); look(); } // frames inside a page have nothing to tell
 films();
 
 /* At night the engine darkens whatever is light and leaves drawings alone. Over a film that turned the lines for the sound and the
@@ -30,6 +30,44 @@ function films() {
     players.set(film, player); player.setAttribute('data-film-player', '');
   };
   for (const e of ['loadedmetadata', 'playing', 'resize']) addEventListener(e, find, true);
+}
+
+/* A site can be dark by itself, by a setting of its own, without telling the engine. Darkened once more at night it lost its grey buttons, and its
+   white ones turned black. So the browser is told when a page stands on something dark and most of what one sees of it is dark too; it is then left as it is. */
+function look() {
+  let said = false, soon = 0, pot = null;
+  /** The colour as red, green, blue and how solid it is. One that is not written that way, such as oklch(), is painted to see it. */
+  const rgb = (c) => {
+    if (/^rgba?\(/.test(c)) { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return [r, g, b, a]; }
+    pot = pot || new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }); pot.clearRect(0, 0, 1, 1); pot.fillStyle = c; pot.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pot.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255];
+  };
+  /** Is this element's own ground dark? null when one sees through it. */
+  const paper = (el) => { const [r, g, b, a] = rgb(getComputedStyle(el).backgroundColor); return a > 0.9 ? r * 0.3 + g * 0.59 + b * 0.11 < 70 : null; };
+  const isDark = () => {
+    const { documentElement: root, body } = document;
+    if (!body || body.localName !== 'body') return false;
+    const base = paper(root) ?? paper(body) ?? false, high = root.scrollHeight * 0.9, wide = innerWidth * 0.9;
+    let all = 0, dark = 0, under = base;
+    for (let i = 0; i < 40; i++) {
+      const stack = document.elementsFromPoint(innerWidth * (i % 8 + 0.5) / 8, innerHeight * (Math.floor(i / 8) + 0.5) / 5);
+      if (stack.some((e) => /^(img|video|canvas|iframe|object|embed)$/.test(e.localName))) continue; // a picture or a film says nothing about the page
+      const lies = stack.filter((e) => e !== root && e !== body && paper(e) !== null);
+      if (!under) under = lies.some((e) => { const r = e.getBoundingClientRect(); return paper(e) && r.width >= wide && r.height >= high; });
+      all++; if (lies.length ? paper(lies[0]) : base) dark++;
+    }
+    return under && (all < 6 || dark / all >= (said ? 0.5 : 0.7));
+  };
+  const tell = () => { const now = isDark(); if (now !== said) { said = now; ipcRenderer.send('page:dark', now); } };
+  const again = (ms) => { clearTimeout(soon); soon = setTimeout(tell, ms); };
+  addEventListener('DOMContentLoaded', () => {
+    tell(); for (const ms of [300, 1000, 2500, 6000]) setTimeout(tell, ms); // many sites draw themselves only then
+    const seen = new MutationObserver(() => again(100)); for (const el of [document.documentElement, document.body]) if (el) seen.observe(el, { attributes: true });
+  });
+  addEventListener('load', tell);
+  addEventListener('pageshow', (e) => { if (e.persisted) { ipcRenderer.send('page:dark', said); tell(); } }); // back to a page that was kept
+  addEventListener('click', () => again(600), true); // perhaps on the site's own switch
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { again(50); setTimeout(tell, 800); });
 }
 
 function start() {

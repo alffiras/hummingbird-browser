@@ -85,7 +85,7 @@ class Tools {
     return Math.round(z * 100);
   }
 
-  /* night: sites with their own dark look use it, the rest are darkened by the engine */
+  /* night: sites with their own dark look use it, the rest are darkened by the engine. One that is dark already is left alone (`dark`, from look() in src/preload/page.js). */
   night(on, source = on ? 'dark' : 'light') {
     this.B.S.night = on;
     this.nightAt = Date.now();
@@ -100,6 +100,9 @@ class Tools {
   /** A page has another colour now, so the strip above it takes that at once. */
   tinted() { for (const ms of [60, 300, 900] /* a long page takes a while */) setTimeout(() => { for (const W of this.B.windows.values()) if (W.visible) for (const id of W.shown) W.look(id); }, ms); }
 
+  /** The page says whether it is dark by itself, and a new one has not said it yet. */
+  dark(run, is) { if (!!run.dark === is) return; run.dark = is; if (this.B.S.night) { this.darken(run); this.tinted(); } }
+
   async darken(run, on = this.B.S.night) {
     const { wc, view } = run, bug = wc.debugger;
     view.setBackgroundColor(on ? '#141414' : '#ffffff');
@@ -111,7 +114,7 @@ class Tools {
     } catch {}
     /* a frame of another site inside the page, such as its comments, is a page of its own to the engine and has to be told as well */
     async function dim(session) {
-      await Promise.all([bug.sendCommand('Emulation.setAutoDarkModeOverride', { enabled: true }, session), bug.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'iframe' }] }, session)]);
+      await Promise.all([bug.sendCommand('Emulation.setAutoDarkModeOverride', { enabled: !!session || !run.dark }, session), bug.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'iframe' }] }, session)]);
     }
   }
 }

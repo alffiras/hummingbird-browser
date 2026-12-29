@@ -5,6 +5,8 @@ const T = 'The tide leans toward the moon and the water follows it along the coa
 const story = (h, t) => `<article><h1>${h}</h1>${`<p>${t.repeat(9)}</p>`.repeat(9)}<p><a id=l href="#end">To the end</a></p><h2 id=end>The end</h2><p>A quokka. ${t.repeat(9)}</p></article>`;
 const PAGES = {
   '/story': story('Why the sea keeps time', T), '/arabic': story('لماذا يحفظ البحر الوقت', A), '/plain': '<h1 id=h>Plain</h1><p id=a style="width:300px">first line</p><p id=b style="width:300px">second line</p><input id=f><p>third line</p><div style="height:2000px"></div>',
+  '/own': `<style>html{background:#fff}html[dark]{background:#0f0f0f;color:#f1f1f1}body{margin:0}button{border:0;width:120px;height:36px;margin:20px}#grey{background:rgba(255,255,255,.1);color:#fff}#white{background:#f1f1f1;color:#0f0f0f}#ask{background:rgba(255,255,255,.2)}#open{background:oklch(.95 0 0)}main{height:1500px}</style><script>document.documentElement.setAttribute('dark', '')</script><main><button id=grey>a</button><button id=white>b</button><button id=ask>c</button><button id=open>d</button></main>`,
+  '/column': `<body style="background:#222"><main style="background:#fff;color:#111;width:60%;height:2000px;margin:auto">Words</main>`,
   '/player': `<div id=movie style="position:relative;width:480px;height:270px;background:#000"><div><video id=v muted autoplay style="width:480px;height:270px"></video></div><div id=vol style="position:absolute;left:20px;bottom:20px;width:100px;height:8px;background:#fff"></div></div><p id=under style="width:300px;background:#eee;color:#111">&nbsp;</p><canvas id=c width=480 height=270 hidden></canvas><script>const g = c.getContext('2d'); let n = 0; setInterval(() => { g.fillStyle = n++ % 2 ? '#302020' : '#312020'; g.fillRect(0, 0, 480, 270); }, 60); v.srcObject = c.captureStream();</script>`,
   '/film': '<div id=film style="background:#d8262f;height:200px"><button id=b onclick="film.requestFullscreen()">Full</button></div>',
 };
@@ -61,7 +63,18 @@ const PAGES = {
     const f = await open(u('/player', n)); if (n === 'six') await f.evaluate(() => { document.body.style.cssText = 'background:#0f0f0f;color:#fff'; });
     await run(({ does }) => { does.night(); }); await wait(900);
     const c = async (s) => { const b = await f.locator(s).boundingBox(); return main(async ({ B }, [x, y]) => (await B.live.get(B.page().id).wc.capturePage({ x, y, width: 1, height: 1 })).toBitmap()[0], [Math.round(b.x + 5), Math.round(b.y + b.height / 2)]); };
-    ok(`the line for the sound stays white at night${n === 'six' ? ' on a dark site' : ''}`, await until(async () => await c('#vol') > 240), await c('#vol')); ok('and a light box under the film is dark', await c('#under') < 80, await c('#under')); await run(({ does }) => { does.night(); });
+    ok(`the line for the sound stays white at night${n === 'six' ? ' on a dark site' : ''}`, await until(async () => await c('#vol') > 240), await c('#vol')); n === 'five' ? ok('and a light box under the film is dark', await c('#under') < 80, await c('#under')) : ok('and a dark site keeps its light box', await c('#under') > 200, await c('#under')); await run(({ does }) => { does.night(); });
+  }
+
+  // night: a site that is dark by a setting of its own, and says so to nobody, looks as by day: grey buttons, white ones and pictures drawn in them
+  {
+    const f = await open(u('/own', 'five')), look = async () => { await wait(1100); const { pts, dpr } = await f.evaluate(() => ({ dpr: devicePixelRatio, pts: ['#grey', '#white', '#ask', '#open'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + 12, r.y + 4]; }) })); return (await main(async ({ B }, l) => { const o = []; for (const [x, y] of l) o.push((await B.live.get(B.page().id).wc.capturePage({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 })).toBitmap()[0]); return o.join(); }, pts)) || dpr; };
+    const day = await look(), told = () => main(({ B }) => !!B.live.get(B.page().id).dark); ok('a site that is dark by itself is known', await told());
+    await run(({ does }) => { does.night(); }); const night = await look(); ok('at night it looks as by day', night === day && +day.split(',')[0] > 30 && +day.split(',')[1] > 240, [day, night]);
+    await f.evaluate(() => { document.documentElement.removeAttribute('dark'); }); await wait(500); ok('made light by its own switch it is darkened', !(await told()) && await until(async () => await paper() < 60), await paper());
+    await f.evaluate(() => { document.documentElement.setAttribute('dark', ''); }); await wait(500); ok('and dark again left alone', await told() && await look() === day, day);
+    await f.goto(u('/plain', 'five')); ok('the next page on it is darkened', !(await told()) && await until(async () => await paper() < 60), await paper());
+    await f.goto(u('/column', 'five')); await wait(700); ok('so is a light column on a dark ground', !(await told())); await run(({ does }) => { does.night(); });
   }
 
   // a film on the whole screen; the test tool counts as someone recording the page, and the engine then shows a film as small as the last picture taken of it, so none is taken

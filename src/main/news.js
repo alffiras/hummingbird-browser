@@ -88,7 +88,7 @@ const FIXES = [
     'The search shows the sites saved in this room',
     'A frozen page lets you wait or close it',
     'A site’s questions show over a full-screen film',
-    'YouTube’s sound line stays white in night mode',
+    'YouTube keeps its own colours in night mode',
     'No gap under a large page if the taskbar is hidden',
     'Dots around the circle turn black on white',
   ] },

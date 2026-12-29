@@ -126,7 +126,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     B.windowOf(p.id).paint();
     B.changed();
   };
-  wc.on('did-navigate', (e, url, code) => { run.code = code; run.at = url; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate', (e, url, code) => { B.emit('page-new', run); run.code = code; run.at = url; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
   wc.on('did-navigate-in-page', (e, url, main) => { if (main) { arrived(url); B.emit('page-moved', p.id); run.tries = 0; run.size(); run.measure(600); } });
   wc.on('did-fail-load', (e, code, text, url, main) => {
     if (!main || code === -3) return; // -3: the load was replaced by another one
