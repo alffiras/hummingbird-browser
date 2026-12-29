@@ -9,6 +9,7 @@ const { ARTICLE, colours } = require('./tools');
 const { about, beneath, told, chosen, spot, fetched } = require('./about');
 const { Sight } = require('./sight');
 const { glance } = require('./glance');
+const { shoot } = require('./shot');
 
 const WORLD = 1207; // apart from the page's own scripts, like the reading view
 const WAIT = 30 * 864e5; // what was let go waits this long
@@ -281,7 +282,7 @@ class Notes {
     if (!at || !run) return null;
     const { url, title } = at.p, [place, bytes] = await Promise.all([this.run(run.wc, `(${chosen})(${JSON.stringify(src)})`), this.bytes(run, src, url)]);
     let pic = bytes && await this.picture(bytes);
-    if (!pic && place?.see) { const z = run.wc.getZoomFactor(), [x, y, width, height] = place.see.map((v) => Math.round(v * z)), img = await run.wc.capturePage({ x, y, width, height }).catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it can be seen
+    if (!pic && place?.see) { const z = run.wc.getZoomFactor(), [x, y, width, height] = place.see.map((v) => Math.round(v * z)), img = await shoot(run.wc, { x, y, width, height }).catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it can be seen
     const web = isWeb(src) ? src : '';
     return pic ? this.put({ k: 'picture', ...pic, t: place?.alt || shortName(title, url), from: shortName(title, url), url, src: web, y: place?.y, box: place?.box }, web && ((c) => c.src === web)) : null;
   }
@@ -302,7 +303,7 @@ class Notes {
     if (!run || run.err) return this.fromLink(url, title); // it is asleep
     const a = await this.told(run.wc, !secret);
     let pic = await this.first(a.images, (src) => this.bytes(run, src, url));
-    if (!pic) { const img = await run.wc.capturePage().catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it looks now
+    if (!pic) { const img = await shoot(run.wc).catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it looks now
     return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title || title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: this.worth(a, url) }, (c) => tidy(c.url) === tidy(url));
   }
   /** What a page says about itself. One that is too busy to answer says nothing. */

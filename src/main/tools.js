@@ -2,6 +2,7 @@
 const fs = require('fs');
 const { clipboard, nativeTheme } = require('electron');
 const { hostOf } = require('./address');
+const { shoot } = require('./shot');
 
 const READABILITY = fs.readFileSync(require.resolve('@mozilla/readability/Readability.js'), 'utf8');
 const AROUND = 240; // how much of the page around the pointer is looked at while a colour is picked
@@ -23,7 +24,7 @@ class Tools {
 
   /* colours */
   async palette() {
-    const img = await this.run()?.wc.capturePage().catch(() => null);
+    const img = await shoot(this.run()?.wc).catch(() => null);
     return !img || img.isEmpty() ? [] : colours(img, 6);
   }
 
@@ -33,7 +34,7 @@ class Tools {
     if (!run) return null;
     /* it starts and ends on a whole dot at every usual size of the screen (125%, 150%), or its dots would be blended with their neighbours */
     const { width, height } = run.view.getBounds(), cut = (v, all) => { const a = Math.max(0, Math.min(Math.floor(v / 4) * 4 - AROUND / 2, Math.floor((all - AROUND) / 4) * 4)); return [a, v < a + AROUND ? Math.min(AROUND, all - a) : all - a]; };
-    const [l, w] = cut(x, width), [t, h] = cut(y, height), img = await run.wc.capturePage({ x: l, y: t, width: w, height: h }).catch(() => null);
+    const [l, w] = cut(x, width), [t, h] = cut(y, height), img = await shoot(run.wc, { x: l, y: t, width: w, height: h }).catch(() => null);
     if (!img || img.isEmpty()) return null;
     const { width: pw, height: ph } = img.getSize(), px = img.toBitmap();
     return px.length === pw * ph * 4 ? { x: l, y: t, w, h, pw, ph, px } : null;

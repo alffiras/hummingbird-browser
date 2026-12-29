@@ -5,6 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { randomUUID } = require('crypto');
 const { app, nativeImage, screen, session } = require('electron');
 const { said } = require('./version');
+const { shoot } = require('./shot');
 
 const TO = (!app.isPackaged && process.env.HUMMINGBIRD_REPORTS) || 'https://hummingbird-reports.vercel.app/api/report';
 const HOUR = 36e5, MOST = 3e6; // letters of a picture; the address takes some more, but not twice that
@@ -14,8 +15,8 @@ class Report {
   constructor(B, over) {
     this.does = {
       /** What is seen of the bar and the windows it opens, without anything behind them. */
-      shotBar: async ({ x, y, w, h }) => { const i = await over.webContents.capturePage({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) }).catch(() => null); return i && !i.isEmpty() ? i.toDataURL() : ''; },
-      shotPage: async (id) => { const run = B.live.get(id), i = run && await run.wc.capturePage().catch(() => null); return i && !i.isEmpty() ? small(i) : ''; },
+      shotBar: async ({ x, y, w, h }) => { const i = await shoot(over.webContents, { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) }).catch(() => null); return i && !i.isEmpty() ? i.toDataURL() : ''; },
+      shotPage: async (id) => { const run = B.live.get(id), i = run && await shoot(run.wc).catch(() => null); return i && !i.isEmpty() ? small(i) : ''; },
       reportWith: () => { const { size, scaleFactor: k } = B.display(); return `Hummingbird ${said(app.getVersion())}, ${windows()}, screen ${Math.round(size.width * k)} × ${Math.round(size.height * k)} at ${Math.round(k * 100)}%`; },
       /** 'sent', 'kept' for later, 'refused', or 'off' when it can be neither sent nor kept. */
       sendReport: async (r) => {

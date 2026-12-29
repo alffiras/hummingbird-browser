@@ -5,6 +5,7 @@ const { app, nativeImage } = require('electron');
 const { freeName } = require('./rules');
 const { Paste } = require('./paste');
 const { pieces } = require('./pieces');
+const { shoot } = require('./shot');
 
 const WORLD = 1207; // apart from the page's own scripts, like the reading view
 const STAY = [1, 5, 24]; // hours
@@ -153,7 +154,7 @@ class Clips {
     so a little more is taken, from a place where pixels do begin, and cut to size. */
 async function shot(run, r) {
   const all = run.view.getBounds(), x = r.x - r.x % 4, y = r.y - r.y % 4, end = (v, most) => Math.max(1, Math.min(Math.ceil(v / 4) * 4, most)), width = end(r.x + r.width, all.width) - x, height = end(r.y + r.height, all.height) - y;
-  const img = await run.wc.capturePage({ x, y, width, height }), s = img.getSize(), k = s.width / width, X = Math.round((r.x - x) * k), Y = Math.round((r.y - y) * k);
+  const img = await shoot(run.wc, { x, y, width, height }), s = img.getSize(), k = s.width / width, X = Math.round((r.x - x) * k), Y = Math.round((r.y - y) * k);
   return img.isEmpty() ? img : img.crop({ x: X, y: Y, width: Math.max(1, Math.min(s.width - X, Math.round(r.width * k))), height: Math.max(1, Math.min(s.height - Y, Math.round(r.height * k))) });
 }
 const said = (words) => words.map((w) => w.t).filter(Boolean).join(' ').slice(0, 20000);
