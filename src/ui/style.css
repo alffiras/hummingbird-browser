@@ -66,12 +66,13 @@ h1,h2,h3,p{margin:0}
 .t.w{padding:0 16px 0 12px;font-weight:600;font-size:15px}
 :focus-visible{outline:3px solid var(--h,#0a5cff);outline-offset:-3px}
 #puck:focus-visible{outline-offset:0;outline-color:var(--f)}#track .t:focus-visible{outline-offset:-5px}
-/* open pages, as small white dots side by side at the shrunk circle. They come once it has shrunk and are gone before it grows. */
+/* open pages, as small dots side by side at the shrunk circle. They come once it has shrunk and are gone before it grows. */
 #dots{position:absolute;z-index:21;width:0;height:0;pointer-events:none;opacity:0;scale:.8;transition:left var(--go),top var(--go),opacity .1s,scale .1s}
 #dots.on{opacity:1;scale:1;transition:left var(--go),top var(--go),opacity .2s .2s,scale .3s .2s cubic-bezier(.3,1.5,.5,1)}
 #bar.drag~#dots,#bar.still~#dots{transition:opacity .2s,scale .2s}
 #dots i{position:absolute;transition:rotate .4s cubic-bezier(.3,1,.4,1)}
-#dots i::before{content:"";position:absolute;left:-2.5px;top:calc(-2.5px - var(--r));width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgb(0 0 0/.14),0 0 4px rgb(0 0 0/.5);animation:dot .3s cubic-bezier(.3,1.6,.5,1) backwards}
+#dots i::before{content:"";position:absolute;left:-2.5px;top:calc(-2.5px - var(--r));width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgb(0 0 0/.14),0 0 4px rgb(0 0 0/.5);animation:dot .3s cubic-bezier(.3,1.6,.5,1) backwards;transition:background .25s,box-shadow .25s}
+#dots .ink::before{background:#161616;box-shadow:0 0 0 .5px rgb(255 255 255/.3),0 0 4px rgb(255 255 255/.6)}
 @keyframes dot{from{scale:0}}
 #dots .out::before{scale:0;translate:0 -9px;opacity:0;transition:.24s ease-in}
 #panel.enter{animation:enter .18s ease-out}

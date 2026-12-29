@@ -26,7 +26,7 @@ const NEWS = [
     ['A page opened behind the others', 'It stays silent until you go to it'],
     ['No window on the screen?', 'Hold the circle for the open pages of this room'],
   ] },
-  { id: 'close', in: V, name: 'Closing', title: 'The x now closes your pages', text: 'Minimise keeps them. Shake the circle to close every page in every room. White dots around the small circle are your open pages.', lines: [
+  { id: 'close', in: V, name: 'Closing', title: 'The x now closes your pages', text: 'Minimise keeps them. Shake the circle to close every page in every room. The dots around the small circle are your open pages.', lines: [
     ['More than one window open?', 'The x closes only the pages of its own window'],
     ['Closed by a shake?', 'Undo is there for 9 seconds and opens all of them again'],
     ['Closed one by mistake?', '{reopen} opens it again. Press it again for the one before'],
@@ -87,6 +87,7 @@ const FIXES = [
     'A site’s questions show over a full-screen film',
     'YouTube’s sound line stays white in night mode',
     'No gap under a large page if the taskbar is hidden',
+    'Dots around the circle turn black on white',
   ] },
 ];
 const MORE = [

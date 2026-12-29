@@ -196,14 +196,26 @@ function paintGlass(o, st, live_) {
   if (glass && !live_ && hue !== paintGlass.hue) pane.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
   paintGlass.hue = hue; glass = fill;
 }
-/* The shrunk circle has a small white dot for each open page in any room, side by side along its edge, on the side that faces
-   the screen. They can go all the way around. */
+/* The shrunk circle has a small dot for each open page in any room, side by side along its edge, on the side that faces the screen.
+   They can go all the way around. Each is white, or black where it is light behind it on the screen. */
 const FACING = { left: 90, right: -90, top: 180, bottom: 0 };
 function drawDots() {
   const step = 9 / (HALF * big() + 6.5) * 180 / Math.PI, n = Math.min(Math.floor(360 / step), openAll()), L = $$('i:not(.out)', dots);
   for (const e of L.slice(n)) { e.className = 'out'; setTimeout(() => e.remove(), 260); }
   for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
   L.slice(0, n).forEach((e, i) => { e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step).toFixed(1)}deg`; });
+  inkDots();
+}
+let light = '', shadeIn = 0, shading = false; // `light`: around the circle, from the top on, 1 where it is light (src/main/behind.js)
+function inkDots() { for (const e of $$('i', dots)) e.classList.toggle('ink', light?.[Math.round((parseFloat(e.style.rotate) + 360) % 360 / 360 * light.length) % light.length] === '1'); }
+/** As long as the dots can be seen, what is behind them is looked at every second, and more often while the circle is dragged. */
+async function lookBehind() {
+  clearTimeout(shadeIn); shadeIn = 0;
+  if (shading || light === null || S.full || !dots.matches('.on:has(i)')) return;
+  shading = true;
+  const s = await ask('behind', parseFloat(dots.style.left), parseFloat(dots.style.top), parseFloat(dots.style.getPropertyValue('--r')));
+  shading = false; light = s; // null: it can't be seen here, so they stay white
+  if (s !== null) { inkDots(); shadeIn = setTimeout(lookBehind, drag ? 200 : 1000); }
 }
 /* A download is a line of its own around the circle, outside the one that tells how far a page was read, with a small arrow. It fills up, and when the
    file has arrived the arrow is a tick, which stays until the person comes to the bar. */
@@ -574,7 +586,9 @@ function place() {
   R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
   telling(st, cx, cy);
   dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
+  const stood = dots.style.left + dots.style.top;
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
+  if (!shadeIn || (!drag && stood !== dots.style.left + dots.style.top)) lookBehind();
   if (tip.classList.contains('on')) tipAt();
   const a = area();
   const cl = clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12), under = side === 'top' && R.x < cl + cards.offsetWidth + 12 && R.x + R.w > cl - 12 && R.y + R.h > a.y; // the bar hangs where they would come, so they come below it

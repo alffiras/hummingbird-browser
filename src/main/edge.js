@@ -11,4 +11,10 @@ function edge(win, tone) {
   return !!paint?.(win.getNativeWindowHandle(), parseInt(tone.slice(1), 16));
 }
 
-module.exports = { edge };
+/** A piece of the screen as it looks, in the screen's own pixels (blue, green, red, nothing), or null where that can't be read. */
+function piece(x, y, w, h) {
+  const px = paint?.behind && Buffer.alloc(w * h * 4);
+  return px && paint.behind(px, x, y, w, h) ? px : null;
+}
+
+module.exports = { edge, piece };

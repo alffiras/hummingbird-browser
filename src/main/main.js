@@ -16,6 +16,7 @@ const { MoveIn } = require('./movein');
 const { short } = require('./words');
 const { Shield } = require('./shield');
 const { News } = require('./news');
+const { Behind } = require('./behind');
 const { Anew } = require('./anew');
 const { Update } = require('./update');
 const { Report } = require('./report');
@@ -177,7 +178,7 @@ function start() {
   const closed = (s) => toast(`${s.n === 1 ? 'The page is' : s.n === 2 ? 'Both pages are' : `All ${s.n} pages are`} closed`, ['Undo', s.undo]);
 
   const posts = new Report(B, over);
-  const news = new News(B, S.version), update = new Update(B, { toast, news, send });
+  const news = new News(B, S.version), behind = new Behind(), update = new Update(B, { toast, news, send });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
@@ -303,6 +304,7 @@ function start() {
   const does = {
     ready: () => { if (anew.as) return { ...picture(), icons: S.icons, as: anew.as }; for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
     introduce: () => onScreen,
+    behind: (x, y, r) => behind.around(over.getBounds(), num(x), num(y), num(r)),
     sawLoaded: () => B.sawLoaded(),
     updateNow: async () => { if (!update.ready || (B.loads.size && !await sure('A download is still going. Updating stops it.', 'Update')) || (await B.naps.typed() && !await sure('What you typed in a page is not sent yet. Updating loses it.', 'Update'))) return false; update.install(true); return true; },
     icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
@@ -367,7 +369,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
@@ -420,7 +422,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; settings.trim(); store.flush(); pastStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons, behind }; // for the tests
 }
 
 /** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */
