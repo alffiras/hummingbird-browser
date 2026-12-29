@@ -196,14 +196,26 @@ function paintGlass(o, st, live_) {
   if (glass && !live_ && hue !== paintGlass.hue) pane.animate([{ '--wash': '0px' }, { '--wash': '1100px' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 800, easing: 'cubic-bezier(.3,.1,.3,1)' });
   paintGlass.hue = hue; glass = fill;
 }
-/* The shrunk circle has a small white dot for each open page in any room, side by side along its edge, on the side that faces
-   the screen. They can go all the way around. */
+/* The shrunk circle has a small dot for each open page in any room, side by side along its edge, on the side that faces the screen.
+   They can go all the way around. Each is white, or black where it is light behind it on the screen. */
 const FACING = { left: 90, right: -90, top: 180, bottom: 0 };
 function drawDots() {
   const step = 9 / (HALF * big() + 6.5) * 180 / Math.PI, n = Math.min(Math.floor(360 / step), openAll()), L = $$('i:not(.out)', dots);
   for (const e of L.slice(n)) { e.className = 'out'; setTimeout(() => e.remove(), 260); }
   for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
   L.slice(0, n).forEach((e, i) => { e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step).toFixed(1)}deg`; });
+  inkDots();
+}
+let light = '', shadeIn = 0, shading = false; // `light`: around the circle, from the top on, 1 where it is light (src/main/behind.js)
+function inkDots() { for (const e of $$('i', dots)) e.classList.toggle('ink', light?.[Math.round((parseFloat(e.style.rotate) + 360) % 360 / 360 * light.length) % light.length] === '1'); }
+/** As long as the dots can be seen, what is behind them is looked at every second, and more often while the circle is dragged. */
+async function lookBehind() {
+  clearTimeout(shadeIn); shadeIn = 0;
+  if (shading || light === null || S.full || !dots.matches('.on:has(i)')) return;
+  shading = true;
+  const s = await ask('behind', parseFloat(dots.style.left), parseFloat(dots.style.top), parseFloat(dots.style.getPropertyValue('--r')));
+  shading = false; light = s; // null: it can't be seen here, so they stay white
+  if (s !== null) { inkDots(); shadeIn = setTimeout(lookBehind, drag ? 200 : 1000); }
 }
 /* A download is a line of its own around the circle, outside the one that tells how far a page was read, with a small arrow. It fills up, and when the
    file has arrived the arrow is a tick, which stays until the person comes to the bar. */
@@ -607,7 +619,9 @@ function place() {
   R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
   telling(st, cx, cy);
   dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
+  const stood = dots.style.left + dots.style.top;
   dots.style.left = `${drag ? drag.x : cx}px`; dots.style.top = `${drag ? drag.y : cy}px`; dots.style.setProperty('--r', `${HALF * K + 6.5}px`);
+  if (!shadeIn || (!drag && stood !== dots.style.left + dots.style.top)) lookBehind();
   if (tip.classList.contains('on')) tipAt();
   const a = area();
   const cl = clamp(a.x + a.w / 2 - cards.offsetWidth / 2, 12, W - cards.offsetWidth - 12), under = side === 'top' && R.x < cl + cards.offsetWidth + 12 && R.x + R.w > cl - 12 && R.y + R.h > a.y; // the bar hangs where they would come, so they come below it
@@ -1320,7 +1334,7 @@ const REPORT = ['report', 'Report a bug or idea', () => report(aimed_)];
 function partAt(x, y) {
   const el = document.elementFromPoint(x, y), at = (q) => el?.closest?.(q), own = (part, boxes, tree) => ({ part, boxes, tree, x, y });
   if (at('#st')) return own(`Settings${desk?.tab ? `, ${$(`[data-tab="${desk.tab}"] span`).textContent}` : ''}`, [$('#st .bloom')]);
-  if (at('#nw')) return own('What’s new', [$('#nw .big')]);
+  if (at('#nw')) return own($('#nw.fixed') ? 'What was fixed' : 'What’s new', [$('#nw .big')]);
   if (at('#notes')) { const tree = $('#notes').shadowRoot, all = !!notes?.all; return own(all ? 'Notes, everything' : 'Notes', [tree.querySelector(all ? '#win' : '#col')], tree); }
   if (at('#kept')) return own('Notes', [$('#kept').shadowRoot.lastElementChild], $('#kept').shadowRoot);
   const near = (part) => own(part, [bar, pop, look, $('#tell'), $('#snap')].filter(Boolean)), t = at('[data-t],[data-run]')?.dataset;
@@ -1445,15 +1459,16 @@ async function openSettings() {
 }
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
-/** By itself after something big, from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
+/** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
 async function openNews(again) {
   if (desk) return;
   desk = { news() {} };
   shutAll(); drawBar(); ask('focusBar');
   await Promise.all(['news/news.css', 'settings/bird.js', 'settings/cloth.js', 'news/scenes.js', 'news/news.js'].map(load));
   const what = await ask('news', !!again);
-  if (!what.items.length && !what.more.length) { desk = null; return; }
-  desk = new window.News({
+  if (what.fixed) await load('news/fixed.js');
+  else if (!what.items.length && !what.more.length) { desk = null; return; }
+  desk = new window[what.fixed ? 'Fixed' : 'News']({
     menu: deskMenu, menuOn: ctxOn,
     what, get S() { return S; }, home: puckAt, ic,
     opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
@@ -1469,7 +1484,7 @@ async function openNews(again) {
 let soon = 0;
 function introduce(ms) {
   clearTimeout(soon);
-  if (S?.tell?.opens) soon = setTimeout(() => { if (S.tell?.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
+  if (S?.opens) soon = setTimeout(() => { if (S.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
 }
 bar.addEventListener('pointerenter', () => introduce(450));
 bar.addEventListener('pointerleave', () => clearTimeout(soon));
@@ -1870,7 +1885,7 @@ ask('ready').then((s) => {
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); held = null; drawBar(); if (mover && !mover.busy) mover.draw(); });
-  if (!s.as && S.tell?.opens) ask('introduce').then((here) => { if (here) introduce(700); });
-  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted && !S.tell?.opens) hint(); }, 700);
+  if (!s.as && S.opens) ask('introduce').then((here) => { if (here) introduce(700); });
+  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted && !S.opens) hint(); }, 700);
 });
 }
