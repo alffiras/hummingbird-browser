@@ -56,3 +56,6 @@ html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(
 /* a page out of sight that can be heard has a small speaker before its name, or on its icon when there is no room for one */
 .tab u{display:none;position:relative;flex:none;width:15px;height:15px;margin-right:-4px}.tab.sound u{display:block}#strip .tab u svg{display:block;width:15px;height:15px;stroke-width:1.9}.tab u path{fill:none}
 .tab.slim u{position:absolute;left:calc(50% + 1px);top:calc(50% - 1px);width:14px;height:14px;margin:0;border-radius:7px;background:#fff;color:#161616;box-shadow:0 0 0 .5px rgb(0 0 0/.35)}#strip .tab.slim u svg{width:11px;height:11px;margin:1.5px;stroke-width:2.4}.tab.slim.sound.duo::after{display:none}
+/* the address of a page, to be changed where its name stands */
+.tab.edit{cursor:text;padding:0}.tab.edit::before,.tab.edit:hover::before{background:var(--paper)}.tab.edit::after,.tab.edit :is(i,b,u),#strip .tab.edit .close{display:none!important}
+.tab input{position:relative;flex:1;min-width:0;height:100%;padding:0 10px;border:0;outline:0;background:none;color:var(--ink);font:500 12.5px Onest,"Segoe UI",sans-serif;user-select:text;cursor:text}

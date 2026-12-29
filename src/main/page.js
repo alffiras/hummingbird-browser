@@ -186,7 +186,7 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
   const heard = (key) => { B.naps.stir(); run.input = Date.now(); if (key) run.wrote = true; run.heard?.(); };
   wc.on('input-event', (e, i) => { if (!/^mouse(Move|Enter|Leave)$/.test(i.type)) B.naps.stir(); if (/^(mouseDown|keyDown|rawKeyDown|touchStart|gestureTap)$/.test(i.type)) heard(/key/i.test(i.type)); });
   /* That one hears nothing of a frame from another site, such as Google's sign-in button. These two hear every press. */
-  wc.on('before-mouse-event', (e, i) => { if (i.type === 'mouseDown') { heard(); B.emit('page-down', i.button === 'right'); } });
+  wc.on('before-mouse-event', (e, i) => { if (i.type === 'mouseDown') { heard(); B.windowOf(idOf(B, wc))?.named(); B.emit('page-down', i.button === 'right'); } });
   wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown') heard(true); });
   wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url, disposition, features }) => {

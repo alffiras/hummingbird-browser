@@ -45,6 +45,9 @@ function tidy(url) {
 
 const isLocal = (host) => host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
 
+/** An address to read and change: its letters as letters, not as %D8%A7. All else stays, so it still leads to the same place. */
+const readable = (url) => url.replace(/(?:%[89a-f][\da-f])+/gi, (m) => { try { const t = decodeURIComponent(m); return /^[\p{L}\p{M}\p{N}]+$/u.test(t) ? t : m; } catch { return m; } });
+
 /* Names of files and of tools such as node.js: no site ends like this. With https:// or a slash behind it, it still opens. */
 const FILES = /^[^/?#:]+\.(js|mjs|jsx|ts|tsx|css|html?|php|aspx|json|xml|txt|pdf|docx?|xlsx?|pptx?|csv|jpe?g|png|gif|webp|svg|psd|dwg|dxf|skp|mp[34]|exe|msi|dll|ini|apk|cpp|rar)$/i;
 
@@ -61,4 +64,4 @@ function toAddress(text) {
   } catch { return null; }
 }
 
-module.exports = { isWeb, isLocal, hostOf, siteName, shortName, tidy, toAddress };
+module.exports = { isWeb, isLocal, hostOf, siteName, shortName, tidy, readable, toAddress };

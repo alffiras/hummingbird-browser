@@ -24,7 +24,7 @@ const { said } = require('./version');
 const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
 const { moved, own } = require('./move');
-const { isWeb, hostOf, shortName, toAddress } = require('./address');
+const { isWeb, hostOf, shortName, readable, toAddress } = require('./address');
 const { engine, searchFor } = require('./engines');
 const { actionFor } = require('./keys');
 
@@ -244,6 +244,8 @@ function start() {
     });
   });
 
+  /** Where typed words lead, and whether they are an address. */
+  const leads = (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)), at = !to && toAddress(text); return [to || at || searchFor(S.engine, text), !!at]; };
   const mine = (e) => [...B.windows.values()].find((W) => W.view && W.win && e.sender === W.win.webContents);
   ipcMain.on('shell:ratio', (e, v) => { const W = mine(e); if (W) { B.toFront(W.w); B.setRatio(num(v)); } });
   ipcMain.on('shell:retry', (e, id) => { if (mine(e)) { const p = B.find(id)?.p; B.live.get(id)?.go(p.url); } });
@@ -260,8 +262,20 @@ function start() {
     if (what === 'show') return B.show(id);
     if (what === 'close') return B.close(id);
     if (!W.shown.includes(id)) return;
+    if (what === 'edit') { B.focusPane(id); return W.name(id, readable(B.find(id).p.url)); }
+    if (what === 'edited') { W.named(); return W.focusPage(); }
     if (what === 'back' || what === 'forward') { B.focusPane(id); B.history(what === 'back' ? -1 : 1, id); }
   });
+  /* An address that was changed in the strip. The page itself goes there, and what is no address is looked up, as in the search. */
+  ipcMain.on('shell:address', (e, id, text) => {
+    const W = mine(e), at = W?.naming === id && B.find(id), t = String(text).trim();
+    if (!at) return;
+    W.named();
+    const run = B.live.get(id);
+    if (run && t && t !== at.p.url && t !== readable(at.p.url)) { const [url, typed] = leads(t); run.typed = typed; run.go(url); }
+    W.focusPage();
+  });
+  B.on('strip-menu', (W, d) => { over.focus(); const o = inBar({ x: d.x, y: d.y }, W); send('menu', { strip: true, field: true, can: d.editFlags, fix: [], x: o.x, y: o.y }); });
   /* A page dragged out of window W. Let go on the strip of another window of the room it joins that one, anywhere else it gets a window of its own. */
   let spot = null, pull = null; // where that window goes; the drag: { W, id, t, at }
   const under = (W, c) => (W.over(c) ? undefined : [...B.windows.values()].find((V) => { if (V === W || !V.view || !V.visible) return false; const b = V.win.getContentBounds(); return c.x >= b.x && c.x < b.x + b.width && c.y > b.y - 10 && c.y < b.y + V.strip + 10; }));
@@ -312,7 +326,7 @@ function start() {
     updateNow: async () => { if (!update.ready || (B.loads.size && !await sure('A download is still going. Updating stops it.', 'Update')) || (await B.naps.typed() && !await sure('What you typed in a page is not sent yet. Updating loses it.', 'Update'))) return false; update.install(true); return true; },
     icon: (key, png, tint, kind, px) => icons.done(key, String(png), String(tint), kind, num(px)),
     visit: (url, been) => B.visit(url, !!been),
-    go: (text) => { const to = short(S.words, text, (t) => searchFor(S.engine, t)); B.open(to || toAddress(text) || searchFor(S.engine, text), { typed: !to && !!toAddress(text) }); },
+    go: (text) => { const [url, typed] = leads(text); B.open(url, { typed }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
@@ -346,6 +360,7 @@ function start() {
     near: async (id, x, y) => { const o = toWindow(id, x, y), n = o && await tools.near(id, o.x, o.y); return n && { ...n, x: n.x + x - o.x, y: n.y + y - o.y }; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : B.peeks.see(id)) : B.naps.kept.get(id)?.thumb || ''; },
     copy: (text) => clipboard.writeText(String(text)),
+    editStrip: (what) => { const W = B.window; if (!W.naming || !['cut', 'copy', 'paste', 'selectAll'].includes(what)) return; W.win.focus(); W.focusPage(); W.win.webContents[what](); }, // in the address at the top
     editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
     edit: (what, word) => { const w = wc(); if (what === 'paste' && w) B.live.get(page().id).wrote = true; /* as good as typed */ B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
     picture: (what, src, at_) => { if (what === 'copy') wc()?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc()?.downloadURL(src); },

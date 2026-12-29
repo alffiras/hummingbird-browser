@@ -28,6 +28,7 @@ class PageWindow {
     this.max = false;
     this.sent = null; // icons the strip already has; null until it can listen
     this.hem = null; // the thin line that closes the gap at a hidden taskbar
+    this.naming = 0; // the page whose address is being changed in the strip, which has the keyboard meanwhile
     this.away = false; // put out of sight with its room, not minimised by the person
   }
 
@@ -67,7 +68,7 @@ class PageWindow {
       if (cmd === 'browser-backward') this.browser.history(-1);
       if (cmd === 'browser-forward') this.browser.history(1);
     });
-    win.webContents.on('did-finish-load', () => { if (this.win !== win) return; /* closed before it was there */ this.sent = new Set(); this.sentFor = null; this.paint(); });
+    win.webContents.on('did-finish-load', () => { if (this.win !== win) return; /* closed before it was there */ this.sent = new Set(); this.sentFor = null; this.naming = 0; this.paint(); });
     win.webContents.on('before-input-event', (e, i) => { // the strip or the message of a page that failed has the keyboard
       const act = actionFor(i, S.keys);
       if (!act) return;
@@ -75,6 +76,7 @@ class PageWindow {
       this.browser.emit('key', act);
     });
     win.webContents.on('render-process-gone', () => setTimeout(() => { if (this.win === win && win.webContents.isCrashed()) win.webContents.reload(); }, 300)); // it shares the bar's process, and the strip is drawn again as well
+    win.webContents.on('context-menu', (e, d) => { if (d.isEditable) this.browser.emit('strip-menu', this, d); });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     return win;
@@ -166,9 +168,16 @@ class PageWindow {
 
   /** Only a page that hasn't the keyboard is given it: that brings its window to the front as well, and two windows would take it from each other for ever. */
   focusPage() {
+    if (this.naming && this.view?.panes[this.view.focus] !== this.naming) this.named();
+    if (this.naming) { const w = this.win?.webContents; if (w && this.visible && !w.isFocused()) w.focus(); return; }
     const v = this.view, run = v && this.browser.live.get(v.panes[v.focus]), wc = run?.err ? this.win?.webContents : run?.wc; // the message of a page that failed is drawn by the window itself
     if (wc && !wc.isDestroyed() && this.visible && !wc.isFocused()) wc.focus();
   }
+
+  /** The address of page `id` can be changed, where its name stands. */
+  name(id, url) { this.naming = id; this.focusPage(); if (this.naming) this.win.webContents.send('edit', id, url); }
+  /** It is done, or something else was chosen. */
+  named() { if (!this.naming) return; this.naming = 0; if (this.win && !this.win.webContents.isDestroyed()) this.win.webContents.send('edit', 0); }
 
   /** The whole screen, for a film or with F11. */
   get whole() { return !!this.full || this.all; }
