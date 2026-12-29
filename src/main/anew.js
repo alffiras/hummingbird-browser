@@ -5,6 +5,7 @@
    The graphics process is ended the same way. Nothing the browser draws outlives that, so there Windows holds the picture. */
 const { ImageView, app, nativeImage, screen } = require('electron');
 const { lay } = require('./cover');
+const { shoot } = require('./shot');
 
 const LATE = 5000; // ms for the bar to be there again; the picture never stays longer
 
@@ -26,7 +27,7 @@ class Anew {
   async look() {
     const { over } = this, how = await this.rests();
     if (!how) return null;
-    const box = { x: Math.max(0, Math.floor(how.x)), y: Math.max(0, Math.floor(how.y)), width: Math.ceil(how.w), height: Math.ceil(how.h) }, shot = await over.webContents.capturePage(box).catch(() => null);
+    const box = { x: Math.max(0, Math.floor(how.x)), y: Math.max(0, Math.floor(how.y)), width: Math.ceil(how.w), height: Math.ceil(how.h) }, shot = await shoot(over.webContents, box).catch(() => null);
     return shot && !shot.isEmpty() && !over.isDestroyed() ? { how, box, shot } : null;
   }
 

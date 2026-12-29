@@ -12,7 +12,7 @@ async function at(scale) {
   await page.waitForLoadState(); await wait(600);
   await page.evaluate((h) => { document.body.innerHTML = h; }, LINES); await wait(400);
   await main(({ B }) => { global.near = async (png, r) => { // how far a picture is from the very same place on the screen, at the best fit within a pixel
-    const run = B.live.get(B.page().id), full = await run.wc.capturePage(), F = full.toBitmap(), W = full.getSize().width, D = W / run.view.getBounds().width, b = png.toBitmap(), s = png.getSize();
+    const run = B.live.get(B.page().id), full = process.mainModule.require('electron').nativeImage.createFromBuffer((await run.wc.capturePage()).toPNG()), F = full.toBitmap(), W = full.getSize().width, D = W / run.view.getBounds().width, b = png.toBitmap(), s = png.getSize();
     let best = 1e9;
     for (const ox of [-1, 0, 1]) for (const oy of [-1, 0, 1]) { let e = 0, n = 0; const X = Math.round(r.x * D) + ox, Y = Math.round(r.y * D) + oy; for (let y = 1; y < s.height - 1; y += 3) for (let x = 1; x < s.width - 1; x++, n++) e += Math.abs(b[(y * s.width + x) * 4] - F[((y + Y) * W + x + X) * 4]); best = Math.min(best, e / n); }
     return best;

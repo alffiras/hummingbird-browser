@@ -4,6 +4,7 @@ const { BaseWindow, BrowserWindow, screen } = require('electron');
 const { shortName } = require('./address');
 const { edge } = require('./edge');
 const { actionFor } = require('./keys');
+const { shoot } = require('./shot');
 
 const STRIP = 28; // the slim strip above a page, in the page's own colour, with every open page of the room in it
 const GAP = 8; // between two pages
@@ -248,8 +249,8 @@ class PageWindow {
     if (!run || run.err || run.looking || this.full || !this.visible || !r) return;
     run.looking = true;
     try {
-      const img = await run.wc.capturePage({ x: 0, y: 0, width: r.width, height: 2 }), tone = img.isEmpty() ? null : commonest(img.toBitmap());
-      const side = await run.wc.capturePage({ x: 0, y: 0, width: 1, height: r.height }), line = side.isEmpty() ? null : commonest(side.toBitmap());
+      const img = await shoot(run.wc, { x: 0, y: 0, width: r.width, height: 2 }), tone = img.isEmpty() ? null : commonest(img.toBitmap());
+      const side = await shoot(run.wc, { x: 0, y: 0, width: 1, height: r.height }), line = side.isEmpty() ? null : commonest(side.toBitmap());
       if ((tone && tone !== run.tone) || (line && line !== run.edge)) { run.tone = tone || run.tone; run.edge = line || run.edge; this.paint(); }
     } catch {}
     run.looking = false;

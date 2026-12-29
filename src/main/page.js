@@ -4,6 +4,7 @@ const { Menu, WebContentsView, app, dialog } = require('electron');
 const { isWeb, hostOf } = require('./address');
 const { actionFor } = require('./keys');
 const { goOn } = require('./naps');
+const { shoot } = require('./shot');
 
 const WORLD = 1207; // the browser's own questions run apart from the page's scripts
 const SITE = 500; // no browser lets its window get narrower, so no site is made for less
@@ -67,7 +68,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   run.go = (url) => { if (wc.isDestroyed()) return; run.fail(null); wc.loadURL(url).catch(() => {}); };
   run.snap = async (still = () => true) => {
     try {
-      const [img, right] = await Promise.all([wc.capturePage(), Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: "getComputedStyle(document.body || document.documentElement).direction === 'rtl'" }]).catch(() => false), new Promise((done) => setTimeout(done, 200, false))])]);
+      const [img, right] = await Promise.all([shoot(wc), Promise.race([wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: "getComputedStyle(document.body || document.documentElement).direction === 'rtl'" }]).catch(() => false), new Promise((done) => setTimeout(done, 200, false))])]);
       if (!img.isEmpty() && still()) run.thumb = small(img, right);
     } catch {}
     return run.thumb;
