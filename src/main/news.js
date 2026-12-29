@@ -86,6 +86,8 @@ const FIXES = [
   { in: '1.11.5', also: '1.12.0-test.4', name: 'New and fixed', lines: [
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
+    'Double-click a page’s name to edit its address',
+    'Right-click a page’s name to copy its link',
     'A frozen page lets you wait or close it',
     'A site’s questions show over a full-screen film',
     'YouTube keeps its own colours in night mode',
