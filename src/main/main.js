@@ -256,6 +256,7 @@ function start() {
     if (what === 'shut') return B.shut(W.w);
     B.toFront(W.w);
     if (what === 'swap') return B.swap();
+    if (what === 'plus') { over.moveTop(); over.focus(); return send('plus'); }
     if (what === 'large') return W.toggleMax();
     if (!B.room().pages.some((p) => p.id === id)) return;
     if (what === 'show') return B.show(id);

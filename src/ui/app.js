@@ -401,7 +401,7 @@ const plainly = (u) => u.replace(/(?:%[89a-f][\da-f])+/gi, (m) => { try { const 
 function goItems() {
   const t = q.trim(), low = fold(t), m = (s) => fold(s).includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => fold(s).startsWith(low));
   const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: `${face(p)}${heard(p) ? SND : ''}` }));
-  const saved = [...room_().sites, ...S.pins, ...(t ? S.rooms.filter((o) => o.id !== S.cur).flatMap((o) => o.sites) : [])].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
+  const saved = [...(t ? room_().sites : []), ...S.pins].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
   /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
   const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
   const past = t ? found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: plainly(x.url.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), i: face(x), been: true }; }) : [];
@@ -437,7 +437,13 @@ function turn(d) {
   listAgain();
   $('#golist .sel')?.scrollIntoView({ block: 'nearest' });
 }
-const goList = () => { if (!q.trim() && decked().length) return deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length ? it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+/* Before anything is typed the sites saved in this room stand there as well: two lines of them, and the rest once asked for. */
+let allSites = false;
+function siteList() {
+  const L = room_().sites, n = Math.max(3, Math.floor((Math.min(deck.length ? +bar.style.getPropertyValue('--cols') * 200 + 24 : 500, app.clientWidth - 24) - 28) / 76)), cut = !allSites && L.length > 2 * n;
+  return L.length ? `<div class="apps own ${lies ? 'still' : ''}" style="--n:${n}" role="group" aria-label="Saved in ${esc(room_().name)}">${(cut ? L.slice(0, 2 * n - 1) : L).map((x, i) => siteBtn(x, i, S.cur)).join('')}${cut ? `<button class="app" data-allsites="1"><i class="tool">${ic('chev')}</i><span>All ${L.length}</span></button>` : ''}</div>` : '';
+}
+const goList = () => { const own = q.trim() ? '' : siteList(); if (!q.trim() && decked().length) return own + deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length || own ? own + it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
 /* search was left without going anywhere: the keyboard goes back to the page or the app it came from */
 const unseek = () => {
   const film = S.full && document.hasFocus();
@@ -454,7 +460,7 @@ function seek(text = '', outside = false) {
   if (drag) return;
   mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] }; tardy = null; aimed = false;
   const a = area(), now = page()?.id;
-  deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; begin = now && !outside ? 1 : 0; turning = false; lies = {};
+  deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; allSites = false; begin = now && !outside ? 1 : 0; turning = false; lies = {};
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
   if (drawn.startsWith('go')) drawn = '';
   drawBar();
@@ -795,7 +801,7 @@ track.addEventListener('click', (e) => {
 bar.addEventListener('pointermove', (e) => {
   if (!lies) return;
   if (lies.x === undefined) lies = { x: e.screenX, y: e.screenY };
-  if (Math.hypot(e.screenX - lies.x, e.screenY - lies.y) > 3) { lies = null; $('.deck', panel)?.classList.remove('still'); }
+  if (Math.hypot(e.screenX - lies.x, e.screenY - lies.y) > 3) { lies = null; for (const e of $$('.deck,.own', panel)) e.classList.remove('still'); }
 });
 let lens = 0;
 bar.addEventListener('pointermove', (e) => {
@@ -875,6 +881,7 @@ panel.addEventListener('click', (e) => {
     ask('deleteRoom', ed.id); say(`${apart(ed.name)} deleted`); shutAll(); drawBar(); } }
   else if (d.roomdone) { if (!ed.name.trim()) { say('Give the room a name first'); return $('#rname').focus(); } if (ed.id) ask('editRoom', ed.id, { name: ed.name }); else ask('makeRoom', ed); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); drawBar(); }
   else if (d.run === 'go') seek();
+  else if (d.allsites) { allSites = true; listAgain(); $('#goin').focus({ preventScroll: true }); }
   else if (d.run) { if (d.run === 'pages') { tool = 'pages'; float = null; drawBar(); } else { tool = null; use(d.run); } }
   else if (d.close) ask('close', +d.close);
   else if (d.alone) ask('alone');
@@ -1810,7 +1817,7 @@ function landed() { letAt = performance.now(); if (!turning) return; turning = f
 addEventListener('keyup', (e) => { if (tool !== 'go' || !/^(Control|Alt|Meta)$/.test(e.key)) return; if (turning) e.preventDefault(); landed(); });
 
 /* ---------- the open pages in the strip above the window: their preview, their menu, and one that is pulled out ---------- */
-let lifted = null;
+let lifted = null, sought = -1e4; // sought: when a press outside put the search away
 function fromStrip(what, id, x, y, more) {
   const p = pages().find((o) => o.id === id), at = { clientX: x, clientY: y };
   if (what === 'leave') return lookOff(more ? 0 : 220);
@@ -1844,10 +1851,12 @@ const NEWS = {
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; selOn = d.id; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
   menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return giveBack(); } if (!d.field && !d.link && d.text) { sel = d.text; selOn = d.id; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(CTX[d.field ? 'field' : d.link ? 'link' : 'page'](d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
-  'page-down': (right) => { linkOff(); shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
+  /* the plus behind the open pages. Pressed while search is open it closes it: the press has done that already */
+  plus: () => { const was = performance.now() - sought < 1500; sought = -1e4; if (was) return ask('leave'); if (!desk && !drawing && !mover && !drag) seek(); },
+  'page-down': (right) => { if (tool === 'go') sought = performance.now(); linkOff(); shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
   'update-at': (at) => desk?.coming?.(at),
