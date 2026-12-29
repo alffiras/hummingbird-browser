@@ -19,9 +19,10 @@ html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(
 #strip .shut:hover{background:#d93a3f!important;color:#fff}
 .own{position:absolute;right:6px;top:0;height:var(--strip);display:flex;align-items:center;gap:2px}
 /* the open pages: an icon and a name each, without boxes; the one on screen lies on a soft light. The empty end stays free to move the window by */
-.tabs{flex:1;min-width:0;height:var(--strip);margin:0 0 0 4px;display:flex;gap:2px;overflow:hidden;position:relative;font-size:12.5px;line-height:var(--strip)}.end .tabs{margin-right:44px}
+.row{flex:1;min-width:0;height:var(--strip);margin:0 0 0 4px;display:flex;align-items:center}.end .row{margin-right:44px}#strip .plus{width:28px;margin-left:2px}.two .end .plus{display:none!important}
+.tabs{flex:0 1 auto;min-width:0;height:var(--strip);display:flex;gap:2px;overflow:hidden;position:relative;font-size:12.5px;line-height:var(--strip)}
 /* a narrow right page: its icon or name needs that room, and there is still the left one's strip to move the window by */
-.tight .tabs{margin-right:0}#strip .tight .forward:disabled{display:none}
+.tight .row{margin-right:0}#strip .tight .forward:disabled{display:none}
 .tabs.more{mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent)}
 .tab{position:relative;flex:none;height:100%;padding:0 7px;display:flex;align-items:center;gap:7px;overflow:hidden;cursor:pointer;outline:none;-webkit-app-region:no-drag;transition:width .2s cubic-bezier(.3,1,.4,1),opacity .15s}
 .still .tab{transition:none}.tab::before{content:"";position:absolute;inset:3px 0;border-radius:8px;transition:background .15s}

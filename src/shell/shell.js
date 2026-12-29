@@ -2,7 +2,7 @@
 /* Around the pages: a slim strip above each with its arrows, the open pages and the window's buttons, messages for pages that failed, and the grip between two pages. */
 const strip = document.getElementById('strip'), panes = document.getElementById('panes'), grip = document.getElementById('grip');
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
+const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', plus: 'M12 6v12M6 12h12', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
 const draw = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DRAW[n]}"/></svg>`;
 function button(what, label, id = 0) {
   const b = make('button', what);
@@ -15,16 +15,17 @@ own.append(button('small', 'Minimise'), large, button('shut', 'Close all pages i
 const shut = own.lastElementChild;
 strip.append(own, swap);
 
-/* What stands above one page: its arrows and, beside them, the open pages. Two pages side by side have one each: the right page
+/* What stands above one page: its arrows and, beside them, the open pages with a plus behind the last one, which opens the search. Two pages side by side have one each: the right page
    stands above itself, all others above the left one. */
 const heads = [];
 function headOf(i) {
   if (heads[i]) return heads[i];
-  const el = make('div', 'name'), h = heads[i] = { el, tabs: make('div', 'tabs'), id: 0 };
+  const el = make('div', 'name'), h = heads[i] = { el, row: make('div', 'row'), tabs: make('div', 'tabs'), plus: button('plus', 'Search or open a site'), id: 0 };
   h.back = button('back', 'Back', () => h.id); h.fwd = button('forward', 'Forward', () => h.id);
   h.tabs.setAttribute('role', 'tablist'); h.tabs.setAttribute('aria-label', 'Open pages');
   h.tabs.addEventListener('wheel', (e) => { h.tabs.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
-  el.append(h.back, h.fwd, h.tabs);
+  h.row.append(h.tabs, h.plus);
+  el.append(h.back, h.fwd, h.row);
   strip.insertBefore(el, own);
   return h;
 }
@@ -59,7 +60,7 @@ function dress(t, p, s) {
 }
 /** The page on screen has its whole name. The others share what is left: long names are shortened first, and at last only icons stay. */
 function fit(h, L) {
-  const own = L.filter((t) => t.on), rest = L.filter((t) => !t.on), all = h.tabs.clientWidth - GAP * (L.length - 1);
+  const own = L.filter((t) => t.on), rest = L.filter((t) => !t.on), room = h.row.clientWidth - (h.plus.offsetWidth && h.plus.offsetWidth + GAP), all = room - GAP * (L.length - 1);
   let left = all;
   for (const t of own) { t.w = Math.min(t.need, OWN, rest.length ? Math.max(160, all * 0.36) : Math.max(SLIM, all)); left -= t.w; }
   let most = LONG, n = rest.length, some = left;
@@ -67,12 +68,12 @@ function fit(h, L) {
   for (const t of rest) t.w = Math.min(t.need, most);
   for (const t of L) { t.el.style.width = `${t.w}px`; t.el.classList.toggle('slim', t.w < NAMED); t.el.classList.toggle('cut', t.w < t.need); }
   const sum = L.reduce((a, t) => a + t.w + GAP, -GAP), [me] = own;
-  h.tabs.classList.toggle('more', sum > h.tabs.clientWidth + 1);
-  const from = me && L.slice(0, L.indexOf(me)).reduce((a, t) => a + t.w + GAP, 0), grown = h.seen === me?.id && me.w > h.span && from >= h.tabs.scrollLeft && from < h.tabs.scrollLeft + h.tabs.clientWidth; // its name came later and is longer
+  h.tabs.classList.toggle('more', sum > room + 1);
+  const from = me && L.slice(0, L.indexOf(me)).reduce((a, t) => a + t.w + GAP, 0), grown = h.seen === me?.id && me.w > h.span && from >= h.tabs.scrollLeft && from < h.tabs.scrollLeft + room; // its name came later and is longer
   if (me) h.span = me.w;
   if (!me || (h.seen === me.id && !grown)) return;
   h.seen = me.id;
-  const bring = () => h.seen === me.id && h.tabs.scrollTo({ left: Math.max(0, Math.min(Math.max(h.tabs.scrollLeft, from + me.w + 24 - h.tabs.clientWidth), from - 24)), behavior: 'smooth' });
+  const bring = () => h.seen === me.id && h.tabs.scrollTo({ left: Math.max(0, Math.min(Math.max(h.tabs.scrollLeft, from + me.w + 24 - room), from - 24)), behavior: 'smooth' });
   bring(); setTimeout(bring, 230); // and again once the widths have settled, as it can only go as far as they reach
 }
 /** Puts every page in its place. Only what differs is touched, so names glide from one width to the next. */
@@ -116,7 +117,7 @@ function slide(e) {
   const hop = (n, before) => { const a = n.offsetLeft; box.insertBefore(el, before); n.animate([{ translate: `${a - n.offsetLeft}px 0` }, { translate: '0 0' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 160, easing: 'ease-out' }); };
   for (let n; (n = el.previousElementSibling) && x < mid(n);) hop(n, n);
   for (let n; (n = el.nextElementSibling) && x > mid(n);) hop(n, n.nextElementSibling);
-  el.style.translate = `${x - press.grab - el.offsetLeft}px 0`;
+  el.style.translate = `${Math.max(box.scrollLeft, Math.min(x - press.grab, box.scrollLeft + box.clientWidth - el.offsetWidth)) - el.offsetLeft}px 0`; // it stays among the others
 }
 function letGo() {
   const { el } = press, from = el.style.translate;

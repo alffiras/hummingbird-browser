@@ -14,7 +14,7 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   let r = await R(); ok('two pages side by side', r.panes.join() === 'University,LMS', r);
   const shell = topOf(app);
   const strip = () => shell.evaluate(() => ({ heads: document.querySelectorAll('.name').length, seen: [...document.querySelectorAll('#strip button')].filter((b) => b.offsetWidth && getComputedStyle(b).visibility === 'visible' && getComputedStyle(b).opacity !== '0').map((b) => b.dataset.do).sort().join(), back: getComputedStyle(document.querySelector('#under')).backgroundColor, tone: [...document.querySelectorAll('.name')].map((n) => n.style.background) }));
-  let st = await strip(); ok('arrows and window buttons always show', st.heads === 2 && st.seen === 'back,back,close,close,forward,forward,large,shut,small,swap', st);
+  let st = await strip(); ok('arrows and window buttons always show', st.heads === 2 && st.seen === 'back,back,close,close,forward,forward,large,plus,shut,small,swap', st);
   ok('the gap between two pages is solid', /^rgb\(/.test(st.back), st.back);
   await wait(1700); st = await strip(); ok("the strip has the page's own colour", st.tone.every((t) => t && !/255, 255, 255/.test(t)), st.tone);
   ok('pages lie under a slim strip', await main(({ B }) => B.window.rects().every((r) => r.y === 28)));
