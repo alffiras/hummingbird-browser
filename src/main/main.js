@@ -125,7 +125,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries(B.room().pages.map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: see && !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: see && !!B.window.full,
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], loads: B.loading(), login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -207,6 +207,7 @@ function start() {
   B.on('window-blur', () => { lost = Date.now(); }); over.on('focus', () => { got = Date.now(); });
   B.on('alone', () => { lost = Date.now(); over.focus(); });
   B.on('opened', (run) => { if (S.night) tools.darken(run); });
+  B.on('page-new', (run) => tools.dark(run, false));
   B.on('zoom', (id, step) => { const size = tools.zoom(step, id); if (size) B.emit('say', `Text size ${size}%`); });
   /** A film on the whole screen hides the bar, so it goes back into its page before the bar takes the keyboard. */
   const unhide = async () => { const W = B.window; const film = W.full; if (film) B.live.get(film)?.wc.executeJavaScript('document.exitFullscreen()').catch(() => {}); for (let i = 0; i < 40 && W.full; i++) await new Promise((r) => setTimeout(r, 25)); if (film && W.full === film) B.fullScreen(film, false); /* one that hangs doesn't answer */ await new Promise((r) => setTimeout(r, 25)); /* the bar knows it by then */ };
@@ -224,6 +225,7 @@ function start() {
   });
   ipcMain.on('page:drag', (e, d) => { const f = from(e), url = isWeb(d?.url) ? String(d.url) : '', image = typeof d?.image === 'string' && /^(https?|data|blob):/.test(d.image) ? d.image : ''; if (f && (url || image)) send('link-drag', { url, name: String(d.name || '').slice(0, 60), image, id: f.id }); });
   ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; if (taken === 'lost') return send('link-off'); const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
+  ipcMain.on('page:dark', (e, is) => { const f = from(e); if (f) tools.dark(f.run, is === true); });
   ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
   ipcMain.on('page:icons', (e, list) => {
     const f = from(e);
