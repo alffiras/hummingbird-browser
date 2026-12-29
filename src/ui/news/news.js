@@ -5,14 +5,21 @@
    `D` is what it needs of the bar (app.js); what there is to tell is in src/main/news.js. */
 window.News = class {
   constructor(D, scenes = window.NewsScenes) {
-    const { what } = D, box = this.box = Object.assign(document.createElement('div'), { id: 'nw' });
-    this.D = D; this.scenes = scenes; this.end = new AbortController(); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.auto = !this.calm;
+    this.D = D; this.scenes = scenes; this.box = Object.assign(document.createElement('div'), { id: 'nw' });
+    this.end = new AbortController(); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.auto = !this.calm;
+    this.build(); document.body.append(this.box);
+    this.big = this.box.querySelector('.big'); this.off = this.box.querySelector('.off');
+    this.bird = new Bird.Live(this.box); this.bird.tint = D.S.tint; this.at = -1; this.done = 0; this.pointer = null;
+    this.wire();
+  }
+  build() {
+    const { D, box, scenes } = this, { what } = D;
     const { items } = what, n = items.length, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = items.reduce((t, x) => t + scenes[x.id].time, 0);
     this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: this.calm || n === 1 ? 'Go through it at your own pace.' : `${many} big changes, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : 'a minute and a half'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...items, { id: 'guide', name: 'All details' }];
     this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1;
     /* the cards of the guide, in its own order: first what no longer works as it did */
     const lines = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
-    const more = (l) => l.map((x) => ({ name: x.name, in: x.in, html: `<h2>${D.ic(x.icon)}${x.name}${x.in ? `<em>New in ${x.in}</em>` : ''}</h2>${lines(x.lines)}` })), late = (x) => what.again && x.in; // what came after the big version stands first for who knows that one
+    const more = (l) => l.map((x) => ({ name: x.name, in: x.in, html: `<h2>${D.ic(x.icon)}${x.name}${x.in ? `<em>New in ${x.in}</em>` : ''}</h2>${x.fixed ? `<ul>${x.fixed.map((t) => `<li>${t}</li>`).join('')}</ul>` : lines(x.lines)}` })), late = (x) => what.again && x.in; // what came after the big version stands first for who knows that one
     this.parts = [...more(what.more.filter(late)), ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []),
       ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div></div><h2>${x.title}<button class="see" aria-label="Play its film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z"/></svg>Play</button></h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
       ...more(what.more.filter((x) => !late(x)))];
@@ -21,11 +28,8 @@ window.News = class {
       <nav class="line" aria-label="New things">${this.named.map((x, i) => `<button data-i="${i}"><i></i><span>${x.name}</span></button>`).join('')}</nav>
       <div class="guide" inert><aside><h1>All that is new in ${what.version}</h1><nav aria-label="Parts of the guide">${this.parts.map((x, i) => `<button data-part="${i}">${x.name}</button>`).join('')}</nav>${n ? '<button class="again">Play the intro</button>' : ''}<button class="end">Done</button></aside>
         <div class="roll" tabindex="0" role="region" aria-label="Everything new">${this.parts.map((x, i) => `<section data-n="${i}">${x.html}</section>`).join('')}</div></div></div>`;
-    document.body.append(box);
     const $ = (q) => box.querySelector(q);
-    this.big = $('.big'); this.off = $('.off'); this.talk = $('.talk>div'); this.next = $('.on1'); this.also = $('.go .act'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
-    this.bird = new Bird.Live(box); this.bird.tint = D.S.tint; this.at = -1; this.done = 0; this.pointer = null;
-    this.wire();
+    this.talk = $('.talk>div'); this.next = $('.on1'); this.also = $('.go .act'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
   }
 
   /* ---------- where it is, and how it comes and goes ---------- */
@@ -37,7 +41,7 @@ window.News = class {
   }
   /** From the circle in the bar to its place, or back. */
   grow(back) {
-    const [x, y, size] = this.D.home(), dx = (x - innerWidth / 2) / this.k, dy = (y - innerHeight / 2) / this.k, small = { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${size / News.W / this.k})`, borderRadius: '270px' }, full = { opacity: 1, transform: 'none', borderRadius: '32px' };
+    const [x, y, size] = this.D.home(), dx = (x - innerWidth / 2) / this.k, dy = (y - innerHeight / 2) / this.k, small = { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${size / this.constructor.W / this.k})`, borderRadius: '270px' }, full = { opacity: 1, transform: 'none', borderRadius: '32px' };
     if (this.calm) return this.big.animate(back ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 160, fill: 'both' });
     return this.big.animate(back ? [full, small] : [small, { ...small, opacity: 1, offset: 0.12 }, full], { duration: back ? 240 : 560, easing: back ? 'cubic-bezier(.6,0,.9,.5)' : 'cubic-bezier(.2,.9,.2,1)', fill: 'both' });
   }

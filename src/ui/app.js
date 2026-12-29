@@ -1267,7 +1267,7 @@ const REPORT = ['report', 'Report a bug or idea', () => report(aimed_)];
 function partAt(x, y) {
   const el = document.elementFromPoint(x, y), at = (q) => el?.closest?.(q), own = (part, boxes, tree) => ({ part, boxes, tree, x, y });
   if (at('#st')) return own(`Settings${desk?.tab ? `, ${$(`[data-tab="${desk.tab}"] span`).textContent}` : ''}`, [$('#st .bloom')]);
-  if (at('#nw')) return own('What’s new', [$('#nw .big')]);
+  if (at('#nw')) return own($('#nw.fixed') ? 'What was fixed' : 'What’s new', [$('#nw .big')]);
   if (at('#notes')) { const tree = $('#notes').shadowRoot, all = !!notes?.all; return own(all ? 'Notes, everything' : 'Notes', [tree.querySelector(all ? '#win' : '#col')], tree); }
   if (at('#kept')) return own('Notes', [$('#kept').shadowRoot.lastElementChild], $('#kept').shadowRoot);
   const near = (part) => own(part, [bar, pop, look, $('#tell'), $('#snap')].filter(Boolean)), t = at('[data-t],[data-run]')?.dataset;
@@ -1392,15 +1392,16 @@ async function openSettings() {
 }
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
-/** By itself after something big, from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
+/** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
 async function openNews(again) {
   if (desk) return;
   desk = { news() {} };
   shutAll(); drawBar(); ask('focusBar');
   await Promise.all(['news/news.css', 'settings/bird.js', 'settings/cloth.js', 'news/scenes.js', 'news/news.js'].map(load));
   const what = await ask('news', !!again);
-  if (!what.items.length && !what.more.length) { desk = null; return; }
-  desk = new window.News({
+  if (what.fixed) await load('news/fixed.js');
+  else if (!what.items.length && !what.more.length) { desk = null; return; }
+  desk = new window[what.fixed ? 'Fixed' : 'News']({
     menu: deskMenu, menuOn: ctxOn,
     what, get S() { return S; }, home: puckAt, ic,
     opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
@@ -1416,7 +1417,7 @@ async function openNews(again) {
 let soon = 0;
 function introduce(ms) {
   clearTimeout(soon);
-  if (S?.tell?.opens) soon = setTimeout(() => { if (S.tell?.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
+  if (S?.opens) soon = setTimeout(() => { if (S.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
 }
 bar.addEventListener('pointerenter', () => introduce(450));
 bar.addEventListener('pointerleave', () => clearTimeout(soon));
@@ -1815,7 +1816,7 @@ ask('ready').then((s) => {
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); held = null; drawBar(); if (mover && !mover.busy) mover.draw(); });
-  if (!s.as && S.tell?.opens) ask('introduce').then((here) => { if (here) introduce(700); });
-  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted && !S.tell?.opens) hint(); }, 700);
+  if (!s.as && S.opens) ask('introduce').then((here) => { if (here) introduce(700); });
+  if (s.as) { if (home) goHome(4000); } else if (!S.hinted) setTimeout(async () => { if (s.welcome && moveIn(await others(), true)) return; if (!S.hinted && !S.opens) hint(); }, 700);
 });
 }

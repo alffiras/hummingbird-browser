@@ -92,6 +92,21 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   await b.emulateMedia({ reducedMotion: null });
   ok('nothing went wrong later either', !L.errors.length, L.errors);
 
+  await L.app.close();
+
+  /* ---------- an update that only mends things ---------- */
+  L = await launch(from({ version: '1.11.4', told: '1.11.4', shown: '1.11.4', hinted: true, oneSeek: 2 })); ({ bar: b, main } = L); b.setDefaultTimeout(6000);
+  ok('after an update with only fixes one page opens by itself', !!(await b.waitForSelector('#nw.fixed.on').catch(() => null))); await wait(900);
+  const mended = await main((f) => f.news.constructor.last), words = await b.innerText('#nw .big');
+  ok('with its number on top, and what was fixed in words', await b.innerText('#nw h1') === mended && await b.$$eval('#nw li', (l) => l.length > 0 && l.every((x) => x.textContent.trim() && x.offsetHeight < 60)), words);
+  ok('no intro, and nowhere “What’s new”', !/what.s new/i.test(words) && !(await b.$('#nw .line,#nw .lay,#nw .guide,#nw .on1')) && !(await b.$('#tell.on')));
+  const at = await b.evaluate(() => { const r = document.querySelector('#nw .big').getBoundingClientRect(); return [r.x - (innerWidth - r.right), r.y - (innerHeight - r.bottom), r.y].map(Math.round); });
+  ok('in the middle of the screen', Math.abs(at[0]) < 3 && Math.abs(at[1]) < 3 && at[2] > 0, at);
+  await wait(4200); ok('it stays until it is closed', !!(await b.$('#nw.fixed.on'))); await b.click('#nw .off');
+  ok('its cross closes it, and no button is left', await gone() && await main((f) => f.B.S.told) === version && !(await b.$('#tell.on')));
+  await again(); ok('the settings still open the whole guide, with what was fixed first', /^Fixed/.test(await b.innerText('#nw section h2')) && (await b.$$('#nw section')).length > 5);
+  await b.keyboard.press('Escape'); await gone(); ok('nothing went wrong there', !L.errors.length, L.errors);
+
   /* ---------- which versions show what ---------- */
   const pick = (was, at, S = {}) => main((f, [w, n, s]) => { const x = new f.news.constructor({ S: s, save() {} }, w, n); return JSON.stringify([x.waiting, x.opens, x.get().items.length, x.get().habits.length + x.get().more.length]); }, [was, at, S]);
   const full = JSON.stringify([true, true, all.items.length, await main((f) => { const x = new f.news.constructor({ S: { keys: {} }, save() {} }, '1.10.0', '1.11.0').get(); return x.habits.length + x.more.length; })]), none = '[false,false,0,0]', newest = await main((f) => f.news.constructor.last);

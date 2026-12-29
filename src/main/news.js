@@ -1,9 +1,10 @@
 'use strict';
-/* What is new. After a version with something in NEWS the screen (src/ui/news/news.js) opens by itself once; after one with only something in MORE
-   a button beside the circle offers it (src/ui/tell.js). A change people can see gets a line here, with the version it came in:
+/* What is new. After a version with something in NEWS the screen (src/ui/news/news.js) opens by itself once; after one with only something in FIXES
+   one page opens instead, with its number and what was fixed (src/ui/news/fixed.js), and after one with only something in MORE a button beside the circle offers it (src/ui/tell.js). A change people can see gets a line here, with the version it came in:
    NEWS   the big ones. `title` and `text` stand under its film in the intro (src/ui/news/scenes.js, by its id), `lines` are its card in the guide after it.
    HABITS what no longer works as it did: before, now. Only what someone would try in vain.
    MORE   cards without a film.
+   FIXES  what was wrong and no longer is, each in one short sentence. They are said as they are: no intro, no "what's new".
    A line is [what one does or sees, what comes of it]. Nothing is said twice in the guide. {seek}, {clip}, {reopen} become the person's own shortcuts,
    {hold} and {last} the keys of {seek} that stay down and the one pressed again. What names a shortcut the person took away is left out, or `bare` stands there;
    `one` is for a {seek} of a single key. `act` is a button on the card (openNews in src/ui/app.js). */
@@ -80,12 +81,15 @@ const HABITS = [
   { in: V, was: 'A page could move to another room', now: 'Right-click it to save its site in that room. The page does not move' },
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
-const MORE = [
-  { in: '1.11.5', icon: 'pages', name: 'Pages', lines: [
-    ['A page that is frozen', 'The browser tells you, and you can wait or close it'],
-    ['Films at night', 'The lines for sound and time stay light, as the site made them'],
-    ['A taskbar that hides itself', 'No thin gap is left under a large window'],
+const FIXES = [
+  { in: '1.11.5', lines: [
+    'A frozen page lets you wait or close it',
+    'A site’s questions show over a full-screen film',
+    'YouTube’s sound line stays white in night mode',
+    'No gap under a large page if the taskbar is hidden',
   ] },
+];
+const MORE = [
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
   ] },
@@ -126,22 +130,25 @@ class News {
     else if (!B.S.told) { B.S.told = this.from; B.save(); } // the browser may close before it was seen, and then the version that ran here last says nothing any more
   }
 
-  since(v, list = [...NEWS, ...HABITS, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }
-  /** It opens by itself: something big came, and it hasn't done so for this version. */
-  get opens() { return this.waiting && this.B.S.shown !== this.now && this.since(this.from, NEWS).length > 0; }
+  since(v, list = [...NEWS, ...HABITS, ...FIXES, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }
+  /** Nothing big came, but something was fixed. */
+  get fixed() { return this.waiting && !this.since(this.from, NEWS).length && this.since(this.from, FIXES).length > 0; }
+  /** It opens by itself: something big came or something was fixed, and it hasn't done so for this version. */
+  get opens() { return this.waiting && this.B.S.shown !== this.now && this.since(this.from, [...NEWS, ...FIXES]).length > 0; }
 
   /** What to show: all that came since the last time. After something small, or when asked for from the settings, it is the whole guide of the big version
       it belongs to, and what came after that one stands first, each with its version (`in`). */
   get(again) {
+    if (!again && this.fixed) return { version: this.now.replace(/-test\.\d+$/, ''), fixed: this.since(this.from, FIXES).flatMap((x) => x.lines) };
     again = !!again || (this.waiting && !this.since(this.from, NEWS).length);
-    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...MORE].filter((x) => !newer(x.in, this.now)), top = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), last = top.split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
+    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now)), top = had.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), last = top.split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
     const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), from = again ? `${last}.0-test.0` : this.from;
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
     const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: newer(x.in, `${last}.0`) ? said(x.in) : '', ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: this.since(from, MORE).map(card),
+      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: [...this.since(from, FIXES).map((x) => ({ in: said(x.in), icon: 'tick', name: 'Fixed', fixed: x.lines })), ...this.since(from, MORE).map(card)],
       habits: this.since(from, HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
@@ -150,7 +157,7 @@ class News {
   shown() { if (this.B.S.shown !== this.now) { this.B.S.shown = this.now; this.B.save(); } }
   told() { this.waiting = false; if (this.B.S.told !== this.now) { this.B.S.told = this.now; this.B.save(); } }
   /** The newest version that has something to tell. */
-  static get last() { return [...NEWS, ...HABITS, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
+  static get last() { return [...NEWS, ...HABITS, ...FIXES, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
   get does() { return { news: (again) => this.get(!!again), newsShown: () => { this.shown(); this.B.changed(); }, newsTold: () => { this.told(); this.B.changed(); } }; }
 }
 

@@ -123,3 +123,8 @@
 #nw .film{position:relative;height:241px;overflow:hidden;border-radius:24px 24px 0 0;background:var(--o)}#nw .film .lay{zoom:.5136}#nw .film .sky svg{height:380px}
 #nw .see{flex:none;margin-left:auto;height:34px;padding:0 16px 0 10px;border-radius:17px;display:flex;align-items:center;gap:5px;background:#f1edef;font-size:14.500px;letter-spacing:0;font-weight:600;transition:scale .15s,opacity .15s}#nw .see svg{width:18px;height:18px;fill:currentColor}#nw .see:hover{background:#e6e0e3}#nw .see:active{scale:.97}#nw .film.plays~h2 .see{opacity:.4}
 @media (prefers-reduced-motion:reduce){#nw.on .big,#nw.tall .guide{transition:none}#nw .see{display:none}}
+/* ---------- after an update that only mends things: its number, and what was fixed (fixed.js) ---------- */
+#nw.fixed .big{width:560px;height:auto;padding:48px 48px 44px}#nw.on.fixed .big{transition:none}#nw.fixed .big>h1,#nw.fixed .big>ul{position:relative}
+#nw.fixed h1{padding-left:104px;font-size:64px;font-weight:620;line-height:72px;letter-spacing:-.035em}
+#nw ul{margin:0;padding:0;list-style:none}#nw.fixed ul{margin-top:28px}#nw.fixed li{padding:14px 0;font-size:18px;line-height:1.4;font-weight:550;text-wrap:balance;border-top:1.5px solid color-mix(in srgb,var(--ink) 20%,transparent)}#nw.fixed li:last-child{padding-bottom:0}
+#nw section ul{margin:14px 24px 0}#nw section li{padding:9px 0;border-top:1px solid #e8e3e5;font-size:14.500px;line-height:1.4}#nw section li:last-child{padding-bottom:0}
