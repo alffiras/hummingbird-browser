@@ -62,7 +62,7 @@ function dress(t, p, s) {
 function fit(h, L) {
   const own = L.filter((t) => t.on), rest = L.filter((t) => !t.on), room = h.row.clientWidth - (h.plus.offsetWidth && h.plus.offsetWidth + GAP), all = room - GAP * (L.length - 1);
   let left = all;
-  for (const t of own) { t.w = Math.min(t.need, OWN, rest.length ? Math.max(160, all * 0.36) : Math.max(SLIM, all)); left -= t.w; }
+  for (const t of own) { t.w = t.box ? Math.min(all, Math.max(240, Math.min(560, all - rest.length * (SLIM + GAP)))) : Math.min(t.need, OWN, rest.length ? Math.max(160, all * 0.36) : Math.max(SLIM, all)); left -= t.w; }
   let most = LONG, n = rest.length, some = left;
   for (const w of rest.map((t) => Math.min(t.need, LONG)).sort((a, b) => a - b)) { if (w * n > some) { most = Math.max(SLIM, Math.floor(some / n)); break; } some -= w; n--; }
   for (const t of rest) t.w = Math.min(t.need, most);
@@ -98,7 +98,7 @@ let over = 0, resting = 0, warm = 0, quiet = null; // quiet: where a page was pr
 const rest = (now) => { clearTimeout(resting); if (warm > 0) { window.shell.tab('leave', over, 0, 0, now); warm = -performance.now(); } over = 0; };
 strip.addEventListener('pointerover', (e) => {
   const el = e.target.closest('.tab'), id = el ? +el.dataset.id : 0;
-  if (id === over || press) return;
+  if (id === over || press || edits) return;
   if (quiet && (id === quiet.id || Math.hypot(e.clientX - quiet.x, e.clientY - quiet.y) < 4)) return; // or the names moved, and not the pointer
   quiet = null;
   const soon = warm > 0 || performance.now() + warm < 400;
@@ -128,6 +128,7 @@ function letGo() {
 strip.addEventListener('pointerdown', (e) => {
   window.shell.tab('down', 0, 0, 0, e.button === 2);
   const el = e.target.closest('.tab');
+  if (edits) { if (e.target === edits.box) return rest(true); leave(); }
   rest(true);
   if (press) drop(); // the last one never ended
   if (!el) return;
@@ -157,7 +158,30 @@ for (const k of ['pointercancel', 'lostpointercapture']) strip.addEventListener(
 addEventListener('keydown', (e) => { if (e.key === 'Escape') drop(); });
 window.shell.onDrop(drop);
 strip.addEventListener('auxclick', (e) => { const el = e.button === 1 && e.target.closest('.tab'); if (el) window.shell.act('close', +el.dataset.id); });
-strip.addEventListener('contextmenu', (e) => { const el = e.target.closest('.tab'); e.preventDefault(); if (el) window.shell.tab('menu', +el.dataset.id, e.clientX, e.clientY); });
+strip.addEventListener('contextmenu', (e) => { const el = e.target.closest('.tab'); if (edits && e.target === edits.box) return; e.preventDefault(); if (el) window.shell.tab('menu', +el.dataset.id, e.clientX, e.clientY); });
+
+/* A double click on a page's name: its address stands there instead, to be changed. Enter goes there in the same page; Escape, or a press anywhere else, leaves it. */
+let edits = null;
+const unedit = () => { if (!edits) return; const t = edits; edits = null; t.el.classList.remove('edit'); t.box.remove(); t.box = null; if (last) arrange(last); };
+const leave = () => { const { id } = edits; unedit(); window.shell.act('edited', id); };
+strip.addEventListener('dblclick', (e) => { const at = document.elementFromPoint(e.clientX, e.clientY), el = at?.closest('.tab'); /* the strip has caught the pointer */ if (el && !edits && !at.closest('button')) window.shell.act('edit', +el.dataset.id); });
+window.shell.onEdit((id, url) => {
+  unedit();
+  const t = tabs.get(id);
+  if (!t) { if (id) window.shell.act('edited', id); return; }
+  rest(true);
+  const box = t.box = make('input'); edits = t;
+  Object.assign(box, { type: 'text', value: url, spellcheck: false, autocomplete: 'off', dir: 'ltr' }); box.setAttribute('aria-label', 'Address');
+  box.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+    e.preventDefault();
+    if (e.key === 'Escape') return leave();
+    const text = box.value; unedit(); window.shell.address(id, text);
+  });
+  t.el.classList.add('edit'); t.el.append(box);
+  arrange(last); box.focus(); box.select();
+});
 
 window.shell.onPaint((s) => {
   const root = document.documentElement, end = s.panes.at(-1);
