@@ -82,7 +82,9 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
-  { in: '1.11.5', lines: [
+  { in: '1.11.5', name: 'New and fixed', lines: [
+    'A + after your open pages opens the search',
+    'The search shows the sites saved in this room',
     'A frozen page lets you wait or close it',
     'A site’s questions show over a full-screen film',
     'YouTube’s sound line stays white in night mode',
@@ -149,7 +151,7 @@ class News {
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
     const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: newer(x.in, `${last}.0`) ? said(x.in) : '', ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: [...this.since(from, FIXES).map((x) => ({ in: said(x.in), icon: 'tick', name: 'Fixed', fixed: x.lines })), ...this.since(from, MORE).map(card)],
+      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: [...this.since(from, FIXES).map((x) => ({ in: said(x.in), icon: 'tick', name: x.name || 'Fixed', fixed: x.lines })), ...this.since(from, MORE).map(card)],
       habits: this.since(from, HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }

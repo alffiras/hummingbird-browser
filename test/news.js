@@ -104,7 +104,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   ok('in the middle of the screen', Math.abs(at[0]) < 3 && Math.abs(at[1]) < 3 && at[2] > 0, at);
   await wait(4200); ok('it stays until it is closed', !!(await b.$('#nw.fixed.on'))); await b.click('#nw .off');
   ok('its cross closes it, and no button is left', await gone() && await main((f) => f.B.S.told) === version && !(await b.$('#tell.on')));
-  await again(); ok('the settings still open the whole guide, with what was fixed first', /^Fixed/.test(await b.innerText('#nw section h2')) && (await b.$$('#nw section')).length > 5);
+  await again(); ok('the settings still open the whole guide, with what was fixed first', /^New and fixed/.test(await b.innerText('#nw section h2')) && (await b.$$('#nw section')).length > 5);
   await b.keyboard.press('Escape'); await gone(); ok('nothing went wrong there', !L.errors.length, L.errors);
 
   /* ---------- which versions show what ---------- */
