@@ -1235,8 +1235,8 @@ head.addEventListener('pointerdown', (e) => {
   loose = (why) => up({ type: why || 'pointercancel' });
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
-/* One click opens the bar at once. A second one right after it goes to the bar with names, or from there back to the icons. An open
-   bar waits a moment for that second click before it shrinks, or it would fold up and spring open again. */
+/* One click opens the bar or shrinks it, at once. A second one right after it goes to the bar with names, or from there back to the
+   icons, from wherever the glass has come to. Only the keyboard waits for that second click before it goes back to the page. */
 const PAIR = 220;
 let first = null, folding = 0; // how the bar was before the first click; the wait
 const names = ({ st, back }) => { hush(); used(); shutAll(); home = st === 'mini' || back; mini = false; S.mode = st === 'menu' ? 'rail' : 'menu'; ask('set', 'mode', S.mode); drawBar(); };
@@ -1247,8 +1247,8 @@ puck.addEventListener('click', (e) => {
   first = { st: state(), back: home, n: e.detail, at: e.timeStamp };
   hush(); used();
   if (mover) { mover.end(); return setMini(false); } // from moving in straight to the open bar
-  if (mini || !e.detail) return setMini(!mini);
-  folding = setTimeout(() => { if (!mini && !drag && !ringOn) { setMini(true); giveBack(); } }, PAIR);
+  setMini(!mini);
+  if (mini && e.detail) folding = setTimeout(() => { if (mini && !drag && !ringOn) giveBack(); }, PAIR);
 });
 puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return names({ st: state(), back: home }); } const d = !e.altKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[e.key]; if (d) { e.preventDefault(); S.dock = { ...S.dock, e: d, p: 0.5 }; ask('dock', d, 0.5); drawBar(); } });
 

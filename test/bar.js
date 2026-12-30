@@ -33,6 +33,20 @@ const svg = (b) => `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="4
     ok('the circle, the icons and the rooms stay exactly where they are meanwhile', off(1) < 0.5 && off(2, 'menu') < 0.5 && off(2, 'rail') < 0.5, [off(1), off(2, 'rail'), off(2, 'menu')]);
   }
 
+  // an open bar begins to shrink with the click, and a second click still changes how it looks
+  for (const [e, p, mode] of [['right', 0.3, 'rail'], ['left', 0.8, 'menu'], ['top', 0.4, 'rail']]) {
+    await put(e, p); await small(); await bar.click('#puck'); await wait(600); if (mode === 'menu') { await small(); await bar.dblclick('#puck'); await wait(700); }
+    const c = await box('#puck'), watch = () => bar.evaluate(() => { window.t0 = 0; window.moved_ = 0; window.pucks = []; window.on = true; const g = document.querySelector('#glass'), size = () => { const r = g.getBoundingClientRect(); return r.width + r.height; }, s0 = size(); addEventListener('pointerup', () => { window.t0 ||= performance.now(); }, { once: true, capture: true }); (function f() { if (!window.on) return; if (window.t0 && !window.moved_ && Math.abs(size() - s0) > 1) window.moved_ = performance.now(); const r = document.querySelector('#puck').getBoundingClientRect(); window.pucks.push([r.x, r.y]); requestAnimationFrame(f); })(); });
+    const seen = () => bar.evaluate(() => { window.on = false; const d = (k) => Math.max(...window.pucks.map((a) => a[k])) - Math.min(...window.pucks.map((a) => a[k])); return { ms: window.moved_ ? Math.round(window.moved_ - window.t0) : -1, off: Math.max(d(0), d(1)) }; });
+    ok(`the bar is open first, ${e} edge, ${mode}`, await st() === mode, await st());
+    await bar.mouse.move(c.X, c.Y); await watch(); await bar.mouse.down(); await bar.mouse.up(); await wait(700);
+    const one = await seen(); if (process.env.PICS) console.log(`- ${e} ${mode}: ${one.ms} ms from the click to the first movement`);
+    ok('one click shrinks it, and it begins at once', await st() === 'mini' && one.ms >= 0 && one.ms < 150 && one.off < 0.5, [await st(), one]);
+    await bar.click('#puck'); await wait(600); if (mode === 'menu') { await small(); await bar.dblclick('#puck'); await wait(700); }
+    await bar.mouse.move(c.X, c.Y); await watch(); await bar.mouse.down(); await bar.mouse.up(); await wait(120); await bar.mouse.down({ clickCount: 2 }); await bar.mouse.up({ clickCount: 2 }); await wait(700);
+    const two = await seen(), to = mode === 'menu' ? 'rail' : 'menu'; ok(`two clicks on the open bar go to the ${to === 'menu' ? 'names' : 'icons'}, and the circle stays where it is`, await st() === to && two.off < 0.5, [await st(), two]);
+  }
+
   // a saved site dragged to the pins moves
   await put('right', 0.3); if (await st() !== 'menu') { await small(); await bar.dblclick('#puck'); await wait(700); }
   const kept = () => main(({ B }) => ({ pins: B.S.pins.map((x) => x.name), home: B.S.rooms.find((r) => r.id === 'home').sites.map((x) => x.name) }));
