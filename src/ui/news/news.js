@@ -14,8 +14,8 @@ window.News = class {
   }
   build() {
     const { D, box, scenes } = this, { what } = D;
-    const { items, old } = what, shown = items.some((x) => x.intro) ? items.filter((x) => x.intro) : items, n = shown.length, rest = items.length > n, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = shown.reduce((t, x) => t + scenes[x.id].time, 0);
-    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} ${rest ? 'things to try' : 'big changes'}, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...shown, { id: 'guide', name: 'All details' }];
+    const { items, old } = what, shown = items.some((x) => x.intro) ? items.filter((x) => x.intro) : items, n = shown.length, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = shown.reduce((t, x) => t + scenes[x.id].time, 0);
+    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} ${shown.every((x) => this.D.canTry?.(x.id)) ? 'things to try' : 'big changes'}, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...shown, { id: 'guide', name: 'All details' }];
     this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1;
     /* the cards of the guide: the new things first, each with at most three lines (the rest behind “More”), then what no longer works as it did */
     const list = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`, lines = (l) => (l.length > 4 ? `${list(l.slice(0, 3))}<details><summary>More</summary>${list(l.slice(3))}</details>` : list(l));

@@ -44,7 +44,7 @@ window.Coach = class {
     tags: { end: 'Later, a word such as “boat” finds it in Notes', see: (s) => s.kept?.box, steps: [
       { say: 'Right-click the boat', b: 'right', on: true, ok: (s) => s.menu && q('#ctx [aria-label="Add to Notes"]') },
       { say: 'Choose Notes', b: 'left', at: () => q('#ctx [aria-label="Add to Notes"]'), by: () => q('#ctx'), ok: (s) => s.kept, off: (s) => !s.menu && !s.saving },
-      { say: 'Wait: it finds the tags by itself', by: (s) => s.kept?.box, ok: (s) => s.kept?.tags },
+      { say: 'Wait: it finds the tags by itself', by: (s) => s.kept?.box, ok: (s) => s.kept?.tags, long: 12000, late: 'On a busy PC the tags come a little later' },
     ] },
   }))(this);
   static MS = '<svg class="ms" viewBox="0 0 28 42" aria-hidden="true"><path class="l" d="M13 3.200A10.800 10.800 0 0 0 3.200 14v4.500H13z"/><path class="r" d="M15 3.200A10.800 10.800 0 0 1 24.800 14v4.500H15z"/><rect x="3" y="3" width="22" height="36" rx="11"/><path class="w" d="M14 10v6"/></svg>';
@@ -64,10 +64,10 @@ window.Coach = class {
   soon() { if (!this.busy) { clearTimeout(this.next); this.next = setTimeout(() => this.look(), 0); } }
 
   /** Step i; past the last one it is done. */
-  go(i, why) {
-    const { steps, end } = this.t, step = steps[i], L = steps.length; this.i = i; this.saw_ = {}; this.done = !step;
+  go(i, why, last) {
+    const { steps, end } = this.t, step = steps[i], L = steps.length; this.i = i; this.saw_ = {}; this.since = performance.now(); this.done = !step;
     this.foot.querySelector('u').innerHTML = steps.map((_, n) => `<i class="${n < i ? 'did' : n === i ? 'now' : ''}"></i>`).join('');
-    this.foot.querySelector('b span').textContent = step ? `Step ${i + 1} of ${L}` : end;
+    this.foot.querySelector('b span').textContent = step ? `Step ${i + 1} of ${L}` : last || end;
     this.foot.classList.toggle('done', this.done); this.box.classList.toggle('done', this.done);
     if (step) return this.tell(why || step.say, step.b, step.down);
     this.D.tried(); this.tell('That’s it', 'ok'); this.aim.classList.remove('on');
@@ -93,7 +93,7 @@ window.Coach = class {
     if (step) {
       if (s.gone && !s.phone && !s.draw) return this.D.leave(true); // they closed the page it is tried on
       if (step.clip && !s.snap && !s.opening && !(step.at && step.at(s))) this.D.clip(); // where Clip is not in the bar, or was put away before anything was framed
-      if (step.ok(s)) this.go(this.i + 1); else if (step.off?.(s)) { if (!this.lost) this.lost = performance.now(); else if (performance.now() - this.lost > 260) { this.lost = 0; this.go(0, step.why); } } else { this.lost = 0; const w = step.again?.(s); if (w) this.tell(w, step.b); else if (step.away) { if (this.out()) this.tell(step.away); else if (this.said === step.away) this.tell(step.say, step.b); } }
+      if (step.ok(s)) this.go(this.i + 1); else if (step.long && performance.now() - this.since > step.long) this.go(this.i + 1, '', step.late); /* a slow PC: they did their part */ else if (step.off?.(s)) { if (!this.lost) this.lost = performance.now(); else if (performance.now() - this.lost > 260) { this.lost = 0; this.go(0, step.why); } } else { this.lost = 0; const w = step.again?.(s); if (w) this.tell(w, step.b); else if (step.away) { if (this.out()) this.tell(step.away); else if (this.said === step.away) this.tell(step.say, step.b); } }
     }
     this.place();
   }

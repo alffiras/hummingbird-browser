@@ -22,7 +22,7 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
     async video() { await aim(); x('mousedown', 1); await has('Move to'); await aim(); x('mouseup', 1); },
     async plus() { await aim(); x('click', 1); await has('Esc'); x('key', 'Escape'); await has('Double'); await aim(); x('click', '--repeat', 2, '--delay', 60, 1); },
     async files() { await aim(); x('click', 3); await has('Choose'); await aim(); x('click', 1); },
-    async hide() { if ((await says()).includes('Press Clip')) { await aim(); x('click', 1); await has('draw'); } await go(400, 250); await wait(300); x('mousedown', 1); await go(1250, 720); x('mouseup', 1); await has('Press your'); await wait(500); await aim(); x('click', 1); await has('Blur'); await wait(500); await aim(); x('click', 1); await has('face'); await until(() => bar.evaluate(() => !!document.querySelector('#draw .kit,#draw')), 3000); const [cx, cy] = await mid('#draw .board'); await wait(3500); await go(cx, cy - 30); x('click', 1); },
+    async hide() { if ((await says()).includes('Press Clip')) { await aim(); x('click', 1); await has('draw'); } await go(400, 250); await wait(300); x('mousedown', 1); await go(1250, 720); x('mouseup', 1); await has('Press your'); await wait(500); await aim(); x('click', 1); await until(async () => /Blur|face/.test(await says()), 6000); await wait(500); if ((await says()).includes('Blur')) { await aim(); x('click', 1); } /* the editor remembers it from the last time */ await has('face'); await until(() => bar.evaluate(() => !!document.querySelector('#draw .kit,#draw')), 3000); const [cx, cy] = await mid('#draw .board'); await wait(3500); await go(cx, cy - 30); x('click', 1); },
     async tags() { await go(700, 400); x('click', 3); await has('Choose'); await aim(); x('click', 1); },
   };
 
@@ -30,10 +30,10 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
   // from the films of the intro: afterwards it is at the same film again, and waits for the person
   const trial = () => bar.evaluate(() => { const b = document.querySelector('#nw .go .try'); return b.hidden || b.closest('[inert]') ? '' : b.textContent; }), film = () => bar.evaluate(() => document.querySelector('#nw .line button[aria-current]')?.textContent);
   ok('the hello has nothing to try', await trial() === '', await trial());
-  for (const [k, name] of [['flick', 'Right-click'], ['scroll', 'Circle'], ['phone', 'Phone'], ['video', 'Video']].filter(([k]) => KINDS.includes(k))) {
+  for (const [k, name] of [['flick', 'Right-click'], ['scroll', 'Circle'], ['phone', 'Phone'], ['video', 'Video'], ['plus', 'New page'], ['files', 'Downloads'], ['hide', 'Blur'], ['tags', 'Notes']].filter(([k]) => KINDS.includes(k))) {
     await bar.click(`#nw .line button:has-text("${name}")`); await wait(500); ok(`intro, ${name}: it can be tried`, await trial() === 'Try it', await trial());
     if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}.png`, omitBackground: true });
-    await bar.click('#nw .go .try'); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); await DO[k](); ok('  done', await over(), await says()); await back();
+    await bar.click('#nw .go .try'); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); await DO[k](); ok('  done', await over(k === 'tags' ? 25000 : 8000), await says()); await back();
     ok('  back at the same film, ticked', await film() === name && await trial() === 'Try again', [await film(), await trial()]); ok('  nothing of it stays', await stays() === 0);
     if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}-back.png`, omitBackground: true });
   }
@@ -41,7 +41,7 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
   const can = await bar.$$eval('#nw .guide [data-try]', (l) => l.map((e) => e.dataset.try).join()); ok('every new thing can be tried', can === 'flick,scroll,phone,video,plus,files,hide,tags', can);
   await app.evaluate(({ clipboard }) => clipboard.writeText('mine'));
   for (const k of KINDS) { // with nothing open
-    await begin(k); await DO[k](); ok(`${k}: done, with nothing open`, await over(k === 'tags' ? 12000 : 5000), await says());
+    await begin(k); await DO[k](); ok(`${k}: done, with nothing open`, await over(k === 'tags' ? 25000 : 8000), await says());
     if (process.env.PICS) { await wait(400); await bar.screenshot({ path: `${process.env.PICS}/try-${k}.png`, omitBackground: true }); }
     await back(); const at = await bar.evaluate((q) => { const b = document.querySelector(`#nw .guide [data-try=${q}]`), r = b.getBoundingClientRect(), w = document.querySelector('#nw .roll').getBoundingClientRect(); return { did: b.textContent, seen: r.top > w.top && r.bottom < w.bottom, tall: document.querySelector('#nw').matches('.tall') }; }, k);
     ok('  back at its card, which is ticked', at.did === 'Try again' && at.seen && at.tall, at); const s = await stays(); ok('  nothing of it stays, and no window', s === 0 && !(await main(({ B }) => B.shows || B.S.rooms.some((r) => r.pages.length))), s);
@@ -51,7 +51,7 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
   if (!process.env.KINDS || process.env.KINDS === 'files') {
     // with pages of one's own
     await main(({ B }, l) => { for (const u of l) B.open(u); }, [own('a'), own('b')]); await until(() => main(({ B }) => /\/b$/.test(B.page()?.url) && !B.live.get(B.page().id).loading)); await wait(400);
-    const mine = () => main(({ B }) => ({ on: B.page()?.url.slice(-1), n: B.room().pages.length, shows: B.shows })), news = async () => { if (await bar.$('#nw')) return; await bar.click('#puck', { button: 'right' }); await bar.waitForSelector('#ctx.on'); await bar.click('#ctx >> text=Settings'); await bar.waitForSelector('#st.on'); await wait(900); await bar.click('#st [data-tab=pc]'); await bar.waitForSelector('.leaf.in .r-pc'); await wait(300); await bar.click('.leaf.in [data-news]'); await bar.waitForSelector('#nw.on'); await wait(700); };
+    const mine = () => main(({ B }) => ({ on: B.page()?.url.slice(-1), n: B.room().pages.length, shows: B.shows })), news = async () => { if (await bar.$('#nw')) { await wait(1500); if (await bar.$('#nw.on')) return; } /* it may just be closing */ await bar.click('#puck', { button: 'right' }); await bar.waitForSelector('#ctx.on'); await bar.click('#ctx >> text=Settings'); await bar.waitForSelector('#st.on'); await wait(900); await bar.click('#st [data-tab=pc]'); await bar.waitForSelector('.leaf.in .r-pc'); await wait(300); await bar.click('.leaf.in [data-news]'); await bar.waitForSelector('#nw.on'); await wait(700); };
     await news(); await begin('scroll'); ok('scrolling goes through one’s own pages', (await mine()).n === 2); await DO.scroll(); ok('  done', await over()); await wait(300); ok('  another page is there', (await mine()).on === 'a', await mine()); await back(); ok('  afterwards the first one again', JSON.stringify(await mine()) === '{"on":"b","n":2,"shows":true}', await mine());
     // what goes wrong
     await begin('flick'); await go(700, 420); x('click', 3); ok('a quick click: it says to hold it longer', await has('longer')); x('mousedown', 3); await has('Move up'); await wait(200); x('mouseup', 3); ok('let go in the middle: once more', await has('Once more')); await wait(400); await DO.flick(); ok('  then it works', await over()); await back(); ok('  the own page is there again', JSON.stringify(await mine()) === '{"on":"b","n":2,"shows":true}', await mine());

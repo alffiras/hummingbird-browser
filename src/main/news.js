@@ -15,7 +15,7 @@ const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const NEWS = [
-  { id: 'flick', in: W, intro: 1, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
+  { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
     ['On a picture', 'Copy it, keep it in Notes or Clips, or download it'],
     ['A quick right-click', 'The menu, now shorter and always in the same order'],
@@ -23,12 +23,12 @@ const NEWS = [
     ['The speech bubble beside the name', 'Report a bug or an idea'],
     ['On a site that needs the right button itself', 'Maps and games keep it. There the menu opens as before'],
   ] },
-  { id: 'scroll', in: W, intro: 1, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel.', lines: [
+  { id: 'scroll', in: W, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel.', lines: [
     ['Scroll up', 'The page you used last, then the others'],
     ['Scroll down', 'The page before it. Past the first one, every page is minimised'],
     ['The dots around the circle', 'Your open pages. The large dot is the one you are at'],
   ] },
-  { id: 'phone', in: W, intro: 1, name: 'Phone', title: 'See a site as on a phone', text: 'It opens in a small window on your PC, on top of everything.', lines: [
+  { id: 'phone', in: W, name: 'Phone', title: 'See a site as on a phone', text: 'It opens in a small window on your PC, on top of everything.', lines: [
     ['Right-click a page', 'Choose Phone'],
     ['“Always open as phone”', 'Right-click a site in the bar or in a room, and it always opens this way'],
     ['In the way?', 'Push it to the edge of the screen. A small arrow brings it back'],
@@ -38,7 +38,7 @@ const NEWS = [
     ['A row such as stories', 'Hold it and push it to the side, as with a finger'],
     ['The small arrow at the side', 'Drag it up or down if it is in the way'],
   ] },
-  { id: 'video', in: W, intro: 1, name: 'Video', title: 'Keep watching while you work', text: 'A video goes on in a small window, on top of every app.', lines: [
+  { id: 'video', in: W, name: 'Video', title: 'Keep watching while you work', text: 'A video goes on in a small window, on top of every app.', lines: [
     ['Hold the left button on the page’s name', 'Slide to “Picture in picture” and let go'],
     ['Its corners', 'Pull one to make the video larger or smaller'],
     ['Back to the page', 'The button beside the x, or hold the page’s name again'],
@@ -58,6 +58,7 @@ const NEWS = [
     ['A file', 'Click it to open it, or drag it into any app'],
     ['While it downloads', 'See how far it is, pause it or cancel it'],
     ['It didn’t finish?', 'Try it again from the list'],
+    ['A picture with only a number for a name', 'It is saved under a proper one, from the page or from what is on it'],
     ['A program', 'It is only shown in its folder, and never started from here'],
     ['The x', 'Takes a file off the list, but never deletes it'],
   ] },
