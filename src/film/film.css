@@ -7,7 +7,7 @@ html,body{height:100%;overflow:hidden;background:none;font:500 13px/1.3 Onest,"S
 #grip{position:absolute;inset:0;border-radius:18px;cursor:grab}.held,.held *{cursor:grabbing!important}
 #film:before{content:"";position:absolute;inset:0;border-radius:18px;background:linear-gradient(#000a,#0003 34%,#0003 58%,#000c)}
 header,.mid,footer,#film:before{opacity:0;transition:opacity .16s}.on header,.on .mid,.on footer,.on #film:before{opacity:1}
-header,.mid,footer{pointer-events:none}.on button,.on .bar{pointer-events:auto}
+header,.mid,footer{pointer-events:none}.on button,.on .bar,.on nav,.on .row{pointer-events:auto} /* between the buttons too, or the pointer turns into a hand there */
 button{width:36px;height:36px;padding:0;border:0;border-radius:18px;display:grid;place-items:center;flex:none;color:#fff;background:none;transition:background .12s}
 button:hover,button:focus-visible{background:#ffffff33}button:active{background:#ffffff4d}button:focus-visible,.bar:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
@@ -29,8 +29,8 @@ footer{position:absolute;inset:auto 16px 8px}
 .narrow .site b,.narrow .time{display:none}.narrow .mid{gap:10px;height:40px;inset:47px 0 57px}.narrow .mid button{width:36px;height:36px}.narrow .mid svg{width:26px;height:26px}.narrow .mid .play{width:40px;height:40px}.narrow footer{bottom:2px}.narrow #loud{width:72px}
 /* its edges and corners: an arc around the same middle as the corner's own, as on the phone */
 i[data-size]{position:fixed;z-index:2}
-[data-size=n],[data-size=s]{left:36px;right:36px;height:8px;cursor:ns-resize}[data-size=n]{top:10px}[data-size=s]{bottom:10px}
-[data-size=w],[data-size=e]{top:36px;bottom:36px;width:8px;cursor:ew-resize}[data-size=w]{left:10px}[data-size=e]{right:10px}
-.arc{width:32px;height:32px;cursor:nwse-resize}.arc svg{position:absolute;right:0;bottom:0;width:36px;height:36px;opacity:0;transition:opacity .14s}.arc path{stroke:#8e8e93;stroke-width:4}.arc:hover svg,.pulled svg{opacity:1}
+[data-size=n],[data-size=s]{left:32px;right:32px;height:12px;cursor:ns-resize}[data-size=n]{top:6px}[data-size=s]{bottom:6px}
+[data-size=w],[data-size=e]{top:32px;bottom:32px;width:12px;cursor:ew-resize}[data-size=w]{left:6px}[data-size=e]{right:6px}
+.arc{width:32px;height:32px;cursor:nwse-resize}.arc svg{position:absolute;right:0;bottom:0;width:36px;height:36px;opacity:0;transition:opacity .14s}.arc path{stroke:#8e8e93;stroke-width:4;transition:stroke .24s}.dark .arc path{stroke:#fffffff2}.light .arc path{stroke:#48484ee0}.arc:hover svg,.pulled svg{opacity:1}
 [data-size=se]{right:0;bottom:0}[data-size=ne]{right:0;top:0;transform:scaleY(-1);cursor:nesw-resize}[data-size=sw]{left:0;bottom:0;transform:scaleX(-1);cursor:nesw-resize}[data-size=nw]{left:0;top:0;transform:scale(-1)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

@@ -7,10 +7,10 @@ const crypto = require('crypto');
 const { WebContentsView, screen, ipcMain } = require('electron');
 const { hostOf } = require('./address');
 const { covered } = require('./edge');
-const { Stage, piece, inside, meet, fit, grown, TAB, EDGE } = require('./phone');
+const { Stage, piece, inside, meet, fit, grown, beside, TAB, EDGE, REST: GAP } = require('./phone');
 
-const BAND = 18, ROUND = 18, HOLD = 8, CORNER = 14; // the shadow around it, its corners, and how much can be pulled to resize: outside its edges, and inside at a corner
-const GAP = 12, PULL = 40; // how far from the sides of the screen it rests, and from where on it is drawn there
+const BAND = 18, ROUND = 18, HOLD = 8, CORNER = 14, SLACK = 4; // the shadow around it, its corners, how much can be pulled to resize (outside its edges, and inside at a corner), and how much longer it keeps the pointer it has
+const PULL = 40; // it rests as far from the sides of the screen as a phone (GAP), and is drawn there from this far on
 const LEAST = 256, MOST = 0.8; // its width, and the part of the screen it may fill
 const NEAR = 6; // closer than this to its resting place it is at that side
 const BAR = 84; // room left for the bar, the first time
@@ -93,7 +93,7 @@ const late = (p, ms, or) => Promise.race([p, new Promise((r) => setTimeout(r, ms
 /* ---------- the window ---------- */
 class Small {
   constructor(film, wc) {
-    Object.assign(this, { film, B: film.B, wc, ratio: 16 / 9, state: null, hot: false, grab: null, glides: null, tuck: null, all: new Map() /* the stage asks for the phones on it */ });
+    Object.assign(this, { film, B: film.B, wc, ratio: 16 / 9, state: null, hot: false, grab: null, glides: null, tuck: null, corner: '', looked: 0, all: new Map() /* the stage asks for the phones on it */ });
     this.view = new WebContentsView({ webContents: wc });
     this.view.setBackgroundColor('#000000'); this.view.setBorderRadius(ROUND);
     this.top = piece('../film/film.html');
@@ -140,8 +140,8 @@ class Small {
   move(c) {
     if (this.stage.id === screen.getDisplayNearestPoint(c).id) return;
     const was = this.stage, to = this.stage = this.stageAt({ ...c, width: 1, height: 1 });
-    for (const v of [this.view, this.top]) { was.take(v); to.add(v); }
-    this.view.setBorderRadius(ROUND); this.at = this.top.at = '';
+    for (const v of [this.view, this.top, this.tuck?.view]) if (v) { was.take(v); to.add(v); v.at = ''; }
+    this.view.setBorderRadius(ROUND); this.at = '';
     if (this.shown) to.win.showInactive();
     was.win.hide(); setTimeout(() => was.drop(), 1500);
   }
@@ -164,19 +164,32 @@ class Small {
     if (this.gone || this.stage.gone || this.B.quitting) return;
     const c = screen.getCursorScreenPoint();
     this.glides?.();
-    if (this.grab) return this.pull(c);
-    const { box: b } = this, l = this.hidden ? [] : this.ways(), at = `${c.y < b.y + CORNER ? 'n' : c.y >= b.y + b.height - CORNER ? 's' : ''}${c.x < b.x + CORNER ? 'w' : c.x >= b.x + b.width - CORNER ? 'e' : ''}`;
-    const hot = !this.hidden && (inside(c, b) || (l.includes(at) && inside(c, b, at.length > 1 ? BAND : HOLD)));
+    if (this.grab) { this.tint(this.grab.what === 'size' ? this.grab.dir : '', true); return this.pull(c); }
+    const more = this.hot ? SLACK : 0, { box: b } = this, l = this.hidden ? [] : this.ways(), at = `${c.y < b.y + CORNER ? 'n' : c.y >= b.y + b.height - CORNER ? 's' : ''}${c.x < b.x + CORNER ? 'w' : c.x >= b.x + b.width - CORNER ? 'e' : ''}`;
+    const hot = !this.hidden && (inside(c, b) || (l.includes(at) && inside(c, b, (at.length > 1 ? BAND - SLACK : HOLD) + more)));
+    this.tint(hot && at.length > 1 && l.includes(at) ? at : '');
     if (hot !== this.hot) { this.hot = hot; this.paint(); }
     this.stage.let(hot || (!!this.tuck && inside(c, this.tuck.b)));
+  }
+  /** Whether it is light behind the arc at corner `at`, as with the phones. Not while the hand moves: a look takes Windows about 10 ms. */
+  tint(at, held) {
+    const now = Date.now(), fresh = !!at && at !== this.corner, was = fresh ? undefined : this.arc;
+    this.corner = at;
+    if (!at || at.length < 2 || (!fresh && now - this.looked < (held ? 250 : 800)) || (held && now - this.grab.t < 60)) return;
+    this.looked = now; this.arc = was;
+    const b = this.box, w = at[1] === 'w', n = at[0] === 'n', far = 44; // seen from the middle of the corner's curve, outside the arc
+    this.arc = this.B.phones.lit(this, 'arc', { x: w ? b.x + ROUND - far : b.x + b.width - ROUND, y: n ? b.y + ROUND - far : b.y + b.height - ROUND, width: far, height: far }, (X, Y) => { const r = Math.hypot(w ? far - X : X, n ? far - Y : Y); return r > 32 && r < far; }, held);
+    if (fresh || this.arc !== was) this.paint();
   }
   hurry() { const on = !!this.grab || !!this.glides; if (on && !this.fast) this.fast = setInterval(() => this.tick(), 8); if (!on) { clearInterval(this.fast); this.fast = null; } }
 
   seize(what, dir) {
     if (what === 'size' && !this.ways().includes(dir)) return;
-    const c = screen.getCursorScreenPoint();
+    const c = screen.getCursorScreenPoint(), { tuck: t } = this;
+    if ((what === 'tab') !== !!t) return;
     this.glides = null;
-    this.grab = { what, dir, c, last: c, box: this.box, at: this.sides(), a: this.area(), heard: Date.now() };
+    this.grab = { what, dir, c, last: c, box: this.box, at: this.sides(), a: this.area(), heard: Date.now(), t: 0, ...(t && { off: c.y - (t.b.y + t.b.height / 2) }) };
+    if (t) { t.moved = 0; return this.hurry(); } // the film may still be on its way out
     this.paint(); this.hurry();
   }
 
@@ -184,7 +197,9 @@ class Small {
     const g = this.grab, { box } = g, dx = c.x - g.c.x, dy = c.y - g.c.y;
     if (Date.now() - g.heard > 700 && (c.x !== g.last.x || c.y !== g.last.y)) return this.letGo(); // the button may be let go where nobody hears of it
     if (c.x === g.last.x && c.y === g.last.y) return;
-    g.last = c; g.moved = true;
+    g.last = c; g.t = Date.now();
+    if (g.what === 'tab') return this.swing(g, c);
+    g.moved = true;
     if (g.what === 'size') return this.put(this.stretched(g, dx, dy));
     this.move(c);
     const a = this.area(c);
@@ -210,6 +225,7 @@ class Small {
     this.pull(screen.getCursorScreenPoint());
     this.grab = null; this.hurry(); this.paint();
     if (!g.moved) return;
+    if (g.what === 'tab') { this.B.phones.line(); return; }
     const a = this.area(g.last), b = this.box, near = (v, from, to) => (Math.abs(v - from) < PULL * 0.6 ? from : Math.abs(v - to) < PULL * 0.6 ? to : v), to = g.what === 'move' ? this.keep({ ...b, x: near(b.x, a.x, a.x + a.width - b.width), y: near(b.y, a.y, a.y + a.height - b.height) }, a) : b;
     this.glide(to, 180);
     this.remember(to);
@@ -233,18 +249,28 @@ class Small {
   /* ---------- hidden at the side, while it plays on ---------- */
   hide() {
     if (this.tuck) return;
-    const a = screen.getDisplayNearestPoint(this.middle()).workArea, side = this.middle().x < a.x + a.width / 2 ? 'left' : 'right', view = piece('knob.html');
+    const { workArea: a } = screen.getDisplayNearestPoint(this.middle()), side = this.sideAt(this.middle()), view = piece('knob.html');
     this.tuck = { side, y: this.middle().y, view, back: this.box, b: { x: 0, y: 0, width: 0, height: 0 } };
-    view.again = () => view.say({ tab: side, name: 'Film' });
+    view.again = () => view.say({ tab: this.tuck?.side || side, name: 'Film' });
     this.stage.add(view); this.line();
     this.wc.setBackgroundThrottling(false);
     this.glide({ ...this.box, x: side === 'left' ? a.x - this.box.width - BAND : a.x + a.width + BAND }, 220, () => { this.hidden = true; this.hot = false; this.layout(); });
   }
+  /** The side of the screen nearer to `c`, or the other one where the next screen begins behind it. */
+  sideAt(c) { const d = screen.getDisplayNearestPoint(c), a = d.workArea, l = ['left', 'right'], { phones } = this.B; if (c.x >= a.x + a.width / 2) l.reverse(); return l.find((x) => phones.open(d, x)) || l[0]; }
+  /** Its tab is held: it goes up and down with the pointer, and over to the other side. */
+  swing(g, c) {
+    const { tuck: t } = this;
+    if (!t || (!g.moved && Math.hypot(c.x - g.c.x, c.y - g.c.y) < 5)) return; // a press that shakes a little is still one
+    g.moved = true; t.moved = Date.now(); t.y = c.y - g.off; t.side = this.sideAt(c);
+    this.move(c); this.line(); t.view.again(); this.stage.let(true);
+  }
   bring() {
     const { tuck: t } = this;
     if (!t) return;
-    const a = this.area(t.b), to = this.keep({ ...t.back, x: t.side === 'left' ? a.x : a.x + a.width - t.back.width, y: Math.round(t.b.y + (TAB.height - t.back.height) / 2) }, a); // beside the tab that was pressed, not where it was before
-    this.tuck = null; this.hidden = false; this.glides = null;
+    const a = screen.getDisplayNearestPoint(t.b).workArea, to = beside(t.b, t.side, { ...t.back, ...this.sized(t.back.width, this.area(t.b)) }, a, this.B.phones.bar); // beside the tab that was pressed, not where it was before
+    this.tuck = null; this.hidden = false; this.glides = null; this.grab = null; this.hurry();
+    this.box = { ...to, x: t.side === 'left' ? a.x - to.width - BAND : a.x + a.width + BAND };
     this.stage.take(t.view); if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
     this.layout(); this.glide(to, 260); this.remember(to);
     this.B.phones.line();
@@ -265,7 +291,7 @@ class Small {
     const { state: s, grab: g, B } = this, p = B.find(this.film.on?.id)?.p;
     this.top.say({
       on: (this.hot || g?.what === 'move') && g?.what !== 'size', held: g?.what === 'move', dir: g?.what === 'size' ? g.dir : '', beat: !!g || !!this.glides, ways: this.ways(), wide: this.box.width,
-      name: p ? hostOf(p.url).replace(/^www\./, '') : '', icon: (B.S.icons[p?.icon] || B.faces?.get(p?.icon))?.png || '', ...(s && { t: Math.floor(s.t), d: Math.floor(s.d), paused: s.paused, loud: Math.round(s.loud * 100), mute: s.mute || !!p?.mute || !s.loud }),
+      light: this.arc, name: p ? hostOf(p.url).replace(/^www\./, '') : '', icon: (B.S.icons[p?.icon] || B.faces?.get(p?.icon))?.png || '', ...(s && { t: Math.floor(s.t), d: Math.floor(s.d), paused: s.paused, loud: Math.round(s.loud * 100), mute: s.mute || !!p?.mute || !s.loud }),
     });
   }
 
@@ -378,7 +404,7 @@ class Film {
   hear(wc, what, more) {
     const { on } = this, s = on?.small, p = s && this.B.find(on.id)?.p, k = Math.max(0, Math.min(1, +more || 0));
     if (!s || s.gone) return;
-    if (s.tuck?.view.webContents === wc) { if (what === 'open') s.bring(); return; }
+    if (s.tuck?.view.webContents === wc) { if (what === 'open' && Date.now() - (s.tuck.moved || 0) > 300) s.bring(); if (what === 'tab') s.seize('tab'); if (what === 'held' && s.grab) { s.grab.heard = Date.now(); s.tick(); } if (what === 'drop') s.letGo(); return; }
     if (s.top.webContents !== wc) return;
     const does = {
       beat: () => s.tick(), held: () => { if (s.grab) s.grab.heard = Date.now(); s.tick(); }, drop: () => s.letGo(), move: () => s.seize('move'), size: () => s.seize('size', String(more)),

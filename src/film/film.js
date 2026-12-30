@@ -13,7 +13,7 @@ const label = (what, name) => { const b = $(`[data-do=${what}]`); if (b.title !=
 function draw() {
   const s = now, k = mine?.el === seek ? mine.k : s.d ? s.t / s.d : 0, v = mine?.el === loud ? mine.k : s.mute ? 0 : s.loud / 100;
   fill(seek, k); fill(loud, v);
-  state({ on: s.on || !!mine, held: s.held, paused: s.paused, mute: !v, low: v < 0.5, live: !s.d, narrow: s.wide < 330 });
+  state({ on: s.on || !!mine, held: s.held, paused: s.paused, mute: !v, low: v < 0.5, live: !s.d, narrow: s.wide < 330, light: s.light === 1, dark: s.light === 0 });
   $('.time').textContent = s.d ? `${clock(Math.round(k * s.d))} / ${clock(s.d)}` : '';
   label('play', s.paused ? 'Play' : 'Pause'); label('mute', s.mute ? 'Unmute' : 'Mute');
 }

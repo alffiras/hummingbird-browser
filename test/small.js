@@ -1,7 +1,7 @@
 // The film of a page in its own small window, with a real pointer: its buttons, the volume, its corners at the sides of the screen, and hiding there.
 const { execFileSync } = require('child_process'), fs = require('fs'), http = require('http'), os = require('os'), path = require('path');
 const { launch, fresh, ok, wait, until, done } = require('./kit');
-const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'small-')), 'v.webm'), W = 1440, H = 860, GAP = 12;
+const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'small-')), 'v.webm'), W = 1440, H = 860, GAP = 14;
 execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=640x360:r=15:d=60', '-f', 'lavfi', '-i', 'sine=d=60', '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '200k', '-c:a', 'libvorbis', file]);
 const sh = (c) => { try { return execFileSync('sh', ['-c', c]).toString().trim(); } catch { return ''; } }, move = (x, y) => sh(`xdotool mousemove ${Math.max(0, Math.round(x))} ${Math.max(0, Math.round(y))}`);
 /* as YouTube does it: the film comes in pieces, scripts may not write HTML, and the player sets its size by itself */
@@ -65,7 +65,17 @@ const server = http.createServer((q, r) => {
   // hiding, from the middle of the screen
   b = await by(260, 240);
   await press('[data-do=hide]'); await till((x) => x.hidden); away(); await wait(400); c = await look(); ok('hidden, a tab stays at that side', c.hidden && c.tuck?.x === 0, c); ok('and it plays on', await (async () => { const a = await js(id, 'film.currentTime'); await wait(700); return await js(id, 'film.currentTime') > a + 0.3; })()); await shot('hidden');
-  const tab = c.tuck; move(tab.x + 12, tab.y + 36); await wait(300); sh('xdotool click 1'); await till((x) => !x.hidden && !x.glides); c = await look(); ok('the tab brings it back beside itself, not to the middle', b.x > 200 && c.x === GAP && close(c.y + c.height / 2, tab.y + tab.height / 2) && c.width === b.width && !c.tuck, [b, tab, c]); b = c;
+  await drag(c.tuck.x + 14, c.tuck.y + 36, c.tuck.x + 40, 700, true); let d = await look(); await shot('tab'); ok('its tab can be pulled along the side', d.tuck?.x === 0 && close(d.tuck.y + 36, 700, 6), d.tuck); sh('xdotool mouseup 1'); await wait(500); d = await look(); ok('it stays there, and the film stays hidden', d.hidden && close(d.tuck?.y + 36, 700, 6), d.tuck);
+  await drag(14, d.tuck.y + 36, W - 200, 420); await wait(400); d = await look(); ok('and to the other side', d.hidden && d.tuck?.x + d.tuck?.width === W && close(d.tuck.y + 36, 420, 6), d.tuck); await shot('other');
+  move(d.tuck.x + 14, d.tuck.y + 36); await wait(300); sh('xdotool click 1'); await till((x) => !x.hidden && !x.glides); c = await look(); ok('there it comes out beside it', c.x + c.width === W - GAP && close(c.y + c.height / 2, 420, 6) && c.width === b.width && !c.tuck, [b, d, c]); await shot('beside');
+  // the arc follows what is behind it
+  const read = (v) => main(({ B }, x) => { B.phones.pixels = (X, Y, w, h) => Buffer.alloc(w * h * 4, x); }, v), tone = () => top().evaluate(() => getComputedStyle(document.querySelector('.arc[data-size=sw] path')).stroke), corner = [c.x + 3, c.y + c.height - 3];
+  await read(20); move(...corner); ok('over what is dark the arc is white', await until(async () => /^rgba?\(255, 255, 255/.test(await tone())), await tone()); await shot('dark'); move(c.x + 90, c.y + 90); await wait(200); await read(240); move(...corner); ok('over what is light it is a soft dark grey', await until(async () => /^rgba?\(72, 72, 78/.test(await tone())), await tone()); await shot('light'); await main(({ B }) => { B.phones.pixels = () => null; });
+  // the pointer never falls between two parts of it
+  const holes = await top().evaluate(() => { const l = [], w = innerWidth, h = innerHeight, see = (x, y) => { if (!/resize|grab|pointer/.test(getComputedStyle(document.elementFromPoint(x, y) || document.body).cursor)) l.push([x, y]); }; for (let y = 50; y < h - 110; y += 3) for (let x = 6; x < 30; x++) see(x, y); for (let x = 6; x < w - 60; x += 3) for (let y = 6; y < 18; y++) see(x, y); return l; }); ok('no gaps at its edges', !holes.length, holes.slice(0, 8));
+  away(); await wait(200); move(c.x - 9, c.y + 150); await wait(200); const out = (await look()).on; move(c.x - 7, c.y + 150); await wait(200); const on = (await look()).on; move(c.x - 10, c.y + 150); await wait(200); const still = (await look()).on; move(c.x - 14, c.y + 150); await wait(200); ok('what has the pointer keeps it a little longer', !out && on && still && !(await look()).on, [out, on, still]);
+  await main(({ B }) => B.film.on.small.hide()); await till((x) => x.hidden); c = await look(); b = { ...b };
+  const tab = c.tuck; move(tab.x + 14, tab.y + 36); await wait(300); sh('xdotool click 1'); await till((x) => !x.hidden && !x.glides); c = await look(); ok('hidden again, it comes back beside its tab', c.x + c.width === W - GAP && close(c.y + c.height / 2, tab.y + tab.height / 2) && c.width === b.width && !c.tuck, [b, tab, c]); b = c;
 
   // going back, closing, the next time
   move(b.x + 100, b.y + 100); await wait(200); await press('[data-do=page]'); ok('back to the page: it plays on there, and the page comes to the front', await until(async () => !(await look()) && await now() === id) && !(await js(id, 'film.paused')) && await js(id, 'box.firstElementChild === film && !film.controls && box.children.length === 1')); ok('nothing was stopped on the way', !/emptied|loadstart|error/.test(await js(id, 'said.join()')), await js(id, 'said.join()'));
