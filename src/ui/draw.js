@@ -54,7 +54,7 @@ window.Draw = class Draw {
     try { await this.img.decode(); } catch { return false; }
     this.clip.w ||= this.img.naturalWidth; this.clip.h ||= this.img.naturalHeight;
     this.k = this.img.naturalWidth / this.clip.w; // picture pixels for each of the page's
-    this.groups = this.gather();
+    this.clip.ground = this.grounds(); this.groups = this.gather();
     this.D.app.append(this.box);
     addEventListener('keydown', this.keys, true); addEventListener('resize', this.fit_);
     this.seen = new Seen(this.clip, this.k, (...a) => (this.closing ? null : this.D.spot?.(...a)) ?? null, () => { if (this.closing) return; if (Draw.tool === 'blur') { this.options(); if (!this.held && this.here) this.show(this.find(this.here)); } });
@@ -374,12 +374,46 @@ window.Draw = class Draw {
 
   /* ---------- the blur that knows what is there ---------- */
   /** Every text of the page with its lines, every picture, and the boxes the page is built of. Smaller ones come first, so a name inside a sentence is found before the sentence. */
+  /** Pictures that are only the ground the page stands on, such as the glow behind a video: texts and pictures of the page lie all over them, and between those there is nothing to see. */
+  grounds() {
+    const { words, pics, frames = [], w, h } = this.clip, C = 8, W = Math.max(1, Math.floor(w / C)), H = Math.max(1, Math.floor(h / C)), mid = ([a, b, c, d]) => [a + c / 2, b + d / 2];
+    const l = [...pics, ...frames].filter((r) => { const on = words.filter((q) => Draw.has(r, mid(q.r))), Y = on.map((q) => q.r[1]), others = pics.filter((q) => q !== r && q[2] * q[3] < r[2] * r[3] / 3 && Draw.has(r, mid(q))); return r[2] * r[3] > 20000 && ((on.length > 11 && Math.max(...Y) - Math.min(...Y) > r[3] * 0.3) || (on.length > 3 && others.length > 2)); });
+    if (!l.length) return l;
+    const c = new OffscreenCanvas(W * 4, H * 4), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(this.img, 0, 0, W * 4, H * 4);
+    const d = g.getImageData(0, 0, W * 4, H * 4).data, taken = [...words.map((q) => q.r), ...pics.filter((r) => !l.includes(r))];
+    return l.filter(([x, y, a, b]) => {
+      let busy = 0, all = 0;
+      for (let j = Math.ceil(y / C); j < Math.min(H, Math.floor((y + b) / C)); j++) for (let i = Math.ceil(x / C); i < Math.min(W, Math.floor((x + a) / C)); i++) {
+        if (taken.some((r) => Draw.has(r, [(i + 0.5) * C, (j + 0.5) * C], C))) continue;
+        let lo = 255, hi = 0;
+        for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) { const q = d[((j * 4 + v) * W * 4 + i * 4 + u) * 4 + 1]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+        all++; busy += hi - lo > 20;
+      }
+      return busy < all * 0.3;
+    });
+  }
   gather() {
     const by = new Map(), { words, pics, boxes = [] } = this.clip;
     words.forEach((w, i) => { for (const o of w.in) { if (!by.has(o)) by.set(o, []); by.get(o).push(i); } });
     const size = (L) => L.map((g) => ({ ...g, area: g.rects.reduce((a, r) => a + r[2] * r[3], 0) })).sort((a, b) => a.area - b.area);
-    this.boxes = size(boxes.map(({ r, drawn }) => ({ rects: [r], pic: true, drawn })));
-    return [...size([...by.values()].map((l) => ({ rects: this.lines(l.map((i) => words[i].r)), words: l }))), ...size(pics.map((r) => ({ rects: [r], pic: true, image: true })))];
+    this.boxes = size(boxes.map(({ r, drawn }) => (drawn ? { rects: [r], pic: true, drawn } : this.tight(r))).filter(Boolean));
+    return [...size([...by.values()].map((l) => ({ rects: Draw.fuse(this.lines(l.map((i) => words[i].r))), words: l }))), ...size(pics.filter((r) => !this.clip.ground.includes(r)).map((r) => ({ rects: [r], pic: true, image: true })))];
+  }
+  /** A part of the page that shows no edge of its own: as large as what stands in it. */
+  tight(r) {
+    const l = [...this.clip.words.map((q) => q.r), ...this.clip.pics.filter((q) => !this.clip.ground.includes(q))].filter(([x, y, w, h]) => Draw.has(r, [x + w / 2, y + h / 2]) && w * h < r[2] * r[3] * 1.1);
+    if (l.length < 2) return null;
+    const x = Math.max(0, Math.min(...l.map((q) => q[0])) - 4), y = Math.max(0, Math.min(...l.map((q) => q[1])) - 4), X = Math.min(this.clip.w, Math.max(...l.map((q) => q[0] + q[2])) + 4), Y = Math.min(this.clip.h, Math.max(...l.map((q) => q[1] + q[3])) + 4);
+    return { rects: [[x, y, X - x, Y - y]], pic: true };
+  }
+  /** The lines of one text as one calm shape: nothing shows between them, and ends that nearly meet do. */
+  static fuse(l) {
+    if (l.length < 2) return l;
+    const out = l.map((r) => [...r]), W = Math.max(...l.map((r) => r[2]));
+    for (const e of [0, 1]) for (const r of out) { const h = r[3], to = e ? Math.max(...l.map((q) => q[0] + q[2])) : Math.min(...l.map((q) => q[0])); if (e) { if (to - r[0] - r[2] < Math.max(h, W * 0.12)) r[2] = to - r[0]; } else if (r[0] - to < h * 1.5) { r[2] += r[0] - to; r[0] = to; } }
+    for (let i = 1; i < out.length; i++) { const a = out[i - 1], b = out[i], gap = b[1] - a[1] - a[3]; if (gap > 0 && gap < Math.min(a[3], b[3]) && Math.min(a[0] + a[2], b[0] + b[2]) > Math.max(a[0], b[0])) { a[3] += gap / 2; b[1] -= gap / 2; b[3] += gap / 2; } }
+    return out;
   }
   /** Words joined into one strip for each line. */
   lines(rs) {
@@ -426,7 +460,7 @@ window.Draw = class Draw {
   thing(i) { return this.said()[this.head(i)]?.l; }
   /** Everything a click at this point could mean, from small to large, and which of them it most likely does. */
   steps(p) {
-    const { words } = this.clip, at = (g, m) => g.rects.some((r) => Draw.has(r, p, m)), i = words.findIndex((w) => Draw.has(w.r, p, 2)), of = (l) => ({ rects: this.lines(l.map((n) => words[n].r)), words: l }), out = [];
+    const { words } = this.clip, at = (g, m) => g.rects.some((r) => Draw.has(r, p, m)), i = words.findIndex((w) => Draw.has(w.r, p, 2)), of = (l) => ({ rects: Draw.fuse(this.lines(l.map((n) => words[n].r))), words: l }), out = [];
     const put = (g) => { const same = out.findIndex((o) => !o.o === !g.o && (!o.o || Math.abs(o.area / g.area - 1) < 0.1) && o.rects.length === g.rects.length && o.rects.every((r, n) => r.every((v, q) => Math.abs(v - g.rects[n][q]) < 4))); if (same >= 0) return same; out.push(g); return out.length - 1; };
     let first = -1;
     if (i >= 0) {
@@ -439,7 +473,7 @@ window.Draw = class Draw {
     }
     const pic = this.groups.find((g) => g.image && at(g, 0));
     if (i < 0) { // no word of the page: a line of text in the picture, a face, or whatever else is there
-      const S = this.seen, line = S.at(S.lines, p, 2), face = S.at(S.faces, p), now = this.hit_, things = S.things(p, this.z, this.up && now?.o ? now : null), main = (g) => { const n = put(g); if (first < 0) first = n; };
+      const S = this.seen, line = S.at(S.lines, p, 2), face = S.at(S.faces, p), now = this.hit_, things = S.things(p, this.z, this.up && (now?.o || now?.pic) && !now.image ? now : null), main = (g) => { const n = put(g); if (first < 0) first = n; };
       if (line) { const word = S.at(line.words, p), all = S.text(line); if (word) put(word); main(line); if (all.length > 1) put({ rects: all.map((l) => l.rects[0]), area: all.reduce((t, l) => t + l.area, 0) }); }
       if (face) main(face);
       for (const t of things) if (t.wide) put(t); else main(t);
@@ -447,17 +481,19 @@ window.Draw = class Draw {
     }
     if (pic) { const n = put(pic); if (first < 0) first = n; }
     const near = this.boxes.filter((g) => at(g, 0)), room = this.clip.w * this.clip.h * 0.4;
-    if (first < 0) { const g = near.find((o) => o.drawn && o.area < room) || this.look().find((o) => at(o, 3)); if (g) { put(g); first = 0; } }
+    if (first < 0) { const next = this.beside(p); if (next && !near.some((o) => o.drawn && o.area < next.list[0].area)) return next; const g = near.find((o) => o.area < (o.drawn ? room : room / 2)) || this.look().find((o) => at(o, 3) && !this.holds(o)); if (g) first = put(g); }
     for (const g of near) put(g);
     const main = out[first], list = i < 0 ? out.sort((a, b) => size(a) - size(b)) : out;
     if (!list.length || first < 0) return this.beside(p);
     return { list, first: list.indexOf(main) };
     function size(g) { return g.area ?? g.rects.reduce((a, r) => a + r[2] * r[3], 0); }
   }
+  /** Places with much contrast that are only the page's own texts once more. */
+  holds(o) { return this.clip.words.some(({ r: [x, y, w, h] }) => Draw.has(o.rects[0], [x + w / 2, y + h / 2])); }
   /** Just beside something is meant for it. */
   beside(p) {
     let best = null, d = 18 / this.z;
-    for (const g of [...this.groups, ...this.seen.lines, ...this.seen.faces, ...this.look()]) for (const [x, y, w, h] of g.rects) { const o = Math.hypot(Math.max(x - p[0], 0, p[0] - x - w), Math.max(y - p[1], 0, p[1] - y - h)); if (o < d) { d = o; best = g; } }
+    for (const g of [...this.groups, ...this.seen.lines, ...this.seen.faces, ...this.look().filter((o) => !this.holds(o))]) for (const [x, y, w, h] of g.rects) { const o = Math.hypot(Math.max(x - p[0], 0, p[0] - x - w), Math.max(y - p[1], 0, p[1] - y - h)); if (o < d) { d = o; best = g; } }
     return best && { list: [best], first: 0 };
   }
   /** What a click at this point would blur, or bring back. The wheel moves it up and down the steps, as long as the pointer stays on the same thing. */
@@ -514,7 +550,7 @@ window.Draw = class Draw {
   /** `w` are the words in it, to find the same ones elsewhere. */
   mark(hit) {
     const grow = hit.o ? 3 : hit.free || hit.pic ? 0 : 2;
-    return { t: 'blur', r: hit.rects.map(([x, y, w, h]) => [x - grow, y - grow, w + 2 * grow, h + 2 * grow]), big: !!hit.pic, k: Draw.look.k, v: Draw.look.v, ...(hit.o && { o: hit.o.map((q) => q.map((p) => p.map((v) => Math.round(v * 10) / 10))) }), ...(Array.isArray(hit.words) && typeof hit.words[0] === 'number' && { w: hit.words }) };
+    return { t: 'blur', r: hit.rects.map(([x, y, w, h]) => [x - grow, y - grow, w + 2 * grow, h + 2 * grow]), big: !!hit.pic, k: Draw.look.k, v: Draw.look.v, ...(hit.o && hit.frame && { f: hit.frame }), ...(hit.o && { o: hit.o.map((q) => q.map((p) => p.map((v) => Math.round(v * 10) / 10))) }), ...(Array.isArray(hit.words) && typeof hit.words[0] === 'number' && { w: hit.words }) };
   }
   /** What the page could not tell, such as words inside a drawing or a clip from before this editor, is looked for in the picture itself:
       places with much contrast, joined sideways into lines of text or whole pictures. */
@@ -576,14 +612,15 @@ window.Draw = class Draw {
   /** Blurred for good: only a few rounded averages of the original are left, fewer than a text has letters, so it cannot be read back out of them. */
   soft(m) {
     if (this.blurs.has(m)) return this.blurs.get(m);
-    const { k, img } = this, out = m.r.flatMap(([x, y, w, h]) => {
+    const { k, img } = this, many = m.w && m.r.length > 1 && !m.o, X_ = many && Math.min(...m.r.map((r) => r[0])), Y_ = many && Math.min(...m.r.map((r) => r[1])), all = many ? [[X_, Y_, Math.max(...m.r.map((r) => r[0] + r[2])) - X_, Math.max(...m.r.map((r) => r[1] + r[3])) - Y_]] : m.r, out = all.flatMap(([x, y, w, h]) => { // the lines of a text are one shape
       const X = Math.max(0, Math.floor(x * k)), Y = Math.max(0, Math.floor(y * k)), W = Math.min(img.naturalWidth, Math.ceil((x + w) * k)) - X, H = Math.min(img.naturalHeight, Math.ceil((y + h) * k)) - Y;
       if (W < 1 || H < 1) return [];
       const line = Math.min(...this.clip.words.filter(({ r }) => r[0] < x + w && r[0] + r[2] > x && r[1] < y + h && r[1] + r[3] > y).map((q) => q.r[3]), 1e9), much = 4 ** (((m.v ?? 50) - 50) / 50), pixel = m.k === 'pixel', usual = Math.max(m.big ? Math.min(W, H) / 6 : 0, line < 1e9 ? line * k * 0.6 : m.big ? 0 : Math.min(H * 0.6, 26 * k), 8 * k), cell = Math.max(usual * much, line < 1e9 ? line * k * 0.4 : 0, 4 * k), cols = Math.max(1, Math.round(W / cell / (m.big || pixel ? 1 : 2))), rows = Math.max(1, Math.round(H / cell));
       const read = new OffscreenCanvas(W, H), r = read.getContext('2d', { willReadFrequently: true });
       r.drawImage(img, X, Y, W, H, 0, 0, W, H);
       let own = null; // for an outline: how much of each pixel is inside it, a little beyond its edge
-      if (m.o) { own = new OffscreenCanvas(W, H); const q = own.getContext('2d', { willReadFrequently: true }), path = new Path2D(Seen.path(m.o)); q.setTransform(k, 0, 0, k, -X, -Y); q.lineJoin = 'round'; q.lineWidth = 6; q.fill(path, 'evenodd'); q.stroke(path); }
+      if (m.o) { own = new OffscreenCanvas(W, H); const q = own.getContext('2d', { willReadFrequently: true }), path = new Path2D(Seen.path(m.o)); q.setTransform(k, 0, 0, k, -X, -Y); q.lineJoin = 'round'; q.lineWidth = 6; if (m.f) { q.beginPath(); q.rect(...m.f); q.clip(); } q.fill(path, 'evenodd'); q.stroke(path); } // never beyond the picture it is in
+      if (many) { own = new OffscreenCanvas(W, H); const q = own.getContext('2d', { willReadFrequently: true }); q.setTransform(k, 0, 0, k, -X, -Y); q.beginPath(); for (const r of m.r) q.roundRect(...r, Math.min(5, r[3] / 2)); q.fill(); for (let i = 1; i < m.r.length; i++) { const [a, b] = [m.r[i - 1], m.r[i]], l = Math.max(a[0], b[0]), t = Math.min(a[0] + a[2], b[0] + b[2]); if (b[1] - a[1] - a[3] < 5 && t > l) q.fillRect(l, a[1] + a[3] / 2, t - l, b[1] + b[3] / 2 - a[1] - a[3] / 2); } }
       const inner = own?.getContext('2d').getImageData(0, 0, W, H).data, d = r.getImageData(0, 0, W, H).data, few = new OffscreenCanvas(cols, rows), f = few.getContext('2d'), to = f.createImageData(cols, rows), sum = new Float64Array(cols * rows * 4);
       for (let j = 0, i = 0; j < H; j++) { const row = Math.min(rows - 1, j * rows / H | 0) * cols; for (let q = 0; q < W; q++, i += 4) { const o = (row + Math.min(cols - 1, q * cols / W | 0)) * 4; const n = inner ? inner[i + 3] / 255 + 1e-4 : 1; sum[o] += d[i] * n; sum[o + 1] += d[i + 1] * n; sum[o + 2] += d[i + 2] * n; sum[o + 3] += n; } } // what is beside an outline hardly counts
       for (let i = 0; i < sum.length; i += 4) { for (let q = 0; q < 3; q++) to.data[i + q] = Math.round(sum[i + q] / sum[i + 3] / 10) * 10; to.data[i + 3] = 255; }

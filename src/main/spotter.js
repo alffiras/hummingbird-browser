@@ -144,10 +144,12 @@ class Spotter {
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = g[j * W + i] = y.m.data[from + j * GRID + i]; on += v > 0; hard += v > 1; soft += v > -1; }
       const sure = Math.min(1, y.q.data[n]), firm = hard / Math.max(1, soft);
       if (on < 10 || sure < 0.6 || firm < 0.6) continue;
+      calm(g, W, H);
       const kept = tidy(g, W, H, here), area = kept / (W * H), sides = [0, 0, 0, 0];
       for (let i = 0; i < W; i++) { sides[0] += g[i] > 0; sides[1] += g[(H - 1) * W + i] > 0; }
       for (let j = 0; j < H; j++) { sides[2] += g[j * W] > 0; sides[3] += g[j * W + W - 1] > 0; }
-      const wide = area > 0.6 || (sides[0] > W / 2) + (sides[1] > W / 2) + (sides[2] > H / 2) + (sides[3] > H / 2) > 1; // what lies behind everything
+      const corner = g[0] > 0 || g[W - 1] > 0 || g[(H - 1) * W] > 0 || g[H * W - 1] > 0;
+      const wide = area > 0.6 || (sides[0] > W / 2) + (sides[1] > W / 2) + (sides[2] > H / 2) + (sides[3] > H / 2) > 1 || (sides[0] > W / 4) + (sides[1] > W / 4) + (sides[2] > H / 4) + (sides[3] > H / 4) > 2 || (corner && sides[0] > W / 4 && Math.max(sides[2], sides[3]) > H / 4); // what lies behind everything, also a piece of it; somebody close by comes in from below
       if (area > 0.85) continue;
       out.push({ g, area, wide, sure: sure / 2 + firm / 2 + 0.07 * Math.log(area + 1e-5) - (wide ? 9 : 0) - (kept < on * 0.8 ? 0.1 : 0) });
     }
@@ -155,7 +157,22 @@ class Spotter {
     const l = [];
     for (const c of out) if (l.every((o) => { let i = 0, u = 0; for (let n = 0; n < c.g.length; n++) { const a = c.g[n] > 0, b = o.g[n] > 0; i += a && b; u += a || b; } return i / u < 0.86; })) l.push(c);
     const R = this.whole(r), to = ([a, b]) => [between(X + a * 4 / f, R[0], R[0] + R[2]), between(Y + b * 4 / f, R[1], R[1] + R[3])];
-    return l.map((c) => ({ o: rings(c.g, W, H).map((q) => thin(q.map(to), 0.35).map(round)).filter((q) => q.length > 2), area: c.area, wide: c.wide, sure: Math.round(c.sure * 1000) / 1000 })).filter((c) => c.o.length);
+    return l.map((c) => ({ o: rings(c.g, W, H).map((q) => thin(q.map(to), 0.35).map(round)).filter((q) => q.length > 2), area: c.area, wide: c.wide, sure: Math.round(c.sure * 1000) / 1000 })).filter((c) => c.o.length && this.edged(c.o, R) > 0.5);
+  }
+  /** How much of an outline runs along something that can be seen: the colours on its two sides differ. One through empty ground is no thing's edge. The sides of the part itself don't count. */
+  edged(o, [X, Y, W, H]) {
+    const { px, w, h } = this, far = between(Math.sqrt(W * H) / 90, 3, 9), dot = (x, y) => { const c = [0, 0, 0]; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) { const i = (between(Math.round(y + b), 0, h - 1) * w + between(Math.round(x + a), 0, w - 1)) * 4; for (let k = 0; k < 3; k++) c[k] += px[i + k] / 5; } return c; };
+    let all = 0, good = 0;
+    for (const q of o) for (let i = 0; i < q.length; i++) {
+      const [a, b] = q[i], [c, d] = q[(i + 1) % q.length], l = Math.hypot(c - a, d - b);
+      for (let t = Math.min(2, l / 2); t < l; t += 4) {
+        const x = a + (c - a) * t / l, y = b + (d - b) * t / l, nx = (d - b) / l * far, ny = (a - c) / l * far;
+        if (x < X + 3 || y < Y + 3 || x > X + W - 3 || y > Y + H - 3) continue;
+        const u = dot(x + nx, y + ny), v = dot(x - nx, y - ny);
+        all++; good += Math.max(...u.map((m, k) => Math.abs(m - v[k]))) > 10;
+      }
+    }
+    return all ? good / all : 0;
   }
 }
 
@@ -177,6 +194,16 @@ function* islands(on, W, H) {
     done[s] = 1;
     for (let n = 0; n < cells.length; n++) { const i = cells[n], x = i % W; for (let a = x ? -1 : 0; a <= (x < W - 1 ? 1 : 0); a++) for (const b of [-W, 0, W]) { const j = i + a + b; if (j >= 0 && j < W * H && !done[j] && on(j)) { done[j] = 1; cells.push(j); } } }
     yield { cells };
+  }
+}
+/** Evens out an outline that trembles from cell to cell; something of only a few cells keeps its form. */
+function calm(g, W, H) {
+  let n = 0;
+  for (const v of g) n += v > 0;
+  const t = new Float32Array(g.length), at = (l, i, j) => between(l[between(j, 0, H - 1) * W + between(i, 0, W - 1)], -6, 6);
+  for (let k = n > 2500 ? 3 : n > 400 ? 2 : n > 90 ? 1 : 0; k--;) {
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) t[j * W + i] = (at(g, i - 1, j) + 2 * at(g, i, j) + at(g, i + 1, j)) / 4;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) g[j * W + i] = (at(t, i, j - 1) + 2 * at(t, i, j) + at(t, i, j + 1)) / 4;
   }
 }
 /** The outermost corners of the cells, row by row. */

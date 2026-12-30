@@ -9,11 +9,11 @@ window.Seen = class Seen {
 
   constructor(clip, k, ask, news) {
     Object.assign(this, { clip, k, ask, news, lines: [], faces: [], shape: null, wish: null, busy: false, over: false });
-    const { w, h, pics, frames = [], words } = clip, bare = !pics.length && !words.length;
+    const { w, h, words } = clip, [pics, frames] = [clip.pics, clip.frames || []].map((l) => l.filter((r) => !clip.ground?.includes(r))), bare = !clip.pics.length && !words.length;
     this.parts = [];
     for (const r of [...pics, ...frames, ...(bare ? [[0, 0, w, h]] : [])].sort((a, b) => b[2] * b[3] - a[2] * a[3])) if (Math.min(r[2], r[3]) >= Seen.LEAST && !this.parts.some((o) => Seen.same(o.r, r))) this.parts.push({ r, px: r.map((v) => v * k) });
   }
-  static same(a, b) { const i = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])); return i > 0.9 * Math.max(a[2] * a[3], b[2] * b[3]); }
+  static same(a, b, much = 0.9) { const i = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])); return i > much * Math.max(a[2] * a[3], b[2] * b[3]); }
   static has([x, y, w, h], p, m = 0) { return p[0] >= x - m && p[0] <= x + w + m && p[1] >= y - m && p[1] <= y + h + m; }
   static box(o) { const l = o.flat(), X = l.map((p) => p[0]), Y = l.map((p) => p[1]), x = Math.min(...X), y = Math.min(...Y); return [x, y, Math.max(...X) - x, Math.max(...Y) - y]; }
   /** Whether a point is inside an outline; its holes are not. */
@@ -48,7 +48,7 @@ window.Seen = class Seen {
     this.faces = (faces || []).map((f) => ({ ...f, o: Seen.trim([f.o], frame(f.r)) })).filter((f) => f.o.length).map((f) => this.thing(f.o, { pic: true, face: true, sure: f.sure })).sort((a, b) => a.area - b.area);
     this.news(); this.go();
   }
-  end() { this.over = true; this.wish = null; }
+  end() { clearTimeout(this.rest); this.over = true; this.wish = null; }
 
   /** The faces nobody has to doubt, for hiding all at once. */
   get plain() { return this.faces.filter((f) => f.sure >= 0.8); }
@@ -65,10 +65,22 @@ window.Seen = class Seen {
   things(p, z, held) {
     const part = this.part(p), s = this.shape;
     if (!part || !this.on || this.over) { this.wish = null; return []; }
-    const near = s?.part === part && Math.hypot(p[0] - s.p[0], p[1] - s.p[1]) * z, on = s?.part === part && (near < 3 || (held && Seen.inside(held.o || [], p)));
-    if (on) { this.wish = null; return s.list; }
+    const near = s?.part === part && Math.hypot(p[0] - s.p[0], p[1] - s.p[1]) * z, on = s?.part === part && (near < 3 || (held && (held.o ? Seen.inside(held.o, p) : Seen.has(held.rects[0], p)))), main = s?.part === part && s.list[0];
+    if (on) { this.wish = null; clearTimeout(this.rest); return s.list; }
+    if (main && !main.wide && (main.o ? Seen.inside(main.o, p) : Seen.has(main.rects[0], p))) { // still on the same thing: it stays lit, and only when the pointer rests is it asked whether something smaller lies there
+      if (!this.next || Math.hypot(p[0] - this.next[0], p[1] - this.next[1]) * z > 2) { this.next = p; clearTimeout(this.rest); this.rest = setTimeout(() => { this.next = null; if (this.over || this.shape !== s) return; this.wish = { p, part }; this.go(); }, 160); }
+      this.wish = null; return s.list;
+    }
+    clearTimeout(this.rest); this.next = null;
     this.wish = { p, part }; this.go();
-    return near !== false && s.list[0] && !s.list[0].wide && Seen.inside(s.list[0].o || [], p) ? s.list : [];
+    return [];
+  }
+  /** What fills its box, such as a card or a window in a picture of a screen, is that box, with straight sides. */
+  plainly(t) { const [, , w, h] = t.rects[0]; return t.o && t.area > w * h * 0.92 ? { ...t, o: undefined, area: w * h } : t; }
+  /** A thing in a picture holds no texts or pictures of the page; what does is the page's own ground. */
+  crowded(t) {
+    const { words, pics } = this.clip, part = this.asked, [x, y, w, h] = t.rects[0], mid = ([a, b, c, d]) => [a + c / 2, b + d / 2], on = (r) => { const m = mid(r); return Seen.has([x, y, w, h], m) && (!t.o || Seen.inside(t.o, m)); };
+    return words.filter((q) => on(q.r)).length > 3 || (t.o && this.lines.filter((q) => on(q.rects[0])).length > 5) || pics.some((r) => r !== part?.r && r[2] * r[3] < w * h * 0.8 && Math.min(r[2], r[3]) > 14 && on(r));
   }
   /** Whether an answer is about to come, so that what lit up before can stay until then. */
   get soon() { return !!this.wish?.part.ready || !!this.asking?.ready; }
@@ -83,12 +95,12 @@ window.Seen = class Seen {
       if (!next) break;
       if (!next.ready) { if (await this.ask('see', next.px)) next.ready = true; else next.blank = true; continue; }
       const { p, part } = this.wish;
-      this.wish = null; this.asking = part;
+      this.wish = null; this.asking = this.asked = part;
       const l = await this.ask('at', part.px, p.map((v) => v * this.k));
       this.asking = null;
       if (this.over) break;
-      const list = (l || []).map((t) => this.thing(t.o, { pic: true, wide: t.wide })), was = this.shape, a = list[0], b = was?.part === part && was.list[0];
-      this.shape = a && b && a.wide === b.wide && Seen.same(a.rects[0], b.rects[0]) && Math.abs(a.area / b.area - 1) < 0.12 ? { ...was, p } : { part, p, list }; // the same thing again keeps its outline, or it would tremble
+      const list = (l || []).map((t) => this.plainly(this.thing(t.o, { pic: true, wide: t.wide, frame: part.r }))).filter((t) => !this.crowded(t)), was = this.shape, a = list[0], b = was?.part === part && was.list[0];
+      this.shape = a && b && a.wide === b.wide && Seen.same(a.rects[0], b.rects[0], 0.78) && Math.abs(a.area / b.area - 1) < 0.25 ? { ...was, p } : { part, p, list }; // the same thing again keeps its outline, or it would tremble
       if (!this.wish) { for (const r of this.waits || []) r(); this.waits = null; }
       this.news();
     }
