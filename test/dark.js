@@ -7,6 +7,8 @@ const PAGES = {
 <img id=logo width=180 height=40 src="${pic(LOGO('#111', RED))}"><img id=far width=180 height=40><span id=inline>${LOGO('#111', RED)}</span><div id=host></div><div id=pop style="display:none"><p id=late style="background:#bbb;color:#111;width:200px;height:30px;margin:0">Late</p></div>`,
   '/frame': '<body style="margin:0;background:#101010;color:#fff"><button id=w style="background:#f1f1f1;color:#111;border:0;width:200px;height:60px">Play</button>',
   '/holds': '<body style="background:#fff">',
+  '/pins': `<style>body{margin:0;background:#fff;color:#111;height:3000px}.pin{position:absolute;left:0;top:0;width:290px}.pin img{display:block;width:290px;height:300px;border-radius:16px}.pin a,.pin div div{display:block;height:20px;width:200px;padding:0 6px}</style>
+<div id=wall></div><script>const pic=${JSON.stringify(pic('<svg xmlns="http://www.w3.org/2000/svg" width="290" height="300"><rect width="290" height="300" fill="#e8d8c0"/></svg>'))};let n=0;function more(k){for(let i=0;i<k;i++,n++){const p=document.createElement('div');p.className='pin';p.innerHTML='<img src="'+pic+'"><div><a>Title '+n+'</a><div class=by>Maker '+n+'</div></div>';p.style.transform='translate('+(n%4)*310+'px,'+Math.floor(n/4)*225+'px)';p.style.zIndex=100-n;wall.append(p)}}function settle(){[...wall.children].forEach((p,i)=>{p.style.transform='translate('+(i%4)*310+'px,'+Math.floor(i/4)*370+'px)'})}more(8)</script>`,
   '/big': `<body style="background:#fff;margin:0">${Array.from({ length: 12000 }, (_, i) => `<div style="background:${i % 3 ? '#fff' : '#ccc'};color:#111;height:20px"><b>row ${i}</b></div>`).join('')}`,
 };
 (async () => {
@@ -32,6 +34,11 @@ const PAGES = {
   await main(({ does }) => { does.night(); }); ok('by day nothing of it is left', await until(() => f.evaluate(() => !document.querySelector('[data-night],[data-night-before],[data-black-drawing]'))) && (await at(f, '#grey', 100)).join() === '204,204,204', await at(f, '#grey', 100));
 
   f = await open(u('/holds')); await main(({ does }) => { does.night(); }); await f.evaluate((s) => { document.body.innerHTML = `<iframe src="${s}" style="border:0;width:400px;height:200px"></iframe>`; }, u('/frame', 'three')); ok('a dark frame of another site keeps its white button', await until(async () => y(await at(f, 'iframe', 150, 10)) > 225), await at(f, 'iframe', 150, 10));
+
+  // a wall of photos, set out only once their sizes are known: until then the words of one lie over the next
+  f = await open(u('/pins')); await wait(1200); const kept = () => f.evaluate(() => [...document.querySelectorAll('.by,.pin a')].filter((e) => /only/.test(getComputedStyle(e).colorScheme)).length); const lay = await kept();
+  await f.evaluate(() => settle()); ok('words that lay over a photo for a moment are light again', lay > 0 && await until(async () => !(await kept()), 4000), [lay, await kept()]);
+  await f.evaluate(() => { more(8); scrollTo(0, 500); }); await wait(900); await f.evaluate(() => settle()); ok('also those that came while scrolling', await until(async () => !(await kept()), 4000), [lay, await kept()]);
 
   f = await open(u('/big')); const t = await f.evaluate(async () => { let worst = 0, last = performance.now(); const end = last + 2500; while (performance.now() < end) { await new Promise((r) => setTimeout(r)); const n = performance.now(); worst = Math.max(worst, n - last); last = n; } return worst; }); ok('a page of 24 000 parts never stands still for long', t < 400, t); console.log('     longest wait', Math.round(t), 'ms'); ok('and its grey rows are dark', await dim(f, 'div', 400));
   ok('no errors', !errors.length, errors); done();

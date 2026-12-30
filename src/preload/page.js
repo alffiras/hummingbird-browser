@@ -204,12 +204,23 @@ function ease() {
   const WATCH = { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'bgcolor', 'disabled', 'hidden', 'open', 'aria-checked', 'aria-selected', 'aria-expanded'] };
 
   /** Dark words over a large photo that is an element of its own: they stay dark, as the photo stays light. */
+  const laid = new Map(); let soon = 0;
+  /** Do the words of this element stand on the photo, and not only touch it? */
+  const lies = (e, i) => { const r = document.createRange(); r.selectNodeContents(e); const a = r.getBoundingClientRect(), b = i.getBoundingClientRect(), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return w > 0 && h > 0 && w * h > a.width * a.height * 0.6; };
+  /* A wall of photos, as Pinterest has, is set out once the sizes are known: for a moment the words under one photo lie over the next. They kept their black then, on
+     black, for good. So whoever was found on a photo is looked at again whenever something has moved. */
+  const still = () => {
+    for (const [e, i] of laid) if (!e.isConnected || !i.isConnected || !lies(e, i)) { laid.delete(e); put_(e, []); queue.add(e); if (![...laid.values()].includes(i)) { put_(i, []); queue.add(i); } }
+    if (queue.size) next();
+  };
+  const moved = () => { if (soon || !laid.size) return; soon = setTimeout(() => { soon = 0; still(); }, 250); clearTimeout(last); last = setTimeout(still, 1500); /* and once it has glided there */ };
+  let last = 0;
   const over = () => {
     for (const i of [...document.images].slice(0, 200)) {
       const b = i.getBoundingClientRect(); if (b.width < 260 || b.height < 100 || b.bottom < 0 || b.top > innerHeight || !i.complete || !i.naturalWidth) continue;
       for (let n = 0; n < 24; n++) {
         const l = document.elementsFromPoint(b.left + b.width * ((n % 6) + 0.5) / 6, b.top + b.height * (Math.floor(n / 6) + 0.5) / 4), k = l.indexOf(i);
-        for (const e of l.slice(0, Math.max(0, k))) { const s = getComputedStyle(e); if (paints(s) || s.backgroundImage !== 'none') break; if (!e.hasAttribute('data-night') && !/only|dark/.test(s.colorScheme) && [...e.childNodes].some((t) => t.nodeType === 3 && t.data.trim()) && luma(nums(s.color)) < WORDS) { put_(e, [keep()]); put_(i, [keep()]); } }
+        for (const e of l.slice(0, Math.max(0, k))) { const s = getComputedStyle(e); if (paints(s) || s.backgroundImage !== 'none') break; if (!e.hasAttribute('data-night') && !/only|dark/.test(s.colorScheme) && [...e.childNodes].some((t) => t.nodeType === 3 && t.data.trim()) && luma(nums(s.color)) < WORDS) { if (!lies(e, i)) continue; laid.set(e, i); put_(e, [keep()]); put_(i, [keep()]); } }
       }
     }
   };
@@ -219,15 +230,15 @@ function ease() {
     const m = [...document.querySelectorAll('meta[name="color-scheme" i]')].at(-1)?.content || ''; if (/dark|only/i.test(m) || /dark|only/.test(getComputedStyle(document.documentElement).colorScheme)) return; // the engine leaves such a page alone
     if (!seen) {
       if (!near) say('[data-night-still],[data-night-still]::before,[data-night-still]::after{transition:none!important}');
-      seen = new MutationObserver((l) => { for (const r of l) { if (r.type === 'attributes') changed(r.target, r.attributeName); else { for (const e of r.addedNodes) if (e.nodeType === 1) { all(e); if (/^(style|link)$/.test(e.localName)) { clearTimeout(late); late = setTimeout(go, 500); } } if (r.target.nodeType === 1) queue.add(r.target); } } next(); });
+      seen = new MutationObserver((l) => { for (const r of l) { if (r.type === 'attributes') changed(r.target, r.attributeName); else { for (const e of r.addedNodes) if (e.nodeType === 1) { all(e); if (/^(style|link)$/.test(e.localName)) { clearTimeout(late); late = setTimeout(go, 500); } } if (r.target.nodeType === 1) queue.add(r.target); } } next(); moved(); });
       seen.observe(document, WATCH);
-      if (!near) { near = (e) => { if (!active()) return; const el = e.composedPath()[0]; for (const ms of [40, 380]) setTimeout(() => again(el), ms); }; for (const w of ['pointerover', 'pointerout', 'focusin', 'focusout']) addEventListener(w, near, { capture: true, passive: true }); }
+      if (!near) { for (const w of ['scroll', 'resize', 'load']) addEventListener(w, moved, { capture: true, passive: true }); near = (e) => { if (!active()) return; const el = e.composedPath()[0]; for (const ms of [40, 380]) setTimeout(() => again(el), ms); }; for (const w of ['pointerover', 'pointerout', 'focusin', 'focusout']) addEventListener(w, near, { capture: true, passive: true }); }
     }
     /* a dark frame of another site inside a page, such as a player, stays as it is; for the page itself look() sees to that */
     if (self !== top) { const { documentElement: d, body } = document, g = paints(getComputedStyle(d)) || (body && paints(getComputedStyle(body))); if (g && luma(g) < 70 && body && luma(nums(getComputedStyle(body).color)) > WORDS) return put_(d, [keep()]); if (d.hasAttribute('data-night')) put_(d, []); }
     count = 0; all(document.documentElement);
   };
-  const clean = () => { queue.clear(); for (const e of document.querySelectorAll(MARKS.map((m) => `[${m}]`).join())) for (const m of MARKS) e.removeAttribute(m); };
+  const clean = () => { queue.clear(); laid.clear(); for (const e of document.querySelectorAll(MARKS.map((m) => `[${m}]`).join())) for (const m of MARKS) e.removeAttribute(m); };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go); else go();
   addEventListener('load', () => { go(); setTimeout(go, 1500); });
   night.addEventListener('change', () => { if (night.matches) go(); else { seen?.disconnect(); seen = null; clean(); } });
