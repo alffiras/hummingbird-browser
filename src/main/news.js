@@ -91,6 +91,7 @@ const FIXES = [
     'Hold a page’s name for quick round icons',
     'A film can play in a small window on top',
     'Mute one page, a crossed speaker marks it',
+    'Mute and Small window in a page’s right-click',
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
     'It also shows its shortcut, Ctrl + S',
