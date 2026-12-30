@@ -137,6 +137,7 @@ const MORE = [
     ['Hold a page’s name at the top', 'Round icons open around it. Slide to one and let go'],
     ['Small window', 'The film leaves its page and stays above everything, also while you use another app'],
     ['In the small window', 'Volume beside Mute. Drag it anywhere, and pull a corner to resize it'],
+    ['Hide it with the line button', 'It plays on behind a small tab, which you can move'],
     ['Back to the page', 'Hold the name again, or press the button in the small window'],
     ['Mute', 'There while the page plays sound. A crossed speaker shows that you muted it'],
     ['Copy link and Add to Notes', 'For any page in the row, without opening it'],
