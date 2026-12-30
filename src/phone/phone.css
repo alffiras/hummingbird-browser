@@ -12,7 +12,9 @@ i{position:fixed}
 [data-size=w],[data-size=e]{top:52px;bottom:44px;width:9px;cursor:ew-resize}[data-size=w]{left:10px}[data-size=e]{right:10px}
 /* the line it is moved by */
 #line{position:fixed;top:0;left:50%;width:130px;height:26px;transform:translateX(-50%);opacity:0;transition:opacity .14s;cursor:grab}
-#line b{position:absolute;left:33px;right:33px;top:12px;height:4px;border-radius:2px;background:#8e8e93}
+#line b{--c:142 142 147;position:absolute;left:33px;right:33px;top:11px;height:5px;border-radius:9px;background:rgb(var(--c)/.62);transition:left .14s,right .14s,top .14s,height .14s,background .24s}
+/* light over what is dark behind it, a soft grey over what is light. Clearer under the pointer; wider and thicker while it is held */
+.dark #line b{--c:255 255 255}.light #line b{--c:72 72 78}#line:hover b,.held #line b{background:rgb(var(--c)/.95)}.held #line b{left:17px;right:17px;top:8px;height:10px}
 .on #line{opacity:1}.held,.held *{cursor:grabbing!important}
 main{position:fixed;inset:26px 18px 18px;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--ink)}
 h1{font-size:19px;font-weight:600}p,small{color:var(--soft)}small{font-size:12px}
@@ -24,10 +26,10 @@ nav{position:fixed;inset:12px;border-radius:22px;padding:6px 4px;display:flex;fl
 nav button{width:36px;height:38px;padding:0;border:0;border-radius:18px;display:grid;place-items:center;color:#fff;background:none;transition:background .12s}
 nav button:hover:enabled,nav button:focus-visible{background:#ffffff2e}nav button:active:enabled{background:#ffffff47}nav button:disabled{opacity:.35}
 /* at a corner of the phone: an arc around the same middle as the corner's own, by which it is resized */
-#arc{inset:0;opacity:0;transition:opacity .14s;cursor:nwse-resize}.on #arc{opacity:1}#arc svg{display:block;width:48px;height:48px}#arc path{stroke:#8e8e93;stroke-width:4}
+#arc{inset:0;opacity:0;transition:opacity .14s;cursor:nwse-resize}.on #arc{opacity:1}#arc svg{display:block;width:48px;height:48px}#arc path{stroke:#8e8e93;stroke-width:4;transition:stroke .24s}.dark #arc path{stroke:#fffffff2}.light #arc path{stroke:#48484ee0}
 #arc[data-at=ne],#arc[data-at=sw]{cursor:nesw-resize}#arc[data-at=ne] svg{transform:scaleY(-1)}#arc[data-at=sw] svg{transform:scaleX(-1)}#arc[data-at=nw] svg{transform:scale(-1)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #side{position:fixed;inset:12px 0 12px 12px;border:0;padding:0 2px 0 0;border-radius:18px 0 0 18px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#fff3,#fff0 42%),#27333af2;box-shadow:inset 0 0 0 1px #ffffff3d,0 4px 12px -2px #0008}
 .left #side{inset:12px 12px 12px 0;padding:0 0 0 2px;border-radius:0 18px 18px 0}.left #side svg{transform:scaleX(-1)}
-#side svg{transition:translate .14s}#side:hover svg,#side:focus-visible svg{translate:-2px}.left #side:hover svg{translate:2px}
+#side svg{transition:translate .14s}#side.held{background-color:#46545cf2;cursor:grabbing}#side:hover svg,#side:focus-visible svg{translate:-2px}.left #side:hover svg{translate:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

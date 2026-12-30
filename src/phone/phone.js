@@ -7,7 +7,7 @@ const state = (el, l) => { for (const [k, on] of Object.entries(l)) el.classList
 let beat = 0;
 const pulse = () => { beat = requestAnimationFrame(pulse); at.tell('beat'); }; // while it moves: each step with a picture of the screen
 at.onPaint((s) => {
-  state(root, { night: s.night }); state(box, { on: s.on, err: s.err });
+  state(root, { night: s.night }); state(box, { on: s.on, err: s.err, light: s.light === 1, dark: s.light === 0 });
   if (!!s.beat !== !!beat) { if (beat) { cancelAnimationFrame(beat); beat = 0; } else pulse(); }
   $('main').hidden = !s.err;
   if (s.err) { $('h1').textContent = s.err.title; $('p').textContent = s.err.text; $('small').textContent = s.err.code; }

@@ -63,6 +63,8 @@ h1,h2,h3,p{margin:0}
 .mi[aria-pressed=true]{background:color-mix(in srgb,var(--f) 24%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--f) 42%,transparent)}
 .t:disabled{opacity:.4;cursor:default;background:none}
 .t em{position:absolute;right:8px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--h)}
+/* a site that opens as a phone has a small one at its icon */
+.t .ph{position:absolute;left:calc(50% + 8px);top:calc(50% + 4px);width:10px;height:15px;border-radius:3.500px;background:#fff;box-shadow:0 0 0 1.500px #1b2126;pointer-events:none}
 .t.w{padding:0 16px 0 12px;font-weight:600;font-size:15px}
 :focus-visible{outline:3px solid var(--h,#0a5cff);outline-offset:-3px}
 #puck:focus-visible{outline-offset:0;outline-color:var(--f)}#track .t:focus-visible{outline-offset:-5px}
@@ -313,7 +315,7 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .rail #track .t:hover{scale:1.1}
 /* what lies under a window that popped out is softened */
 #pop,#ctx{backdrop-filter:blur(5px)}
-.wide .pins .pin{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .pin{translate:0 -4px;scale:1.12}
+.wide .pins .pin{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .pin{translate:0 -4px;scale:1.12}.wide .pins .ph{transition:translate .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .ph{translate:1px -3px}
 .rooms .rm{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.rooms button:hover,.rooms button.open{background:none}.rooms button:hover .rm{translate:0 -4px;scale:1.08}
 /* a tool in use, or an open window, has a light at the edge of the bar */
 #track .t[aria-pressed=true]::before,#track .t.open::before{content:"";position:absolute;width:4px;height:20px;border-radius:2px;background:var(--f);left:0} /* inside the track, which cuts off what stands out of it, also while the icon is a little larger under the pointer */

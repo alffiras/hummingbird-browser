@@ -170,7 +170,7 @@ function put(el, html, fresh) {
 const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools' } : room ? room_() : null);
 const state = () => (sel ? 'sel' : tool && !quick ? 'drill' : mini ? 'mini' : S.mode);
 const slot = `<span class="pslot">${ic('pin')}</span>`;
-const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}">${face2(x)}</button>`;
+const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}"${x.phone ? ' aria-description="Opens as a phone"' : ''}>${face2(x)}${x.phone ? '<u class="ph"></u>' : ''}</button>`;
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span dir="auto">${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
 const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && [room_(), ...room_().behind].some((v) => v.panes.includes(p.id));
 const has = (t) => (t === 'note' ? !!S.noted?.[hostOf(page()?.url)] : t === 'clip' ? S.clips.length > 0 : false);

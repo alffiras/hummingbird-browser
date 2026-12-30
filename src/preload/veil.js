@@ -12,6 +12,9 @@ if (told?.hold) { try { contextBridge.executeInMainWorld({ func: hold, args: [ip
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
 if (told?.phone) swipes();
+/* Windows shows a film as a surface of its own, under the window, and leaves a hole for it: at the phone's round corners it comes out square there, as
+   nothing solid lies around them. One that goes through a filter, even one that changes nothing, is drawn with the page. */
+if (told?.phone) webFrame.insertCSS('video:not(:fullscreen,:fullscreen *){filter:brightness(1)}', { cssOrigin: 'user' });
 if (told?.store) { try { if (!sessionStorage.length) for (const [k, v] of JSON.parse(told.store)) sessionStorage.setItem(k, v); } catch {} } // the page was asleep
 
 /** Runs inside the page. The engine has no prompt() and stops the page's script with a fault; the bar asks instead. */

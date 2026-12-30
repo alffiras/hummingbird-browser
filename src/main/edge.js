@@ -11,12 +11,23 @@ function edge(win, tone) {
   return !!paint?.(win.getNativeWindowHandle(), parseInt(tone.slice(1), 16));
 }
 
-let px = null; // always the same one: new ones each second pile up, 10 to 30 MB of them, before they are cleared away
+const kept = new Map(); // one for each size: new ones each second pile up, 10 to 30 MB of them, before they are cleared away
 /** A piece of the screen as it looks, in the screen's own pixels (blue, green, red, nothing), or null where that can't be read. It holds until the next one. */
 function piece(x, y, w, h) {
   if (!paint?.behind) return null;
-  if (px?.length !== w * h * 4) px = Buffer.alloc(w * h * 4);
-  return paint.behind(px, x, y, w, h) ? px : null;
+  const n = w * h * 4;
+  if (!kept.has(n)) { if (kept.size > 7) kept.clear(); kept.set(n, Buffer.alloc(n)); }
+  return paint.behind(kept.get(n), x, y, w, h) ? kept.get(n) : null;
+}
+
+const whites = new Map();
+/** How bright white is in such a piece of screen `d`, of 255. With HDR on Windows hands out a darker screen than there is: 141 was read on a real PC, where
+    a page was white. The brightest that was ever `seen` there says it better. */
+function white(d, seen = 0) {
+  if (!(d.colorDepth > 24 || /PQ|HLG|HDR/.test(d.colorSpace))) return 255;
+  const w = Math.min(255, Math.max(whites.get(d.id) || 141, seen));
+  whites.set(d.id, w);
+  return w;
 }
 
 /** Windows only lets a program come to the front after a key or a button was pressed in it, and the wheel is neither (build/edge/edge.c). */
@@ -33,4 +44,4 @@ function toFront(win) {
 /** Whether a window that belongs on top of everything has to be put there again. `own`: those of the browser may lie over it. Where that can't be seen, yes. */
 const covered = (win, own) => (paint?.covered ? paint.covered(win.getNativeWindowHandle(), own ? 1 : 0) : true);
 
-module.exports = { edge, piece, inUse, ready, toFront, covered };
+module.exports = { edge, piece, white, inUse, ready, toFront, covered };

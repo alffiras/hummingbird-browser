@@ -9,12 +9,14 @@ const { app, BaseWindow, WebContentsView, ipcMain, screen } = require('electron'
 const { getDomain } = require('tldts-experimental');
 const { hostOf, tidy } = require('./address');
 const { ownAgent } = require('./agent');
-const { covered } = require('./edge');
+const { covered, piece: pixels, white } = require('./edge');
 
 const BAND = 18, TOP = 26, HOLD = 8; // the shadow around the phone, more of it above for the line, and how much of it can be pulled to resize
 const LEAST = { width: 300, height: 380 }, USUAL = { width: 390, height: 780 }, MOST = 620, ROUND = 30, CORNER = 34; // how near to a corner its arc comes
 const PILL = { width: 44, height: 132 }, TAB = { width: 30, height: 72 }, EDGE = 12; // the glass itself, that of the tab at the side, and the room for a shadow
 const GAP = 20; // between the phone and its pill
+const REST = 14; // the space a phone keeps to every side of the screen
+const SLACK = 4; // what has the pointer keeps it a little longer, or at the very edge it goes back and forth with every pixel
 const BAR = 84; // room left for the bar, the first time a phone opens
 const STAY = 350; // ms the pill waits after the pointer has left, so that nobody has to hurry over to it
 const HIDE = 0.25; // with this much of it pushed over the side of the screen, the phone hides there
@@ -41,6 +43,12 @@ const fit = (v, from, to) => Math.round(Math.max(from, Math.min(v, Math.max(from
 const around = (b) => ({ x: b.x - BAND, y: b.y - TOP, width: b.width + 2 * BAND, height: b.height + TOP + BAND });
 const lineOf = (b) => { const width = 130; return { x: Math.round(b.x + (b.width - width) / 2), y: b.y - TOP, width, height: TOP }; };
 const nameOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
+/** Where a window of the size of `box` comes out beside its tab `t` at `side` of the screen `a`: as high as the tab, and beside the bar if that is there. `top` is room for what stands above it. */
+const beside = (t, side, box, a, bar, top = REST) => {
+  const { width, height } = box, y = fit(t.y + t.height / 2 - height / 2, a.y + top, a.y + a.height - height - REST), left = side === 'left', b = { x: left ? a.x + REST : a.x + a.width - width - REST, y, width, height };
+  const x = bar && meet(b, bar, 4) ? (left ? bar.x + bar.width + REST : bar.x - width - REST) : b.x;
+  return { ...b, x: x >= a.x + REST && x + width <= a.x + a.width - REST ? x : b.x };
+};
 const grown = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + 2 * by, height: b.height + 2 * by });
 
 /** What is drawn around a page: the phone's edge, the pill or a tab, as a see-through view. */
@@ -59,11 +67,12 @@ function piece(file) {
   return view;
 }
 
-/** The see-through window over the whole of screen `d`, in which phones stand. */
+/** The see-through window over the whole of screen `d`, in which phones stand. A tool window ('toolbar'), as the bar's: Windows takes any other one
+    that has the pointer for solid, however see-through, and then the engine stops drawing the pages below, as nobody could see them: their films stutter. */
 class Stage {
   constructor(all, d, more) {
     Object.assign(this, { all, id: d.id, through: null });
-    const win = this.win = new BaseWindow({ ...this.room(d), show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false, alwaysOnTop: true, title: 'Hummingbird Browser', ...more });
+    const win = this.win = new BaseWindow({ ...this.room(d), type: 'toolbar', show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false, alwaysOnTop: true, title: 'Hummingbird Browser', ...more });
     win.setMenu(null);
     win.setAlwaysOnTop(true, 'screen-saver'); // as the bar: the lower places are behind the taskbar
     if (process.platform === 'win32') win.setOpacity(1); // keeps one kind of window, or it blinks as the pointer comes and goes
@@ -161,8 +170,8 @@ class Phone {
 
   paint() {
     if (this.gone) return;
-    const { run, all } = this, held = all.grab?.f === this && all.grab;
-    this.edge.say({ night: this.B.S.night, err: run?.err || null, on: all.on === this || held?.what === 'move', beat: !!held || !!this.glides });
+    const { run, all } = this, held = all.grab?.f === this && all.grab.what !== 'tab' && all.grab;
+    this.edge.say({ night: this.B.S.night, err: run?.err || null, on: all.on === this || held?.what === 'move', light: this.light, beat: !!held || !!this.glides });
     all.paint();
   }
 
@@ -197,6 +206,7 @@ class Phones {
     this.top = null; // the phone in front of the others
     this.corner = ''; // the corner of `on` that the pointer is near
     this.near = 0; // when the pointer was last on that phone or its pill
+    this.pixels = pixels; this.looked = 0; // reads a piece of the screen, for how light it is behind the line and the arc
     this.grab = null; // what the pointer holds: { what, id, c, box, heard, seen }
     this.bar = null; // where the bar is on the screen
     ipcMain.on('phone', (e, what, more) => this.hear(e.sender, what, more));
@@ -361,10 +371,10 @@ class Phones {
     return this.keep(box, a);
   }
 
-  /** `b`, wholly inside `a`, with its line. */
+  /** `b`, wholly inside `a`, with its line, and with a little space around it. */
   keep(b, a = screen.getDisplayMatching(b).workArea) {
-    const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height - TOP);
-    return { x: fit(b.x, a.x, a.x + a.width - width), y: fit(b.y, a.y + TOP, a.y + a.height - height), width, height };
+    const width = Math.min(b.width, a.width - 2 * REST), height = Math.min(b.height, a.height - TOP - REST);
+    return { x: fit(b.x, a.x + REST, a.x + a.width - width - REST), y: fit(b.y, a.y + TOP, a.y + a.height - height - REST), width, height };
   }
 
   /** The screens changed. */
@@ -375,11 +385,14 @@ class Phones {
   /** The bar says where it is. */
   barAt(b) { this.bar = b; this.line(); this.B.film.line(); }
 
+  /** Whether no other screen lies behind that side of screen `d`, at the height `y`. */
+  open(d, side, y = d.bounds.y + d.bounds.height / 2) { const x = side === 'left' ? d.bounds.x - 40 : d.bounds.x + d.bounds.width + 40, e = screen.getDisplayNearestPoint({ x, y }); return e.id === d.id || !inside({ x, y }, e.bounds); }
+
   /** Which side of the screen `box` is pushed against, with the pointer at `c`. A side with another screen behind it is none. */
   sideOf(box, c) {
-    const d = screen.getDisplayNearestPoint(c), a = d.workArea, free = (x) => { const e = screen.getDisplayNearestPoint({ x, y: c.y }); return e.id === d.id || !inside({ x, y: c.y }, e.bounds); };
-    if ((box.x + box.width > a.x + a.width + box.width * HIDE || c.x >= a.x + a.width - 4) && free(d.bounds.x + d.bounds.width + 40)) return 'right';
-    if ((box.x < a.x - box.width * HIDE || c.x <= a.x + 4) && free(d.bounds.x - 40)) return 'left';
+    const d = screen.getDisplayNearestPoint(c), a = d.workArea;
+    if ((box.x + box.width > a.x + a.width + box.width * HIDE || c.x >= a.x + a.width - 4) && this.open(d, 'right', c.y)) return 'right';
+    if ((box.x < a.x - box.width * HIDE || c.x <= a.x + 4) && this.open(d, 'left', c.y)) return 'left';
     return '';
   }
 
@@ -388,28 +401,69 @@ class Phones {
     if (!this.all.size || this.B.quitting) return;
     const c = screen.getCursorScreenPoint(), now = Date.now();
     for (const f of this.all.values()) f.glides?.();
+    this.tint(now);
     if (this.grab) return this.pull(c, now);
-    const l = [...this.all.values()].filter((f) => f.visible).sort((a, b) => (b === this.top) - (a === this.top) || b.t - a.t), hot = l.find((f) => !f.full && !f.glides && (inside(c, f.box, HOLD) || inside(c, lineOf(f.box)) || this.near_(c, f.box, BAND)));
-    const was = this.on;
+    const l = [...this.all.values()].filter((f) => f.visible).sort((a, b) => (b === this.top) - (a === this.top) || b.t - a.t), was = this.on, hit = (f, by) => inside(c, f.box, HOLD + by) || inside(c, grown(lineOf(f.box), by)) || this.near_(c, f.box, by);
+    const hot = l.find((f) => !f.full && !f.glides && hit(f, f === was && this.held === f ? SLACK : 0));
+    this.held = hot;
     if (was && (was.gone || !was.visible || was.full || was.glides)) this.away();
     else if (was && hot !== was && this.reach(c, was)) { this.near = now; this.corner_(''); } // on its way to the pill, or there
     else if (hot) { this.near = now; if (this.on !== hot || !this.shows) this.beside(hot); } else if (was && now - this.near > STAY) this.away();
-    if (this.on && hot === this.on) this.corner_(this.near_(c, hot.box, CORNER), c); else if (!hot) this.corner_('', c);
+    if (this.on && hot === this.on) this.corner_(this.near_(c, hot.box, this.corner ? SLACK : 0), c); else if (!hot) this.corner_('', c);
     /* what is on the stage takes the pointer only where it is */
     for (const s of this.stages.values()) s.let(l.some((f) => f.stage === s && (f.full || f === hot || (f.glides && inside(c, f.box)))) || (this.shows && this.on?.stage === s && inside(c, this.at, 2)) || [...this.tabs.values()].some((t) => t.stage === s && t.shown && inside(c, t.b)));
   }
 
-  /** The corner of `b` that `c` is near, up to `by` outside: 'nw', 'se' ... */
+  /* ---------- how light it is behind the line and the arc ---------- */
+  /** They are light over what is dark, and a soft grey over what is light. Looked at only while they can be seen, and nothing of it is kept.
+      A look takes Windows about 10 ms, so while the phone is moved it waits for the hand to rest. */
+  tint(now) {
+    const f = this.grab?.f || this.on, held = !!this.grab;
+    if (!f || f.gone || f.full || f.hidden || now - this.looked < (held ? 250 : 800) || (held && now - this.grab.way?.at(-1)?.[0] < 60)) return;
+    this.look(f, held);
+  }
+  look(f, quick) {
+    const b = f.box, { corner } = this, x = b.x + b.width / 2, was = `${f.light}${f.arc}`;
+    this.looked = Date.now();
+    /* beside the line and above it, also when it is wide */
+    f.light = this.lit(f, 'light', { x: x - 66, y: b.y - TOP, width: 132, height: 16 }, (X, Y) => X < 14 || X > 118 || Y < 6, quick);
+    if (corner) {
+      const w = corner[1] === 'w', n = corner[0] === 'n', far = 54; // outside the arc, seen from the middle of the corner's curve
+      f.arc = this.lit(f, 'arc', { x: w ? b.x + ROUND - far : b.x + b.width - ROUND, y: n ? b.y + ROUND - far : b.y + b.height - ROUND, width: far, height: far }, (X, Y) => { const r = Math.hypot(w ? far - X : X, n ? far - Y : Y); return r > 45 && r < far; }, quick);
+    }
+    if (`${f.light}${f.arc}` !== was) { f.paint(); if (corner) this.bend(); }
+  }
+  /** Whether it is light (1) or dark (0) in the part `r` of the screen where `at` says so, or what it was where that can't be told. In between it stays what it
+      was, and unless it is `quick` it changes only when it is seen twice: a film behind it is light and dark in turn. */
+  lit(f, what, r, at, quick) {
+    const was = f[what], doubt = `${what}?`, on = screen.getDisplayMatching(r), { bounds: d, scaleFactor: k } = on, px = (p) => (process.platform === 'win32' ? screen.dipToScreenPoint({ x: Math.round(p.x), y: Math.round(p.y) }) : { x: Math.round(p.x * k), y: Math.round(p.y * k) });
+    const o = px(r), a = px(d), W = Math.round(r.width * k), H = Math.round(r.height * k), p = this.pixels(o.x, o.y, W, H);
+    if (!p) return was;
+    let sum = 0, n = 0, top = 0;
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+      if (!at(x / k, y / k) || o.x + x < a.x || o.y + y < a.y || o.x + x >= a.x + d.width * k || o.y + y >= a.y + d.height * k) continue;
+      const j = (y * W + x) * 4, v = p[j] * 0.11 + p[j + 1] * 0.59 + p[j + 2] * 0.3; sum += v; n++; if (v > top) top = v;
+    }
+    p.fill(0); // nothing of the screen stays
+    if (n < 8) return was;
+    const now = sum / n > (135 + (was === 1 ? -25 : was === 0 ? 25 : 0)) * white(on, top) / 255 ? 1 : 0;
+    if (now === was) { f[doubt] = 0; return was; }
+    if (was !== undefined && !quick && !f[doubt]) { f[doubt] = 1; return was; }
+    f[doubt] = 0;
+    return now;
+  }
+
+  /** The corner of `b` that `c` is near: 'nw', 'se' ... `by`: how much farther away it may be. */
   near_(c, b, by) {
     const x = c.x < b.x + b.width / 2 ? b.x : b.x + b.width, y = c.y < b.y + b.height / 2 ? b.y : b.y + b.height;
-    return Math.abs(c.x - x) < CORNER && Math.abs(c.y - y) < CORNER && inside(c, b, Math.min(by, BAND)) ? `${y === b.y ? 'n' : 's'}${x === b.x ? 'w' : 'e'}` : '';
+    return Math.abs(c.x - x) < CORNER + by && Math.abs(c.y - y) < CORNER + by && inside(c, b, BAND) ? `${y === b.y ? 'n' : 's'}${x === b.x ? 'w' : 'e'}` : '';
   }
   corner_(at, c) {
     const f = this.on;
-    if (at !== this.corner) { this.corner = at; this.bend(); }
+    if (at !== this.corner) { this.corner = at; if (at && f && !f.gone) { f.arc = undefined; this.look(f); } this.bend(); }
     if (!at || !f || f.gone) return;
-    /* the page's own rounded corner is cut away, yet it would still take the pointer there: then the arc lies over the page */
-    const b = f.box; f.front(Math.hypot(c.x - (at[1] === 'w' ? b.x + ROUND : b.x + b.width - ROUND), c.y - (at[0] === 'n' ? b.y + ROUND : b.y + b.height - ROUND)) > ROUND);
+    /* the page's own rounded corner is cut away, yet it would still take the pointer there: then the arc lies over the page, and stays there a little farther in */
+    const b = f.box; f.front(Math.hypot(c.x - (at[1] === 'w' ? b.x + ROUND : b.x + b.width - ROUND), c.y - (at[0] === 'n' ? b.y + ROUND : b.y + b.height - ROUND)) > ROUND - (f.fore ? SLACK : 0));
   }
 
   /** The arc at the corner that the pointer is near. */
@@ -420,7 +474,7 @@ class Phones {
     const arc = this.arc ||= piece('knob.html');
     arc.again = () => this.bend();
     if (arc.stage !== f.stage) { arc.stage?.take(arc); arc.stage = f.stage; f.fore = null; }
-    this.curl(); arc.show(true); arc.say({ arc: at });
+    this.curl(); arc.show(true); arc.say({ arc: at, light: f.arc });
   }
   curl() { const at = this.corner, b = this.on.box, k = ROUND + BAND; this.arc.put(this.on.stage.here({ x: at[1] === 'w' ? b.x - BAND : b.x + b.width - ROUND, y: at[0] === 'n' ? b.y - BAND : b.y + b.height - ROUND, width: k, height: k })); }
 
@@ -449,6 +503,7 @@ class Phones {
     if (this.pill.stage && this.pill.stage !== f.stage) this.pill.stage.take(this.pill);
     if (this.pill.stage !== f.stage || was !== f) { this.pill.stage = f.stage; f.stage.add(this.pill); }
     this.shows = true;
+    if (was !== f) { f.light = undefined; this.look(f); }
     this.move(f.box);
     this.pill.show(true);
     this.paint();
@@ -486,7 +541,8 @@ class Phones {
     if (own && what === 'close') return this.B.close(own.id);
     if (own && what === 'page') return this.back(own.id);
     if (own && what === 'back') { this.B.history(-1, own.id); return own.focusPage(); }
-    if (id && what === 'open') return this.show(id);
+    if (id && what === 'tab') return this.hang(id);
+    if (id && what === 'open' && Date.now() - (this.tabs.get(id).moved || 0) > 300) return this.show(id); // it was not pressed but moved
   }
 
   seize(what, f, dir) {
@@ -507,17 +563,19 @@ class Phones {
     const g = this.grab, { f, box } = g, dx = c.x - g.c.x, dy = c.y - g.c.y;
     if (c.x === g.last.x && c.y === g.last.y) return;
     if (now - g.heard > 700) return this.letGo(); // the button may be let go where nobody hears of it: the window that is held no longer has the pointer
-    g.last = c; g.moved = true;
+    g.last = c;
+    if (g.what === 'tab') return this.swing(g, c);
+    g.moved = true;
     g.way.push([now, c.x]); while (g.way.length > 2 && now - g.way[0][0] > 90) g.way.shift();
     const a = screen.getDisplayNearestPoint(c).workArea;
     if (g.what === 'size') {
-      const most = { width: Math.min(MOST, a.width), height: a.height - TOP }, west = g.dir.includes('w'), north = g.dir.includes('n'), right = box.x + box.width, below = box.y + box.height;
-      const width = /[ew]/.test(g.dir) ? fit(box.width + (west ? -dx : dx), LEAST.width, Math.min(most.width, west ? right - a.x : a.x + a.width - box.x)) : box.width, height = /[ns]/.test(g.dir) ? fit(box.height + (north ? -dy : dy), LEAST.height, Math.min(most.height, north ? below - a.y - TOP : a.y + a.height - box.y)) : box.height;
+      const most = { width: Math.min(MOST, a.width - 2 * REST), height: a.height - TOP - REST }, west = g.dir.includes('w'), north = g.dir.includes('n'), right = box.x + box.width, below = box.y + box.height;
+      const width = /[ew]/.test(g.dir) ? fit(box.width + (west ? -dx : dx), LEAST.width, Math.min(most.width, west ? right - a.x - REST : a.x + a.width - REST - box.x)) : box.width, height = /[ns]/.test(g.dir) ? fit(box.height + (north ? -dy : dy), LEAST.height, Math.min(most.height, north ? below - a.y - TOP : a.y + a.height - REST - box.y)) : box.height;
       f.put({ x: west ? right - width : box.x, y: north ? below - height : box.y, width, height });
       if (this.on === f) { this.move(f.box); if (this.corner) this.curl(); }
       return;
     }
-    const b = { ...box, x: box.x + dx, y: fit(box.y + dy, a.y + TOP, a.y + a.height - 80) };
+    const b = { ...box, x: box.x + dx, y: fit(box.y + dy, a.y + TOP, a.y + a.height - box.height - REST) }; // over a side it can go, to hide there, but never under the lower edge
     f.move({ x: c.x, y: c.y, width: 1, height: 1 });
     f.put(b);
     g.side = this.sideOf(b, c);
@@ -531,8 +589,9 @@ class Phones {
     this.pull(c, g.heard); // the last step
     this.grab = null; this.hurry();
     if (f.gone) return;
+    if (g.what === 'tab') { if (g.moved) g.t.moved = Date.now(); this.B.save(); return this.tick(); }
     const [t0, x0] = g.way[0], v = g.what === 'move' && Date.now() - g.way.at(-1)[0] < 60 && Date.now() > t0 ? (c.x - x0) / (Date.now() - t0) : 0, side = g.what === 'move' && g.moved ? this.sideOf({ ...f.box, x: f.box.x + v * AHEAD }, c) : '';
-    if (side) return this.tuck(f, side, c, g.box, v);
+    if (side) return this.tuck(f, side, c, v);
     if (g.what === 'move') this.untab(f.id);
     f.paint();
     this.near = Date.now();
@@ -544,22 +603,42 @@ class Phones {
   }
 
   /* ---------- hidden at the side ---------- */
-  tuck(f, side, c, box, v = 0) {
+  tuck(f, side, c, v = 0) {
     const a = screen.getDisplayNearestPoint(c).workArea;
     this.away();
     f.p.tuck = { side, y: c.y, d: screen.getDisplayNearestPoint(c).id };
     this.tabFor(f);
     this.line();
-    f.glide({ ...f.box, x: side === 'left' ? a.x - f.box.width - BAND : a.x + a.width + BAND }, 240, v, () => { f.tuck(); f.home = box; this.B.changed(); }); // it comes back where it was
+    f.glide({ ...f.box, x: side === 'left' ? a.x - f.box.width - BAND : a.x + a.width + BAND }, 240, v, () => { f.tuck(); this.B.changed(); });
   }
 
+  /** It comes back beside its tab. */
   untuck(f) {
-    const { side } = f.p.tuck || {}, to = this.keep(f.home || f.box), a = screen.getDisplayMatching(to).workArea;
+    const { side = 'right', d } = f.p.tuck || {}, t = this.tabs.get(f.id)?.b, a = (screen.getAllDisplays().find((x) => x.id === d) || screen.getDisplayMatching(f.box)).workArea;
+    const size = this.keep(f.box, a), to = t ? beside(t, side, size, a, this.bar, TOP) : size;
     delete f.p.tuck; this.untab(f.id);
+    f.move(to);
     f.box = { ...to, x: side === 'left' ? a.x - to.width - BAND : a.x + a.width + BAND };
     f.reveal();
     f.glide(to, 300, 0, () => this.tick());
     this.line(); this.B.changed();
+  }
+
+  /** Its tab is held: it goes up and down with the pointer, and over to the other side. */
+  hang(id) {
+    const f = this.get(id), t = this.tabs.get(id), c = screen.getCursorScreenPoint();
+    if (!f?.p.tuck || !t?.shown) return;
+    if (this.grab) this.letGo();
+    t.moved = 0;
+    this.grab = { what: 'tab', id, f, t, c, off: c.y - (t.b.y + t.b.height / 2), last: c, heard: Date.now() };
+    this.hurry();
+  }
+  swing(g, c) {
+    if (!g.moved && Math.hypot(c.x - g.c.x, c.y - g.c.y) < 5) return; // a press that shakes a little is still one
+    const d = screen.getDisplayNearestPoint(c), a = d.workArea, side = c.x < a.x + a.width / 2 ? 'left' : 'right';
+    g.moved = true; g.t.moved = Date.now();
+    g.f.p.tuck = { side: this.open(d, side) ? side : this.open(d, side === 'left' ? 'right' : 'left') ? (side === 'left' ? 'right' : 'left') : g.f.p.tuck.side, y: c.y - g.off, d: d.id };
+    this.line(); g.t.stage.let(true);
   }
 
   /** The tab of `f`, still out of sight. */
@@ -613,4 +692,4 @@ function settleDown(S) {
   S.phones = [];
 }
 
-module.exports = { Phones, settleDown, Stage, piece, inside, meet, fit, grown, TAB, EDGE };
+module.exports = { Phones, settleDown, Stage, piece, inside, meet, fit, grown, beside, TAB, EDGE, REST };
