@@ -173,6 +173,9 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
+  { in: '1.12.3', lines: [
+    'Pop-ups can no longer pass as Windows messages',
+  ] },
   { in: '1.12.1', lines: [
     'Pages in one strong colour no longer flash at night',
   ] },
