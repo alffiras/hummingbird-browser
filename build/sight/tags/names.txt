@@ -1,0 +1,345 @@
+# Names that become a tag when they are in the title or come back in the text. "tag = other spellings"; a ? asks the model first whether
+# it is really meant, with what it would be otherwise: "python ? python programming language ~ snake".
+# programs
+blender = بلندر ? blender 3d modeling software ~ kitchen blender for smoothies
+rhino = rhino 3d, rhinoceros 3d, rhino 7, rhino 8 ? rhino 3d modeling software ~ rhinoceros animal
+grasshopper ? grasshopper parametric design in rhino ~ grasshopper insect
+revit = ريفيت
+autocad = أوتوكاد, اوتوكاد
+sketchup = سكتش اب
+archicad
+lumion
+enscape
+twinmotion
+v-ray = vray
+3ds max
+maya ? autodesk maya 3d animation software ~ maya civilization
+cinema 4d
+houdini ? houdini visual effects software ~ harry houdini magician
+zbrush
+fusion 360
+solidworks
+photoshop = فوتوشوب
+illustrator = adobe illustrator ? adobe illustrator vector software ~ children's book illustrator
+indesign
+lightroom
+premiere pro = adobe premiere
+after effects
+davinci resolve
+final cut
+affinity ? affinity designer software ~ feeling of affinity
+figma = فيجما
+canva = كانفا
+procreate
+framer
+webflow
+notion ? notion note taking app ~ the notion of an idea
+obsidian ? obsidian note taking app ~ obsidian volcanic stone
+unity ? unity game engine ~ national unity
+unreal engine
+godot
+excel = اكسل, إكسل
+powerpoint = بوربوينت
+google sheets
+wordpress = ووردبريس
+shopify
+github
+docker
+kubernetes
+react = reactjs, react.js, react hooks, react native ? react javascript library ~ people react to something
+vue = vue.js, vuejs
+angular ? angular web framework ~ angular shape
+svelte ? svelte web framework ~ slim figure
+next.js = nextjs
+node.js = nodejs
+electron ? electron desktop app framework ~ electron particle physics
+tailwind = tailwind css
+bootstrap ? bootstrap css framework ~ pull yourself up by your bootstraps
+django
+flask ? flask python web framework ~ water flask bottle
+laravel
+flutter ? flutter mobile app framework ~ butterfly wings flutter
+python = بايثون ? python programming language ~ python snake
+javascript = جافا سكريبت
+typescript
+java ? java programming language ~ java island in indonesia
+c++
+c#
+rust ? rust programming language ~ rust on metal
+golang
+kotlin
+swift ? swift programming language ios ~ taylor swift singer
+php
+sql
+html
+css
+matlab
+arduino = اردوينو, أردوينو
+raspberry pi
+chatgpt = شات جي بي تي
+claude ? claude ai assistant by anthropic ~ claude monet painter
+gemini ? google gemini ai ~ gemini zodiac sign
+midjourney
+copilot = github copilot, microsoft copilot
+stable diffusion
+deepseek
+# makers
+apple = macbook, iphone, ipad, airpods, apple watch ? apple iphone and mac computers ~ apple fruit
+samsung = سامسونج, سامسونغ
+google pixel
+xiaomi = شاومي
+huawei = هواوي
+sony = سوني
+playstation = ps5, ps4, بلايستيشن
+xbox
+nintendo = nintendo switch
+steam deck
+nvidia = geforce, rtx
+amd = ryzen, radeon
+intel
+logitech
+bose
+dji
+canon ? canon camera ~ canon of literature
+nikon
+fujifilm
+gopro
+ikea = ايكيا, إيكيا
+nike = نايك
+adidas = اديداس, أديداس
+puma ? puma sportswear shoes ~ puma wild cat
+new balance
+zara
+h&m
+gucci
+louis vuitton
+chanel
+dior
+rolex
+lego
+tesla = تسلا ? tesla electric cars ~ nikola tesla scientist
+toyota = تويوتا
+bmw
+mercedes = mercedes-benz, مرسيدس
+porsche
+ferrari
+lamborghini
+audi
+honda
+ford ? ford cars and trucks ~ harrison ford actor
+hyundai = هيونداي
+land rover = range rover
+lucid ? lucid electric car ~ lucid dreaming
+starbucks
+spacex
+nasa
+# what is watched, read and played
+minecraft = ماين كرافت
+fortnite
+roblox
+grand theft auto = gta, gta v, gta 5, gta 6, gta vi
+elden ring
+call of duty
+zelda
+pokemon = pokémon
+super mario = mario kart
+valorant
+league of legends
+marvel = avengers, spider-man
+star wars
+harry potter
+lord of the rings
+game of thrones
+one piece ? one piece anime by eiichiro oda ~ one piece of something
+naruto
+attack on titan
+studio ghibli = ghibli
+disney
+pixar
+batman
+champions league
+premier league
+la liga
+world cup = كأس العالم
+nba
+real madrid = ريال مدريد
+barcelona fc = fc barcelona, برشلونة
+al hilal = الهلال
+al nassr = النصر
+al ittihad
+manchester united
+manchester city
+liverpool ? liverpool football club ~ liverpool city in england
+arsenal ? arsenal football club ~ arsenal of weapons
+cristiano ronaldo = ronaldo, رونالدو
+messi = lionel messi, ميسي
+taylor swift
+# those who build and design
+zaha hadid = زها حديد
+jean nouvel
+tadao ando
+norman foster = foster + partners
+renzo piano
+frank gehry
+le corbusier
+frank lloyd wright
+mies van der rohe
+rem koolhaas = oma
+bjarke ingels = big architects
+kengo kuma
+peter zumthor
+snøhetta = snohetta
+sou fujimoto
+sanaa
+herzog & de meuron = herzog and de meuron
+david chipperfield
+steven holl
+calatrava = santiago calatrava
+gaudi = gaudí
+louis kahn
+alvar aalto
+oscar niemeyer
+hassan fathy = حسن فتحي
+dieter rams
+van gogh = vincent van gogh, فان جوخ
+picasso
+monet
+salvador dali = salvador dalí
+leonardo da vinci = da vinci
+michelangelo
+banksy
+# places
+neom = نيوم
+the line ? the line linear city in neom ~ a line
+saudi arabia = saudi, السعودية, المملكة
+riyadh = الرياض
+jeddah = جدة
+mecca = makkah, مكة
+medina = madinah, المدينة المنورة
+dammam = الدمام
+alula = العلا
+diriyah = الدرعية
+uae = united arab emirates, الإمارات, الامارات
+dubai = دبي
+abu dhabi = أبوظبي, ابوظبي, أبو ظبي
+qatar = قطر
+doha = الدوحة
+kuwait = الكويت
+bahrain = البحرين
+oman = عمان, سلطنة عمان
+yemen = اليمن
+jordan = الأردن ? jordan country in the middle east ~ air jordan sneakers and michael jordan
+palestine = فلسطين
+gaza = غزة
+jerusalem = القدس
+lebanon = لبنان
+beirut = بيروت
+syria = سوريا
+damascus = دمشق
+iraq = العراق
+baghdad = بغداد
+iran = إيران
+egypt = مصر
+cairo = القاهرة
+alexandria = الإسكندرية
+morocco = المغرب
+marrakech = marrakesh, مراكش
+algeria = الجزائر
+tunisia = تونس
+libya = ليبيا
+sudan = السودان
+turkey = türkiye, تركيا ? turkey country ~ roast turkey bird
+istanbul = إسطنبول, اسطنبول
+greece
+athens
+italy = إيطاليا
+rome = روما
+milan = ميلانو
+venice
+florence ? florence city in italy ~ florence a woman's name
+spain = إسبانيا
+madrid
+barcelona ? barcelona city ~ fc barcelona football club
+portugal
+lisbon
+france = فرنسا
+paris = باريس
+germany = ألمانيا
+berlin = برلين
+munich
+vienna
+austria
+switzerland = سويسرا
+zurich
+netherlands = holland
+amsterdam
+rotterdam
+belgium
+denmark
+copenhagen
+sweden
+stockholm
+norway
+oslo
+finland
+helsinki
+iceland
+poland
+prague
+budapest
+ukraine = أوكرانيا
+russia = روسيا
+moscow
+uk = united kingdom, britain, بريطانيا
+london = لندن
+scotland
+ireland
+usa = united states, america, أمريكا
+new york = nyc, new york city, نيويورك
+los angeles
+san francisco
+chicago
+miami
+las vegas
+texas
+california
+hawaii
+canada = كندا
+toronto
+vancouver
+mexico
+brazil = البرازيل
+argentina
+peru
+japan = اليابان
+tokyo = طوكيو
+kyoto
+osaka
+south korea = korea, كوريا
+seoul
+china = الصين ? china country ~ fine china porcelain
+beijing
+shanghai
+hong kong
+taiwan
+singapore = سنغافورة
+malaysia = ماليزيا
+kuala lumpur
+thailand = تايلاند
+bangkok
+bali
+indonesia
+vietnam
+india = الهند
+mumbai
+delhi
+pakistan
+maldives = المالديف
+australia = أستراليا
+sydney
+melbourne
+new zealand
+south africa
+kenya
+nigeria
+europe = أوروبا

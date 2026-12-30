@@ -36,7 +36,9 @@ function about(withText) {
   if (!front) pics.push([...document.images].filter((i) => i.naturalWidth >= 300 && i.naturalHeight >= 180 && i.getBoundingClientRect().width > 200)[0]?.currentSrc);
   const images = [...new Set(pics.map((i) => { try { return i && new URL(i, document.baseURI).href; } catch { return ''; } }).filter(Boolean))].slice(0, 4);
   if (withText && !text && !old) text = meta('og:description', 'description').slice(0, 2000);
-  const tags = old ? [] : meta('article:tag', 'keywords').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 12);
+  /* what it says it is about: its section, the way to it, its keywords */
+  const way = [].concat(is('BreadcrumbList')?.itemListElement || []).slice(1, -1).map((x) => x?.name || x?.item?.name), art_ = is('Article', 'NewsArticle', 'BlogPosting', 'TechArticle') || {}, list = (v) => [].concat(v || []).flatMap((x) => (typeof x === 'string' ? x.split(/[,،]/) : []));
+  const tags = old ? [] : [...new Set([meta('article:section'), ...list(art_.articleSection), ...list((main || art_).genre), ...list((main || art_).category), ...list((main || art_).recipeCuisine), ...way, ...list(meta('article:tag')), ...list(meta('keywords')), ...list((main || art_).keywords)].map((t) => String(t || '').replace(/\s+/g, ' ').trim()).filter((t) => t && t.length < 40 && t.split(' ').length < 5))].slice(0, 14);
   return { kind, images, title: (!old && meta('og:title')) || document.title, text, by: name(main?.author) || (kind === 'video' ? meta('author') : ''), price: String(price), min: min && min < 1440 ? (kind === 'page' ? `${min} min read` : `${min} min`) : '', tags };
 }
 
@@ -49,7 +51,10 @@ function told(html, url) {
   }
   const at = new URL(url), tube = /(^|\.)youtube\.com$/.test(at.host) && (at.searchParams.get('v') || /^\/(?:shorts|live)\/([\w-]+)/.exec(at.pathname)?.[1]);
   const images = [...new Set([meta['og:image:secure_url'], meta['og:image'], meta['twitter:image'], tube && `https://i.ytimg.com/vi/${tube}/hqdefault.jpg`].map((i) => { try { return i && new URL(i, url).href; } catch { return ''; } }).filter((i) => /^https?:/.test(i)))];
-  return { title: meta['og:title'] || plain(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), images, tags: (meta['article:tag'] || meta.keywords || '').split(',').map((t) => t.trim()).filter((t) => t && t.length < 22 && t.split(' ').length < 3).slice(0, 12) };
+  const ld = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join(' ').slice(0, 400000), is = (...t) => t.some((x) => new RegExp(`"@type"\\s*:\\s*(\\[[^\\]]*)?"${x}"`).test(ld)), said = (k) => /^\s*"((?:[^"\\]|\\.){2,200})"/.exec(ld.split(new RegExp(`"${k}"\\s*:\\s*\\[?`))[1] || '')?.[1] || '', og = meta['og:type'] || '';
+  const front = at.pathname === '/' && !at.search, kind = front ? '' : /^(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|vimeo\.com\/\d|dailymotion\.com\/video|ted\.com\/talks)/.test(at.host + at.pathname) || /^video/.test(og) ? 'video' : is('Recipe') ? 'recipe' : is('Product', 'ProductGroup') || /product/.test(og) ? 'thing' : is('Book') || /^books?\b/.test(og) ? 'book' : '';
+  const tags = [...new Set([meta['article:section'], said('articleSection'), said('genre'), said('recipeCuisine'), ...(meta['article:tag'] || '').split(/[,،]/), ...(meta.keywords || '').split(/[,،]/)].map((t) => plain(t || '')).filter((t) => t && t.length < 40 && t.split(' ').length < 5))].slice(0, 14);
+  return { kind, title: meta['og:title'] || plain(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), images, tags };
 }
 
 /** The picture under a point, also when the page has laid something over it. */

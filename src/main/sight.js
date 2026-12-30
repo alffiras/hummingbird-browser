@@ -1,97 +1,61 @@
 'use strict';
-/* What is on a picture, and which words belong to it. eye.js turns a picture into 512 numbers. words.json and words.bin hold the same
-   numbers for some 800 tags and 6,000 other words (made once by build/sight/make.py), so a picture and a word can be compared.
-   Nothing is asked of the internet, and nothing of this stays in memory: the eye goes 15 seconds after the last picture, the words a minute
-   after the last question. */
+/* What a picture or a text is about, and which tags belong to it. eye.js turns either into 768 numbers, tags.js finds the tags that go with
+   them. Nothing is asked of the internet, and nothing of this stays in memory: the eye goes some seconds after the last thing it had to look
+   at, the words a minute after the last question. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { utilityProcess } = require('electron');
+const { Tags, pack, open, alike } = require('./tags');
 
 const DIR = path.join(__dirname, '../sight'), SIDE = 224;
-const MEAN = [0.48145466, 0.4578275, 0.40821073], SPREAD = [0.26862954, 0.26130258, 0.27577711];
-const REST = 15000, FORGET = 60000, PATIENCE = 20000;
+const REST = 8000, FORGET = 60000, PATIENCE = 30000;
 
 class Sight {
   constructor() { this.asked = new Map(); this.n = 0; }
 
-  /* ---------- looking ---------- */
-  /** 512 numbers of one byte for a picture, as text to keep on its card. A long picture is looked at from both ends. */
+  /* ---------- looking and reading ---------- */
+  /** The numbers of a picture, as text to keep on its card. A very long one is looked at from both ends, any other as a whole. */
   async see(img) {
-    const { width: w, height: h } = img.getSize(), k = SIDE / Math.min(w, h), W = Math.max(SIDE, Math.round(w * k)), H = Math.max(SIDE, Math.round(h * k));
-    const px = img.resize({ width: W, height: H, quality: 'best' }).toBitmap(), over = Math.max(W, H) - SIDE, at = over > SIDE / 4 ? [0, over] : [over >> 1], sum = new Float32Array(512);
-    for (const o of at) { const y = await this.ask(pixels(px, W, W > H ? o : 0, W > H ? 0 : o)); for (let i = 0; i < 512; i++) sum[i] += y[i]; }
-    const most = sum.reduce((a, v) => Math.max(a, Math.abs(v)), 1e-9);
-    return Buffer.from(Int8Array.from(sum, (v) => Math.round(v / most * 127)).buffer).toString('base64');
+    const { width: w, height: h } = img.getSize(), long = Math.max(w, h) / Math.min(w, h) > 2.2, side = Math.min(w, h), far = Math.max(w, h) - side, sum = new Float32Array(768);
+    for (const o of long ? [0, far] : [-1]) { const part = o < 0 ? img : img.crop(w > h ? { x: o, y: 0, width: side, height: side } : { x: 0, y: o, width: side, height: side }), y = await this.ask({ px: pixels(part.resize({ width: SIDE, height: SIDE, quality: 'good' }).toBitmap()) }); for (let i = 0; i < 768; i++) sum[i] += y[i]; }
+    return pack(sum);
   }
+  /** The numbers of a text. */
+  async read(text) { return pack(await this.ask({ text })); }
 
-  ask(px) {
+  ask(what) {
     clearTimeout(this.rest);
     if (!this.eye) {
       const eye = this.eye = utilityProcess.fork(path.join(__dirname, 'eye.js'), [], { serviceName: 'Hummingbird Eye', stdio: 'ignore' });
       eye.on('message', ({ id, y, wrong }) => { const w = this.asked.get(id); this.asked.delete(id); if (!this.asked.size) this.rest = setTimeout(() => this.shut(), REST); if (y) w?.[0](y); else w?.[1](new Error(wrong)); });
       eye.on('exit', () => { if (this.eye === eye) this.shut(); });
     }
-    return new Promise((yes, no) => { const id = ++this.n, late = setTimeout(() => { if (this.asked.has(id)) this.shut(); }, PATIENCE); this.asked.set(id, [(y) => { clearTimeout(late); yes(y); }, (e) => { clearTimeout(late); no(e); }]); this.eye.postMessage({ id, px }); });
+    return new Promise((yes, no) => { const id = ++this.n, late = setTimeout(() => { if (this.asked.has(id)) this.shut(); }, PATIENCE * (1 + this.asked.size)); this.asked.set(id, [(y) => { clearTimeout(late); yes(y); }, (e) => { clearTimeout(late); no(e); }]); this.eye.postMessage({ id, ...what }); });
   }
   shut() { clearTimeout(this.rest); const { eye } = this, l = [...this.asked.values()]; this.eye = null; this.asked.clear(); eye?.kill(); for (const [, no] of l) no(new Error('gone')); }
 
   /* ---------- words ---------- */
-  get words() {
-    clearTimeout(this.forget); this.forget = setTimeout(() => { this.book = null; }, FORGET);
-    if (!this.book) {
-      const { groups, tags, words, isa } = JSON.parse(fs.readFileSync(path.join(DIR, 'words.json'), 'utf8')), b = fs.readFileSync(path.join(DIR, 'words.bin')), n = b.readUInt32LE(0), d = b.readUInt32LE(4), f = (at) => new Float32Array(b.buffer.slice(b.byteOffset + at, b.byteOffset + at + 4 * n));
-      this.book = { groups, tags, isa, scale: b.readFloatLE(8), mean: f(12), spread: f(12 + 4 * n), all: new Int8Array(b.buffer, b.byteOffset + 12 + 8 * n, n * d), row: new Map([...tags.map((t) => t[0]), ...words].map((w, i) => [w, i])) };
-    }
-    return this.book;
-  }
-  /** How much picture `v` is like word number `i`, against how much any picture is: 0 is ordinary, 3 is a lot. */
-  like(v, i) {
-    const { all, scale, mean, spread } = this.words, at = i * 512;
-    let s = 0;
-    for (let k = 0; k < 512; k++) s += v.n[k] * all[at + k];
-    const near = s / (v.long * scale);
-    return { near, z: (near - mean[i]) / spread[i] };
-  }
-
-  /** The tags a picture gets by itself, the surest first. What it is as a whole comes from all tags of a group together: where the model
-      hesitates between a goose and a duck, it is sure of an animal. */
-  tags(sight, most = 8) {
-    const v = open(sight), { tags, groups } = this.words, n = {}, out = [], part = groups.map(() => 0);
-    const l = tags.map(([t, g], i) => { const { near, z } = this.like(v, i); return { t, g, near, z, sure: z + (near - 0.25) * 30 }; }).sort((a, b) => b.sure - a.sure), top = l[0].sure;
-    for (const x of l) part[x.g] += Math.exp((x.sure - top) * 1.4);
-    const all = part.reduce((a, x) => a + x, 0);
-    for (const x of l) {
-      if (out.length >= most || x.sure < Math.min(4.3, Math.max(3.2, top * 0.6))) break;
-      const [name, few] = groups[x.g], first = l.find((o) => o.g === x.g);
-      if (x.z < 2.4 || x.near < 0.2 || (n[name] || 0) >= few || x.sure < first.sure - 1.6 || (part[x.g] / all < 0.04 && x.sure < top * 0.8)) continue; // far behind the best of its own group
-      n[name] = (n[name] || 0) + 1; out.push(x);
-    }
-    if (!out.length && l[0].z > 2 && l[0].near > 0.18) out.push(l[0]); // better one guess than nothing, as it can be taken off
-    const mood = l.find((x) => MOOD.has(x.t)); // and how it looks: dark, minimal, colorful
-    if (mood.z > 1.7 && mood.near > 0.2 && !out.includes(mood) && out.length < most) out.push(mood);
-    const whole = groups.map(([name], g) => [WHOLE[name], part[g] / all]).filter(([t, p]) => t && p > 0.4 && top > 2.6 && !out.some((x) => x.t === t)).map(([t]) => t), names = out.map((x) => x.t);
-    return [...names.slice(0, 1), ...whole, ...names.slice(1)].slice(0, most);
-  }
-
-  /** The tags that are named in a text. */
-  named(text, sight) {
-    const { tags } = this.words, v = sight && open(sight), s = ` ${plainly(text)} `;
-    return tags.map(([t], i) => [t, i]).filter(([t, i]) => (s.includes(` ${t} `) || s.includes(` ${t}s `)) && !VAGUE.has(t) && (!v || this.like(v, i).z > 0.8)).map((x) => x[0]);
-  }
+  get words() { clearTimeout(this.forget); this.forget = setTimeout(() => { this.book = null; }, FORGET); return this.book ||= new Tags(DIR); }
 
   /** What a typed word means: the tags that are such a thing, and which of these pictures ({ id, v }) it belongs to, the best first. */
   find(word, pictures) {
-    const { row, isa, tags } = this.words, w = [word, ...ones(word)].find((x) => row.has(x) || isa[x]) ?? word, i = row.get(w);
-    const l = i === undefined ? [] : pictures.map((p) => ({ id: p.id, ...this.like(open(p.v), i) })).sort((a, b) => b.z - a.z), least = Math.max(2.5, (l[0]?.z || 0) * 0.6);
-    return { ids: l.filter((x) => x.z >= least && x.near >= 0.2).map((x) => x.id), tags: [...new Set([...(w !== word ? [w] : []), ...(isa[w] || []).map((k) => tags[k][0])])] };
+    const { words } = this, { row, isa, seen } = words, w = [word, ...ones(word)].find((x) => row.has(x) || isa[x]) ?? word, i = row.get(w);
+    const l = i === undefined ? [] : pictures.map((p) => ({ id: p.id, ...words.like(open(p.v), i) })).sort((a, b) => b.z - a.z), least = Math.max(3.4, (l[0]?.z || 0) * 0.6);
+    return { ids: l.filter((x) => x.z >= least && x.sure >= -6.6).map((x) => x.id), tags: [...new Set([...(w !== word ? [w] : []), ...(isa[w] || []).map((k) => seen[k][0])])] };
   }
 
   /** The pictures most like this one. */
-  near(sight, pictures) {
-    const a = open(sight);
-    return pictures.map((p) => { const b = open(p.v); let s = 0; for (let k = 0; k < 512; k++) s += a.n[k] * b.n[k]; return [p.id, s / a.long / b.long]; }).filter((x) => x[1] > 0.6).sort((x, y) => y[1] - x[1]).slice(0, 6).map((x) => x[0]);
+  near(sight, pictures) { const a = open(sight); return pictures.map((p) => [p.id, alike(a, open(p.v))]).filter((x) => x[1] > 0.62).sort((x, y) => y[1] - x[1]).slice(0, 6).map((x) => x[0]); }
+
+  /** The tags the person would give, from what they did before. `cards` are those they gave a tag themselves (`mark`) or took one off (`no`).
+      One that is very much like a card with their own tag gets it too, as does one that is like two of them; and a tag they took off something like it is not given again. */
+  taste(c, cards) {
+    const like = (o) => Math.max(c.v && o.v ? (alike(open(c.v), open(o.v)) - 0.72) / 0.28 : -1, c.q && o.q ? (alike(open(c.q), open(o.q)) - 0.885) / 0.115 : -1), l = cards.filter((o) => o !== c && o.id !== c.id).map((o) => [o, like(o)]).filter((x) => x[1] > -0.16).sort((a, b) => b[1] - a[1]), give = new Map(), spare = new Map();
+    for (const [o, s] of l) { for (const t of o.mark || []) give.set(t, [...(give.get(t) || []), s]); for (const t of o.no || []) spare.set(t, Math.max(spare.get(t) ?? -1, s)); }
+    const sure = [...give].map(([t, [a, b = -1]]) => [t, a >= 0 || b > -0.16 ? a : -1]).filter(([t, s]) => s > -1 && s >= (spare.get(t) ?? -1)).sort((a, b) => b[1] - a[1]);
+    return { give: sure.slice(0, 3).map((x) => x[0]), spare: new Set([...spare].filter(([t, s]) => s >= 0 && !(give.get(t)?.[0] > s)).map((x) => x[0])) };
   }
 
   /** The word somebody probably meant, from the ones there are. */
@@ -105,7 +69,7 @@ class Sight {
   }
 
   /* ---------- the words written in a picture, read by Windows itself ---------- */
-  async read(imgs) {
+  async letters(imgs) {
     if (process.platform !== 'win32' || !imgs.length) return imgs.map(() => '');
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hummingbird-'));
     try {
@@ -119,30 +83,14 @@ class Sight {
   end() { this.shut(); clearTimeout(this.forget); this.book = null; }
 }
 
-/** One square of a picture as the model wants it. What is see-through lies on white. */
-function pixels(b, W, x, y) {
-  const out = new Float32Array(3 * SIDE * SIDE);
-  for (let j = 0, n = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, n++) {
-    const o = ((y + j) * W + x + i) * 4, bare = 255 - b[o + 3];
-    for (let c = 0; c < 3; c++) out[c * SIDE * SIDE + n] = (Math.min(255, b[o + 2 - c] + bare) / 255 - MEAN[c]) / SPREAD[c];
-  }
+/** A picture as the model wants it. What is see-through lies on white. */
+function pixels(b) {
+  const all = SIDE * SIDE, out = new Float32Array(3 * all);
+  for (let n = 0; n < all; n++) { const o = n * 4, bare = 255 - b[o + 3]; for (let c = 0; c < 3; c++) out[c * all + n] = Math.min(255, b[o + 2 - c] + bare) / 127.5 - 1; }
   return out;
 }
-const opened = new Map();
-/** The numbers of a card again, with their length. */
-function open(s) {
-  let v = opened.get(s);
-  if (!v) { const b = Buffer.from(s, 'base64'), n = new Int8Array(b.buffer, b.byteOffset, 512); v = { n, long: Math.sqrt(n.reduce((a, x) => a + x * x, 0)) || 1 }; if (opened.size > 3000) opened.clear(); opened.set(s, v); }
-  return v;
-}
-const plainly = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** What a word may be when there is only one of it. */
 const ones = (w) => [/ies$/.test(w) && w.replace(/ies$/, 'y'), /ves$/.test(w) && w.replace(/ves$/, 'f'), /es$/.test(w) && w.slice(0, -2), /s$/.test(w) && w.slice(0, -1), `${w}s`].filter((x) => x && x.length > 2);
-const MOOD = new Set(['black and white', 'colorful', 'dark', 'bright', 'minimal', 'neon', 'pastel', 'vintage', 'cozy', 'industrial', 'futuristic', 'rustic', 'elegant', 'cute']);
-/** What a group of tags is called. */
-const WHOLE = { animal: 'animal', people: 'people', nature: 'nature', building: 'architecture', room: 'interior', food: 'food', wear: 'fashion', vehicle: 'vehicle', music: 'music' };
-/** Tags that say little when they are only a word in a text. */
-const VAGUE = new Set('photo text model face hands eyes view modern bright dark golden cute sad funny hill wall floor window door plate bowl cup jar bar shop market park square sign letter paper key lock ring glass metal plastic machine tools cards ball working reading writing running walking sitting flying jumping driving eating drinking singing shopping traveling studying fighting stage studio office school garden field rock stone water ice fire smoke space earth moon sun sky stars summer spring winter autumn rain snow night fire king queen giant angel worker artist crowd family couple man woman boy girl child bat seal mouse crow duck goose turtle shell coral cable monitor speaker lens tablet battery compass globe tank engine wheel drums table bench chair bed shelf mirror clock tie suit cap coat belt watch bag hat dome arch column gate fence roof building house home interior icon logo sticker stamp pattern texture game map chart diagram website screenshot magazine movie'.split(' '));
 
 function apart(a, b, most) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);

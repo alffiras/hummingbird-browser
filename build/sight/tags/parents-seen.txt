@@ -1,0 +1,80 @@
+# The same for what can be seen on a picture.
+dog: labrador, golden retriever, german shepherd, husky, bulldog, poodle, pug, chihuahua, corgi, dachshund, saluki, puppy, beagle, border collie, australian shepherd, boxer dog, rottweiler, doberman, great dane, dalmatian, saint bernard, bernese mountain dog, samoyed, shiba inu, chow chow, akita, shih tzu, yorkshire terrier, scottish terrier, basset hound, bloodhound, greyhound, whippet, afghan hound, irish setter, cocker spaniel, springer spaniel, pomeranian, pekingese, maltese, papillon, basenji, schnauzer, airedale terrier, west highland terrier, boston terrier, french bulldog, newfoundland dog, old english sheepdog, rhodesian ridgeback, vizsla, weimaraner
+cat: tabby cat, ginger cat, persian cat, siamese cat, black cat, kitten, maine coon, sphynx cat, bengal cat, egyptian cat
+bird: hummingbird, eagle, owl, parrot, peacock, flamingo, penguin, duck, swan, goose, chicken, rooster, crow, pigeon, falcon, hawk, robin, sparrow, finch, kingfisher, woodpecker, toucan, ostrich, pelican, stork, heron, seagull, turkey bird, vulture, cockatoo, macaw, quail, partridge, cormorant, crane bird, ibis, magpie, jay, bulbul, hoopoe, grouse
+insect: butterfly, bee, beetle, ladybug, dragonfly, ant, cricket insect, grasshopper insect, fly, wasp, moth, caterpillar, praying mantis, stick insect, cockroach
+turtle: sea turtle
+fish: goldfish, clownfish, stingray, shark
+monkey: baboon, lemur
+animal: dog, cat, bird, insect, turtle, fish, monkey, horse, cow, sheep, goat, pig, rabbit, deer, fox, wolf, bear, polar bear, panda, lion, tiger, leopard, cheetah, elephant, giraffe, zebra, rhino, hippo, camel, gorilla, kangaroo, koala, sloth, raccoon, squirrel, hedgehog, mouse, bat, otter, seal, whale, dolphin, octopus, jellyfish, crab, starfish, snake, lizard, crocodile, frog, chameleon, gecko, iguana, cobra, scorpion, sea lion, walrus, bison, buffalo, moose, antelope, gazelle, donkey, llama, meerkat, badger, weasel, beaver, chimpanzee, orangutan, hyena, jaguar, lynx, spider, snail, slug, centipede, wildlife, porcupine, armadillo, anteater, ferret, skunk, guinea pig, hamster, mongoose, warthog, wild boar, ibex, salamander, axolotl, toad, lobster, hermit crab, sea urchin, sea anemone, manta ray, eel, pufferfish, seahorse, spider
+flower: rose, tulip, sunflower, orchid, lavender, cherry blossom, bouquet, daisy, poppy, lily, lotus, hydrangea, peony, dandelion, thistle, daffodil
+tree: palm tree, pine tree, bonsai
+nature: flower, tree, mountain, volcano, valley, canyon, cliff, desert, dune, waterfall, forest, jungle, glacier, meadow, sunset, sunrise, beach, island, lake, river, cave, hill, rainbow, northern lights, leaves, cactus, succulent, moss, field, lakeside, geyser, iceberg, countryside, mushroom
+sea: ocean, waves, underwater, coral, coral reef, beach
+people: man, woman, child, baby, old man, old woman, boy, girl, couple, crowd, selfie, group photo, family, chef, doctor, nurse, police, firefighter, farmer, businessman, dancer, ballerina, musician, singer, athlete, bride, soldier, astronaut
+architecture: building, facade, skyscraper, house, villa, farmhouse, modern house, concrete house, courtyard house, mansion, townhouse, glass house, a-frame, container house, barn house, chalet, bungalow, riad, mashrabiya, islamic architecture, gothic architecture, classical architecture, renaissance architecture, victorian house, japanese house, parametric architecture, mud brick, brick facade, wooden facade, curtain wall, glass building, green roof, architectural model, architectural drawing, architectural rendering, axonometric, section drawing, elevation, site plan, floor plan, sketchup model, pavilion, dome, mosque, church, cathedral, temple, palace, castle, spiral staircase, atrium, brutalism, blueprint, minaret, treehouse, cabin, cottage, arch, column, gable roof, pergola, gazebo, triumphal arch, stupa, monastery, fortress, tile roof, thatched roof, apartment, staircase, courtyard, balcony
+house: villa, farmhouse, modern house, concrete house, courtyard house, mansion, townhouse, glass house, a-frame, container house, barn house, chalet, bungalow, victorian house, japanese house, cabin, cottage
+architectural drawing: axonometric, section drawing, elevation, site plan, floor plan, blueprint
+mosque: hagia sophia, blue mosque, sheikh zayed mosque, prophet's mosque
+cathedral: notre-dame, florence cathedral, sagrada familia, st basil's cathedral
+landmark: eiffel tower, burj khalifa, burj al arab, kaaba, kingdom centre, al faisaliah tower, hegra, petra, pyramids of giza, sphinx, hagia sophia, blue mosque, dome of the rock, sheikh zayed mosque, museum of the future, louvre, notre-dame, arc de triomphe, big ben, tower bridge, london eye, stonehenge, colosseum, leaning tower of pisa, venice canals, florence cathedral, sagrada familia, alhambra, guggenheim bilbao, parthenon, santorini, st basil's cathedral, brandenburg gate, neuschwanstein castle, statue of liberty, golden gate bridge, brooklyn bridge, empire state building, times square, hollywood sign, grand canyon, white house, fallingwater, chichen itza, machu picchu, christ the redeemer, taj mahal, great wall of china, forbidden city, mount fuji, torii gate, tokyo tower, sydney opera house, angkor wat, marina bay sands, petronas towers, niagara falls, prophet's mosque
+paris: eiffel tower, louvre, notre-dame, arc de triomphe
+dubai: burj khalifa, burj al arab, museum of the future
+riyadh: kingdom centre, al faisaliah tower
+mecca: kaaba
+medina: prophet's mosque
+alula: hegra
+istanbul: hagia sophia, blue mosque
+jerusalem: dome of the rock
+abu dhabi: sheikh zayed mosque
+london: big ben, tower bridge, london eye
+rome: colosseum
+barcelona: sagrada familia
+moscow: st basil's cathedral
+new york: statue of liberty, brooklyn bridge, empire state building, times square
+san francisco: golden gate bridge
+japan: mount fuji, torii gate, tokyo tower
+egypt: pyramids of giza, sphinx
+jordan: petra
+sydney: sydney opera house
+interior: living room, bedroom, kitchen, bathroom, dining room, home office, kids room, closet, attic, scandinavian
+furniture: sofa, armchair, chair, stool, bar stool, side table, coffee table, dining table, desk, bed, shelf, bookshelf, cabinet, dresser, nightstand, tv stand, bench, rocking chair, high chair, crib, bean bag
+lamp: chandelier, pendant lamp, floor lamp, desk lamp, wall lamp, ceiling lamp, neon lamp
+food: breakfast, dessert, bread, sandwich, burger, pizza, pasta, noodles, ramen, rice, sushi, dumplings, soup, salad, steak, seafood, cheese, vegetables, fruit, kabsa, shawarma, kebab, hummus, falafel, curry, tacos, burrito, french fries, hot dog, fried chicken, fried rice, lobster dish, barbecue, pretzel, bagel, lobster roll, oysters, shrimp, guacamole, meatloaf, pot pie, mashed potato, consomme, hot pot, chicken dish, pancakes, waffle, chocolate, spices, honey, nuts, eggs, meat
+pasta: spaghetti, seafood pasta, carbonara
+dessert: cake, birthday cake, cupcake, cookies, ice cream, donut, cheesecake, macaron, pie, tart, baklava, kunafa, muffin
+bread: croissant, pretzel, bagel
+fruit: apple, orange, banana, strawberry, berries, grapes, watermelon, pineapple, pomegranate, mango, peach, cherry, fig, coconut, kiwi fruit, lemon, jackfruit, custard apple, dates, avocado
+vegetables: tomato, onion, garlic, potato, carrot, broccoli, cauliflower, cucumber, eggplant, cabbage, zucchini, artichoke, bell pepper, corn, pumpkin
+fashion: dress, wedding dress, evening gown, denim jacket, trench coat, blazer, fashion show, high heels, fedora, model, abaya, suit, shirt, t-shirt, hoodie, sweater, skirt, coat, jeans, shorts, kimono, socks, scarf, headscarf, cardigan, vest, polo shirt, sarong, poncho, corset, traditional clothes, thobe, sunglasses, jewelry
+jacket: denim jacket, leather jacket
+hat: fedora, cowboy hat, beanie, cap, baseball cap
+shoes: sneakers, boots, heels, high heels, sandals, loafers, slippers, ballet shoes, clogs, sandals, boots
+high heels: heels
+jewelry: ring, necklace, earrings, bracelet
+bag: handbag, backpack
+car: sports car, classic car, racing car, mini cooper, convertible, limousine, taxi, police car, suv, jeep, minivan, pickup truck, car mirror, car wheel, car interior, car dashboard
+truck: pickup truck, garbage truck, fire truck, snowplow, tow truck
+airplane: fighter jet, warplane
+boat: sailboat, yacht, canoe, kayak, gondola, speedboat, catamaran, lifeboat
+ship: cruise ship, aircraft carrier
+toy: rubber duck, toy car, toy truck, doll house, action figure, stuffed animal, teddy bear, lego, doll
+painting: oil painting, watercolor, portrait painting, landscape painting, still life painting, renaissance painting, impressionism, cubism, expressionism, watercolor portrait
+art: painting, sculpture, statue, mural, street art, graffiti, abstract art, digital art, ukiyo-e, calligraphy, mosaic
+portrait: portrait painting, watercolor portrait, self portrait
+drawing: sketch, charcoal drawing, ink drawing, line art
+3d render: sketchup model, architectural rendering, low poly, clay render, 3d character
+website: landing page
+text: document, handwriting, notes
+music: guitar, electric guitar, piano, violin, cello, drums, trumpet, saxophone, flute, harp, dj, orchestra, concert, accordion, banjo, ukulele, bagpipes, harmonica, trombone, french horn, oboe, sheet music, vinyl record, marching band, choir, xylophone, gong, maracas, record player, musician, singer
+festival: carnival, holi, lantern festival
+sports: football, american football, basketball, tennis, baseball, golf, volleyball, boxing, martial arts, skiing, snowboarding, surfing, skateboard, climbing, horse riding, swimming, dumbbell, barbell, punching bag, basketball hoop, tennis ball, golf ball, rugby ball, parallel bars, balance beam, ping pong, ski, skating, cycling, running, diving, scuba diving, snorkeling
+frog: tree frog
+spider: tarantula
+coffee: espresso
+watch: digital watch
+clock: wall clock, digital clock, analog clock, hourglass, sundial
+bridge: suspension bridge, viaduct
+train: bullet train, steam locomotive
+space: galaxy, planet, stars, moon, eclipse, astronaut, rocket, spaceship, satellite, space shuttle, telescope
+tools: drill, saw, screwdriver, wrench, hammer, axe, chainsaw, shovel

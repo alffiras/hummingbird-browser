@@ -1,0 +1,83 @@
+# What a tag also is: "wider: narrower, narrower". Always true, so it can be added without asking.
+sports: football, basketball, tennis, formula 1, boxing, mma, wrestling, martial arts, cricket, baseball, golf, american football, volleyball, olympics, skiing, horse riding, esports
+football: champions league, premier league, la liga, world cup, real madrid, barcelona fc, al hilal, al nassr, al ittihad, manchester united, manchester city, liverpool, arsenal, cristiano ronaldo, messi
+basketball: nba
+islam: quran, hadith, ramadan, hajj
+hajj: mecca
+fitness: workout, yoga
+health: disease, medicine, back pain, mental health, nutrition, dentist
+beauty: skincare, makeup, perfume, nails
+fashion: streetwear, modest fashion
+shoes: sneakers
+car: electric cars, sports car, classic car, car repair, car review
+car: toyota, bmw, mercedes, porsche, ferrari, lamborghini, audi, honda, ford, hyundai, land rover, lucid
+electric cars: tesla
+food: recipe, baking, dessert, barbecue, restaurant, street food, arabic food, italian food, indian food, chinese food, japanese food, korean food, mexican food, turkish food, vegan, healthy food, pizza, burger, chicken, rice, pasta, soup, salad, breakfast
+travel: flights, hotel, city guide, visa
+interior design: living room, bedroom, kitchen, bathroom, home office, home decor
+architecture: sustainable architecture, housing, parametric design, floor plan, revit, archicad, tiny house, zaha hadid, jean nouvel, tadao ando, norman foster, renzo piano, frank gehry, le corbusier, frank lloyd wright, mies van der rohe, rem koolhaas, bjarke ingels, kengo kuma, peter zumthor, snøhetta, sou fujimoto, sanaa, herzog & de meuron, david chipperfield, steven holl, calatrava, gaudi, louis kahn, alvar aalto, oscar niemeyer, hassan fathy
+parametric design: grasshopper
+3d modeling: blender, rhino, sketchup, 3ds max, maya, cinema 4d, zbrush, fusion 360, solidworks
+rendering: lumion, enscape, twinmotion, v-ray
+cad: autocad
+graphic design: logo design, branding, poster, typography, packaging, illustrator, indesign
+photo editing: photoshop, lightroom
+video editing: premiere pro, after effects, davinci resolve, final cut
+ui design: figma
+programming: web development, app development, python, javascript, typescript, java, c++, c#, rust, golang, kotlin, swift, php, sql, react, vue, angular, svelte, next.js, node.js, electron, django, flask, laravel, flutter, algorithms, api, github, docker, kubernetes
+web development: react, vue, angular, svelte, next.js, node.js, tailwind, bootstrap, django, flask, laravel, html, css
+game development: unity, unreal engine, godot
+electronics: arduino, raspberry pi
+ai: machine learning, ai images, prompts, chatgpt, claude, gemini, midjourney, copilot, stable diffusion, deepseek
+spreadsheet: excel, google sheets
+video games: gameplay, minecraft, game review, fortnite, roblox, grand theft auto, elden ring, call of duty, zelda, pokemon, super mario, valorant, league of legends, esports, game console
+game console: playstation, xbox, nintendo, steam deck
+movie: trailer, movie review, marvel, star wars, harry potter, lord of the rings
+tv series: game of thrones
+anime: one piece, naruto, attack on titan, studio ghibli
+music: music video, concert, lyrics, playlist, album, hip hop, pop, rock, classical music, jazz, electronic music, lofi, arabic music, piano, guitar, taylor swift
+astronomy: space exploration
+space exploration: nasa, spacex
+science: physics, chemistry, biology, astronomy, genetics, neuroscience, geology, evolution
+finance: investing, saving money, taxes, cryptocurrency
+real estate: for rent
+history: ancient history, world war, archaeology
+pets: dog, cat, aquarium
+art: painting, drawing, sculpture, digital art, art history, calligraphy, van gogh, picasso, monet, salvador dali, leonardo da vinci, michelangelo, banksy
+phone: google pixel
+furniture: chair, desk, bed
+crime: true crime
+saudi arabia: riyadh, jeddah, mecca, medina, dammam, alula, diriyah, neom, the line
+uae: dubai, abu dhabi
+qatar: doha
+lebanon: beirut
+syria: damascus
+iraq: baghdad
+egypt: cairo, alexandria
+morocco: marrakech
+turkey: istanbul
+greece: athens
+italy: rome, milan, venice, florence
+spain: madrid, barcelona
+portugal: lisbon
+france: paris
+germany: berlin, munich
+austria: vienna
+switzerland: zurich
+netherlands: amsterdam, rotterdam
+denmark: copenhagen
+sweden: stockholm
+norway: oslo
+finland: helsinki
+uk: london, scotland
+usa: new york, los angeles, san francisco, chicago, miami, las vegas, texas, california, hawaii
+canada: toronto, vancouver
+japan: tokyo, kyoto, osaka
+south korea: seoul
+china: beijing, shanghai, hong kong
+malaysia: kuala lumpur
+thailand: bangkok
+indonesia: bali
+india: mumbai, delhi
+australia: sydney, melbourne
+palestine: gaza, jerusalem

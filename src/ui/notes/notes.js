@@ -39,8 +39,8 @@ window.Notes = {
   async kept(D, c) {
     document.getElementById('kept')?.remove();
     if (c.site) D.faces[c.site] ||= D.iconOf(c.site);
-    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = WHAT[c.k] || 'Card', waits = c.bare || (c.small && !c.again);
-    const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill${waits ? ' looking' : ''}" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><p>${c.bare ? 'Looking at the page' : 'Looking at the picture'}<i></i><i></i><i></i></p><div class="tags"></div></div>`);
+    const L = window.NoteLook(D), room = D.rooms().find((r) => r.id === c.r), what = WHAT[c.k] || 'Card', waits = c.bare || (!c.again && c.k !== 'colour');
+    const [host, root] = await this.root(D, 'kept', `<div id="saved" class="pill${waits ? ' looking' : ''}" role="status"><div class="top"><span class="th">${L.thumb(c)}</span><span>${c.again ? `${what} already in Notes, now at the front` : `${what} saved in ${D.esc(room ? room.name : 'Notes')}`}</span></div><p>${c.bare ? 'Looking at the page' : c.small ? 'Looking at the picture' : 'Reading it'}<i></i><i></i><i></i></p><div class="tags"></div></div>`);
     const box = root.querySelector('#saved'), fit = (v, most) => Math.max(12, Math.min(v, most - 12)), draw = this.tags(root.querySelector('.tags'), c, D);
     const seat = () => {
       const n = D.icon(), { W, H, side } = D.bar(), w = box.offsetWidth, h = box.offsetHeight;
@@ -99,7 +99,7 @@ window.Notes = {
         b.disabled = false; look(); D.bump();
         if (!g && c) took(c);
         if (S.all) { S.f = []; q.value = ''; draw(); fresh(c); } else column(true);
-        if (c?.small || c?.bare) ask('noteLook', c.id).then((n) => n && seen([n]));
+        if (c && c.k !== 'colour') ask('noteLook', c.id).then((n) => n && seen([n]));
       };
       t.value = draft;
       t.oninput = () => { draft = t.value; ask('noteDraft', draft); look(); };

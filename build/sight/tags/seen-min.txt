@@ -1,0 +1,12 @@
+# How sure the model must be (its own scale) before one of these is said. "@group" is a whole group of seen.txt.
+-1: @landmark
+-1.2: @breed, yorkshire terrier, sketchup model
+-2.6: labrador, golden retriever, german shepherd, husky, bulldog, poodle, pug, chihuahua, corgi, dachshund, saluki
+0: error message, wireframe, clownfish
+-1.6: ipod, wok, triumphal arch
+-2: daisy, kissing, blurred, low poly, vector art, 3d character, renaissance painting, wedding, warplane, throne, dj, monument, beaver, crossword, anime, manga, risograph, glitch art, stamp, x-ray, stop motion, clay animation, video call, thumbnail, exploded view, doll, voodoo, bungalow, japanese house, cinema, prison
+-3: key, nail, bolt, screw, hinge, choir, baroque
+-2.8: @event, teddy bear, screenshot, cowboy hat, cigarette, smoking, self portrait, cubism, expressionism, impressionism, laboratory, evening gown, gazebo, throne, cyberpunk, mirror, headphones, camera, shower, tripod, kitchen blender, notebook, envelope, slide, wig, icon
+-4.2: meme
+-6.4: military uniform
+-5.6: man, woman, child, boy, girl, baby, couple, crowd

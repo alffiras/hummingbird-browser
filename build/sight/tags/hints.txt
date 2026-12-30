@@ -1,0 +1,322 @@
+# Words that point to a topic when they stand in a text, English and Arabic. They only help the model, they don't decide alone.
+technology: tech, تقنية, تكنولوجيا, التقنية
+gadgets: gadget, accessories, أجهزة
+phone: smartphone, iphone, android phone, galaxy s, pixel, جوال, هاتف, هواتف, ايفون, آيفون
+laptop: laptop, macbook, notebook pc, thinkpad, لابتوب, حاسوب محمول
+pc building: gaming pc, gpu, cpu, motherboard, graphics card, تجميعة
+software: software, برنامج, برامج
+apps: apps, app store, google play, تطبيق, تطبيقات
+programming: programming, coding, developer, code, javascript, python, java, برمجة, مبرمج, البرمجة
+web development: frontend, backend, html, css, web developer, react, node.js, next.js, تطوير الويب
+app development: ios app, swiftui, flutter, react native, android studio
+game development: game engine, unity, unreal engine, godot, gamedev
+open source: open source, github, repository, مفتوح المصدر
+databases: database, sql, postgres, mysql, mongodb, قاعدة بيانات
+cloud: aws, azure, kubernetes, docker, devops, cloud, سحابة
+cybersecurity: security, hacker, hacking, malware, phishing, vpn, أمن سيبراني, الأمن السيبراني, اختراق
+privacy: privacy, tracking, خصوصية
+ai: ai, artificial intelligence, chatgpt, gpt, llm, claude, gemini, openai, anthropic, الذكاء الاصطناعي, ذكاء اصطناعي
+machine learning: machine learning, neural network, deep learning, pytorch, tensorflow, تعلم الآلة
+ai images: midjourney, stable diffusion, image generator
+prompts: prompt, prompts
+data science: data science, data analysis, pandas, analytics, تحليل البيانات
+robotics: robot, robots, robotics, روبوت
+electronics: arduino, raspberry pi, circuit, sensor, إلكترونيات
+3d printing: 3d print, 3d printer, stl, filament, طباعة ثلاثية
+smart home: smart home, homekit, alexa, منزل ذكي
+virtual reality: vr, virtual reality, augmented reality, vision pro, الواقع الافتراضي
+cryptocurrency: bitcoin, crypto, ethereum, blockchain, بيتكوين, عملات رقمية
+linux: linux, ubuntu, debian
+windows: windows 11, windows 10, ويندوز
+spreadsheet: excel, spreadsheet, google sheets, اكسل
+networking: router, wifi, wi-fi, network, راوتر, واي فاي
+science: science, scientists, researchers, علوم, علماء, العلوم
+physics: physics, quantum, فيزياء, الفيزياء
+chemistry: chemistry, chemical, كيمياء, الكيمياء
+biology: biology, cell, cells, أحياء, الأحياء
+mathematics: math, maths, mathematics, algebra, calculus, geometry, equation, رياضيات, الرياضيات
+statistics: statistics, probability, إحصاء, الإحصاء
+astronomy: astronomy, galaxy, black hole, telescope, planet, planets, milky way, hubble, فلك, ثقب أسود, مجرة, كوكب
+space exploration: nasa, spacex, rocket, astronaut, mars, moon landing, فضاء, صاروخ, ناسا
+climate: climate, global warming, مناخ, المناخ
+sustainability: sustainable, sustainability, eco, recycled, استدامة, الاستدامة
+renewable energy: solar, wind energy, renewable, طاقة شمسية, الطاقة المتجددة
+engineering: engineering, engineer, هندسة, مهندس
+civil engineering: civil engineering, structural, structure, هندسة مدنية, إنشائي
+genetics: gene, genes, dna, crispr, genetic, جينات
+neuroscience: brain, neurons, دماغ
+research: study finds, paper, journal, arxiv, بحث علمي, دراسة
+dinosaur: dinosaur, dinosaurs, ديناصور
+education: education, teachers, school, تعليم, التعليم, مدرسة, مدارس
+tutorial: tutorial, how to, guide, step by step, for beginners, learn, كيف, كيفية, شرح, خطوات, طريقة
+course: course, bootcamp, masterclass, دورة, كورس
+lecture: lecture, opencourseware, محاضرة
+study tips: studying, study tips, students, مذاكرة, الدراسة
+exam: exam, test prep, ielts, toefl, sat, اختبار, امتحان, قدرات, تحصيلي
+homework: homework, assignment, واجب, واجبات
+language learning: learn english, language, vocabulary, duolingo, تعلم اللغة
+english: english, grammar, ielts, الإنجليزية, الانجليزية, انجليزي
+arabic: arabic, العربية, نحو
+university: university, college, campus, جامعة, الجامعة, جامعات
+scholarship: scholarship, scholarships, منحة, منح دراسية, ابتعاث
+for kids: kids, children, toddler, أطفال, للأطفال
+documentation: documentation, docs, reference, getting started, api reference, توثيق
+dictionary: dictionary, meaning, definition, synonyms, معنى, قاموس, معجم
+translation: translate, translation, ترجمة
+architecture: architecture, architect, architects, arquitectos, pavilion, facade, building, villa, عمارة, معماري, معمارية, العمارة, مبنى, facade, façade
+interior design: interior, interiors, room ideas, decorate, تصميم داخلي, ديكور
+landscape design: landscape architecture, landscape architect, garden design, تنسيق حدائق
+urban planning: urban, city planning, masterplan, تخطيط حضري, مدينة
+sustainable architecture: green building, passive house, leed
+housing: housing, house, houses, home, residential, apartments, villa, villas, منزل, بيت, سكن, فيلا, إسكان
+renovation: renovation, remodel, renovate, makeover, ترميم, تجديد
+tiny house: tiny house, tiny home, cabin
+home decor: decor, decorate, decorating, ديكور
+graphic design: graphic design, graphic designer, visual identity, تصميم جرافيك, جرافيك
+ui design: ui, ui kit, design system, user interface, واجهات
+ux: ux, usability, user experience, تجربة المستخدم
+web design: web design, website design, landing page, تصميم مواقع
+product design: product design, industrial design
+furniture design: chair design, furniture designer
+logo design: logo, logos, شعار, شعارات
+branding: branding, brand identity, visual identity, rebrand, هوية بصرية, علامة تجارية
+typography: typography, typeface, typographic, lettering
+fonts: font, fonts, typeface, خطوط, خط عربي
+icon: icon, icons, iconset, أيقونات
+color palette: palette, color scheme, colour, ألوان
+packaging: packaging, package design, تغليف
+poster: poster, posters, بوستر, ملصق
+motion design: motion graphics, motion design, موشن جرافيك
+3d modeling: 3d model, 3d modeling, 3d modelling, modeling, blender, sketchup, rhino, geometry nodes, نمذجة
+rendering: render, rendering, v-ray, lumion, enscape, corona, رندر, إظهار معماري
+parametric design: parametric, grasshopper, computational design, generative design, بارامتري
+cad: autocad, cad, dwg, drafting, أوتوكاد
+floor plan: floor plan, floor plans, blueprint, house plan, مخطط, مخططات
+portfolio: portfolio, بورتفوليو, معرض أعمال
+inspiration: inspiration, ideas, moodboard, إلهام, أفكار
+mockup: mockup, mockups, موك اب
+template: template, templates, قالب, قوالب
+texture: texture, textures, material, pbr, خامات
+lighting design: lighting, lamp, lamps, إضاءة, إنارة
+art: art, artist, artwork, exhibition, فن, فنان, فنون
+painting: painting, watercolor, watercolour, oil painting, acrylic, رسم زيتي, لوحة
+drawing: drawing, sketch, sketching, how to draw, رسم, الرسم
+digital art: digital art, procreate
+illustration: illustration, illustrator, رسوم
+animation: animation, animated, rigging, أنميشن, تحريك
+photography: photography, photographer, photo, تصوير, مصور, التصوير
+photo editing: lightroom, photoshop, تعديل الصور
+video editing: video editing, premiere pro, davinci resolve, after effects, capcut, مونتاج
+filmmaking: filmmaking, cinematography, director, إخراج
+calligraphy: calligraphy, خط عربي, الخط العربي
+museum: museum, gallery, exhibition, louvre, متحف, معرض
+tattoo: tattoo, tattoos, وشم
+crafts: craft, crafts, handmade, أشغال يدوية
+sewing: sewing, sew, خياطة
+knitting: knitting, crochet, كروشيه
+woodworking: woodworking, wood, plywood, نجارة, خشب
+pottery: pottery, ceramic, ceramics, فخار, خزف
+diy: diy, build your own, i built, how i built, اصنع بنفسك
+business: business, company, companies, أعمال, شركة, شركات
+startup: startup, startups, founder, funding, venture, entrepreneur, ناشئة, رائد أعمال, ريادة
+marketing: marketing, brand strategy, تسويق, التسويق
+social media: instagram, tiktok, followers, content creator, سوشال ميديا, متابعين
+seo: seo, google ranking, سيو
+e-commerce: ecommerce, e-commerce, shopify, dropshipping, تجارة إلكترونية, متجر
+freelancing: freelance, freelancer, clients, upwork, عمل حر, مستقل
+finance: finance, bank, banking, loan, mortgage, مالية, بنك, قرض, تمويل
+saving money: save money, budget, budgeting, money, ادخار, توفير
+investing: investing, invest, stocks, stock market, shares, dividend, استثمار, أسهم, تداول
+economy: economy, inflation, interest rates, gdp, fed, اقتصاد, الاقتصاد, تضخم, الفائدة
+real estate: real estate, property, mortgage, zillow, عقار, عقارات, للبيع
+for rent: for rent, rental, lease, للايجار, للإيجار, إيجار
+taxes: tax, taxes, vat, ضريبة, الضريبة, زكاة
+insurance: insurance, تأمين
+management: management, leadership, leader, manager, إدارة, قيادة
+career: career, promotion, مسار مهني, مهنة
+job listing: job, jobs, hiring, vacancy, apply now, وظيفة, وظائف, توظيف
+resume: resume, cv, cover letter, سيرة ذاتية, السيرة الذاتية
+job interview: job interview, interview questions, مقابلة وظيفية, المقابلة الشخصية
+remote work: remote, work from home, عن بعد
+productivity: productivity, productive, time management, to-do, إنتاجية, إدارة الوقت
+note-taking: note taking, notes app, obsidian, notion, تدوين
+habits: habit, habits, routine, عادات, روتين
+law: law, legal, court, lawsuit, contract, قانون, محكمة, نظام, عقد
+energy industry: oil, gas, opec, aramco, نفط, النفط, أرامكو, أوبك
+news: news, breaking, أخبار, عاجل, الأخبار
+politics: ceasefire, government, president, minister, parliament, senate, congress, policy, negotiations, treaty, حكومة, رئيس, وزير, سياسة, سياسي, مفاوضات, المفاوضات, البرلمان, مجلس الوزراء
+election: election, elections, vote, voters, انتخابات, تصويت
+war: war, attack, missile, troops, ceasefire, invasion, حرب, الحرب, قتال, القتال, هجوم, صاروخ, جيش, هدنة
+crime: murder, police, arrested, robbery, جريمة, شرطة, قتل, القبض
+true crime: true crime, serial killer, unsolved
+human rights: human rights, protest, refugees, حقوق الإنسان, لاجئين
+history: history, century, historical, تاريخ, التاريخ, قرن
+ancient history: ancient, roman empire, pharaoh, egyptian, greek, قديمة, فرعون, الفراعنة, الرومان
+world war: world war, ww2, wwii, nazi, الحرب العالمية
+archaeology: archaeologists, archaeology, excavation, آثار, أثري
+mythology: myth, mythology, zeus, أساطير
+philosophy: philosophy, philosopher, stoicism, nietzsche, فلسفة, الفلسفة
+psychology: psychology, psychological, mind, behavior, bias, علم النفس, نفسية, نفسي
+religion: religion, faith, god, دين, الدين
+islam: islam, islamic, muslim, allah, إسلام, الإسلام, مسلم, الله, فتوى, إسلامي
+quran: quran, qur'an, surah, ayah, tafsir, recitation, قرآن, القرآن, سورة, آية, تلاوة
+hadith: hadith, bukhari, sunnah, prophet, حديث, الحديث, البخاري, السنة, النبي
+prayer: prayer, salah, qibla, صلاة, الصلاة, دعاء, أذكار, القبلة
+ramadan: ramadan, iftar, suhoor, fasting, رمضان, إفطار, سحور, صيام
+hajj: hajj, umrah, kaaba, حج, الحج, عمرة, العمرة, الكعبة
+christianity: church, bible, jesus, christian, christmas
+weather: weather, forecast, طقس, الطقس, أمطار, درجات الحرارة
+disaster: earthquake, flood, hurricane, wildfire, زلزال, فيضان, إعصار
+biography: biography, life of, born in, سيرة, ولد
+health: health, symptoms, healthy, doctor, صحة, الصحة, أعراض, طبيب
+medicine: medicine, medication, drug, dose, treatment, دواء, علاج, أدوية
+disease: disease, symptoms, syndrome, infection, deficiency, cancer, diabetes, مرض, أمراض, السكري, نقص
+mental health: anxiety, depression, therapy, stress, burnout, اكتئاب, قلق, توتر
+back pain: back pain, posture, ألم الظهر, آلام الظهر
+nutrition: vitamin, protein, calories, nutrition, فيتامين, بروتين, سعرات, تغذية
+weight loss: weight loss, lose weight, fat loss, diet, تخسيس, رجيم, دايت, إنقاص الوزن
+fitness: fitness, exercise, exercises, لياقة, تمارين
+workout: workout, hiit, gym, reps, تمرين, جيم
+sleep: sleep, insomnia, نوم, النوم, أرق
+pregnancy: pregnancy, pregnant, حمل, الحمل, حامل
+parenting: parenting, parents, mom, dad, تربية, الأبناء
+baby: baby, newborn, infant, رضيع, مولود
+relationships: relationship, relationships, dating, marriage, زواج, علاقة
+wedding: wedding, bride, زفاف, عرس
+motivation: motivation, motivational, inspire, تحفيز
+quotes: quotes, sayings, اقتباسات, حكم, أقوال
+dentist: dental, dentist, teeth, أسنان
+fashion: fashion, outfit, outfits, style, أزياء, موضة, ملابس
+modest fashion: hijab, abaya, modest, حجاب, عباية, عبايات
+beauty: beauty, جمال, تجميل
+skincare: skincare, skin, serum, acne, moisturizer, spf, بشرة, البشرة, حب الشباب
+makeup: makeup, lipstick, foundation, مكياج
+hair: hair, haircut, hairstyle, شعر, تساقط الشعر
+perfume: perfume, fragrance, eau de parfum, oud, عطر, عطور, عود
+watches: watch review, watches, rolex, omega, ساعة, ساعات
+recipe: كبسة, recipe, recipes, ingredients, bake, وصفة, وصفات, مكونات, طريقة عمل, طبخ, كبسة, مقادير
+cooking: cooking, cook, kitchen tips, طبخ, الطبخ, المطبخ
+baking: baking, bake, cookies, bread, cake, dough, خبز, كيك, كعك, عجينة
+dessert: dessert, cookies, cake, ice cream, sweets, حلى, حلويات, حلوى
+breakfast: breakfast, pancakes, فطور
+healthy food: healthy, low calorie, صحي, أكل صحي
+vegan: vegan, plant-based, نباتي
+barbecue: bbq, barbecue, grill, grilled, مشوي, شواء
+chicken: chicken, دجاج, الدجاج, فراخ
+fish: fish, salmon, seafood, shrimp, سمك, روبيان
+rice: rice, biryani, kabsa, risotto, أرز, رز, كبسة, الكبسة, برياني
+pasta: pasta, spaghetti, lasagna, باستا, مكرونة
+soup: soup, broth, شوربة
+salad: salad, سلطة
+pizza: pizza, بيتزا
+burger: burger, burgers, برجر
+coffee: coffee, espresso, latte, barista, pour-over, قهوة, القهوة, كافيه
+tea: tea, matcha, شاي
+restaurant: restaurant, restaurants, places to eat, menu, مطعم, مطاعم
+arabic food: kabsa, mandi, shawarma, hummus, falafel, كبسة, الكبسة, مندي, شاورما, منسف
+italian food: pizza, pasta, risotto
+japanese food: sushi, ramen, izakaya
+indian food: curry, biryani, masala, tikka
+turkish food: kebab, baklava, كباب, بقلاوة
+chocolate: chocolate, brownie, شوكولاتة
+travel: travel, trip, vacation, itinerary, tourist, destinations, things to do, سفر, السفر, رحلة, سياحة, السياحة
+flights: flight, flights, airfare, رحلات, طيران, تذاكر
+hotel: hotel, hotels, resort, booking, airbnb, فندق, فنادق, منتجع
+city guide: things to do, attractions, places to visit, city guide, أماكن, معالم
+hiking: hiking, hike, trail, هايكنج
+camping: camping, campsite, تخييم, كشتة, مخيم
+beach: beach, beaches, شاطئ, شواطئ
+visa: visa, visas, embassy, تأشيرة, فيزا
+map: map, maps, directions, خريطة, خرائط
+nature: nature, landscape, landscapes, طبيعة, الطبيعة
+sports: sport, sports, match, championship, رياضة, الرياضة, بطولة, مباراة
+football: football, soccer, premier league, la liga, champions league, goal, goals, matchday, world cup, ronaldo, messi, al hilal, al nassr, fifa, real madrid, كرة القدم, الدوري, كأس العالم, هدف, الهلال, النصر, الاتحاد, الملاعب
+basketball: basketball, nba, lakers, warriors, كرة السلة
+tennis: tennis, wimbledon, nadal, djokovic, تنس
+formula 1: f1, formula 1, grand prix, verstappen, hamilton, فورمولا
+boxing: boxing, knockout, heavyweight, ملاكمة
+mma: ufc, mma
+running: marathon, running, 5k, جري
+cycling: cycling, tour de france, دراجات
+chess: chess, grandmaster, checkmate, شطرنج
+movie: movie, movies, film, cast, imdb, فيلم, أفلام, سينما
+trailer: trailer, teaser, إعلان فيلم, تريلر
+tv series: series, season, episode, netflix, مسلسل, مسلسلات, الحلقة, الموسم
+documentary: documentary, وثائقي
+anime: anime, crunchyroll, انمي, أنمي
+manga: manga, مانجا
+comic: comics, marvel, dc
+comedy: comedy, funny, stand-up, كوميدي, مضحك
+meme: meme, memes, ميمز
+vlog: vlog, day in my life, my morning routine, grwm, فلوق, يومياتي
+podcast: podcast, episode, بودكاست
+interview: interview, لقاء, مقابلة مع
+unboxing: unboxing, فتح صندوق
+book: book, books, novel, author, goodreads, كتاب, كتب, رواية, روايات
+poetry: poem, poems, poetry, قصيدة, شعر عربي, قصائد
+science fiction: sci-fi, science fiction, dune, star wars, interstellar, خيال علمي
+fantasy: fantasy, dragon, magic, wizard
+horror: horror, scary, رعب
+video games: game, games, gaming, playstation, xbox, nintendo, steam, boss, zelda, لعبة, العاب, ألعاب, قيمر
+gameplay: gameplay, walkthrough, boss, let's play, locations, shrine, تختيم
+music: music, song, songs, beats, موسيقى, أغنية, أغاني
+music video: official music video, official video, فيديو كليب
+concert: concert, tour dates, live at, حفلة
+lyrics: lyrics, كلمات أغنية, كلمات
+playlist: playlist, mix, قائمة تشغيل
+album: album, ألبوم
+hip hop: rap, hip hop, rapper, راب
+classical music: symphony, orchestra, mozart, beethoven, chopin
+lofi: lofi, lo-fi
+piano: piano, بيانو
+guitar: guitar, chords, جيتار
+shopping: buy, price, add to cart, free shipping, sale, best sellers, shop, تسوق, شراء, سعر, للبيع
+review: review, reviewed, tested, hands-on, مراجعة, تقييم
+comparison: vs, versus, compared, comparison, مقارنة
+buying guide: best, top 10, buying guide, أفضل
+deals: deal, deals, discount, coupon, cheap, % off, عروض, خصم, تخفيضات
+gift ideas: gift, gifts, هدية, هدايا
+second hand: used, second hand, thrift, مستعمل, حراج
+clothes: clothes, clothing, shirt, dress, jacket, ملابس, فستان
+shoes: shoes, boots, أحذية, حذاء
+sneakers: sneakers, air max, jordan 1, yeezy, سنيكرز
+bag: bag, backpack, handbag, حقيبة, شنطة
+headphones: headphones, headphone, earbuds, airpods, headset, سماعات, سماعة
+speaker: speaker, soundbar, bluetooth speaker, مكبر صوت
+keyboard: keyboard, keyboards, كيبورد, لوحة مفاتيح
+monitor: monitor, 4k monitor, ultrawide, شاشة
+camera: camera, cameras, lens, mirrorless, كاميرا, عدسة
+tablet: tablet, ipad, آيباد, تابلت
+furniture: furniture, sofa, table, wardrobe, أثاث, كنب
+desk: desk, desks, desk setup, مكتب
+chair: chair, chairs, stool, كرسي
+lamp: lamp, lamps, أباجورة, لمبة
+rug: rug, rugs, carpet, سجاد, سجادة
+bed: bed, mattress, سرير, مرتبة
+toy: toy, toys, ألعاب أطفال
+stationery: pen, notebook, stationery, قرطاسية
+car: car, cars, سيارة, سيارات
+car review: test drive, car review, تجربة سيارة
+electric cars: electric car, ev, tesla, model y, model 3, lucid, سيارة كهربائية, تسلا
+classic car: classic car, vintage car
+motorcycle: motorcycle, motorbike, دباب, دراجة نارية
+car repair: car won't start, engine, mechanic, tire, brake, battery, oil change, ميكانيكي, صيانة السيارة, إصلاح
+aviation: airplane, aircraft, boeing, airbus, pilot, طائرة, بالطائرة
+train: train, railway, قطار
+bicycle: bicycle, bike, دراجة
+cleaning: cleaning, clean, stain, تنظيف
+organizing: organize, organise, declutter, storage, folding, ترتيب, تنظيم
+gardening: gardening, garden, planting, seeds, زراعة, حديقة
+houseplant: houseplant, monstera, indoor plants, نباتات منزلية
+pets: pet, pets, حيوانات أليفة
+dog: dog, dogs, puppy, كلب, كلاب
+cat: cat, cats, kitten, قطة, قطط
+kitchen: kitchen, kitchens, مطبخ
+bedroom: bedroom design, bedroom ideas, غرفة نوم
+living room: living room, living rooms, صالة, غرفة معيشة, مجلس
+bathroom: bathroom, shower, حمام
+home office: home office, desk setup, workspace, مكتب منزلي
+swimming pool: pool, مسبح
+forum: forum, thread, r/, reddit, منتدى
+calculator: calculator, حاسبة
+event: tickets, conference, festival, فعالية, فعاليات, تذاكر
