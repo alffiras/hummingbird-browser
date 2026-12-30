@@ -92,20 +92,21 @@ window.Notes = {
       e.innerHTML = `<textarea dir="auto" aria-label="Write a note" placeholder="${site ? `A note about ${esc(site)}` : 'Write something'}"></textarea><span class="what" aria-live="polite"></span><div><span class="fds" role="group" aria-label="Keep it in a folder"></span><button class="go"></button></div>`;
       const t = $('textarea', e), s = $('.what', e), b = $('.go', e), fds = $('.fds', e);
       /* The folder it goes into, chosen while writing: the three used last, and behind the + the others or a new one. In the large window of a folder it goes there anyway. */
+      const many = () => (S.all ? 2 : 3); // the sheet is narrower there
       const into = () => (S.all && S.place.t === 'col' ? '' : col_(D.into) ? D.into : '');
       const choose = (id) => { D.into = into() === id ? '' : id; look(); t.focus({ preventScroll: true }); };
       const row = () => {
-        const l = [...D.folders()].sort((x, y) => y.used - x.used), on = into(), at = l.findIndex((f) => f.id === on), more = l.length > 3;
+        const l = [...D.folders()].sort((x, y) => y.used - x.used), on = into(), at = l.findIndex((f) => f.id === on), n = many(), more = l.length > n;
         fds.hidden = S.all && S.place.t !== 'all' && S.place.t !== 'room';
-        if (at > 2) l.splice(2, 0, ...l.splice(at, 1));
-        fds.innerHTML = `${l.slice(0, 3).map((f) => `<button data-into="${f.id}" aria-pressed="${f.id === on}" aria-label="Keep it in ${esc(f.name)}" title="${esc(f.name)}">${D.foldIcon(f)}</button>`).join('')}<button class="nf" aria-label="${more ? 'More folders' : 'New folder'}" title="${more ? 'More folders' : 'New folder'}">${ic('plus')}</button>`;
+        if (at >= n) l.splice(n - 1, 0, ...l.splice(at, 1));
+        fds.innerHTML = `${l.slice(0, n).map((f) => `<button data-into="${f.id}" aria-pressed="${f.id === on}" aria-label="Keep it in ${esc(f.name)}" title="${esc(f.name)}">${D.foldIcon(f)}</button>`).join('')}<button class="nf" aria-label="${more ? 'More folders' : 'New folder'}" title="${more ? 'More folders' : 'New folder'}">${ic('plus')}</button>`;
       };
       const fresh_ = () => { const all = S.all; D.make({ after: async (id) => { D.into = id || ''; if (!all) return D.again(); await sync(); look(); t.focus({ preventScroll: true }); } }); };
       fds.onclick = (ev) => {
         const f = ev.target.closest('[data-into]'), l = [...D.folders()].sort((x, y) => y.used - x.used), r = ev.target.closest('.nf')?.getBoundingClientRect();
         if (f) return choose(f.dataset.into);
         if (!r) return;
-        if (l.length <= 3) return fresh_();
+        if (l.length <= many()) return fresh_();
         D.menu([{ who: '<span>Keep it in a folder</span>' }, ...l.map((x) => ['', x.name, () => choose(x.id), { on: x.id === into(), pic: `<i class="fo">${D.foldIcon(x)}</i>` }]), '-', ['plus', 'New folder', fresh_]], r.left, r.bottom + 6);
       };
       const look = () => { const g = guess(t.value); b.hidden = !g && (!p || (had && !into())); b.textContent = g ? 'Keep' : 'Save page'; row(); b.classList.toggle('calm', !g); s.textContent = g ? g.say : ''; if (S.all) place(); };
