@@ -63,6 +63,7 @@ class Phone {
     const win = this.win = pane('phone.html', around(box));
     win.webContents.on('did-finish-load', () => { this.told = ''; this.paint(); });
     win.on('focus', () => { this.t = Date.now(); this.B.emit('window-focus'); this.focusPage(); });
+    win.on('closed', () => { this.gone = true; }); // the browser quits: nothing may ask this window for anything any more
     /* as with every window: when all of them are closed at once, that is quitting, and the page is kept */
     win.on('close', (e) => { if (this.gone || this.B.quitting) return; e.preventDefault(); setTimeout(() => { if (!this.B.quitting) this.B.close(this.id); }, 150); });
   }
@@ -76,7 +77,7 @@ class Phone {
   rects() { const [width, height] = this.win.getContentSize(), n = this.full ? 0 : BAND, m = this.full ? 0 : TOP; return [{ id: this.id, x: n, y: m, width: width - 2 * n, height: height - m - n }]; }
 
   /** Puts the phone, without its shadow, at `box`. */
-  put(box) { this.box = box; if (!this.full) this.win.setBounds(around(box)); this.layout(); }
+  put(box) { this.box = box; if (this.gone) return; if (!this.full) this.win.setBounds(around(box)); this.layout(); }
 
   layout() {
     const { run } = this;
@@ -124,6 +125,7 @@ class Phone {
   drop() {
     this.gone = true;
     const { win } = this, view = this.run?.view;
+    if (win.isDestroyed()) return;
     if (view && win.contentView.children.includes(view)) win.contentView.removeChildView(view);
     win.destroy();
   }
@@ -302,7 +304,7 @@ class Phones {
 
   /* ---------- the pointer ---------- */
   tick() {
-    if (!this.all.size) return;
+    if (!this.all.size || this.B.quitting) return;
     const c = screen.getCursorScreenPoint(), now = Date.now();
     if (this.grab) return this.pull(c, now);
     let hot = null;
@@ -337,7 +339,7 @@ class Phones {
     const was = this.on;
     this.on = f;
     if (was !== f) { was?.paint(); f.paint(); }
-    if (!this.pill) { this.pill = pane('knob.html', { x: 0, y: 0, width: PILL.width + 2 * EDGE, height: PILL.height + 2 * EDGE }, { focusable: false, type: 'toolbar' }); this.pill.webContents.on('did-finish-load', () => { this.told = ''; this.paint(); }); }
+    if (!this.pill) { this.pill = pane('knob.html', { x: 0, y: 0, width: PILL.width + 2 * EDGE, height: PILL.height + 2 * EDGE }, { focusable: false, type: 'toolbar' }); const { pill } = this; pill.on('closed', () => { if (this.pill === pill) this.pill = null; }); pill.webContents.on('did-finish-load', () => { this.told = ''; this.paint(); }); }
     clearTimeout(this.going);
     this.move(f.box);
     this.shows = true; this.told = '';
@@ -431,6 +433,7 @@ class Phones {
     f.p.tuck = { side, y: c.y, d: screen.getDisplayNearestPoint(c).id };
     const tab = pane('knob.html', { x: 0, y: 0, width: TAB.width + EDGE, height: TAB.height + 2 * EDGE }, { focusable: false, type: 'toolbar' });
     this.tabs.set(f.id, tab);
+    tab.on('closed', () => { if (this.tabs.get(f.id) === tab) this.tabs.delete(f.id); });
     tab.webContents.on('did-finish-load', () => { tab.ready = true; tab.told = ''; if (!f.gone) this.face(f, tab); });
     this.line();
     this.B.changed();

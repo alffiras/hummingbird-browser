@@ -61,6 +61,6 @@ let port;
   await main(({ B }) => B.phones.back([...B.phones.all.keys()][0])); await until(async () => !(await phones()).length); ok('a page goes back to the room it came from', await main(({ B }) => B.room().id) === 'home'); await main(({ B }) => { B.phones.take(B.page().id); }); await one();
 
   // after a restart
-  ok('no errors', !errors.length, errors); await app.close(); ({ app, bar, main, errors } = await launch(data)); ok('after a restart it is a page of its room again', !(await phones()).length && await main(({ B }) => B.S.rooms[0].pages.map((p) => p.url)).then((l) => l.length === 3 && l.includes(u('saved'))), await main(({ B }) => B.S.rooms[0].pages)); ok('no errors then', !errors.length, errors);
+  ok('no errors', !errors.length, errors); ok('with a phone open it quits without a word', await Promise.race([app.close().then(() => true), wait(9000)])); ({ app, bar, main, errors } = await launch(data)); ok('after a restart it is a page of its room again', !(await phones()).length && await main(({ B }) => B.S.rooms[0].pages.map((p) => p.url)).then((l) => l.length === 3 && l.includes(u('saved'))), await main(({ B }) => B.S.rooms[0].pages)); ok('no errors then', !errors.length, errors);
   await app.close(); server.closeAllConnections(); server.close(); done();
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });
