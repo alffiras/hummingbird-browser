@@ -210,11 +210,11 @@ class Shield {
     const f = e.senderFrame, top = f && f.parent ? urlOf(f.top) : href, site = siteOf(top), own = isWeb(href) ? href : top;
     const agent = ownAgent(own), run = this.B.live.get(this.B.idOf(e.sender)), hold = !!run?.held, kept = !f?.parent && run?.store, store = kept && href.startsWith(`${kept.origin}/`) ? kept.data : undefined;
     const no = f?.parent ? undefined : this.refused(e.sender.session, own);
-    const phone = !!run?.start;
-    if (!site || this.off(site)) return { agent, store, hold, no, phone };
+    const phone = !!run?.start, loud = phone ? this.B.find(this.B.idOf(e.sender))?.p.loud ?? 1 : undefined;
+    if (!site || this.off(site)) return { agent, store, hold, no, phone, loud };
     const plain = isPlain(own) || isPlain(top);
     return {
-      agent, store, hold, no, phone,
+      agent, store, hold, no, phone, loud,
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
       hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };

@@ -22,9 +22,15 @@ main button{margin-top:8px;padding:9px 18px;border:0;border-radius:18px;font:inh
 
 /* its buttons, and the tab at the side of the screen while it is hidden: 12 px of shadow around them (EDGE) */
 nav,#side{opacity:0;transition:opacity .14s}.on nav,.on #side{opacity:1}#side{translate:14px;transition:opacity .16s,translate .2s cubic-bezier(.2,.8,.3,1)}.left #side{translate:-14px}.on #side{translate:0}
-nav{position:fixed;inset:12px;border-radius:22px;padding:6px 4px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;background:linear-gradient(160deg,#fff3,#fff0 42%),#27333aeb;box-shadow:inset 0 0 0 1px #ffffff3d,0 4px 12px -2px #0007}
-nav button{width:36px;height:38px;padding:0;border:0;border-radius:18px;display:grid;place-items:center;color:#fff;background:none;transition:background .12s}
+/* PILL high, and with the line for the volume MORE higher, as in src/main/phone.js */
+nav{position:fixed;inset:12px 12px auto;height:173px;overflow:hidden;border-radius:22px;padding:6px 4px;display:flex;flex-direction:column;gap:3px;align-items:center;transition:opacity .14s,height .18s cubic-bezier(.2,.8,.3,1);background:linear-gradient(160deg,#fff3,#fff0 42%),#27333aeb;box-shadow:inset 0 0 0 1px #ffffff3d,0 4px 12px -2px #0007}
+.more nav{height:277px}nav button{flex:none;width:36px;height:38px;padding:0;border:0;border-radius:18px;display:grid;place-items:center;color:#fff;background:none;transition:background .12s}
 nav button:hover:enabled,nav button:focus-visible{background:#ffffff2e}nav button:active:enabled{background:#ffffff47}nav button:disabled{opacity:.35}
+/* the volume of this phone, as in the small film window but upright */
+#loud{position:relative;flex:none;width:36px;height:84px;margin-top:9px;cursor:pointer;touch-action:none;opacity:0;transition:opacity .12s}.more #loud{opacity:1}
+#loud:before,#loud b{content:"";position:absolute;left:16px;bottom:0;width:4px;border-radius:2px}#loud:before{top:0;background:#ffffff4d}#loud b{height:var(--at,100%);background:#fff}
+#loud b:after{content:"";position:absolute;left:-5px;top:-7px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0006}#loud:hover:before,#loud:hover b{left:15px;width:6px;border-radius:3px}#loud:hover b:after{left:-4px}
+.off,.mute .w1,.mute .w2,.low .w2{display:none}.mute .off{display:inline}
 /* at a corner of the phone: an arc around the same middle as the corner's own, by which it is resized */
 #arc{inset:0;opacity:0;transition:opacity .14s;cursor:nwse-resize}.on #arc{opacity:1}#arc svg{display:block;width:48px;height:48px}#arc path{stroke:#8e8e93;stroke-width:4;transition:stroke .24s}.dark #arc path{stroke:#fffffff2}.light #arc path{stroke:#48484ee0}
 #arc[data-at=ne],#arc[data-at=sw]{cursor:nesw-resize}#arc[data-at=ne] svg{transform:scaleY(-1)}#arc[data-at=sw] svg{transform:scaleX(-1)}#arc[data-at=nw] svg{transform:scale(-1)}

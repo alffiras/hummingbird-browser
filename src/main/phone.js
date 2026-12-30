@@ -13,7 +13,7 @@ const { covered, piece: pixels } = require('./edge');
 
 const BAND = 18, TOP = 26, HOLD = 8; // the shadow around the phone, more of it above for the line, and how much of it can be pulled to resize
 const LEAST = { width: 300, height: 380 }, USUAL = { width: 390, height: 780 }, MOST = 620, ROUND = 30, CORNER = 34; // how near to a corner its arc comes
-const PILL = { width: 44, height: 132 }, TAB = { width: 30, height: 72 }, EDGE = 12; // the glass itself, that of the tab at the side, and the room for a shadow
+const PILL = { width: 44, height: 173 }, MORE = 104 /* so much higher it is with the line for the volume */, TAB = { width: 30, height: 72 }, EDGE = 12; // the glass itself, that of the tab at the side, and the room for a shadow
 const GAP = 20; // between the phone and its pill
 const REST = 14; // the space a phone keeps to every side of the screen
 const SLACK = 4; // what has the pointer keeps it a little longer, or at the very edge it goes back and forth with every pixel
@@ -407,11 +407,12 @@ class Phones {
     const hot = l.find((f) => !f.full && !f.glides && hit(f, f === was && this.held === f ? SLACK : 0));
     this.held = hot;
     if (was && (was.gone || !was.visible || was.full || was.glides)) this.away();
-    else if (was && hot !== was && this.reach(c, was)) { this.near = now; this.corner_(''); } // on its way to the pill, or there
+    else if (was && hot !== was && (this.tuning(now) || this.reach(c, was))) { this.near = now; this.corner_(''); } // on its way to the pill, or there
     else if (hot) { this.near = now; if (this.on !== hot || !this.shows) this.beside(hot); } else if (was && now - this.near > STAY) this.away();
     if (this.on && hot === this.on) this.corner_(this.near_(c, hot.box, this.corner ? SLACK : 0), c); else if (!hot) this.corner_('', c);
+    if (this.shows && this.on) this.open_(c, now);
     /* what is on the stage takes the pointer only where it is */
-    for (const s of this.stages.values()) s.let(l.some((f) => f.stage === s && (f.full || f === hot || (f.glides && inside(c, f.box)))) || (this.shows && this.on?.stage === s && inside(c, this.at, 2)) || [...this.tabs.values()].some((t) => t.stage === s && t.shown && inside(c, t.b)));
+    for (const s of this.stages.values()) s.let(l.some((f) => f.stage === s && (f.full || f === hot || (f.glides && inside(c, f.box)))) || (this.shows && this.on?.stage === s && (this.tuning(now) || inside(c, this.at, 2))) || [...this.tabs.values()].some((t) => t.stage === s && t.shown && inside(c, t.b)));
   }
 
   /* ---------- how light it is behind the line and the arc ---------- */
@@ -488,8 +489,8 @@ class Phones {
 
   /** Where the pill of a phone at `box` is: on the left, or on the right where there is no room or the bar is in the way. */
   spot(box) {
-    const a = screen.getDisplayMatching(box).workArea, y = fit(box.y + 26, a.y + 4, a.y + a.height - PILL.height - 4), at = (x) => ({ x: Math.round(x), y, ...PILL });
-    const l = at(box.x - GAP - PILL.width), r = at(box.x + box.width + GAP), good = (b) => b.x >= a.x && b.x + b.width <= a.x + a.width && !(this.bar && meet(b, this.bar, 4));
+    const a = screen.getDisplayMatching(box).workArea, y = fit(box.y + 26, a.y + 4, a.y + a.height - PILL.height - MORE - 4), at = (x) => ({ x: Math.round(x), y, ...PILL });
+    const l = at(box.x - GAP - PILL.width), r = at(box.x + box.width + GAP), good = (b) => b.x >= a.x && b.x + b.width <= a.x + a.width && !(this.bar && meet({ ...b, height: b.height + MORE }, this.bar, 4));
     return good(l) ? l : good(r) ? r : l.x >= a.x ? l : r.x + r.width <= a.x + a.width ? r : at(box.x + 8);
   }
 
@@ -508,11 +509,41 @@ class Phones {
     this.pill.show(true);
     this.paint();
   }
-  move(box) { this.at = this.spot(box); this.pill?.put(this.on.stage.here(grown(this.at, EDGE))); }
+  move(box) {
+    const b = this.spot(box), whole = { ...b, height: b.height + MORE };
+    this.at = this.more ? whole : b;
+    this.pill?.put(this.on.stage.here(grown(this.more || this.folds ? whole : b, EDGE)));
+  }
+
+  /** Near its lowest button, the one for the sound, the pill grows and shows the line for the volume. */
+  open_(c, now) {
+    const { at } = this, want = this.shows && (this.tuning(now) || inside(c, { ...at, y: at.y + PILL.height - 46, height: at.height - PILL.height + 46 }, this.more ? SLACK : 0));
+    if (want === !!this.more) { this.due = 0; return; }
+    this.due ||= now + (want ? 60 : 250);
+    if (now >= this.due) this.grow(want);
+  }
+  grow(on) {
+    this.due = 0; this.more = on; this.folds = !on;
+    clearTimeout(this.folding); if (!on) this.folding = setTimeout(() => { this.folds = false; if (this.on && this.shows) this.move(this.on.box); }, 200); // it shrinks first
+    this.move(this.on.box); this.paint();
+  }
+  tuning(now = Date.now()) { return !!this.tunes && now - this.tunes < 60000; } // the line is held
+
+  /** How loud phone `f` is, from 0 to 1, for it alone. Nothing at all is the same as muted, and what it was before comes back. */
+  loud(f, v) {
+    const { p, run } = f;
+    if (!v !== !!p.mute) this.B.mute(p.id);
+    if (v && v !== (p.loud ?? 1)) {
+      p.loud = v;
+      if (run && !run.wc.isDestroyed()) for (const x of run.wc.mainFrame.framesInSubtree) { try { x.send('phone:loud', v); } catch {} } // one that is just going
+    }
+    this.paint();
+  }
+  hush(f) { const v = f.p.loud ?? 1; this.loud(f, !f.p.mute ? 0 : v < 0.05 ? 0.5 : v); }
 
   away() {
     const was = this.on;
-    this.on = null; this.shows = false; this.at = null;
+    this.on = null; this.shows = false; this.at = null; this.more = this.folds = false; this.due = this.tunes = 0; clearTimeout(this.folding);
     if (this.corner) { this.corner = ''; this.bend(); }
     if (was && !was.gone) was.paint();
     if (!this.pill) return;
@@ -525,7 +556,7 @@ class Phones {
     const { on: f, pill } = this;
     if (!f || !pill) return;
     const h = f.run && !f.run.wc.isDestroyed() && f.run.wc.navigationHistory;
-    pill.say({ pill: true, back: !!h && h.canGoBack() });
+    pill.say({ pill: true, back: !!h && h.canGoBack(), loud: f.p.mute ? 0 : f.p.loud ?? 1, more: !!this.more });
   }
 
   /** What the phones, the pill and the tabs at the side say. */
@@ -541,6 +572,9 @@ class Phones {
     if (own && what === 'close') return this.B.close(own.id);
     if (own && what === 'page') return this.back(own.id);
     if (own && what === 'back') { this.B.history(-1, own.id); return own.focusPage(); }
+    if (own && what === 'mute') { this.hush(own); return own.focusPage(); }
+    if (own && what === 'loud' && more >= 0 && more <= 1) { if (this.tunes) this.tunes = Date.now(); return this.loud(own, Math.round(more * 100) / 100); }
+    if (own && what === 'tune') { this.tunes = more ? Date.now() : 0; if (!more) own.focusPage(); return; }
     if (id && what === 'tab') return this.hang(id);
     if (id && what === 'open' && Date.now() - (this.tabs.get(id).moved || 0) > 300) return this.show(id); // it was not pressed but moved
   }

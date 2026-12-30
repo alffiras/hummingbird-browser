@@ -9,6 +9,7 @@ if (told?.no) { try { contextBridge.executeInMainWorld({ func: unasked, args: [t
 if (told) { try { contextBridge.executeInMainWorld({ func: prompts, args: [(text, value) => ipcRenderer.sendSync('page:prompt', text, value)] }); } catch {} }
 if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent, told.phone] }); } catch {} }
 if (told?.hold) { try { contextBridge.executeInMainWorld({ func: hold, args: [ipcRenderer.invoke('veil:held')] }); } catch {} }
+if (told?.phone) { try { contextBridge.executeInMainWorld({ func: loudness, args: [told.loud, (f) => { ipcRenderer.on('phone:loud', (_, k) => f(k)); }] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
 if (told?.phone) swipes();
@@ -191,6 +192,43 @@ function hold(opened) {
     for (const [x, l] of waiting) apply(x instanceof HTMLMediaElement ? play : resume, x, []).then(() => l.forEach(([yes]) => yes()), (e) => l.forEach(([, no]) => no(e)));
     waiting.clear();
   }, () => {});
+}
+
+/** Runs inside the page. A phone has a volume of its own (src/main/phone.js), and the engine has none for one page alone. So all that sounds in here
+    is made `k` times as loud as the site wants it, and the site still reads what it has set itself. */
+function loudness(k, changed) {
+  const { apply, construct, getOwnPropertyDescriptor: desc, defineProperty } = Reflect, M = HTMLMediaElement.prototype, on = EventTarget.prototype.addEventListener, vol = desc(M, 'volume');
+  const wants = new WeakMap(), routed = new WeakSet(), all = new Set(); // what the site has set; those whose sound goes through the site's own mixer, where it is turned down instead
+  const change = (o, name, part, traps) => { const d = o && desc(o, name); if (d?.[part]) defineProperty(o, name, { ...d, [part]: new Proxy(d[part], traps) }); };
+  const put = (x) => { const v = wants.get(x) * (routed.has(x) ? 1 : k); if (Math.abs(apply(vol.get, x, []) - v) > 1e-6) apply(vol.set, x, [v]); };
+  const meet = (x) => { if (!(x instanceof HTMLMediaElement)) return; if (!wants.has(x)) { wants.set(x, apply(vol.get, x, [])); all.add(new WeakRef(x)); } put(x); };
+  change(M, 'volume', 'get', { apply: (f, x, args) => { const v = apply(f, x, args); return wants.get(x) ?? v; } });
+  change(M, 'volume', 'set', { apply: (f, x, args) => { const v = +args[0]; if (!(x instanceof HTMLMediaElement) || !(v >= 0 && v <= 1)) return apply(f, x, args); meet(x); wants.set(x, v); put(x); } });
+  change(M, 'play', 'value', { apply: (f, x, args) => { meet(x); return apply(f, x, args); } });
+  change(M, 'autoplay', 'set', { apply: (f, x, args) => { meet(x); return apply(f, x, args); } });
+  const watch = (x) => { for (const t of ['loadstart', 'play']) apply(on, x, [t, (e) => meet(e.target), true]); return x; };
+  watch(window);
+  change(Element.prototype, 'attachShadow', 'value', { apply: (f, x, args) => watch(apply(f, x, args)) }); // events in there don't come out
+
+  /* sound that the site mixes itself */
+  const gains = new Map(), A = window.AudioContext;
+  if (A) {
+    const { connect } = AudioNode.prototype, { createGain } = BaseAudioContext.prototype;
+    const last = (c) => { let g = gains.get(c); if (!g) { g = apply(createGain, c, []); g.gain.value = k; apply(connect, g, [c.destination]); gains.set(c, g); } return g; };
+    const instead = (args) => (args[0] instanceof AudioDestinationNode && args[0].context instanceof A ? [last(args[0].context), ...args.slice(1)] : args);
+    change(AudioNode.prototype, 'connect', 'value', { apply: (f, x, args) => { const to = instead(args), r = apply(f, x, to); return to === args ? r : args[0]; } });
+    change(AudioNode.prototype, 'disconnect', 'value', { apply: (f, x, args) => apply(f, x, instead(args)) });
+    change(A.prototype, 'close', 'value', { apply: (f, x, args) => { gains.delete(x); return apply(f, x, args); } });
+    const mixed = (x) => { meet(x); if (wants.has(x)) { routed.add(x); put(x); } };
+    change(A.prototype, 'createMediaElementSource', 'value', { apply: (f, x, args) => { const r = apply(f, x, args); mixed(args[0]); return r; } });
+    change(window, 'MediaElementAudioSourceNode', 'value', { construct: (f, args, as) => { const r = construct(f, args, as); mixed(args[1]?.mediaElement); return r; } });
+  }
+  changed((to) => {
+    k = to;
+    for (const x of document.querySelectorAll('video,audio')) meet(x);
+    for (const w of all) { const x = w.deref(); if (x) put(x); else all.delete(w); }
+    for (const g of gains.values()) g.gain.value = k;
+  });
 }
 
 /** Asks for the styles that hide what is left of ads: once for the site, then for names that turn up later. */
