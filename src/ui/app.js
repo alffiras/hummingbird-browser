@@ -1271,7 +1271,7 @@ function aim(x, y) {
   const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
   b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
 }
-function closeRing(pick) { const o = pick && hit; ringOn = false; flicked = null; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o?.s.sites) openFolder(o.s.id); else if (o) visit(o.s.url); }
+function closeRing(pick) { const o = pick && hit; ringOn = false; flicked = null; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o && o.s.sites) openFolder(o.s.id); else if (o) visit(o.s.url); }
 
 track.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-pop=room]');

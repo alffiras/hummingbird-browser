@@ -55,7 +55,7 @@ const { launch, fresh, ok, wait, done } = require('./kit');
   const put = (f, a) => bar.evaluate(([src, x]) => { const s = window.opened; (0, eval)(src)(s, x); s.draw(); }, [f.toString(), a]).then(() => wait(250));
 
   await tab('look'); await page('Look'); await main((f) => f.settings.set('nightBy', 'sun')); await put(() => {}); await page('Look at sunset'); await main((f) => { f.settings.set('nightBy', 'me'); f.tools.night(false); });
-  await tab('search'); await page('Search'); await bar.click('#pop [data-add]'); await bar.click('#ctx .mi'); await wait(200); await page('Search, adding a word'); await bar.keyboard.press('Escape');
+  await tab('search'); await page('Search'); await bar.click('[data-add]'); await wait(200); await page('Search, adding a word'); await bar.keyboard.press('Escape');
   await put((s) => { s.S.words = Array.from({ length: 12 }, (_, i) => ({ w: ['yt', 'wiki', 'maps', 'translate', 'gh', 'mail'][i % 6] + (i > 5 ? i : ''), name: ['YouTube', 'Wikipedia', 'Google Maps', 'Google Translate', 'GitHub', 'mail.google.com'][i % 6], url: 'https://x.example/%s' })); }); await page('Search, twelve words');
   await tab('privacy'); await page('Privacy');
   await put((s) => { s.about.stopped = 1284903; s.about.kept = 48210; s.about.allowed = Array.from({ length: 9 }, (_, i) => ({ site: ['meet.google.com', 'www.youtube.com', 'a-very-long-name.for-a-site.example.com'][i % 3], can: ['camera, microphone, notifications', 'notifications', 'camera'][i % 3], not: i % 2 ? 'place' : '' })); }); await page('Privacy, many sites');
