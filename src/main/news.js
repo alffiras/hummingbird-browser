@@ -91,7 +91,7 @@ const FIXES = [
     'Hold a page’s name for quick round icons',
     'Picture in picture: a film plays on top',
     'Mute one page, a crossed speaker marks it',
-    'Right-click menus are short, with round buttons',
+    'Short right-click menus, hold for four buttons',
     'A + after your open pages opens the search',
     'The search shows this room’s sites, and Ctrl + S',
     'Double-click a page’s name to edit its address',

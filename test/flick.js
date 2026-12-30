@@ -15,6 +15,8 @@ const srv = http.createServer((q, r) => { if (q.url === '/pic.png') { r.setHeade
     f.press(1, true); f.hear(1, 'on', {}); await wait(5); f.stop(); ok('Esc: neither a button nor the menu', f.takes(1, {}) && log.at(-1) === 'end,false'); f.press(1, true); f.press(1, false); ok('and the next press is a new one', !f.takes(1, {})); }
 
   await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const url = `http://localhost:${srv.address().port}/`;
+  for (const late of [false, true]) { // the menu is asked for when the button goes down, and as on Windows, when it comes up
+  process.env.HUMMINGBIRD_FLAGS = late ? '--blink-settings=showContextMenuOnMouseUp=true' : ''; if (late) console.log('-- the way Windows does it');
   const { app, bar, main, errors } = await launch(fresh());
   await main(({ B }, x) => { B.open(x); }, url); await until(() => main(({ B }, x) => B.page()?.url === x && !B.live.get(B.page().id).loading, url)); await wait(500);
   const page = app.windows().find((w) => w.url() === url), clip = () => app.evaluate(({ clipboard }) => clipboard.readText());
@@ -42,7 +44,12 @@ const srv = http.createServer((q, r) => { if (q.url === '/pic.png') { r.setHeade
   await hold('#fr'); ok('also in a frame', !!(await until(ring, 1500))); await up(); await until(menu); await shut();
 
   // a site with its own use for it
-  for (const [s, t] of [['#c', 'on a drawing, as maps and games have, none open'], ['#mine', 'nor where the site has its own menu'], ['#grab', 'nor where it takes the pointer'], ['#f', 'nor in a box to type in']]) { await hold(s); await wait(600); ok(t, !(await ring()), await ring()); await up(); await wait(250); if (await menu()) await shut(); }
-  ok('the site got its own press', await page.evaluate(() => window.n) === 1);
-  ok('no errors', !errors.length, errors); await app.close(); srv.close(); done();
+  for (const [s, t] of [['#c', 'on a drawing, as maps and games have, none open'], ['#grab', 'nor where it takes the pointer'], ['#f', 'nor in a box to type in']]) { await hold(s); await wait(600); ok(t, !(await ring()), await ring()); await up(); await wait(250); if (await menu()) await shut(); }
+  await app.evaluate(({ clipboard }) => clipboard.writeText('-')); p = await hold('#mine'); await wait(500); await away(p, 0, -60); await up(); await wait(300); ok('a site with its own menu keeps the button', await page.evaluate(() => window.n) === 1 && await clip() === '-' && !(await ring()) && !(await menu()), [await clip(), await ring()]);
+  await hold('#mine'); await wait(500); ok('and is known from then on', !(await ring())); await up(); await wait(200); ok('its own menu comes again', await page.evaluate(() => window.n) === 2);
+  // on a page that is open as a phone
+  await main(({ B }, x) => { B.phones.site(x); }, `${url}phone`); const small = await until(() => app.windows().find((w) => w.url() === `${url}phone`), 6000); await small.waitForLoadState(); await wait(700);
+  await small.mouse.move(120, 150); await small.mouse.down({ button: 'right' }); await until(ring, 1500); r = await ring(); ok('on a phone the last one is Full page', r?.n === 'Copy link,Notes,Pin,Full page', r); await small.mouse.move(120, 90, { steps: 3 }); await small.mouse.up({ button: 'right' }); ok('and it copies the link of the phone', await until(async () => await clip() === `${url}phone`), await clip());
+  ok('no errors', !errors.length, errors); await app.close(); }
+  srv.close(); done();
 })().catch((e) => { console.error(e); process.exit(1); });
