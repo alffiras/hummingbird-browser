@@ -3,32 +3,29 @@
 html,body{height:100%;overflow:hidden;background:none;font:15px/1.45 Onest,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none}
 :root{--paper:#fff;--ink:#161616;--soft:#5c5e68}:root.night{--paper:#141414;--ink:#f4f4f6;--soft:#aeb0ba}
 
-/* the phone: 14 px of shadow around it and 26 above, as BAND and TOP in src/main/phone.js */
-#body{position:fixed;inset:26px 14px 14px;border-radius:var(--round,30px);background:var(--paper);box-shadow:0 0 0 1px #0000002e,0 3px 12px #0005}
-.night #body{box-shadow:0 0 0 1px #ffffff38,0 3px 12px #0008}
-.full #body{inset:0;border-radius:0;box-shadow:none}.full>i,.full #line{display:none}
+/* the phone: 18 px of shadow around it and 26 above, as BAND and TOP in src/main/phone.js. The page itself is a view of its own in the middle */
+#body{position:fixed;inset:26px 18px 18px;border-radius:30px;box-shadow:0 0 0 1px #0000002e,0 3px 14px #0005}
+.night #body{box-shadow:0 0 0 1px #ffffff38,0 3px 14px #0008}.err #body{background:var(--paper)}
 /* its edges, by which it is resized */
 i{position:fixed}
-[data-size=n],[data-size=s]{left:30px;right:30px;height:9px;cursor:ns-resize}[data-size=n]{top:18px}[data-size=s]{bottom:6px}
-[data-size=w],[data-size=e]{top:42px;bottom:30px;width:9px;cursor:ew-resize}[data-size=w]{left:6px}[data-size=e]{right:6px}
-[data-size$=w]:not([data-size=w]),[data-size$=e]:not([data-size=e]){width:26px;height:26px}
-[data-size^=n]:not([data-size=n]){top:18px}[data-size^=s]:not([data-size=s]){bottom:6px}[data-size=nw],[data-size=sw]{left:6px}[data-size=ne],[data-size=se]{right:6px}
-[data-size=nw],[data-size=se]{cursor:nwse-resize}[data-size=ne],[data-size=sw]{cursor:nesw-resize}
+[data-size=n],[data-size=s]{left:44px;right:44px;height:9px;cursor:ns-resize}[data-size=n]{top:18px}[data-size=s]{bottom:10px}
+[data-size=w],[data-size=e]{top:52px;bottom:44px;width:9px;cursor:ew-resize}[data-size=w]{left:10px}[data-size=e]{right:10px}
 /* the line it is moved by */
-#line{position:fixed;top:0;left:50%;width:var(--line,140px);height:26px;transform:translateX(-50%);opacity:0;transition:opacity .14s;cursor:grab}
-#line b{position:absolute;left:0;right:0;top:10px;height:6px;border-radius:3px;background:#27333a;box-shadow:0 0 0 1.500px #ffffffb8,0 2px 6px #0004;transition:height .14s,top .14s}
-#line:hover b,.held #line b{top:9px;height:8px;border-radius:4px}
-.on #line,.load #line{opacity:1}.held,.held *{cursor:grabbing!important}
-.load #line b{animation:load 1s ease-in-out infinite alternate}@keyframes load{to{opacity:.35}}
-main{position:fixed;inset:26px 14px 14px;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--ink)}
+#line{position:fixed;top:0;left:50%;width:130px;height:26px;transform:translateX(-50%);opacity:0;transition:opacity .14s;cursor:grab}
+#line b{position:absolute;left:33px;right:33px;top:12px;height:4px;border-radius:2px;background:#8e8e93}
+.on #line{opacity:1}.held,.held *{cursor:grabbing!important}
+main{position:fixed;inset:26px 18px 18px;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--ink)}
 h1{font-size:19px;font-weight:600}p,small{color:var(--soft)}small{font-size:12px}
 main button{margin-top:8px;padding:9px 18px;border:0;border-radius:18px;font:inherit;font-weight:600;color:var(--paper);background:var(--ink)}
 
 /* its buttons, and the tab at the side of the screen while it is hidden: 12 px of shadow around them (EDGE) */
-nav,#side{opacity:0;transition:opacity .14s}.on nav,.on #side{opacity:1}
+nav,#side{opacity:0;transition:opacity .14s}.on nav,.on #side{opacity:1}#side{translate:14px;transition:opacity .16s,translate .2s cubic-bezier(.2,.8,.3,1)}.left #side{translate:-14px}.on #side{translate:0}
 nav{position:fixed;inset:12px;border-radius:22px;padding:6px 4px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;background:linear-gradient(160deg,#fff3,#fff0 42%),#27333aeb;box-shadow:inset 0 0 0 1px #ffffff3d,0 4px 12px -2px #0007}
 nav button{width:36px;height:38px;padding:0;border:0;border-radius:18px;display:grid;place-items:center;color:#fff;background:none;transition:background .12s}
 nav button:hover:enabled,nav button:focus-visible{background:#ffffff2e}nav button:active:enabled{background:#ffffff47}nav button:disabled{opacity:.35}
+/* at a corner of the phone: an arc around the same middle as the corner's own, by which it is resized */
+#arc{inset:0;opacity:0;transition:opacity .14s;cursor:nwse-resize}.on #arc{opacity:1}#arc svg{display:block;width:48px;height:48px}#arc path{stroke:#8e8e93;stroke-width:4}
+#arc[data-at=ne],#arc[data-at=sw]{cursor:nesw-resize}#arc[data-at=ne] svg{transform:scaleY(-1)}#arc[data-at=sw] svg{transform:scaleX(-1)}#arc[data-at=nw] svg{transform:scale(-1)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #side{position:fixed;inset:12px 0 12px 12px;border:0;padding:0 2px 0 0;border-radius:18px 0 0 18px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#fff3,#fff0 42%),#27333af2;box-shadow:inset 0 0 0 1px #ffffff3d,0 4px 12px -2px #0008}
 .left #side{inset:12px 12px 12px 0;padding:0 0 0 2px;border-radius:0 18px 18px 0}.left #side svg{transform:scaleX(-1)}

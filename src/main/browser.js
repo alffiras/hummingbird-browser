@@ -203,9 +203,12 @@ class Browser extends EventEmitter {
 
   /** A saved site: go to the page it already has open in this room, or open it. `been`: a page from the history, where only the very same one will do. */
   visit(url, been = false) {
-    const r = this.room(), key = tidy(url), root = new URL(url).pathname === '/';
+    const r = this.room(), key = tidy(url), root = new URL(url).pathname === '/', phone = !been && [...this.S.pins, ...r.sites].some((x) => x.phone && tidy(x.url) === key);
+    if (phone && this.phones.has(url)) return this.phones.site(url);
     const p = r.pages.find((q) => (!been && q.from === key) || tidy(q.url) === key) || (root && !been && r.pages.find((q) => hostOf(q.url) === hostOf(url)));
+    if (p && phone) { p.from = key; return this.phones.take(p.id); }
     if (p) return this.show(p.id);
+    if (phone) return this.phones.site(url);
     const q = this.open(url);
     if (q && !been) q.from = key;
   }
@@ -599,12 +602,18 @@ class Browser extends EventEmitter {
     if (!isWeb(url)) return;
     const k = list.findIndex((o) => tidy(o.url) === tidy(url));
     let i = Number.isInteger(at) ? at : list.length;
-    const item = k >= 0 ? list.splice(k, 1)[0] : { url, name: clean(x.name, 40) || siteName(url), icon: x.icon || this.S.hosts[hostOf(url)] || '' };
+    const item = k >= 0 ? list.splice(k, 1)[0] : { url, name: clean(x.name, 40) || siteName(url), icon: x.icon || this.S.hosts[hostOf(url)] || '', ...(x.phone && { phone: true }) };
     if (k >= 0 && k < i) i--;
     if (k >= 0 && x.typed) item.name = clean(x.name, 40) || item.name; // a site saved once more by hand takes the name given now
     list.splice(i, 0, item);
     if (!item.icon) this.emit('icon-wanted', url);
     if (from && this.list(from) !== list) this.drop(from, url);
+    this.changed();
+  }
+
+  /** Whether a click on this saved site always opens it as a phone, wherever it is saved. */
+  alwaysPhone(url, on) {
+    for (const x of [...this.S.pins, ...this.S.rooms.flatMap((r) => r.sites)]) if (tidy(x.url) === tidy(url)) { if (on) x.phone = true; else delete x.phone; }
     this.changed();
   }
 

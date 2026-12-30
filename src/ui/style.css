@@ -322,6 +322,7 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 [data-o=h] #track .t[aria-pressed=true]::before,[data-o=h] #track .t.open::before{width:20px;height:4px;left:12px;bottom:2px}[data-side=top][data-o=h] #track .t[aria-pressed=true]::before,[data-side=top][data-o=h] #track .t.open::before{bottom:auto;top:2px}
 /* tools */
 #ctx:has(.tr){width:292px}#ctx .tr{display:flex;gap:2px;border-radius:15px}#ctx .tr .mi{flex:1}#ctx .tr.lit{background:color-mix(in srgb,var(--f) 11%,transparent)}#ctx .tr+.tr{margin-top:1px}
+#ctx .fl{flex:none;width:52px;height:38px;border-radius:15px;display:grid;place-items:center}#ctx .fl i{width:36px;height:22px;border-radius:11px;padding:2px;background:color-mix(in srgb,var(--f) 30%,transparent);transition:background .18s}#ctx .fl i::after{content:'';display:block;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:translate .18s cubic-bezier(.3,.8,.3,1)}#ctx .fl[aria-checked=true] i{background:#30b155}#ctx .fl[aria-checked=true] i::after{translate:14px}
 #ctx .tr small{margin-left:auto;font-size:13px;font-weight:600}
 #ctx .pb{flex:none;width:38px;height:38px;border-radius:15px;display:grid;place-items:center;opacity:.4;transition:opacity .15s}#ctx .pb .ic{width:17px;height:17px}#ctx .pb:hover,#ctx .pb:focus-visible,#ctx .pb[aria-pressed=true]{opacity:1}#ctx .pb[aria-pressed=true] .ic{fill:currentColor}
 /* holding the rooms icon */

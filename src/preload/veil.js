@@ -11,6 +11,7 @@ if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMain
 if (told?.hold) { try { contextBridge.executeInMainWorld({ func: hold, args: [ipcRenderer.invoke('veil:held')] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
+if (told?.phone) swipes();
 if (told?.store) { try { if (!sessionStorage.length) for (const [k, v] of JSON.parse(told.store)) sessionStorage.setItem(k, v); } catch {} } // the page was asleep
 
 /** Runs inside the page. The engine has no prompt() and stops the page's script with a fault; the bar asks instead. */
@@ -214,4 +215,61 @@ function tidyUp() {
       setTimeout(() => requestIdleCallback(() => { waiting = false; const now = fresh.size > 400 ? [document] : fresh, same = changed; fresh = new Set(); changed = new Set(); look(now, same); }, { timeout: 1000 }), 250);
     }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
   });
+}
+
+/* On a phone a finger pushes rows such as stories to the side, and many of them have no other way. In a page's phone version the mouse does so too: it
+   holds the row and pushes. Up and down stays with the wheel, and a picture pulled up or down can still be taken to the bar. */
+function swipes() {
+  const row = (e) => /auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1, strip = (e) => /hidden|clip/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 40 && e.clientWidth > 120;
+  const own = (e) => /^(input|textarea|select|canvas|embed|object)$/.test(e.localName) || e.isContentEditable || e.draggable === true && !/^(a|img)$/.test(e.localName) || e.role === 'slider';
+  let g = null, after = 0, rolling = 0;
+  /** What the pointer holds that goes sideways: a row that scrolls, or pictures that the site moves itself when it is told of a finger. */
+  const held = (l) => { for (const e of l) { if (own(e)) return null; if (e === document.body || e === document.documentElement) break; if (row(e)) return { row: e }; } return l.slice(0, 3).some((e) => /^(img|video)$/.test(e.localName) || e.querySelector?.(':scope > img')) && l.slice(0, 10).some(strip) ? { finger: l[0] } : null; };
+  const touch = (type, e) => {
+    const t = new Touch({ identifier: 1, target: g.finger, clientX: e.clientX, clientY: g.y, screenX: e.screenX, screenY: g.y, pageX: e.clientX + scrollX, pageY: g.y + scrollY, force: 1 }), on = type === 'touchend' ? [] : [t];
+    g.finger.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches: on, targetTouches: on, changedTouches: [t] }));
+  };
+  const free = (l, was) => { for (const [k, v] of Object.entries(was)) l.style.setProperty(k, v); };
+  const begin = (e) => {
+    g.on = true; getSelection()?.removeAllRanges();
+    if (g.finger) return touch('touchstart', { clientX: g.x, screenX: e.screenX });
+    const { style } = g.row, css = { 'scroll-snap-type': 'none', 'scroll-behavior': 'auto', 'user-select': 'none' };
+    g.snap = getComputedStyle(g.row).scrollSnapType; g.was = Object.fromEntries(Object.keys(css).map((k) => [k, style.getPropertyValue(k)]));
+    free(g.row, css); g.from = g.row.scrollLeft; g.x = e.clientX;
+  };
+  /** Let go: the row rolls on as it was thrown, and rests where the site wants it to. */
+  const end = (e) => {
+    const { row: l, was, way, on } = g, last = way.at(-1), first = way.find(([t]) => t > last?.[0] - 90) || last;
+    if (!on) return void (g = null);
+    after = performance.now();
+    if (g.finger) { touch('touchend', e); return void (g = null); }
+    const v = last && performance.now() - last[0] < 60 && last[0] > first[0] ? (first[1] - last[1]) / (last[0] - first[0]) : 0, a = l.scrollLeft, snap = /^(x|both|inline)/.test(g.snap);
+    let to = a + v * 300;
+    if (snap) {
+      const box = l.getBoundingClientRect(), pad = parseFloat(getComputedStyle(l).scrollPaddingLeft) || 0, stops = [...l.querySelectorAll(':scope > *, :scope > * > *')].slice(0, 400).flatMap((c) => { const [y, x = y] = getComputedStyle(c).scrollSnapAlign.split(' '), r = c.getBoundingClientRect(); return x === 'start' ? [a + r.left - box.left - pad] : x === 'center' ? [a + r.left - box.left - (box.width - r.width) / 2] : x === 'end' ? [a + r.right - box.right] : []; });
+      if (stops.length) to = stops.reduce((m, x) => (Math.abs(x - to) < Math.abs(m - to) ? x : m));
+    }
+    g = null;
+    const t0 = performance.now(), ms = Math.abs(to - a) < 2 ? 0 : 420, turn = ++rolling;
+    const step = () => { const k = ms ? Math.min(1, (performance.now() - t0) / ms) : 1; l.scrollLeft = a + (to - a) * (1 - (1 - k) ** 3); if (k < 1 && turn === rolling) requestAnimationFrame(step); else free(l, was); };
+    step();
+  };
+  addEventListener('mousedown', (e) => { if (g?.on) end(e); g = null; after = 0; if (!e.isTrusted || e.button || e.ctrlKey || e.shiftKey || e.altKey) return; rolling++; const what = held(e.composedPath().filter((n) => n instanceof Element)); if (what) g = { ...what, x: e.clientX, y: e.clientY, way: [], e }; }, true);
+  addEventListener('mousemove', (e) => {
+    if (!g || !e.isTrusted) return;
+    if (!(e.buttons & 1)) return end(e);
+    if (!g.on) {
+      const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+      if (g.e.defaultPrevented && g.row) return void (g = null); // the site moves it by itself
+      if (Math.max(dx, dy) < 4) return;
+      if (dy > dx) return void (g = null);
+      begin(e);
+    }
+    g.way.push([performance.now(), e.clientX]); if (g.way.length > 12) g.way.shift();
+    if (g.finger) touch('touchmove', e); else g.row.scrollLeft = g.from + g.x - e.clientX;
+  }, true);
+  addEventListener('mouseup', (e) => { if (g && e.isTrusted) end(e); }, true);
+  /* a link or a picture in the row isn't lifted, unless it goes up or down */
+  addEventListener('dragstart', (e) => { if (!g || !e.isTrusted) return; if (g.on || Math.abs(e.clientX - g.x) >= Math.abs(e.clientY - g.y)) { e.preventDefault(); e.stopImmediatePropagation(); } else g = null; }, true);
+  addEventListener('click', (e) => { if (!e.isTrusted || performance.now() - after > 300) return; after = 0; e.preventDefault(); e.stopImmediatePropagation(); }, true); // it was no click on what lies there
 }

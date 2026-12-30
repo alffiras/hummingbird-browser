@@ -257,7 +257,7 @@ class Settings {
 
   /* ---------- a setup to take to another PC ---------- */
   setup() {
-    const { S } = this.B, site = ({ url, name, icon }) => ({ url, name, ...(S.icons[icon] && { icon: S.icons[icon] }) });
+    const { S } = this.B, site = ({ url, name, icon, phone }) => ({ url, name, ...(phone && { phone: true }), ...(S.icons[icon] && { icon: S.icons[icon] }) });
     return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
   }
 
@@ -281,7 +281,7 @@ class Settings {
         if (!isWeb(x?.url) || B.list(where).some((o) => tidy(o.url) === tidy(x.url))) continue;
         const host = hostOf(x.url), i = x.icon, key = `in-${host}`.slice(0, 80);
         if (!S.hosts[host] && /^data:image\/png;base64,[\w+/=]+$/.test(i?.png) && i.png.length < 60000 && /^#[\da-f]{6}$/.test(i.tint) && ['solid', 'clear', 'light'].includes(i.kind)) B.setIcon(host, key, { png: i.png, tint: i.tint, kind: i.kind, ...(i.v === 2 && i.px > 0 && { px: +i.px, v: 2 }) });
-        B.keep(where, { url: x.url, name: x.name });
+        B.keep(where, { url: x.url, name: x.name, phone: x.phone === true });
       }
     };
     bring('pins', file.pins);

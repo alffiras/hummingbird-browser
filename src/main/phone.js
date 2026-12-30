@@ -1,20 +1,23 @@
 'use strict';
-/* A page in its phone version, in a small window on top of everything. The site fills the whole phone. While the pointer is on it, a line stands
-   above it, by which it is moved, and its buttons beside it, on a small piece of glass (the pill). Pushed against a side of the screen the phone
-   hides there, and a small tab that stays at that side brings it back. */
+/* A page in its phone version, on top of everything. The site fills the whole phone. While the pointer is on it, a thin line stands above it, by
+   which it is moved, and its buttons beside it, on a small piece of glass (the pill). Pushed against a side of the screen the phone hides there,
+   and a small tab that stays at that side brings it back.
+   A see-through window that changes its size flickers: Windows shows the new size before anything is drawn in it. So there is one such window over
+   the whole screen that never changes, as with the bar (the stage), and the phones, the pill and the tabs are views that move about in it. */
 const path = require('path');
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BaseWindow, WebContentsView, ipcMain, screen } = require('electron');
 const { getDomain } = require('tldts-experimental');
 const { hostOf, tidy } = require('./address');
 const { ownAgent } = require('./agent');
 
-const BAND = 14, TOP = 26, HOLD = 8; // the shadow around the phone, more of it above for the line, and how much of it can be pulled to resize
-const LEAST = { width: 300, height: 380 }, USUAL = { width: 390, height: 780 }, MOST = 620;
+const BAND = 18, TOP = 26, HOLD = 8; // the shadow around the phone, more of it above for the line, and how much of it can be pulled to resize
+const LEAST = { width: 300, height: 380 }, USUAL = { width: 390, height: 780 }, MOST = 620, ROUND = 30, CORNER = 34; // how near to a corner its arc comes
 const PILL = { width: 44, height: 132 }, TAB = { width: 30, height: 72 }, EDGE = 12; // the glass itself, that of the tab at the side, and the room for a shadow
-const GAP = 10; // between the phone and its pill
+const GAP = 20; // between the phone and its pill
 const BAR = 84; // room left for the bar, the first time a phone opens
 const STAY = 350; // ms the pill waits after the pointer has left, so that nobody has to hurry over to it
 const HIDE = 0.25; // with this much of it pushed over the side of the screen, the phone hides there
+const AHEAD = 110; // ms: one that is thrown counts as being where it would be after this time
 
 /* Sites that turn a phone away and send it to their app. They come as on a computer, made small enough to fit. */
 const APPS = /^(web\.whatsapp\.com|(www\.)?messenger\.com)$/;
@@ -35,99 +38,151 @@ const meet = (a, b, by = 0) => a.x < b.x + b.width + by && b.x < a.x + a.width +
 const fit = (v, from, to) => Math.round(Math.max(from, Math.min(v, Math.max(from, to))));
 /** The window of a phone at `b`, and the line above it with room to hit it. */
 const around = (b) => ({ x: b.x - BAND, y: b.y - TOP, width: b.width + 2 * BAND, height: b.height + TOP + BAND });
-const lineOf = (b) => { const width = Math.max(90, Math.min(170, Math.round(b.width * 0.36))); return { x: Math.round(b.x + (b.width - width) / 2), y: b.y - TOP, width, height: TOP }; };
+const lineOf = (b) => { const width = 130; return { x: Math.round(b.x + (b.width - width) / 2), y: b.y - TOP, width, height: TOP }; };
 const nameOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
 const grown = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + 2 * by, height: b.height + 2 * by });
 
-/** A small see-through window without a frame that lies over everything. */
-function pane(file, b, more = {}) {
-  const win = new BrowserWindow({
-    ...b, show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false, alwaysOnTop: true, title: 'Hummingbird Browser', ...more,
-    webPreferences: { preload: path.join(__dirname, '../preload/phone.js'), sandbox: true, contextIsolation: true, spellcheck: false },
-  }), wc = win.webContents;
-  win.setMenu(null);
-  win.setAlwaysOnTop(true, 'screen-saver'); // as the bar: the lower places are behind the taskbar
-  if (process.platform === 'win32') win.setOpacity(1); // keeps one kind of window, or it blinks as the pointer comes and goes
-  win.loadFile(path.join(__dirname, '../phone', file)).catch(() => {});
-  wc.on('dom-ready', () => win.setBackgroundColor('#00000000')); // it shares the bar's process, and loses it otherwise
+/** What is drawn around a page: the phone's edge, the pill or a tab, as a see-through view. */
+function piece(file) {
+  const view = new WebContentsView({ webPreferences: { preload: path.join(__dirname, '../preload/phone.js'), sandbox: true, contextIsolation: true, spellcheck: false, backgroundThrottling: false } }), wc = view.webContents, clear = () => view.setBackgroundColor('#00000000');
+  clear(); wc.on('dom-ready', clear); // it shares the bar's process, and loses it otherwise
+  const load = () => { if (!wc.isDestroyed()) wc.loadFile(path.join(__dirname, '../phone', file)).catch(() => {}); };
   wc.on('will-navigate', (e) => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  wc.on('render-process-gone', () => setTimeout(() => { if (!win.isDestroyed() && wc.isCrashed()) wc.reload(); }, 300));
-  return win;
+  wc.on('render-process-gone', () => setTimeout(load, 300));
+  wc.on('did-finish-load', () => { view.ready = true; view.told = ''; view.again?.(); });
+  view.say = (s) => { const k = JSON.stringify(s); if (!view.ready || wc.isDestroyed() || view.told === k) return; view.told = k; wc.send('paint', s); };
+  view.show = (on) => { if (view.getVisible() !== on) view.setVisible(on); };
+  view.put = (b) => { const k = `${b.x},${b.y},${b.width},${b.height}`; if (view.at !== k) { view.at = k; view.setBounds(b); } };
+  load();
+  return view;
+}
+
+/** The see-through window over the whole of screen `d`, in which phones stand. */
+class Stage {
+  constructor(all, d) {
+    Object.assign(this, { all, id: d.id, through: null });
+    const win = this.win = new BaseWindow({ ...this.room(d), show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false, alwaysOnTop: true, title: 'Hummingbird Browser' });
+    win.setMenu(null);
+    win.setAlwaysOnTop(true, 'screen-saver'); // as the bar: the lower places are behind the taskbar
+    if (process.platform === 'win32') win.setOpacity(1); // keeps one kind of window, or it blinks as the pointer comes and goes
+    win.on('focus', () => { all.B.emit('window-focus'); const f = all.first(this); setImmediate(() => { if (f && !f.gone && ![...all.all.values()].some((x) => x.run?.wc.isFocused())) f.focusPage(); }); });
+    win.on('closed', () => { this.gone = true; for (const f of all.all.values()) if (f.stage === this) f.gone = true; }); // the browser quits: nothing may ask it for anything any more
+    /* as with every window: when all of them are closed at once, that is quitting, and the page is kept */
+    win.on('close', (e) => { if (this.gone || all.B.quitting) return; e.preventDefault(); setTimeout(() => { const f = all.first(this); if (!all.B.quitting && f) all.B.close(f.id); }, 150); });
+    this.let(false);
+  }
+
+  /** The screen without the taskbar. One pixel short, so Windows never takes it for a full-screen app. */
+  room(d = screen.getAllDisplays().find((x) => x.id === this.id) || screen.getPrimaryDisplay()) { const a = d.workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }
+  /** All of the screen while a film `full` is shown. */
+  fit(full) { if (this.gone) return; const d = screen.getAllDisplays().find((x) => x.id === this.id) || screen.getPrimaryDisplay(), b = full ? d.bounds : this.room(d), o = this.win.getBounds(); if (['x', 'y', 'width', 'height'].some((k) => o[k] !== b[k])) this.win.setBounds(b); }
+  /** `b` on the screen, as it is in here. */
+  here(b) { const o = this.win.getBounds(); return { ...b, x: b.x - o.x, y: b.y - o.y }; }
+  add(view) { if (!this.gone) this.win.contentView.addChildView(view); } // one that is here already comes to the front
+  take(view) { if (!this.gone && this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view); }
+  /** Whether the pointer goes to what is on the stage, or through it to what lies below. */
+  let(on) { if (this.gone || on === this.on) return; this.on = on; this.win.setIgnoreMouseEvents(!on); }
+  drop() { if (this.gone) return; this.gone = true; this.win.destroy(); }
 }
 
 /** One phone. To the rest of the browser it is the window its page is in, with what they ask of one (see window.js). */
 class Phone {
   constructor(all, p, box) {
-    Object.assign(this, { all, B: all.B, p, id: p.id, box, full: null, hidden: false, t: Date.now(), shown: [p.id], through: null });
-    const win = this.win = pane('phone.html', around(box));
-    win.webContents.on('did-finish-load', () => { this.told = ''; this.paint(); });
-    win.on('focus', () => { this.t = Date.now(); this.B.emit('window-focus'); this.focusPage(); });
-    win.on('closed', () => { this.gone = true; }); // the browser quits: nothing may ask this window for anything any more
-    /* as with every window: when all of them are closed at once, that is quitting, and the page is kept */
-    win.on('close', (e) => { if (this.gone || this.B.quitting) return; e.preventDefault(); setTimeout(() => { if (!this.B.quitting) this.B.close(this.id); }, 150); });
+    Object.assign(this, { all, B: all.B, p, id: p.id, box, full: null, hidden: false, t: Date.now(), shown: [p.id] });
+    this.edge = piece('phone.html');
+    this.edge.again = () => this.paint();
+    this.stage = all.stageOf(box);
+    this.stage.add(this.edge);
   }
 
+  get win() { return this.stage.win; }
   get run() { return this.B.live.get(this.id); }
-  get visible() { return !this.gone && !this.hidden && this.win.isVisible(); }
+  get visible() { return !this.gone && !this.hidden && !this.stage.gone && this.win.isVisible(); }
   get view() { return { panes: this.shown, focus: 0 }; }
-  named() {}
+  named() { this.rise(); } // the page was pressed
   look() {}
 
-  rects() { const [width, height] = this.win.getContentSize(), n = this.full ? 0 : BAND, m = this.full ? 0 : TOP; return [{ id: this.id, x: n, y: m, width: width - 2 * n, height: height - m - n }]; }
+  rects() { if (this.full) { const [width, height] = this.win.getContentSize(); return [{ id: this.id, x: 0, y: 0, width, height }]; } return [{ id: this.id, ...this.stage.here(this.box) }]; }
 
   /** Puts the phone, without its shadow, at `box`. */
-  put(box) { this.box = box; if (this.gone) return; if (!this.full) this.win.setBounds(around(box)); this.layout(); }
+  put(box) { this.box = box; this.layout(); }
+
+  /** It goes to the screen that has `box`. */
+  move(box) {
+    const to = this.all.stageOf(box);
+    if (to === this.stage || this.full) return;
+    const { stage, run } = this;
+    for (const v of [this.edge, run?.view]) if (v) { stage.take(v); to.add(v); }
+    this.stage = to; this.rounded = null; this.edge.at = '';
+    if (!to.win.isVisible()) to.win.showInactive();
+    this.all.tidy();
+  }
 
   layout() {
     const { run } = this;
-    if (this.gone || !run) return;
-    const [{ id, ...r }] = this.rects(), { contentView: v } = this.win, bad = !!run.err;
-    if (!v.children.includes(run.view)) v.addChildView(run.view);
-    run.view.setBounds(r);
-    run.view.setBorderRadius(this.full ? 0 : Math.min(30, r.width / 8));
-    run.sized(r.width);
-    if (run.view.getVisible() === bad) run.view.setVisible(!bad); // its message shows instead
+    if (this.gone || this.stage.gone || !run) return;
+    const [{ id, ...r }] = this.rects(), bad = !!run.err, { view } = run, k = `${r.x},${r.y},${r.width},${r.height}`;
+    if (!this.win.contentView.children.includes(view)) { this.stage.add(view); this.rounded = null; }
+    if (!this.full) this.edge.put(around(r));
+    if (this.at !== k || view !== this.put_) { this.at = k; this.put_ = view; view.setBounds(r); run.sized(r.width); }
+    const round = this.full ? 0 : ROUND;
+    if (this.rounded !== round) { this.rounded = round; view.setBorderRadius(round); }
+    this.edge.show(!this.hidden && !this.full);
+    if (view.getVisible() !== (!bad && !this.hidden)) view.setVisible(!bad && !this.hidden); // when it failed, its message shows instead
     this.paint();
   }
 
+  /** To the front of the other phones. */
+  rise() { this.t = Date.now(); if (this.all.top === this || this.gone) return; this.all.top = this; this.stage.add(this.edge); if (this.run) this.stage.add(this.run.view); this.fore = null; this.all.above(); }
+
+  /** The arc at its corner in front of its page, or behind it. */
+  front(on) { const { arc } = this.all; if (this.fore === on || !this.run || this.gone || !arc || arc.stage !== this.stage) return; this.fore = on; if (!on) { this.stage.add(arc); this.stage.add(this.run.view); } else this.stage.add(arc); this.all.above(); }
+
   /** The film in it takes the whole screen, or gives it back. */
-  stretch() {
-    if (this.gone) return;
-    this.win.setBounds(this.full ? screen.getDisplayMatching(this.box).bounds : around(this.box));
-    this.all.tick();
-  }
+  stretch() { if (this.gone) return; if (this.full) { this.all.top = null; this.rise(); this.all.away(); } this.stage.fit(this.full); this.layout(); this.all.tick(); }
 
   reveal() {
-    const { win } = this, wc = this.run?.wc;
-    this.hidden = false; this.t = Date.now();
+    const wc = this.run?.wc;
+    this.hidden = false;
     this.layout();
-    win.show(); win.focus(); this.focusPage();
+    this.all.top = null; this.rise();
+    if (!this.win.isVisible()) this.win.show();
+    this.win.focus(); this.focusPage();
     if (wc && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
     this.B.emit('window-focus'); // the bar stays in front
   }
 
   /** Out of sight, while its page goes on as if it were seen: many sites stop their sound on a phone that is put away. */
-  tuck() { this.run?.wc.setBackgroundThrottling(false); this.hidden = true; this.win.hide(); }
+  tuck() { this.run?.wc.setBackgroundThrottling(false); this.hidden = true; this.layout(); }
 
   focusPage() { const wc = this.run?.wc; if (this.visible && wc && !wc.isDestroyed() && !this.run.err && !wc.isFocused()) wc.focus(); }
 
   paint() {
-    if (this.gone || this.win.webContents.isDestroyed()) return;
-    const { run, all } = this, s = { night: this.B.S.night, full: !!this.full, err: run?.err || null, load: !!run?.loading, on: all.on === this || all.grab?.f === this, line: lineOf(this.box).width, round: Math.min(30, this.box.width / 8) }, k = JSON.stringify(s);
-    if (k !== this.told) { this.told = k; this.win.webContents.send('paint', s); }
-    this.all.paint();
+    if (this.gone) return;
+    const { run, all } = this, held = all.grab?.f === this && all.grab;
+    this.edge.say({ night: this.B.S.night, err: run?.err || null, on: all.on === this || held?.what === 'move', beat: !!held || !!this.glides });
+    all.paint();
   }
 
-  /** The window lets the pointer through where only its shadow is. */
-  let(on) { if (on === this.through) return; this.through = on; this.win.setIgnoreMouseEvents(on); }
+  /** From where it is to `to`, in `ms`. It starts as fast as it goes now (`v`, px per ms) and comes to rest softly. */
+  glide(to, ms, v = 0, then) {
+    const from = this.box, t0 = Date.now(), dx = to.x - from.x, dy = to.y - from.y, s = Math.max(0, Math.min(4, dx ? (v * ms) / dx : 3));
+    if (!dx && !dy) return then?.();
+    const step = () => {
+      const k = Math.min(1, (Date.now() - t0) / ms), q = 1 - k, e = (z) => 1 - q * q * q * (1 + (3 - z) * k); // rests at the end, and leaves with the speed z
+      if (this.gone) return;
+      this.put(k < 1 ? { ...from, width: to.width, height: to.height, x: Math.round(from.x + dx * e(s)), y: Math.round(from.y + dy * e(3)) } : to);
+      if (k === 1) { this.glides = null; this.all.hurry(); this.paint(); then?.(); }
+    };
+    this.glides = step; this.all.hurry(); this.paint();
+  }
 
   drop() {
     this.gone = true;
-    const { win } = this, view = this.run?.view;
-    if (win.isDestroyed()) return;
-    if (view && win.contentView.children.includes(view)) win.contentView.removeChildView(view);
-    win.destroy();
+    const { stage, edge } = this, view = this.run?.view;
+    if (view) stage.take(view);
+    stage.take(edge); if (!edge.webContents.isDestroyed()) edge.webContents.close();
   }
 }
 
@@ -135,12 +190,14 @@ class Phones {
   constructor(B) {
     this.B = B;
     this.all = new Map(); // page id -> Phone
-    this.tabs = new Map(); // page id -> the window of its tab at the side, while it is hidden at the side
-    this.pill = null; this.on = null; // the pill's window, and the phone it stands beside now
+    this.stages = new Map(); // screen -> the window over it
+    this.tabs = new Map(); // page id -> its tab at the side, while it is hidden there: { view, stage, b }
+    this.pill = this.arc = null; this.on = null; // the pill, the arc, and the phone it stands beside now
+    this.top = null; // the phone in front of the others
+    this.corner = ''; // the corner of `on` that the pointer is near
     this.near = 0; // when the pointer was last on that phone or its pill
     this.grab = null; // what the pointer holds: { what, id, c, box, heard, seen }
     this.bar = null; // where the bar is on the screen
-    this.told = '';
     ipcMain.on('phone', (e, what, more) => this.hear(e.sender, what, more));
     B.on('changed', () => this.settle());
   }
@@ -149,6 +206,24 @@ class Phones {
   get(id) { return this.all.get(id); }
   /** The phone whose page `id` of the engine is. */
   of(wcId) { for (const f of this.all.values()) if (f.run?.wc.id === wcId) return f; return null; }
+
+  /** The window for a phone at `box`. */
+  stageOf(box) { const d = screen.getDisplayMatching(box); if (!this.stages.has(d.id) || this.stages.get(d.id).gone) this.stages.set(d.id, new Stage(this, d)); return this.stages.get(d.id); }
+  first(stage) { return [...this.all.values()].filter((f) => f.stage === stage && !f.hidden).sort((a, b) => b.t - a.t)[0]; }
+  /** The pill and the tabs stay in front of the phones. */
+  above() { for (const { view, stage } of this.tabs.values()) stage.add(view); if (this.pill && this.on) this.on.stage.add(this.pill); }
+  /** Windows without a phone or a tab are let go: out of sight at once, and gone only when all that was in them is. Closed in one go with the page that has the keyboard, the engine now and then looked for the next one to get it in the window that was just gone, and stopped. */
+  tidy() {
+    for (const s of this.stages.values()) {
+      const used = [...this.all.values()].some((f) => f.stage === s) || [...this.tabs.values()].some((t) => t.stage === s && t.shown);
+      if (used) { clearTimeout(s.end); s.end = 0; } else if (!s.end) {
+        for (const v of [this.pill, this.arc]) if (v?.stage === s) { s.take(v); v.stage = null; }
+        for (const t of this.tabs.values()) if (t.stage === s) { s.take(t.view); t.stage = null; }
+        s.let(false); if (!s.gone) s.win.hide();
+        s.end = setTimeout(() => { if (this.stages.get(s.id) === s) this.stages.delete(s.id); s.drop(); }, 1500);
+      }
+    }
+  }
 
   /* ---------- a page becomes a phone, and a page again ---------- */
   /** Page `id` leaves the strip and opens as a phone, at the same address, with its film where it was. */
@@ -164,9 +239,11 @@ class Phones {
     this.start({ url: p.url, title: p.title, icon: p.icon, ...(p.mute && { mute: true }), ...(p.from && { from: p.from }), before: p.trail }, r, rest);
   }
 
+  has(url) { const key = tidy(url), r = this.B.room(); return this.list.find((p) => !p.secret === !r.secret && (p.from === key || tidy(p.url) === key)); }
+
   /** A saved site opens as a phone, or the phone it has open already comes. */
   site(url) {
-    const r = this.B.room(), key = tidy(url), has = this.list.find((p) => p.room === r.id && (p.from === key || tidy(p.url) === key));
+    const r = this.B.room(), key = tidy(url), has = this.has(url);
     if (has) return this.B.show(has.id);
     this.start({ url, title: '', icon: this.B.S.hosts[hostOf(url)] || '', from: key }, r);
   }
@@ -176,10 +253,10 @@ class Phones {
     this.list.push(p);
     if (rest) B.naps.kept.set(p.id, { origin: rest.origin, store: rest.store, video: rest.video, url: rest.url, thumb: '', scroll: 0, fresh: true });
     const f = new Phone(this, p, this.place());
-    this.all.set(p.id, f);
+    this.all.set(p.id, f); this.tidy();
     B.wake(p);
     f.reveal();
-    this.timer ||= setInterval(() => this.tick(), 30);
+    this.timer ||= setInterval(() => this.tick(), 16);
     B.changed();
     return p;
   }
@@ -208,11 +285,13 @@ class Phones {
     this.list.splice(this.list.indexOf(f.p), 1);
     if (this.grab?.id === f.id) this.grab = null;
     if (this.on === f) this.away();
+    if (this.top === f) this.top = null;
     this.untab(f.id);
-    this.all.delete(f.id);
     f.drop();
+    this.all.delete(f.id);
     this.B.end(f.id);
-    if (!this.all.size) { clearInterval(this.timer); this.timer = null; this.pill?.destroy(); this.pill = null; } // nothing of it stays in memory
+    if (!this.all.size) { clearInterval(this.timer); clearInterval(this.fast); this.timer = this.fast = null; for (const k of ['pill', 'arc']) { const v = this[k]; this[k] = null; if (!v) continue; v.stage?.take(v); if (!v.webContents.isDestroyed()) v.webContents.close(); } } // nothing of it stays in memory
+    this.tidy();
   }
 
   close(id) {
@@ -227,7 +306,7 @@ class Phones {
   clear(secret) { const l = [...this.all.values()].filter((f) => !secret || f.p.secret); for (const f of l) this.remove(f); return l.map(({ p, box }) => ({ p, box })); }
   again({ p, box }) { const r = this.B.S.rooms.find((x) => x.id === p.room), { id, room, home, ...about } = p; if (r && (!r.secret || r === this.B.room())) this.get(this.start({ ...about, home }, r).id).put(box); }
 
-  show(id) { const f = this.get(id); if (!f) return; if (f.hidden) this.untuck(f); else f.reveal(); }
+  show(id) { const f = this.get(id); if (!f) return; if (f.hidden) this.untuck(f); else { f.reveal(); if (this.filmed() && !f.full) return; } }
 
   /* ---------- what the site is told ---------- */
   /** Before anything is loaded in it. The engine is asked through its tools for developers, as only there a page can have a name of its own in
@@ -288,8 +367,8 @@ class Phones {
   }
 
   /** The screens changed. */
-  refit() { for (const f of this.all.values()) { f.put(this.keep(f.box)); f.stretch(); } this.line(); }
-  lift() { for (const f of [...this.all.values()].sort((a, b) => a.t - b.t)) if (f.visible) f.win.setAlwaysOnTop(true, 'screen-saver'); for (const w of [...this.tabs.values(), this.pill]) if (w?.isVisible()) w.setAlwaysOnTop(true, 'screen-saver'); }
+  refit() { for (const s of this.stages.values()) s.fit(); for (const f of this.all.values()) { const b = this.keep(f.box); f.move(b); f.put(b); f.stretch(); } this.line(); }
+  lift() { for (const s of this.stages.values()) if (!s.gone && s.win.isVisible()) s.win.setAlwaysOnTop(true, 'screen-saver'); }
 
   /** The bar says where it is. */
   barAt(b) { this.bar = b; this.line(); }
@@ -306,19 +385,42 @@ class Phones {
   tick() {
     if (!this.all.size || this.B.quitting) return;
     const c = screen.getCursorScreenPoint(), now = Date.now();
+    for (const f of this.all.values()) f.glides?.();
     if (this.grab) return this.pull(c, now);
-    let hot = null;
-    for (const f of [...this.all.values()].sort((a, b) => b.t - a.t)) {
-      if (!f.visible) continue;
-      const on = !!f.full || inside(c, f.box, HOLD) || inside(c, lineOf(f.box), 4);
-      f.let(!on);
-      if (on && !hot && !f.full) hot = f;
-    }
+    const l = [...this.all.values()].filter((f) => f.visible).sort((a, b) => (b === this.top) - (a === this.top) || b.t - a.t), hot = l.find((f) => !f.full && !f.glides && (inside(c, f.box, HOLD) || inside(c, lineOf(f.box)) || this.near_(c, f.box, BAND)));
     const was = this.on;
-    if (was && (was.gone || !was.visible || was.full)) this.away();
-    else if (was && hot !== was && this.reach(c, was)) hot = was; // on its way to the pill, or there
-    if (hot) { this.near = now; if (this.on !== hot || !this.shows) this.beside(hot); } else if (this.on && now - this.near > STAY) this.away();
+    if (was && (was.gone || !was.visible || was.full || was.glides)) this.away();
+    else if (was && hot !== was && this.reach(c, was)) { this.near = now; this.corner_(''); } // on its way to the pill, or there
+    else if (hot) { this.near = now; if (this.on !== hot || !this.shows) this.beside(hot); } else if (was && now - this.near > STAY) this.away();
+    if (this.on && hot === this.on) this.corner_(this.near_(c, hot.box, CORNER), c); else if (!hot) this.corner_('', c);
+    /* what is on the stage takes the pointer only where it is */
+    for (const s of this.stages.values()) s.let(l.some((f) => f.stage === s && (f.full || f === hot || (f.glides && inside(c, f.box)))) || (this.shows && this.on?.stage === s && inside(c, this.at, 2)) || [...this.tabs.values()].some((t) => t.stage === s && t.shown && inside(c, t.b)));
   }
+
+  /** The corner of `b` that `c` is near, up to `by` outside: 'nw', 'se' ... */
+  near_(c, b, by) {
+    const x = c.x < b.x + b.width / 2 ? b.x : b.x + b.width, y = c.y < b.y + b.height / 2 ? b.y : b.y + b.height;
+    return Math.abs(c.x - x) < CORNER && Math.abs(c.y - y) < CORNER && inside(c, b, Math.min(by, BAND)) ? `${y === b.y ? 'n' : 's'}${x === b.x ? 'w' : 'e'}` : '';
+  }
+  corner_(at, c) {
+    const f = this.on;
+    if (at !== this.corner) { this.corner = at; this.bend(); }
+    if (!at || !f || f.gone) return;
+    /* the page's own rounded corner is cut away, yet it would still take the pointer there: then the arc lies over the page */
+    const b = f.box; f.front(Math.hypot(c.x - (at[1] === 'w' ? b.x + ROUND : b.x + b.width - ROUND), c.y - (at[0] === 'n' ? b.y + ROUND : b.y + b.height - ROUND)) > ROUND);
+  }
+
+  /** The arc at the corner that the pointer is near. */
+  bend() {
+    const at = this.corner, f = this.on;
+    if (!at || !f || f.gone) { if (this.arc) { this.arc.say({ off: true }); clearTimeout(this.fades); this.fades = setTimeout(() => { if (!this.corner) this.arc?.show(false); }, 160); } f?.front(false); return; }
+    clearTimeout(this.fades);
+    const arc = this.arc ||= piece('knob.html');
+    arc.again = () => this.bend();
+    if (arc.stage !== f.stage) { arc.stage?.take(arc); arc.stage = f.stage; f.fore = null; }
+    this.curl(); arc.show(true); arc.say({ arc: at });
+  }
+  curl() { const at = this.corner, b = this.on.box, k = ROUND + BAND; this.arc.put(this.on.stage.here({ x: at[1] === 'w' ? b.x - BAND : b.x + b.width - ROUND, y: at[0] === 'n' ? b.y - BAND : b.y + b.height - ROUND, width: k, height: k })); }
 
   /** The pill, and the way there from the phone. */
   reach(c, f) {
@@ -330,7 +432,7 @@ class Phones {
 
   /** Where the pill of a phone at `box` is: on the left, or on the right where there is no room or the bar is in the way. */
   spot(box) {
-    const a = screen.getDisplayMatching(box).workArea, y = fit(box.y + 8, a.y + 4, a.y + a.height - PILL.height - 4), at = (x) => ({ x: Math.round(x), y, ...PILL });
+    const a = screen.getDisplayMatching(box).workArea, y = fit(box.y + 26, a.y + 4, a.y + a.height - PILL.height - 4), at = (x) => ({ x: Math.round(x), y, ...PILL });
     const l = at(box.x - GAP - PILL.width), r = at(box.x + box.width + GAP), good = (b) => b.x >= a.x && b.x + b.width <= a.x + a.width && !(this.bar && meet(b, this.bar, 4));
     return good(l) ? l : good(r) ? r : l.x >= a.x ? l : r.x + r.width <= a.x + a.width ? r : at(box.x + 8);
   }
@@ -339,75 +441,85 @@ class Phones {
     const was = this.on;
     this.on = f;
     if (was !== f) { was?.paint(); f.paint(); }
-    if (!this.pill) { this.pill = pane('knob.html', { x: 0, y: 0, width: PILL.width + 2 * EDGE, height: PILL.height + 2 * EDGE }, { focusable: false, type: 'toolbar' }); const { pill } = this; pill.on('closed', () => { if (this.pill === pill) this.pill = null; }); pill.webContents.on('did-finish-load', () => { this.told = ''; this.paint(); }); }
+    this.pill ||= piece('knob.html');
+    this.pill.again = () => this.paint();
     clearTimeout(this.going);
+    if (this.pill.stage && this.pill.stage !== f.stage) this.pill.stage.take(this.pill);
+    if (this.pill.stage !== f.stage || was !== f) { this.pill.stage = f.stage; f.stage.add(this.pill); }
+    this.shows = true;
     this.move(f.box);
-    this.shows = true; this.told = '';
+    this.pill.show(true);
     this.paint();
-    if (!this.pill.isVisible()) this.pill.showInactive();
-    this.B.emit('window-focus');
   }
-  move(box) { this.at = this.spot(box); this.pill?.setBounds(grown(this.at, EDGE)); }
+  move(box) { this.at = this.spot(box); this.pill?.put(this.on.stage.here(grown(this.at, EDGE))); }
 
   away() {
     const was = this.on;
     this.on = null; this.shows = false; this.at = null;
+    if (this.corner) { this.corner = ''; this.bend(); }
     if (was && !was.gone) was.paint();
     if (!this.pill) return;
-    this.pill.webContents.send('paint', { off: true });
+    this.pill.say({ off: true });
     clearTimeout(this.going);
-    this.going = setTimeout(() => { if (!this.shows) this.pill?.hide(); }, 160); // it fades first
+    this.going = setTimeout(() => { if (!this.shows) this.pill?.show(false); }, 160); // it fades first
   }
 
   paint() {
     const { on: f, pill } = this;
-    if (!f || !pill || pill.webContents.isDestroyed()) return;
-    const h = f.run && !f.run.wc.isDestroyed() && f.run.wc.navigationHistory, s = { pill: true, back: !!h && h.canGoBack() }, k = JSON.stringify(s);
-    if (k === this.told) return;
-    this.told = k; pill.webContents.send('paint', s);
+    if (!f || !pill) return;
+    const h = f.run && !f.run.wc.isDestroyed() && f.run.wc.navigationHistory;
+    pill.say({ pill: true, back: !!h && h.canGoBack() });
   }
 
   /** What the phones, the pill and the tabs at the side say. */
   hear(wc, what, more) {
-    const f = [...this.all.values()].find((x) => !x.gone && x.win.webContents === wc), id = [...this.tabs].find(([, w]) => w.webContents === wc)?.[0], own = this.pill?.webContents === wc && this.on;
-    if (!f && !id && !own) return;
-    if (what === 'held') { if (this.grab) this.grab.heard = Date.now(); return; }
+    const f = [...this.all.values()].find((x) => !x.gone && x.edge.webContents === wc), id = [...this.tabs].find(([, t]) => t.view.webContents === wc)?.[0], own = this.pill?.webContents === wc && this.on, bent = this.arc?.webContents === wc && this.on;
+    if (!f && !id && !own && !bent) return;
+    if (what === 'held') { if (this.grab) this.grab.heard = Date.now(); return this.tick(); } // the steps of the pointer come with the pictures of the screen
+    if (what === 'beat') return this.tick();
     if (what === 'drop') return this.letGo();
     if (f && what === 'retry') return f.run?.go(f.p.url);
     if (f && what === 'move') return this.seize('move', f);
-    if (f && what === 'size' && /^[ns]?[ew]?$/.test(more) && more) return this.seize('size', f, more);
+    if ((f || bent) && what === 'size' && /^[ns]?[ew]?$/.test(more) && more) return this.seize('size', f || bent, more);
     if (own && what === 'close') return this.B.close(own.id);
     if (own && what === 'page') return this.back(own.id);
-    if (own && what === 'back') return this.B.history(-1, own.id);
+    if (own && what === 'back') { this.B.history(-1, own.id); return own.focusPage(); }
     if (id && what === 'open') return this.show(id);
   }
 
   seize(what, f, dir) {
     const c = screen.getCursorScreenPoint(), now = Date.now();
     if (this.grab) this.letGo();
-    f.t = now;
-    this.grab = { what, dir, id: f.id, f, c, box: f.box, last: c, heard: now };
-    if (what === 'move') this.away(); // its buttons come back where it is let go
+    f.glides = null; f.rise(); if (dir?.length > 1) { this.corner = dir; this.on ||= f; this.bend(); f.front(true); }
+    this.grab = { what, dir, id: f.id, f, c, box: f.box, last: c, heard: now, way: [[now, c.x]] };
+    if (what === 'move') { this.away(); this.tabFor(f); } // its buttons come back where it is let go
+    f.stage.let(true);
     f.paint();
-    clearInterval(this.fast); this.fast = setInterval(() => (this.grab ? this.tick() : clearInterval(this.fast)), 8);
+    this.hurry();
   }
+
+  /** While something moves, the pointer is asked for more often. */
+  hurry() { const on = !!this.grab || [...this.all.values()].some((f) => f.glides); if (on && !this.fast) this.fast = setInterval(() => this.tick(), 8); if (!on) { clearInterval(this.fast); this.fast = null; } }
 
   pull(c, now) {
     const g = this.grab, { f, box } = g, dx = c.x - g.c.x, dy = c.y - g.c.y;
     if (c.x === g.last.x && c.y === g.last.y) return;
     if (now - g.heard > 700) return this.letGo(); // the button may be let go where nobody hears of it: the window that is held no longer has the pointer
     g.last = c; g.moved = true;
+    g.way.push([now, c.x]); while (g.way.length > 2 && now - g.way[0][0] > 90) g.way.shift();
     const a = screen.getDisplayNearestPoint(c).workArea;
     if (g.what === 'size') {
-      const most = { width: Math.min(MOST, a.width), height: a.height - TOP }, west = g.dir.includes('w'), north = g.dir.includes('n');
-      const width = /[ew]/.test(g.dir) ? fit(box.width + (west ? -dx : dx), LEAST.width, most.width) : box.width, height = /[ns]/.test(g.dir) ? fit(box.height + (north ? -dy : dy), LEAST.height, most.height) : box.height;
-      f.put({ x: west ? box.x + box.width - width : box.x, y: north ? box.y + box.height - height : box.y, width, height });
-      if (this.on === f) this.move(f.box);
+      const most = { width: Math.min(MOST, a.width), height: a.height - TOP }, west = g.dir.includes('w'), north = g.dir.includes('n'), right = box.x + box.width, below = box.y + box.height;
+      const width = /[ew]/.test(g.dir) ? fit(box.width + (west ? -dx : dx), LEAST.width, Math.min(most.width, west ? right - a.x : a.x + a.width - box.x)) : box.width, height = /[ns]/.test(g.dir) ? fit(box.height + (north ? -dy : dy), LEAST.height, Math.min(most.height, north ? below - a.y - TOP : a.y + a.height - box.y)) : box.height;
+      f.put({ x: west ? right - width : box.x, y: north ? below - height : box.y, width, height });
+      if (this.on === f) { this.move(f.box); if (this.corner) this.curl(); }
       return;
     }
-    f.put({ ...box, x: box.x + dx, y: fit(box.y + dy, a.y + TOP, a.y + a.height - 80) });
-    const side = this.sideOf(f.box, c);
-    if (side !== g.side) { g.side = side; f.win.setOpacity(side ? 0.6 : 1); } // so it will hide when it is let go
+    const b = { ...box, x: box.x + dx, y: fit(box.y + dy, a.y + TOP, a.y + a.height - 80) };
+    f.move({ x: c.x, y: c.y, width: 1, height: 1 });
+    f.put(b);
+    g.side = this.sideOf(b, c);
+    this.tease(f, g.side, c); // its tab looks out: there it goes when it is let go
   }
 
   letGo() {
@@ -415,55 +527,71 @@ class Phones {
     if (!g) return;
     const { f } = g, c = screen.getCursorScreenPoint();
     this.pull(c, g.heard); // the last step
-    this.grab = null; clearInterval(this.fast);
+    this.grab = null; this.hurry();
     if (f.gone) return;
-    if (g.side) { f.win.setOpacity(1); return this.tuck(f, g.side, c, g.box); }
+    const [t0, x0] = g.way[0], v = g.what === 'move' && Date.now() - g.way.at(-1)[0] < 60 && Date.now() > t0 ? (c.x - x0) / (Date.now() - t0) : 0, side = g.what === 'move' && g.moved ? this.sideOf({ ...f.box, x: f.box.x + v * AHEAD }, c) : '';
+    if (side) return this.tuck(f, side, c, g.box, v);
+    if (g.what === 'move') this.untab(f.id);
     f.paint();
-    if (g.moved) f.put(this.keep(f.box, screen.getDisplayNearestPoint(c).workArea));
     this.near = Date.now();
+    const to = this.keep(f.box, screen.getDisplayNearestPoint(c).workArea);
+    if (g.moved) f.glide(to, 220, v, () => this.tick());
     if (this.on === f) this.move(f.box);
-    this.B.S.phoneAt = f.box; this.B.save();
+    this.B.S.phoneAt = to; this.B.save();
     this.B.emit('window-focus');
   }
+
   /* ---------- hidden at the side ---------- */
-  tuck(f, side, c, box) {
+  tuck(f, side, c, box, v = 0) {
+    const a = screen.getDisplayNearestPoint(c).workArea;
     this.away();
-    f.tuck();
-    f.box = box; f.win.setBounds(around(box)); // it comes back where it was
     f.p.tuck = { side, y: c.y, d: screen.getDisplayNearestPoint(c).id };
-    const tab = pane('knob.html', { x: 0, y: 0, width: TAB.width + EDGE, height: TAB.height + 2 * EDGE }, { focusable: false, type: 'toolbar' });
-    this.tabs.set(f.id, tab);
-    tab.on('closed', () => { if (this.tabs.get(f.id) === tab) this.tabs.delete(f.id); });
-    tab.webContents.on('did-finish-load', () => { tab.ready = true; tab.told = ''; if (!f.gone) this.face(f, tab); });
+    this.tabFor(f);
     this.line();
-    this.B.changed();
+    f.glide({ ...f.box, x: side === 'left' ? a.x - f.box.width - BAND : a.x + a.width + BAND }, 240, v, () => { f.tuck(); f.home = box; this.B.changed(); }); // it comes back where it was
   }
 
-  untuck(f, box = f.box) { delete f.p.tuck; this.untab(f.id); f.box = this.keep(box); f.win.setBounds(around(f.box)); f.reveal(); this.line(); this.B.changed(); }
-  untab(id) { const t = this.tabs.get(id); this.tabs.delete(id); t?.destroy(); }
+  untuck(f) {
+    const { side } = f.p.tuck || {}, to = this.keep(f.home || f.box), a = screen.getDisplayMatching(to).workArea;
+    delete f.p.tuck; this.untab(f.id);
+    f.box = { ...to, x: side === 'left' ? a.x - to.width - BAND : a.x + a.width + BAND };
+    f.reveal();
+    f.glide(to, 300, 0, () => this.tick());
+    this.line(); this.B.changed();
+  }
+
+  /** The tab of `f`, still out of sight. */
+  tabFor(f) { let t = this.tabs.get(f.id); if (!t) { const view = piece('knob.html'); view.setVisible(false); t = { view, stage: null, b: null, shown: false }; view.again = () => this.face(f, t); this.tabs.set(f.id, t); } return t; }
+  untab(id) { const t = this.tabs.get(id); if (!t) return; this.tabs.delete(id); t.shown = false; t.view.say({ off: true }); setTimeout(() => { t.stage?.take(t.view); if (!t.view.webContents.isDestroyed()) t.view.webContents.close(); }, 180); }
+
+  /** While `f` is held over `side`, its tab shows there, beside the pointer. */
+  tease(f, side, c) {
+    const t = this.tabFor(f);
+    if (side) f.p.tuck = { side, y: c.y, d: screen.getDisplayNearestPoint(c).id }; else delete f.p.tuck;
+    if (side) this.line(); else if (t.shown) { t.shown = false; t.view.say({ off: true }); }
+  }
 
   /** Puts every tab at its side, as near as can be to where the phone was let go, and never under the bar or over another tab. */
   line() {
     const taken = this.bar ? [this.bar] : [], film = this.filmed();
-    for (const [id, tab] of this.tabs) {
-      const { side, y, d } = this.get(id).p.tuck, a = (screen.getAllDisplays().find((x) => x.id === d) || screen.getDisplayMatching(this.get(id).box)).workArea, at = (top) => ({ x: side === 'left' ? a.x : a.x + a.width - TAB.width, y: fit(top, a.y + 4, a.y + a.height - TAB.height - 4), ...TAB });
-      const mid = y - TAB.height / 2, ways = [mid, ...taken.flatMap((b) => [b.y - TAB.height - 10, b.y + b.height + 10])].map(at).sort((p, q) => Math.abs(p.y - mid) - Math.abs(q.y - mid)), b = ways.find((p) => !taken.some((t) => meet(p, t, 6))) || ways[0];
+    for (const [id, t] of this.tabs) {
+      const f = this.get(id);
+      if (!f?.p.tuck) continue;
+      const { side, y, d } = f.p.tuck, s = screen.getAllDisplays().find((x) => x.id === d) || screen.getDisplayMatching(f.box), a = s.workArea, at = (top) => ({ x: side === 'left' ? a.x : a.x + a.width - TAB.width, y: fit(top, a.y + 4, a.y + a.height - TAB.height - 4), ...TAB });
+      const mid = y - TAB.height / 2, ways = [mid, ...taken.flatMap((b) => [b.y - TAB.height - 10, b.y + b.height + 10])].map(at).sort((p, q) => Math.abs(p.y - mid) - Math.abs(q.y - mid)), b = t.b = ways.find((p) => !taken.some((x) => meet(p, x, 6))) || ways[0], stage = this.stageOf(b);
       taken.push(b);
-      tab.setBounds({ x: side === 'left' ? b.x : b.x - EDGE, y: b.y - EDGE, width: TAB.width + EDGE, height: TAB.height + 2 * EDGE });
-      this.face(this.get(id), tab);
-      if (film) tab.hide(); else if (!tab.isVisible()) { tab.showInactive(); this.B.emit('window-focus'); }
+      if (t.stage !== stage) { t.stage?.take(t.view); t.stage = stage; stage.add(t.view); }
+      t.view.put(stage.here({ x: side === 'left' ? b.x : b.x - EDGE, y: b.y - EDGE, width: TAB.width + EDGE, height: TAB.height + 2 * EDGE }));
+      t.shown = !film; t.view.show(!film);
+      this.face(f, t);
     }
   }
   /** A film has the whole screen to itself. */
   filmed() { return [...this.B.windows.values()].some((W) => W.visible && W.full) || [...this.all.values()].some((f) => f.full); }
 
-  face(f, tab) {
-    const { p } = f, s = { tab: p.tuck?.side, name: p.title || hostOf(p.url) }, k = JSON.stringify(s);
-    if (tab.webContents.isDestroyed() || !tab.ready) return;
-    if (tab.told !== k) { tab.told = k; tab.webContents.send('paint', s); }
-  }
+  face(f, t) { const { p } = f; if (t.shown) t.view.say({ tab: p.tuck?.side, name: p.title || hostOf(p.url) }); }
 
-  settle() { if (!this.all.size) return; const film = this.filmed(); if (film !== this.film) { this.film = film; this.line(); } for (const [id, tab] of this.tabs) this.face(this.get(id), tab); for (const f of this.all.values()) f.paint(); }
+  settle() { if (!this.all.size) return; const film = this.filmed(); if (film !== this.film) { this.film = film; this.line(); } for (const [id, t] of this.tabs) if (this.get(id)) this.face(this.get(id), t); this.paint(); for (const f of this.all.values()) f.paint(); }
 }
 
 /** The usual address of what phone `p` shows: many sites have another one for phones, such as m.site.com or en.m.site.org. */
