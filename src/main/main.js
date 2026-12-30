@@ -95,7 +95,7 @@ function start() {
 
   /** The desktop without the taskbar. One pixel short, so Windows never takes it for a full-screen app. */
   function room() { const a = B.display().workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }
-  const refit = () => { over.setBounds(room()); for (const W of B.windows.values()) W.stretch(); barAt(); B.phones.refit(); B.changed(); };
+  const refit = () => { over.setBounds(room()); for (const W of B.windows.values()) W.stretch(); barAt(); B.phones.refit(); B.film.refit(); B.changed(); };
   let barR = null; // where the bar is in its window
   const barAt = () => { const o = over.getBounds(); if (barR) B.phones.barAt({ x: Math.round(o.x + num(barR.x)), y: Math.round(o.y + num(barR.y)), width: Math.round(num(barR.w)), height: Math.round(num(barR.h)) }); };
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, refit);
@@ -120,7 +120,7 @@ function start() {
 
   /* Another app can put itself on top later, or Windows can take the place away, so the bar asks for it again. moveTop alone
      only moves it among the ordinary windows once that has happened. */
-  const lift = () => { B.phones.lift(); if (!over.isDestroyed() && over.isVisible()) { over.setAlwaysOnTop(true, 'screen-saver'); over.moveTop(); } };
+  const lift = () => { B.phones.lift(); B.film.lift(); if (!over.isDestroyed() && over.isVisible()) { over.setAlwaysOnTop(true, 'screen-saver'); over.moveTop(); } };
   setInterval(lift, 1000);
   B.on('window-focus', lift);
 
@@ -461,7 +461,7 @@ function start() {
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
   if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { B.quitting = true; settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); notes.flush(); });
+  app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); notes.flush(); });
 
   if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons, behind }; // for the tests
 }

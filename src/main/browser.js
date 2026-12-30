@@ -20,7 +20,7 @@ const FRESH = {
     { id: 'home', name: 'Home', icon: 'home', color: '#ff8a3d', clear: true, sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
     { id: 'uni', name: 'University', icon: 'cap', color: '#f7c62f', sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
   ],
-  notes: {}, clips: [], clipStay: 24, picked: [], phones: [], phoneAt: null, zoom: {}, allowed: {}, icons: {}, hosts: {},
+  notes: {}, clips: [], clipStay: 24, picked: [], phones: [], phoneAt: null, filmAt: null, zoom: {}, allowed: {}, icons: {}, hosts: {},
   /* what the settings change; settings.js says what each may be */
   tint: 'red', size: 60, rest: 'stay', nightBy: 'me', engine: 'google', hints: true, words: WORDS, history: -1, nap: 5, folder: '', byroom: false, ask: false, keys: {}, text: 100, awake: {}, stopped: 0,
 };

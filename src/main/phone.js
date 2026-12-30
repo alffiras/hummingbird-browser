@@ -60,9 +60,9 @@ function piece(file) {
 
 /** The see-through window over the whole of screen `d`, in which phones stand. */
 class Stage {
-  constructor(all, d) {
+  constructor(all, d, more) {
     Object.assign(this, { all, id: d.id, through: null });
-    const win = this.win = new BaseWindow({ ...this.room(d), show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false, alwaysOnTop: true, title: 'Hummingbird Browser' });
+    const win = this.win = new BaseWindow({ ...this.room(d), show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false, alwaysOnTop: true, title: 'Hummingbird Browser', ...more });
     win.setMenu(null);
     win.setAlwaysOnTop(true, 'screen-saver'); // as the bar: the lower places are behind the taskbar
     if (process.platform === 'win32') win.setOpacity(1); // keeps one kind of window, or it blinks as the pointer comes and goes
@@ -371,7 +371,7 @@ class Phones {
   lift() { for (const s of this.stages.values()) if (!s.gone && s.win.isVisible()) s.win.setAlwaysOnTop(true, 'screen-saver'); }
 
   /** The bar says where it is. */
-  barAt(b) { this.bar = b; this.line(); }
+  barAt(b) { this.bar = b; this.line(); this.B.film.line(); }
 
   /** Which side of the screen `box` is pushed against, with the pointer at `c`. A side with another screen behind it is none. */
   sideOf(box, c) {
@@ -573,7 +573,7 @@ class Phones {
 
   /** Puts every tab at its side, as near as can be to where the phone was let go, and never under the bar or over another tab. */
   line() {
-    const taken = this.bar ? [this.bar] : [], film = this.filmed();
+    const own = this.B.film?.on?.small?.tuck?.b, taken = [this.bar, own].filter(Boolean), film = this.filmed();
     for (const [id, t] of this.tabs) {
       const f = this.get(id);
       if (!f?.p.tuck) continue;
@@ -611,4 +611,4 @@ function settleDown(S) {
   S.phones = [];
 }
 
-module.exports = { Phones, settleDown };
+module.exports = { Phones, settleDown, Stage, piece, inside, meet, fit, grown, TAB, EDGE };

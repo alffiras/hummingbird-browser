@@ -226,6 +226,8 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
   wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown') heard(true); });
   wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && /^(file|data|chrome|devtools|view-source):/.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url, disposition, features }) => {
+    const small = B.film.opens(wc, url, webPreferences(secret)); // asked for by the browser itself
+    if (small) return small;
     const apart = disposition === 'new-window' && !features; // a link clicked with Shift: a window like any other, not a small one without a strip
     if (url && url !== 'about:blank' && !isWeb(url) && !url.startsWith('blob:')) { if (Date.now() - run.input < 5000) B.emit('outside', wc, url); return { action: 'deny' }; } // a mail address, a phone number
     if (Date.now() - run.input > 5000 || run.input === run.used) { B.emit('say', `Blocked a pop-up from ${hostOf(wc.getURL())}`); return { action: 'deny' }; }

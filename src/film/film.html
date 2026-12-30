@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src data:">
+<title>Hummingbird Browser</title>
+<link rel="stylesheet" href="film.css">
+</head>
+<body>
+<div id="film">
+<div id="grip"></div>
+<header><span class="site"><img alt="" hidden><b dir="auto"></b></span>
+<nav>
+<button data-do="hide" title="Hide at the side" aria-label="Hide at the side"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+<button data-do="page" title="Back to the page" aria-label="Back to the page"><svg viewBox="0 0 24 24"><path d="M10.500 5.500H7.500A2.500 2.500 0 0 0 5 8v8.500A2.500 2.500 0 0 0 7.500 19H16a2.500 2.500 0 0 0 2.500-2.500v-3M19 5l-7.500 7.500M11.500 8v4.500H16"/></svg></button>
+<button data-do="close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+</nav></header>
+<div class="mid">
+<button data-do="less" title="10 seconds back" aria-label="10 seconds back"><svg viewBox="0 0 24 24"><path d="M7.200 6.300A8 8 0 1 1 4 12.700M7.500 2.800 7 6.500l3.700.5"/><text x="12.200" y="15.400">10</text></svg></button>
+<button data-do="play" class="play" title="Pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="pause" d="M8.500 6v12M15.500 6v12"/><path class="go" d="M8.500 5.500v13l10-6.500z"/></svg></button>
+<button data-do="more" title="10 seconds on" aria-label="10 seconds on"><svg viewBox="0 0 24 24"><path d="M16.800 6.300A8 8 0 1 0 20 12.700M16.500 2.800l.5 3.700-3.700.5"/><text x="11.800" y="15.400">10</text></svg></button>
+</div>
+<footer>
+<div class="bar" id="seek" role="slider" aria-label="Place in the film"><i></i></div>
+<div class="row">
+<button data-do="mute" title="Mute" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M4.500 9.800v4.400h3L12 18V6L7.500 9.800z"/><path class="w1" d="M15 9.500a3.500 3.500 0 0 1 0 5"/><path class="w2" d="M17.500 7a7 7 0 0 1 0 10"/><path class="off" d="M15.500 9.800l4.500 4.500M20 9.800l-4.500 4.500"/></svg></button>
+<div class="bar" id="loud" role="slider" aria-label="Volume"><i></i></div>
+<span class="time"></span>
+</div>
+</footer>
+</div>
+<i data-size="n" hidden></i><i data-size="s" hidden></i><i data-size="w" hidden></i><i data-size="e" hidden></i>
+<i class="arc" data-size="nw" hidden><svg viewBox="0 0 36 36"><path d="M25.500 5A26 26 0 0 1 5 25.500"/></svg></i>
+<i class="arc" data-size="ne" hidden><svg viewBox="0 0 36 36"><path d="M25.500 5A26 26 0 0 1 5 25.500"/></svg></i>
+<i class="arc" data-size="sw" hidden><svg viewBox="0 0 36 36"><path d="M25.500 5A26 26 0 0 1 5 25.500"/></svg></i>
+<i class="arc" data-size="se" hidden><svg viewBox="0 0 36 36"><path d="M25.500 5A26 26 0 0 1 5 25.500"/></svg></i>
+<script src="../phone/hold.js"></script>
+<script src="film.js"></script>
+</body>
+</html>
