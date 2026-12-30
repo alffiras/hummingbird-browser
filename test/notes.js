@@ -149,6 +149,7 @@ const watch = {};
   c = await linked('/shut'); ok('one that lets nobody in still has a tag', c.t === 'a link' && !c.small && c.tags.length === 1, c);
   await main(({ B }, u) => { B.open(u); }, `${tube}/plain`); await until(() => main(({ B }) => /plain$/.test(B.page().url) && !B.live.get(B.page().id).loading)); await wait(300);
   c = await main(({ B, notes }) => notes.does.notePage(B.page().id)); ok('a page without a picture of its own is kept as it looks', c.w > 300 && /songs about the sea/.test(c.x), c);
+  c = await main(async ({ B, notes }) => { const { id } = B.page(); const q = B.open(B.page().url.replace(/[^/]*$/, 'elsewhere')); await new Promise((r) => setTimeout(r, 900)); const r = await Promise.race([notes.does.notePage(id), new Promise((r) => setTimeout(r, 9000))]); B.close(q.id); B.show(id); return r; }); ok('also while another page is on screen', c?.w > 300, c); await wait(300);
   await main(({ B }, u) => { B.open(u); }, `${tube}/first`); const moves = await until(() => app.windows().find((w) => w.url().endsWith('/first'))); await moves.waitForLoadState(); await moves.evaluate(() => { history.pushState({}, '', '/second'); document.title = 'The second song'; }); await wait(300);
   c = await main(({ B, notes }) => notes.does.notePage(B.page().id)); ok('what a page said about the one before it is not believed', c.url.endsWith('/second') && c.t === 'The second song' && c.w !== 168, c);
   await main(({ B }) => { B.open('http://127.0.0.1:9/gone'); }); await until(() => main(({ B }) => B.live.get(B.page().id)?.err));

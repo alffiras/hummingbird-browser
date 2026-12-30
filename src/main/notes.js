@@ -303,7 +303,10 @@ class Notes {
     if (!run || run.err) return this.fromLink(url, title); // it is asleep
     const a = await this.told(run.wc, !secret);
     let pic = await this.first(a.images, (src) => this.bytes(run, src, url));
-    if (!pic) { const img = await shoot(run.wc).catch(() => null); if (img && !img.isEmpty()) pic = await this.picture(img.toPNG()); } // as it looks now
+    if (!pic) { // as it looks now. One out of sight is not drawn and would never answer: then it is as it looked last
+      const late = new Promise((r) => setTimeout(r, 3000)), img = this.B.onScreen(id) ? await Promise.race([shoot(run.wc).catch(() => null), late]) : nativeImage.createFromDataURL(await Promise.race([this.B.peeks.see(id).catch(() => ''), late]) || 'data:,');
+      if (img && !img.isEmpty()) pic = await this.picture(img.toPNG());
+    }
     return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title || title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: this.worth(a, url) }, (c) => tidy(c.url) === tidy(url));
   }
   /** What a page says about itself. One that is too busy to answer says nothing. */
