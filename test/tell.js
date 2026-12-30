@@ -5,7 +5,7 @@ const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.
 const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<title>A page with quite a long name that does not fit</title><h1>Page</h1>'); });
 
 server.listen(0, '127.0.0.1', async () => {
-  const now = require('../package.json').version, data = from({ version: '1.10.0', hinted: true, oneSeek: 2, shown: now }); // the screen opened by itself before, and was closed too early
+  const now = process.env.HUMMINGBIRD_AS || require('../package.json').version, data = from({ version: '1.10.0', hinted: true, oneSeek: 2, shown: now }); // the screen opened by itself before, and was closed too early
   let L = await launch(data), { bar: b, main } = L;
   b.setDefaultTimeout(5000);
   const box = (s) => b.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom }; }, s);
