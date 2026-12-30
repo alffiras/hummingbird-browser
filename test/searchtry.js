@@ -16,7 +16,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
   ok('first the keys', await has('Press Ctrl + S'), await says()); await wait(300); await pic('1'); x('key', 'ctrl+s');
   ok('then a sum', await has('Type 1+1'), await says()); await wait(400); ok('  the hint does not lie on the search', await clear()); await pic('2');
   await bar.keyboard.press('Escape'); ok('closed again, it says so', await has('Once more: press Ctrl + S'), await says()); x('key', 'ctrl+s'); await has('Type 1+1'); await wait(300); x('type', '--delay', 60, '1+1');
-  ok('then Enter', await has('Press Enter'), await says()); await wait(300); await pic('3'); x('key', 'Return');
+  ok('then Enter', await has('Click Copy, or press Enter'), await says()); await wait(300); await pic('3'); x('key', 'Return');
   ok('and it is done', await until(() => bar.evaluate(() => !!document.querySelector('#coach.done'))), await says()); await wait(300); await pic('4');
   ok('what was copied before is still there', await app.evaluate(({ clipboard }) => clipboard.readText()) === 'mine');
   await bar.evaluate(() => document.querySelector('#coach .back').click()); await bar.waitForSelector('#nw.on'); await wait(1000); await pic('guide'); ok('back in What’s new, and nothing of it stays', await main(({ B, practice }) => !B.S.practising && !practice.server && !B.room().pages.length));

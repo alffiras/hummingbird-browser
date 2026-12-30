@@ -55,7 +55,7 @@ window.Coach = class {
     answers: { end: 'It knows 35$ and 43cm to mm as well', see: (s) => s.panel, steps: [
       { say: 'Press {seek}', ok: (s) => s.tool === 'go' },
       { say: 'Type 1+1', by: (s) => s.panel, ok: (s) => s.sum, off: (s) => s.tool !== 'go', why: 'Once more: press {seek}' },
-      { say: 'Press Enter, and it is copied', by: (s) => s.panel, ok: (s) => s.saw.answer, off: (s) => s.tool !== 'go' && !s.saw.answer, why: 'Once more: press {seek}' },
+      { say: 'Click Copy, or press Enter', by: (s) => s.panel, ok: (s) => s.saw.answer, off: (s) => s.tool !== 'go' && !s.saw.answer, why: 'Once more: press {seek}' },
     ] },
   }))(this);
   static MS = '<svg class="ms" viewBox="0 0 28 42" aria-hidden="true"><path class="l" d="M13 3.200A10.800 10.800 0 0 0 3.200 14v4.500H13z"/><path class="r" d="M15 3.200A10.800 10.800 0 0 1 24.800 14v4.500H15z"/><rect x="3" y="3" width="22" height="36" rx="11"/><path class="w" d="M14 10v6"/></svg>';

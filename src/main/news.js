@@ -28,7 +28,7 @@ const NEWS = [
     ['The search', 'Click a folder there and it opens below your sites. What you type then is searched only in it'],
     ['Delete a folder', 'Its sites go back to the room. Its notes and files are kept'],
   ] },
-  { id: 'answers', in: Y, name: 'Search', title: 'The search gives answers', text: 'Type a sum, an amount of money or a size, and the answer is there. Press Enter to copy it.', lines: [
+  { id: 'answers', in: Y, name: 'Search', title: 'The search gives answers', text: 'Type a sum, an amount of money or a size, and the answer is there. Click Copy, or press Enter.', lines: [
     ['Open the search with {seek}', 'Type 1+1, or 15% of 240'],
     ['Money', '35$ shows it in your own money. “35$ to euro” asks for another one'],
     ['Sizes, weights and more', '43cm to mm, 5 kg to lb, 30 c to f'],
