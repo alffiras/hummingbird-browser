@@ -51,7 +51,12 @@ for l in lines('names'):
     names.append([t.strip(), [t.strip(), *split(more)], len(asks) if ask else -1])
     if ask: asks += split(ask, '~')
 hints = {l.split(':', 1)[0].strip(): split(l.split(':', 1)[1]) for l in lines('hints')}
-sites = {s: l.split(':')[0] for l in lines('sites') for s in l.split(':')[1].split()}
+sites = {}
+for l in lines('sites'):
+    for x in l.split(':', 1)[1].split(): k, _, n = x.rstrip('!').partition('='); sites[k] = [l.split(':')[0], '' if x[-1] == '!' else (n or k).replace('_', ' ')]
+every_ = open(os.path.join(here, 'tags/names.txt'), encoding='utf8').read().split('\n# places\n')[1]
+places = [re.split(r' [=?] ', l)[0].strip() for l in every_.split('\n') if l.strip()]
+same = {x: l.split(':')[0] for l in lines('same') for x in split(l.split(':', 1)[1])}
 assert not [t for t in hints if t not in [x[0] for x in topics]], [t for t in hints if t not in [x[0] for x in topics]]
 
 # ---------- the words people may type to find a picture ----------
@@ -126,7 +131,7 @@ tm, ts = b.mean(0) * .7, b.std(0)
 
 every = np.concatenate([W, F, P, A]); scale = 127 / np.abs(every).max()
 json.dump({'groups': seenG, 'tags': [[t, g] + ([least[t]] if t in least else []) for t, g, _ in seen], 'words': words, 'isa': isa, 'wider': upward('parents-seen'),
-           'topics': [[t, n] for (t, _, _), n in zip(topics, count)], 'above': upward('parents'), 'hints': hints, 'names': names, 'sites': sites, 'forms': [x.replace('_', ' ') for l in lines('forms') for x in l.split()]}, open(f'{out}/words.json', 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
+           'topics': [[t, n] for (t, _, _), n in zip(topics, count)], 'above': upward('parents'), 'hints': hints, 'names': names, 'places': places, 'same': same, 'sites': sites, 'forms': [x.replace('_', ' ') for l in lines('forms') for x in l.split()]}, open(f'{out}/words.json', 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
 with open(f'{out}/words.bin', 'wb') as f:
     f.write(struct.pack('<IIIIIf', len(W), len(F), len(P), len(A), every.shape[1], scale))
     for x in (middle, spread, tm, ts, W.mean(0), P.mean(0)): f.write(x.astype('<f4').tobytes())

@@ -30,7 +30,7 @@ game development: unity, unreal engine, godot
 electronics: arduino, raspberry pi
 ai: machine learning, ai images, prompts, chatgpt, claude, gemini, midjourney, copilot, stable diffusion, deepseek
 spreadsheet: excel, google sheets
-video games: gameplay, minecraft, game review, fortnite, roblox, grand theft auto, elden ring, call of duty, zelda, pokemon, super mario, valorant, league of legends, esports, game console
+video games: gameplay, minecraft, forza horizon, forza motorsport, gran turismo, red dead redemption, cyberpunk 2077, the witcher, god of war, assassin's creed, fifa, pubg, overwatch, counter-strike, resident evil, final fantasy, baldur's gate, hollow knight, stardew valley, game review, fortnite, roblox, grand theft auto, elden ring, call of duty, zelda, pokemon, super mario, valorant, league of legends, esports, game console
 game console: playstation, xbox, nintendo, steam deck
 movie: trailer, movie review, marvel, star wars, harry potter, lord of the rings
 tv series: game of thrones
@@ -44,7 +44,13 @@ real estate: for rent
 history: ancient history, world war, archaeology
 pets: dog, cat, aquarium
 art: painting, drawing, sculpture, digital art, art history, calligraphy, van gogh, picasso, monet, salvador dali, leonardo da vinci, michelangelo, banksy
-phone: google pixel
+phone: google pixel, iphone, samsung galaxy
+tablet: ipad
+laptop: macbook
+headphones: airpods
+smartwatch: apple watch
+apple: iphone, ipad, macbook, airpods, apple watch, imac
+samsung: samsung galaxy
 furniture: chair, desk, bed
 crime: true crime
 saudi arabia: riyadh, jeddah, mecca, medina, dammam, alula, diriyah, neom, the line
@@ -81,3 +87,20 @@ indonesia: bali
 india: mumbai, delhi
 australia: sydney, melbourne
 palestine: gaza, jerusalem
+dubai: burj khalifa, burj al arab, museum of the future
+jeddah: jeddah tower
+riyadh: kingdom centre, al faisaliah tower
+mecca: kaaba
+medina: prophet's mosque
+paris: eiffel tower
+jerusalem: dome of the rock
+abu dhabi: sheikh zayed mosque
+istanbul: hagia sophia
+egypt: pyramids of giza
+india: taj mahal
+barcelona: sagrada familia
+rome: colosseum
+new york: statue of liberty
+london: big ben
+alula: hegra
+jordan: petra

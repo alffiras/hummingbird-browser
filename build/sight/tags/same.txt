@@ -1,0 +1,26 @@
+# Tags that say the same thing: only the first of a line is ever given, the others become it.
+video games: game, gaming, video game, playing video games, controller
+interior design: interior, room, home interior
+furniture design: designer furniture
+bicycle: cycling, bike
+comic: comic book
+puzzle: jigsaw puzzle
+horse riding: horseback riding
+music production: recording studio
+weather: weather map
+rendering: architectural rendering
+clothes: clothing
+chicken: chicken dish
+gift ideas: gift
+toy: toy store
+logo design: logo
+train: train travel
+housing: apartment building, housing project
+tv series: tv show
+flights: airline ticket
+technology: gadgets
+restaurant: cafe interior
+presentation: slide
+shopping: online shopping, shopping cart, supermarket shelf
+website: landing page
+painting: painting a picture

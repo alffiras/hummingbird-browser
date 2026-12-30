@@ -5,9 +5,10 @@
    Nothing here knows a page or a file: numbers and words go in, tags come out. */
 const fs = require('fs');
 const path = require('path');
+const { Subject, IS, CART, flat } = require('./subject');
 
 const WIDTH = 768;
-const LOOK = { least: 3.6, share: 0.45, dim: 0.9, own: 6, all: 8 }, READ = { hint: 2.4, more: 1, site: 2, least: 5, bare: 7.4, share: 0.42, own: 5, all: 7 };
+const LOOK = { least: 3.6, share: 0.45, dim: 0.9, own: 6, all: 8 }, READ = { hint: 2.4, more: 1, site: 2, least: 5, bare: 7.4, share: 0.42, own: 5 };
 /** How sure the model is by itself that this belongs to that: 0 is one half. */
 const surely = (cos) => 112.6 * cos - 16.77;
 /** Words that mean too many things to point to the tag of the same name. */
@@ -17,6 +18,8 @@ const ALWAYS = new Set(['photo']), LOOSE = new Set(['night', 'neon', 'snow', 'bl
 /** On the small picture of a page these say how the picture was made, not what the page is about. */
 const FRAME = new Set(['website', 'screenshot', 'text', 'thumbnail', 'icon', 'poster', 'typography', 'lettering', 'sign', 'social media post', 'landing page', 'mobile app', 'photo grid', 'collage', 'mockup', 'pattern', 'texture', 'gradient', 'blur', 'bokeh', 'product photo', 'slide', 'infographic', 'document', 'magazine', 'advertisement', 'photo', 'digital art', 'caricature', 'vector art', 'portrait', 'close-up', 'food photography', 'packaging', 'logo', 'book cover', 'album cover']);
 
+/** Never guessed, only when it is said: the model finds them in every mosque and every town nearby. */
+const SAID = new Set(['hajj', 'ramadan']);
 /** Things that can be seen, but are mostly said in passing. */
 const PASSING = new Set('photo text model face hands eyes view modern bright dark golden cute sad funny hill wall floor window door plate bowl cup jar bar shop market park square sign letter paper key lock ring glass metal plastic machine tools cards ball working reading writing running walking sitting flying jumping driving eating drinking singing shopping traveling studying fighting stage studio office school field stone water ice fire smoke space earth moon sun sky stars summer spring winter autumn rain snow night king queen giant angel worker artist crowd family couple man woman boy girl child bat seal mouse crow duck goose turtle shell cable monitor speaker lens tablet battery compass globe tank engine wheel table bench chair bed shelf mirror tie suit cap coat belt watch hat dome arch column gate fence roof building house home interior icon logo sticker stamp pattern texture game chart screenshot magazine code money warrior cinema wood tree box iron switch bolt nail screw hinge scales safe spotlight chain torch binder crane stop'.split(' '));
 
@@ -37,7 +40,8 @@ class Tags {
     this.scale = b.readFloatLE(20);
     this.middle = some(n); this.spread = some(n); this.mean = some(j.topics.length); this.wide = some(j.topics.length); this.seenMean = some(d); this.topicMean = some(d);
     this.all = new Int8Array(b.buffer, b.byteOffset + at, (n + phrases + asks) * d); this.asks = n + phrases;
-    this.groups = j.groups; this.seen = j.tags; this.isa = j.isa; this.words = j.words; this.wider = new Map(Object.entries(j.wider)); this.above = new Map(Object.entries(j.above)); this.forms = new Set(j.forms); this.sites = new Map(Object.entries(j.sites));
+    this.groups = j.groups; this.seen = j.tags; this.isa = j.isa; this.words = j.words; this.wider = new Map(Object.entries(j.wider)); this.above = new Map(Object.entries(j.above)); this.forms = new Set(j.forms); this.sites = new Map(Object.entries(j.sites)); this.places = new Set(j.places); this.same_ = new Map(Object.entries(j.same));
+    this.subject = new Subject(new Set(fs.readFileSync(path.join(dir, 'common.txt'), 'utf8').split('\n')));
     this.row = new Map([...j.tags.map((t) => t[0]), ...j.words].map((w, i) => [w, i]));
     const parents = new Set([].concat(...this.wider.values())); this.loose = (t) => parents.has(t) || LOOSE.has(t);
     let k = n; this.topics = j.topics.map(([t, c]) => { const o = { t, at: k, n: c, hints: [...new Set([...(j.hints[t] || []), ...(VAGUE.has(t) ? [] : [t])].map(form))] }; k += c; return o; });
@@ -77,7 +81,9 @@ class Tags {
   }
 
   /* ---------- a text ---------- */
-  site(url) { let h = ''; try { h = new URL(url).hostname.replace(/^www\.|^m\./, ''); } catch { return ''; } const p = h.split('.'); return this.sites.get(p.slice(0, 2).join('.')) || p.slice(0, -1).map((x) => this.sites.get(x)).find(Boolean) || ''; }
+/** What is known about a site: [what it is about, what it is called]. */
+  about(url) { let h = ''; try { h = new URL(url).hostname.replace(/^www\.|^m\./, ''); } catch { return []; } const p = h.split('.'); return this.sites.get(p.slice(0, 2).join('.')) || p.slice(0, -1).map((x) => this.sites.get(x)).find(Boolean) || []; }
+  site(url) { return this.about(url)[0] || ''; }
 
   /** The names in a text that are a tag. One inside a longer one is not meant: "Swift" in "Taylor Swift". `v` settles what a word with two meanings means here. */
   named(text, v) {
@@ -103,7 +109,7 @@ class Tags {
       k = Math.min(k, P.hint + 2 * P.more);
       return { t: o.t, i: o.at, x, k, s, v: x + k + s };
     }), top = Math.max(...f.map((o) => o.v)), out = [];
-    let l = f.filter((o) => !this.forms.has(o.t) && o.v > 1);
+    let l = f.filter((o) => !this.forms.has(o.t) && o.v > 1 && (o.k || !SAID.has(o.t)));
     while (out.length < P.own) {
       const o = l.sort((a, b) => b.v - a.v).find((q) => q.v >= Math.max(q.k || q.s ? P.least : P.bare, P.share * top) && (q.x > 1.5 || q.k > P.hint));
       if (!o) break;
@@ -111,7 +117,7 @@ class Tags {
       for (const q of l) q.v -= Math.max(0, this.same(o.i, q.i, this.topicMean) - 0.12) * o.x * (q.k ? 0.5 : 1);
     }
     const forms = f.filter((o) => this.forms.has(o.t) && (o.k || o.s || o.x > 8) && o.x >= (o.s ? 0.8 : 2) && o.v >= (o.k ? 4 : 5)).sort((a, b) => b.v - a.v).slice(0, 2);
-    if (!out.length && !forms.length) { const g = f.sort((a, b) => b.v - a.v), o = g.find((q) => q.k && q.x >= 0.4) || g.find((q) => q.x >= 4.5); if (o) out.push(o); }
+    if (!out.length && !forms.length) { const g = f.filter((q) => q.k || !SAID.has(q.t)).sort((a, b) => b.v - a.v), o = g.find((q) => q.k && q.x >= 0.4) || g.find((q) => q.x >= 4.5); if (o) out.push(o); }
     return { about: out, forms };
   }
 
@@ -123,16 +129,55 @@ class Tags {
     return l.map(([t, i]) => [t, all.filter((x) => x > all[i]).length]).filter(([t, n]) => n <= (t.includes(' ') ? 3 : 1)).sort((a, b) => a[1] - b[1]).map((x) => x[0]).filter((t, i, m) => !m.some((o) => o !== t && ` ${o} `.includes(` ${t} `))).slice(0, 2);
   }
 
-  /** The tags of a text, in the order they stand on the card: what it is most about, the names in it, what sort of thing it is, the rest. */
-  text(v, o, most = READ.all) {
-    const { about, forms } = v ? this.read(v, o) : { about: [], forms: [] }, names = this.named(form(o.head), v).slice(0, 3), back = o.body ? this.back(o.body, o.head) : [];
-    const things = v ? this.things(v, o.head).filter((t) => !names.includes(t)) : [], l = [...new Set([about[0]?.t, ...names, ...things, ...forms.map((x) => x.t), ...about.slice(1).map((x) => x.t), ...back].filter(Boolean))].slice(0, most);
-    return this.whole(l, this.above, most);
+  /** Names a long text comes back to, even when its title doesn't say them. Only those that mean one thing. A place only counts in a real article, one at most: pages name the
+      town a visitor is in, the shops they have and the languages they speak. */
+  back(body, head = '') {
+    const s = form(body), h = form(head), long = s.length > 1500, l = this.names.filter((o) => o.ask < 0).map((o) => [o.t, Math.max(...o.l.map((k) => times(s, k))), o.l.some((k) => h.includes(k))]).filter(([t, n, on]) => !on && n >= (this.places.has(t) ? 5 : 3) && (long || !this.places.has(t))).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    const at = l.find((t) => this.places.has(t)); return l.filter((t) => !this.places.has(t) || t === at).slice(0, 2);
   }
-  /** Names a long text comes back to, even when its title doesn't say them. Only those that mean one thing. */
-  back(body, head = '') { const s = form(body), h = form(head); return this.names.filter((o) => o.ask < 0).map((o) => [o.t, Math.max(...o.l.map((k) => times(s, k))), o.l.some((k) => h.includes(k))]).filter(([, n, on]) => !on && n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]); }
   /** With what they always are as well, as long as there is room. */
   whole(l, map, most) { const out = l.slice(0, most); for (const t of l) for (const u of this.up(t, map)) if (out.length < most && !out.includes(u)) out.push(u); return out; }
+  /** The places a tag is in or is itself: the Burj Khalifa is in Dubai and the Emirates. */
+  where(t) { return [t, ...this.up(t, this.wider), ...this.up(t, this.above)].flatMap((x) => [x, ...this.up(x, this.above)]).filter((x) => this.places.has(x)); }
+  /** What contradicts what stands before it goes: a thing is in one country. `sure` are names from the title, which may be of two. */
+  settled(l, sure) {
+    const out = [], lands = new Set();
+    for (const t of l) {
+      const w = this.where(t), land = w.at(-1);
+      if (land && lands.size && !lands.has(land) && !sure.includes(t) && !w.some((x) => lands.has(x))) continue;
+      for (const x of w) lands.add(x);
+      out.push(t);
+    }
+    return out;
+  }
+  /** One word for one thing: "gaming" and "game" are video games. */
+  once(l) { return [...new Set(l.map((t) => this.same_.get(t) || t))]; }
+
+  /** The tags of a card from everything that is known about it. `page` is a page itself, `shot` a clip of one, `written` what the person wrote. `v` and `q` are the numbers of its picture and
+      of its words, `head` and `more` those words, `title` its whole title, `body` its text, `words` those inside a clip, `is` what the page says it is ({ sort, name, brand, shop, big }). */
+  card({ page, shot, written, head = '', more = '', title = '', body = '', words = '', say = '', url = '', price = '', kind = '', is = {}, v, q }) {
+    const { subject } = this, web = page || shot, asked = web ? Subject.asked(url) : '', sort = web && !asked ? Subject.sort(url, is.sort) || (kind === 'thing' ? 'product' : '') : '', work = sort && sort !== 'product' && sort !== 'recipe';
+    const [topic = '', brand = ''] = web ? this.about(url) : [], front = web && /^https?:\/\/[^/]+\/?$/.test(url), full = page || (shot && words.split(/\s+/).length >= 12);
+    const seen = v ? this.picture(v, { page: full }) : [], some = !full && seen.length > 0 && !written;
+    const near = q ? this.read(q, { head, more, site: { recipe: 'recipe', book: 'book' }[kind] || topic }) : { about: [], forms: [] };
+    const named = this.named(form(head), q).slice(0, 3), sure = [...named];
+    if (is.big) for (const t of this.named(form(is.big), q)) if (named.length < 4 && !named.includes(t) && !this.places.has(t)) named.push(t);
+    let own = [];
+    if (asked) { if (!named.length && asked.split(' ').length < 4 && subject.word(asked)) own = [subject.short(asked)]; }
+    else if (work) own = [subject.name(is.name || title, sort)];
+    else if (sort === 'product') own = named.some((t) => !this.places.has(t)) ? [] : [((flat(`${title} ${is.name}`).includes(flat(is.brand)) || this.named(form(is.brand), q).length) && subject.short(is.brand || '')) || subject.make(is.name || title)]; // a seller nobody knows, who isn't named in it, is no brand
+    else if (!written && !front) own = subject.inside(title, `${body} ${say} ${words}`);
+    const site = flat(brand), host = flat((/^https?:\/\/([^/:]+)/.exec(url)?.[1] || '').replace(/^www\./, ''));
+    own = own.filter((t) => { if (!t || (flat(t).length > 2 && (flat(t) === site || host.startsWith(flat(t))))) return false; const k = this.named(form(t), q); for (const x of k) if (!named.includes(x)) named.push(x); return !k.length; });
+    const shop = !work && !front && !asked && (sort === 'product' || !!price || !!is.shop || topic === 'shopping' || (shot && CART.test(words)));
+    if (own.length || named.length || seen.length || shop) near.about = near.about.filter((o) => o.v >= 4.5 && (o.k || o.s || o.x >= 4.5)); // with something certain to say, a guess is not needed
+    const things = q ? this.things(q, head).filter((t) => !named.includes(t)) : [], { about, forms } = near, first = about[0]?.t, places = shop ? [] : named.filter((t) => this.places.has(t)), names = named.filter((t) => !this.places.has(t));
+    const said = [...(front && topic ? [topic] : []), ...own, ...names, ...(first ? [first] : []), ...(work && IS[sort] ? [IS[sort]] : []), ...(shop ? ['shopping'] : []), ...places, ...(brand && !front ? [brand] : []), ...things, ...forms.map((x) => x.t), ...about.slice(1, some ? 2 : 5).map((x) => x.t), ...(body && !asked && !shop ? this.back(body, head) : [])];
+    const l = some ? [...seen.slice(0, 4), ...said, ...seen.slice(4)] : [...said.slice(0, 7), ...seen, ...said.slice(7)];
+    const all = this.settled(this.once([...l, ...l.flatMap((t) => [...this.up(t, this.above)])]), sure);
+    return (all.includes('video games') && !/^(film|series)$/.test(sort)) || (all.includes('tv series') && is.sort !== 'Movie') ? all.filter((t) => t !== 'movie') : all; // the trailer of a game
+  }
+
   picture(v, o) { return this.whole(this.look(v, o).map((x) => x.t), this.wider, LOOK.all); }
 }
 
@@ -147,4 +192,4 @@ function open(s) {
 /** How much two cards are alike, 0 to 1. */
 const alike = (a, b) => { let s = 0; for (let k = 0; k < WIDTH; k++) s += a.n[k] * b.n[k]; return s / a.long / b.long; };
 
-module.exports = { Tags, form, plain, pack, open, alike, WIDTH };
+module.exports = { Tags, Subject, form, plain, pack, open, alike, WIDTH };

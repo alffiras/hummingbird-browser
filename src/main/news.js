@@ -201,6 +201,10 @@ const FIXES = [
   ] },
 ];
 const MORE = [
+  { in: '1.13.0-test.5', icon: 'note', name: 'Tags know names', lines: [
+    ['Save a clip or a page', 'Its tags say what it is called, such as #forza horizon, and where it is from, such as #steam'],
+    ['From a shop', 'It gets #shopping and the maker’s name'],
+  ] },
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
   ] },

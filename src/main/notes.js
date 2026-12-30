@@ -9,7 +9,7 @@ const unread = require('./unread');
 const { ARTICLE, colours } = require('./tools');
 const { about, beneath, told, chosen, spot, fetched } = require('./about');
 const { Sight } = require('./sight');
-const { form, open } = require('./tags');
+const { form, open, Subject } = require('./tags');
 const { glance } = require('./glance');
 const { shoot } = require('./shot');
 const { within, start } = require('./icons');
@@ -21,7 +21,7 @@ const MOST = 8; // tags a card gets by itself
 const LONGEST = 2e6; // letters in one note: a whole book, as nothing that was typed may be lost
 const PAGES = ['page', 'video', 'book', 'recipe', 'thing'];
 const WRITTEN = ['note', 'quote', 'words', 'todo'];
-const EYE = 2; // the eye that looked at a card last; one from before is looked at again
+const EYE = 3, SAME = 2; // who gave a card its tags last: one from before gets new ones, and is looked at again unless the eye is still the same
 const TYPES = { png: /^\x89PNG/, jpg: /^\xff\xd8\xff/, gif: /^GIF8/, webp: /^RIFF....WEBP/s, avif: /^....ftypavi[fs]/s, bmp: /^BM/, svg: /^(\xef\xbb\xbf)?\s*(<(\?xml|!--|!doctype\s+svg).*?)?<svg[\s>]/is };
 
 /** Notes: everything the person keeps, each on a card of its own. All of it stays on this PC.
@@ -53,7 +53,7 @@ class Notes {
       this.store = new Store(file, none);
       if (this.store.damaged && fs.existsSync(last)) { this.store.data = { ...none, ...new Store(last, none).data }; this.store.save(); } // as they were when they were read last
       const { data } = this.store;
-      data.cards = sound(data.cards); for (const c of data.cards) if (c.a !== EYE) { delete c.v; delete c.a; } data.cols = (Array.isArray(data.cols) ? data.cols : []).filter((k) => k?.id).map((k) => ({ F: [], ids: [], not: [], ...k })); data.draft = text(data.draft, LONGEST);
+      data.cards = sound(data.cards); for (const c of data.cards) if (c.a !== EYE) { if (c.a !== SAME) delete c.v; delete c.a; } data.cols = (Array.isArray(data.cols) ? data.cols : []).filter((k) => k?.id).map((k) => ({ F: [], ids: [], not: [], ...k })); data.draft = text(data.draft, LONGEST);
       if (data.cards.length && !this.store.damaged) try { fs.copyFileSync(file, last); } catch {}
       this.empty((c) => c.gone && Date.now() - c.gone > WAIT);
       this.folders?.agree();
@@ -115,7 +115,7 @@ class Notes {
   more(c, n) {
     if (!n.bare) delete c.far;
     if (n.k !== 'page') c.k = n.k;
-    for (const k of ['by', 'min', 'price']) if (n[k]) c[k] = n[k];
+    for (const k of ['by', 'min', 'price', 'is']) if (n[k]) c[k] = n[k];
     if ((n.x || '').length > (c.x || '').length) c.x = n.x;
     if (n.x) delete c.a;
     if (!c.small && n.small) { for (const k of ['file', 'small', 'w', 'h', 'c']) c[k] = n[k]; delete c.blind; }
@@ -124,8 +124,10 @@ class Notes {
   /* ---------- tags by themselves ---------- */
   /** The person's own tags that stand in a card's words. */
   own(c) {
-    const s = form([c.t, c.from, c.by, (c.x || '').slice(0, 50000), ...(c.items || []).map((i) => i[0]), c.words].join(' ')), l = new Set(this.data.cards.flatMap((o) => (o.gone ? [] : o.mark || [])));
-    return [...l].filter((t) => s.includes(form(t))).slice(0, 4);
+    /* on a page or a clip of a whole one much is written that it isn't about: the shop's towns, its menu, what else there is. There a tag has to be in its name, or come back. */
+    const web = ['shot', ...PAGES].includes(c.k), asked = web && Subject.asked(c.url), few = !web || (c.words || '').split(/\s+/).length < 40;
+    const s = asked ? form(asked) : form([c.t, c.from, c.by, c.is?.big, web ? '' : (c.x || '').slice(0, 50000), ...(c.items || []).map((i) => i[0]), few ? c.words : ''].join(' ')), more = web && !asked ? form(`${(c.x || '').slice(0, 50000)} ${few ? '' : c.words}`) : '', l = new Set(this.data.cards.flatMap((o) => (o.gone ? [] : o.mark || [])));
+    return [...l].filter((t) => { const k = form(t); return s.includes(k) || (more.split(k).length > 3 && !this.sight.words.places.has(t)); }).slice(0, 4);
   }
   /** What a card gets the moment it is kept, before anything was looked at: names that mean one thing only. */
   atOnce(c) { try { return [...this.own(c), ...(c.k === 'colour' ? [] : this.sight.words.named(form(saidBy(c).head)).slice(0, 3))]; } catch { return this.own(c); } }
@@ -143,13 +145,12 @@ class Notes {
     if (c.k === 'colour') { c.a = EYE; return; }
     if (said) c.q = await sight.read(said); else delete c.q;
     const { words } = sight, used = new Set(this.data.cols.flatMap((k) => k.F.filter((f) => f.f === 'tag').map((f) => f.v)));
-    const front = page && /^https?:\/\/[^/]+\/?$/.test(c.url || '') && words.site(c.url), site = page ? words.site(c.url) : '', seen = c.v ? words.picture(open(c.v), { page }) : [];
-    const read = c.q ? words.text(open(c.q), { head, more, site: { recipe: 'recipe', book: 'book' }[c.k] || site, body: c.x }, page ? 6 : seen.length ? 3 : 7) : [];
-    const { give, spare } = sight.taste(c, this.data.cards.filter((o) => !o.gone && (o.mark?.length || o.no?.length))), mine = this.own(c);
-    const l = page || WRITTEN.includes(c.k) ? [...(front ? [front] : []), ...read, ...seen] : [...seen.slice(0, 5), ...read, ...seen.slice(5)], keep = c.tags.filter((t) => c.mark?.includes(t) || used.has(t) || (c.auto && !c.auto.includes(t)));
+    const l = words.card({ page, shot: c.k === 'shot', written: WRITTEN.includes(c.k), head, more, title: c.t, body: c.x, words: c.words, say: c.say, url: c.url, price: c.price, kind: c.k, is: c.is, v: c.v && open(c.v), q: c.q && open(c.q) });
+    const at = l.flatMap((t) => words.where(t)), { give, spare } = sight.taste(c, this.data.cards.filter((o) => !o.gone && (o.mark?.length || o.no?.length))), mine = this.own(c);
+    const keep = c.tags.filter((t) => c.mark?.includes(t) || used.has(t) || (c.auto && !c.auto.includes(t)));
     if (!c.auto && c.tags.length > keep.length) c.was = c.tags;
     c.tags = keep; c.auto = []; c.a = EYE; delete c.say;
-    this.tag(c, [...mine, ...give, ...l.filter((t) => !spare.has(t))]);
+    this.tag(c, [...mine, ...give.filter((t) => { const w = words.where(t); return !w.length || !at.length || w.some((x) => at.includes(x)); }), ...l.filter((t) => !spare.has(t))]);
   }
 
   /** Looks at a card: what is on its picture, what its words are about, and the words in the picture. Null when there is nothing (more) to see. */
@@ -173,7 +174,7 @@ class Notes {
     await this.view(c);
     if (c.a !== EYE) await this.think(c).catch(() => {});
     this.named(c);
-    if (c.k === 'picture' && !c.words && c.small) this.sight.letters([() => this.whole(c)]).then(([t]) => this.spelled(c, t)).then((is) => is && this.send('note-seen', [face(c)])).catch(() => {});
+    if (wordless(c)) this.sight.letters([() => this.whole(c)]).then(([t]) => this.spelled(c, t)).then((is) => is && this.send('note-seen', [face(c)])).catch(() => {});
   }
   /** The words in a picture are known now: they say what it is about too. */
   async spelled(c, t) {
@@ -200,7 +201,7 @@ class Notes {
         for (const c of l) { const was = c.small; await this.view(c).catch(() => {}); if (!was && c.small) this.send('note-seen', [face(c)]); } // first all pictures, then all texts: only one half of the model is open at a time
         for (const c of l) { if (this.get(c.id) && (c.v || c.a !== EYE)) await this.think(c).catch(() => {}); if (c.a !== EYE) this.failed.add(c.id); if (far(c)) c.blind = 1; this.named(c); }
         this.send('note-seen', l.map(face));
-        const p = l.filter((c) => c.k === 'picture' && !c.words), t = await this.sight.letters(p.map((c) => () => this.whole(c))), got = [];
+        const p = l.filter(wordless), t = await this.sight.letters(p.map((c) => () => this.whole(c))), got = [];
         for (const [i, c] of p.entries()) if (await this.spelled(c, t[i])) got.push(face(c));
         if (got.length) this.send('note-seen', got);
       }
@@ -276,16 +277,17 @@ class Notes {
     if (!c) return null;
     let more = {};
     try { more = JSON.parse(await fs.promises.readFile(this.clips.file(id, '.json'), 'utf8')); } catch {} // an older clip has none
-    const pic = await this.picture(await fs.promises.readFile(this.clips.now(id)));
+    const p = c.url && this.B.room().pages.find((o) => tidy(o.url) === tidy(c.url)), run = p && this.B.live.get(p.id), [pic, page] = await Promise.all([fs.promises.readFile(this.clips.now(id)).then((b) => this.picture(b)), run && !run.err ? this.told(run.wc, false) : {}]);
     if (!pic) return null;
+    const is = { ...page.is, big: c.url ? largest(more) : '' }, say = (page.tags || []).join(', ');
     const was = this.data.cards.find((o) => o.clip === id);
     if (was) { // drawn on again after it was saved
       for (const f of [was.file, was.small]) fs.rm(this.file(f), { force: true }, () => {});
-      Object.assign(was, pic, { words: c.words || '', hold: holdOf(more), at: Date.now() }); delete was.gone; delete was.v; delete was.a;
+      Object.assign(was, pic, { words: c.words || '', hold: holdOf(more), at: Date.now(), is: clean({ is }).is || was.is }); delete was.gone; delete was.v; delete was.a;
       this.save();
       return { ...was, again: true };
     }
-    return this.put({ k: 'shot', ...pic, t: shortName(c.title, c.url), url: c.url, y: c.y, box: c.box, words: c.words, hold: holdOf(more), clip: id });
+    return this.put({ k: 'shot', ...pic, t: shortName(c.title, c.url), url: c.url, y: c.y, box: c.box, words: c.words, hold: holdOf(more), clip: id, is, say });
   }
 
   /** What a file or the clipboard brought. */
@@ -351,7 +353,7 @@ class Notes {
       const late = new Promise((r) => setTimeout(r, 3000)), img = this.B.onScreen(id) ? await Promise.race([shoot(run.wc).catch(() => null), late]) : nativeImage.createFromDataURL(await Promise.race([this.B.peeks.see(id).catch(() => ''), late]) || 'data:,');
       if (img && !img.isEmpty()) pic = await this.picture(img.toPNG());
     }
-    return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title && unread.bare(a.title) !== title ? a.title : title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, say: (a.tags || []).join(', ') }, (c) => tidy(c.url) === tidy(url));
+    return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title && unread.bare(a.title) !== title ? a.title : title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, is: a.is, say: (a.tags || []).join(', ') }, (c) => tidy(c.url) === tidy(url));
   }
   /** What a page says about itself. One that is too busy to answer says nothing. */
   async told(wc, text) { return (await Promise.race([this.run(wc, `${ARTICLE};(${about})(${text})`), new Promise((r) => setTimeout(r, 4000))])) || {}; }
@@ -378,11 +380,11 @@ class Notes {
     } catch {}
     if (!pic && page && net.isOnline()) { // it has to be seen
       const g = await glance(c.url, { secret, ask: (wc) => this.told(wc, !secret) });
-      if (g && hostOf(g.url) === hostOf(c.url)) { a = { ...a, ...g.said, tags: [...(a.tags || []), ...(g.said?.tags || [])] }; pic = await this.first(a.images, get) || (g.img && await this.picture(g.img.toPNG())); }
+      if (g && hostOf(g.url) === hostOf(c.url)) { a = { ...a, ...g.said, is: { ...a.is, ...g.said?.is }, tags: [...(a.tags || []), ...(g.said?.tags || [])] }; pic = await this.first(a.images, get) || (g.img && await this.picture(g.img.toPNG())); }
     }
     Object.assign(c, pic || {}, a.kind && PAGES.includes(c.k) ? { k: a.kind } : {}, a.title ? { t: shortName(unread.old(a.title, c.url), c.url).slice(0, 200) } : {}, a.text ? { x: a.text } : {}, ...['by', 'min', 'price'].map((k) => (a[k] ? { [k]: text(a[k], k === 'by' ? 200 : 24) } : {})));
     if (pic) delete c.v;
-    delete c.a; if (a.tags?.length) c.say = a.tags.join(', ').slice(0, 400);
+    delete c.a; if (a.tags?.length) c.say = a.tags.join(', ').slice(0, 400); const { is } = clean(a); if (is) c.is = is;
     this.save();
   }
 
@@ -456,13 +458,17 @@ function points(b, type) {
   return 0;
 }
 /** A card as the bar gets it: without the numbers. */
-const face = ({ v, q, no, mark, auto, was, say, ...c }) => ({ ...c, tags: [...c.tags] });
+const face = ({ v, q, no, mark, auto, was, say, is, ...c }) => ({ ...c, tags: [...c.tags] });
 /** What there is to read of a card: its name, or how it begins, and what comes after that. The name of a file that says nothing is no name. */
 function saidBy(c) {
-  const flat = (t, n) => String(t || '').slice(0, n * 4).replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n), name = (t) => (/^(img|image|dsc|pxl|photo|picture|screenshot|screen shot|clip|untitled|download|whatsapp image|unnamed|file|scan|\d)[\s\d_.():\-ap]*(at|am|pm|copy)?[\s\d_.():\-]*$/i.test(t || '') || !/\p{L}{2}/u.test(t || '') ? '' : flat(t, 200));
+  const flat = (t, n) => String(t || '').slice(0, n * 4).replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n), name = (t) => (/^(img|image|dsc|pxl|photo|picture|screenshot|screen shot|clip|untitled|download|whatsapp image|unnamed|file|scan|\d)[\s\d_.():\-ap]*(at|am|pm|copy)?[\s\d_.():\-]*$|^(\(\d+\)\s*)?(home|home ?page|feed|inbox|explore|for you|search|login|sign in|new tab|dashboard|index|الرئيسية|الصفحة الرئيسية|بحث)(\s*[\/|·-].{0,20})?$/i.test(t || '') || !/\p{L}{2}/u.test(t || '') ? '' : flat(t, 200));
   if (WRITTEN.includes(c.k)) { const body = flat(c.k === 'todo' ? (c.items || []).map((i) => i[0]).join(', ') : c.x, 520); if (name(c.t) && c.k !== 'words') return { head: name(c.t), more: body.slice(0, 240) }; const cut = /^.{30,140}?[.!?؟:\n](?=\s)/u.exec(body)?.[0].length || Math.min(140, body.length); return { head: body.slice(0, cut), more: body.slice(cut, cut + 240) }; }
-  if (PAGES.includes(c.k)) return { head: name(c.t), more: flat([c.x?.slice(0, 260), c.say].filter(Boolean).join('. '), 340) };
-  return { head: name(c.t), more: flat([c.from !== c.t && name(c.from), c.words?.slice(0, 260)].filter(Boolean).join('. '), 340) };
+  const asked = ['shot', ...PAGES].includes(c.k) && Subject.asked(c.url);
+  if (asked) return { head: name(asked), more: '' }; // the answers of a search are about what was looked for, and about many other things
+  const own = c.is?.name && !(c.t || '').includes(c.is.name) && c.k !== 'shot' ? name(c.is.name) : '';
+  if (PAGES.includes(c.k)) return { head: name(c.t), more: flat([own, c.x?.slice(0, 260), c.say].filter(Boolean).join('. '), 340) };
+  if (c.k === 'shot' && !name(c.t)) return { head: flat(c.is?.big, 140), more: flat(c.words, 260) };
+  return { head: name(c.t), more: flat([c.from !== c.t && name(c.from), c.is?.big, c.words?.slice(0, c.is?.big ? 120 : 260), c.say].filter(Boolean).join('. '), 340) };
 }
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const hex = (v) => (/^#[\da-f]{6}$/i.test(v) ? v.toLowerCase() : '');
@@ -480,10 +486,20 @@ function clean(o) {
   for (const k of ['pin', 'bare']) if (o[k]) out[k] = 1;
   if (url) { out.url = url; out.site = hostOf(url); }
   if (o.box && ['x', 'y', 'w', 'h', 'W'].every((k) => Number.isFinite(o.box[k]))) out.box = Object.fromEntries(['x', 'y', 'w', 'h', 'W'].map((k) => [k, Math.round(o.box[k])]));
+  if (o.is && typeof o.is === 'object') { const is = Object.fromEntries([['sort', 40], ['name', 120], ['brand', 60], ['big', 200]].map(([k, n]) => [k, text(o.is[k], n).replace(/\s+/g, ' ').trim()]).concat([['shop', o.is.shop ? 1 : 0]]).filter((x) => x[1])); if (Object.keys(is).length) out.is = is; }
   if (text(o.hold?.t, 400)) out.hold = { t: text(o.hold.t, 400), dx: +o.hold.dx || 0, dy: +o.hold.dy || 0 };
   return out;
 }
 
+/** A picture, or a clip of one, whose words nobody has read yet. */
+const wordless = (c) => ['picture', 'shot'].includes(c.k) && !c.words && !!c.small;
+/** What is written largest in a clip, as that says most what it is about: the lines that are clearly larger than the others, without what was blurred. */
+function largest({ words = [], marks = [] }) {
+  const L = marks.filter((m) => m.t === 'blur').flatMap((m) => m.r), lines = new Map();
+  for (const { r: [x, y, w, h], t, in: own } of words) if (t && !L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1])) { const k = `${own?.[0]}`, l = lines.get(k); if (l) l.t += ` ${t}`; else lines.set(k, { h, t }); }
+  const all = [...lines.values()], usual = all.map((l) => l.h).sort((a, b) => a - b)[all.length >> 1] || 0;
+  return all.filter((l) => l.h > usual * 1.25 && /\p{L}{2}/u.test(l.t) && l.t.length < 160).sort((a, b) => b.h - a.h).slice(0, 4).map((l) => l.t).join('. ').slice(0, 200);
+}
 /** A few words in a clip that stand together and were not blurred: with them its place is found again when the page has moved. */
 function holdOf({ words = [], marks = [] }) {
   const L = marks.filter((m) => m.t === 'blur').flatMap((m) => m.r), seen = ({ r: [x, y, w, h], t }) => t && !L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]);

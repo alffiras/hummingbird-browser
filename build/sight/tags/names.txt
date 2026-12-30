@@ -84,7 +84,15 @@ copilot = github copilot, microsoft copilot
 stable diffusion
 deepseek
 # makers
-apple = macbook, iphone, ipad, airpods, apple watch ? apple iphone and mac computers ~ apple fruit
+steam ? steam game store by valve ~ steam from boiling water
+iphone = ايفون, آيفون, أيفون
+ipad = ايباد, آيباد, أيباد
+macbook = ماك بوك, ماكبوك, macbook air, macbook pro
+airpods = ايربودز, إيربودز
+apple watch = ساعة ابل, ساعة أبل
+imac = mac mini, mac studio
+apple = أبل ? apple iphone and mac computers ~ apple fruit
+samsung galaxy = galaxy s23, galaxy s24, galaxy s25, galaxy s26, galaxy s27, galaxy z fold, galaxy z flip, galaxy tab, galaxy watch, جالكسي, جالاكسي
 samsung = سامسونج, سامسونغ
 google pixel
 xiaomi = شاومي
@@ -135,6 +143,24 @@ spacex
 nasa
 # what is watched, read and played
 minecraft = ماين كرافت
+forza horizon = فورزا هورايزون, فورزا
+forza motorsport
+gran turismo
+red dead redemption = ريد ديد ريدمبشن
+cyberpunk 2077
+the witcher
+god of war = قود اوف وار
+the last of us
+assassin's creed = assassins creed, أساسنز كريد
+fifa = ea sports fc, ea fc, فيفا
+pubg = ببجي
+overwatch
+counter-strike = counter strike
+resident evil
+final fantasy
+baldur's gate
+hollow knight
+stardew valley
 fortnite
 roblox
 grand theft auto = gta, gta v, gta 5, gta 6, gta vi
@@ -208,6 +234,27 @@ salvador dali = salvador dalí
 leonardo da vinci = da vinci
 michelangelo
 banksy
+# landmarks
+burj khalifa = برج خليفة, برج خليفه
+burj al arab = برج العرب
+jeddah tower = برج جدة, kingdom tower
+kingdom centre = برج المملكة, kingdom tower riyadh, kingdom center
+al faisaliah tower = برج الفيصلية, faisaliah
+kaaba = الكعبة
+prophet's mosque = المسجد النبوي
+museum of the future = متحف المستقبل
+eiffel tower = برج ايفل, برج إيفل
+dome of the rock = قبة الصخرة, al aqsa, المسجد الأقصى
+sheikh zayed mosque = sheikh zayed grand mosque, جامع الشيخ زايد, مسجد الشيخ زايد
+hagia sophia = آيا صوفيا
+pyramids of giza = الأهرامات, أهرامات الجيزة, great pyramid
+taj mahal = تاج محل
+sagrada familia
+colosseum
+statue of liberty = تمثال الحرية
+big ben = بيغ بن, بيج بن
+hegra = مدائن صالح, الحجر العلا
+petra = البتراء
 # places
 neom = نيوم
 the line ? the line linear city in neom ~ a line

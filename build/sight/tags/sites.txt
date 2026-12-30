@@ -1,45 +1,45 @@
-# What the best known sites are about. A site's own first page gets the first of these as its tag, its other pages lean towards them.
+# What the best known sites are about. "steampowered=steam": what a site is called, where its address says something else; "x!" never becomes a tag. A site's own first page gets the first of these as its tag, its other pages lean towards them.
 video: youtube vimeo dailymotion
-movie: netflix imdb letterboxd rottentomatoes shahid primevideo disneyplus hulu osn elcinema
+movie: netflix imdb letterboxd rottentomatoes=rotten_tomatoes shahid primevideo=prime_video disneyplus=disney hulu osn elcinema
 anime: crunchyroll myanimelist anilist
 livestream: twitch kick
-music: spotify soundcloud deezer anghami bandcamp genius shazam last tidal
-inspiration: pinterest awwwards savee cosmos are mymind designspiration
+music: spotify soundcloud deezer anghami bandcamp genius shazam last=last.fm tidal
+inspiration: pinterest awwwards savee cosmos! are! mymind designspiration
 portfolio: behance dribbble artstation deviantart cargo
-architecture: archdaily dezeen architizer divisare designboom archinect afasiaarchzine arquitecturaviva architecturalrecord archello wallpaper architecturaldigest
-interior design: houzz livingetc homesandgardens hgtv apartmenttherapy
-furniture: ikea wayfair westelm homecentre homebox danube
-shopping: amazon noon ebay etsy aliexpress temu walmart target alibaba jarir extra souq
-fashion: shein zara hm asos namshi nike adidas uniqlo farfetch vogue ounass 6thstreet styli gucci
+architecture: archdaily dezeen architizer divisare designboom archinect afasiaarchzine! arquitecturaviva=arquitectura_viva architecturalrecord=architectural_record archello wallpaper! architecturaldigest=architectural_digest
+interior design: houzz livingetc homesandgardens=homes_and_gardens hgtv apartmenttherapy=apartment_therapy
+furniture: ikea wayfair westelm=west_elm homecentre=home_centre homebox danube
+shopping: amazon noon ebay etsy aliexpress temu walmart target alibaba jarir extra souq! bestbuy=best_buy newegg almanea lulu panda costco shopee banggood lazada mercari
+fashion: shein zara hm=h&m asos namshi nike adidas uniqlo farfetch vogue ounass 6thstreet styli gucci sephora
 second hand: haraj opensooq dubizzle vinted
-real estate: aqar zillow rightmove bayut propertyfinder
-social media: instagram facebook x twitter tiktok snapchat threads linkedin
-forum: reddit quora stackexchange
+real estate: aqar zillow rightmove bayut propertyfinder=property_finder
+social media: instagram facebook x! twitter! tiktok snapchat threads linkedin
+forum: reddit quora stackexchange=stack_exchange
 job listing: indeed glassdoor bayt jadarat
-ai: chatgpt claude gemini perplexity midjourney huggingface openai anthropic deepseek grok mistral
-programming: github gitlab stackoverflow w3schools developer.mozilla npmjs leetcode codepen replit vercel
-email: gmail outlook mail.google
+ai: chatgpt claude gemini perplexity midjourney huggingface=hugging_face openai anthropic deepseek grok mistral
+programming: github gitlab stackoverflow=stack_overflow w3schools developer.mozilla=mdn npmjs leetcode codepen replit vercel
+email: gmail outlook mail.google=gmail
 design: figma canva adobe framer webflow
-news: bbc cnn aljazeera reuters nytimes theguardian alarabiya sabq spa okaz aawsat skynewsarabia bloomberg apnews argaam
-technology: theverge techcrunch wired engadget arstechnica 9to5mac macrumors gsmarena tomshardware cnet techradar tomsguide
+news: bbc cnn aljazeera=al_jazeera reuters nytimes=new_york_times theguardian=the_guardian alarabiya=al_arabiya sabq spa okaz aawsat skynewsarabia=sky_news_arabia bloomberg apnews=ap_news argaam
+technology: theverge=the_verge techcrunch wired engadget arstechnica=ars_technica 9to5mac macrumors gsmarena tomshardware=tom's_hardware cnet techradar tomsguide=tom's_guide
 encyclopedia: wikipedia britannica
-course: coursera udemy edx khanacademy skillshare classcentral edraak doroob ocw.mit masterclass
+course: coursera udemy edx khanacademy=khan_academy skillshare classcentral edraak doroob ocw.mit=mit masterclass
 language learning: duolingo busuu babbel
 book: goodreads jamalon audible
-recipe: allrecipes foodnetwork seriouseats cookpad bettycrocker bbcgoodfood fatafeat delish
-health: webmd mayoclinic healthline webteb altibbi clevelandclinic drugs nhs
-travel: booking airbnb tripadvisor skyscanner lonelyplanet almosafer agoda expedia flynas saudia hotels timeout
-map: maps.google openstreetmap waze
-sports: espn goal kooora sofascore premierleague fifa livescore fotmob
-video games: ign polygon steampowered epicgames gamespot playstation xbox nintendo kotaku
-fonts: fonts.google dafont fontsquirrel
+recipe: allrecipes foodnetwork=food_network seriouseats=serious_eats cookpad bettycrocker=betty_crocker bbcgoodfood=good_food fatafeat delish
+health: webmd mayoclinic=mayo_clinic healthline webteb altibbi clevelandclinic=cleveland_clinic drugs! nhs
+travel: booking airbnb tripadvisor skyscanner lonelyplanet=lonely_planet almosafer agoda expedia flynas saudia hotels! timeout
+map: maps.google=google_maps openstreetmap waze
+sports: espn goal! kooora sofascore premierleague=premier_league fifa livescore fotmob
+video games: steampowered=steam steamcommunity=steam gog itch=itch.io igdb metacritic ign polygon epicgames=epic_games gamespot playstation xbox nintendo kotaku
+fonts: fonts.google=google_fonts dafont fontsquirrel
 photography: unsplash pexels 500px flickr
-3d modeling: blenderguru cgtrader sketchfab turbosquid food4rhino grasshopper3d 3dwarehouse poliigon
-cooking: thekitchn
-quran: quran
-hadith: sunnah dorar
-file sharing: drive.google dropbox wetransfer onedrive
-translation: translate.google deepl
-weather: weather accuweather
+3d modeling: blenderguru=blender_guru cgtrader sketchfab turbosquid food4rhino grasshopper3d 3dwarehouse=3d_warehouse poliigon
+cooking: thekitchn=the_kitchn
+quran: quran!
+hadith: sunnah! dorar
+file sharing: drive.google=google_drive dropbox wetransfer onedrive
+translation: translate.google=google_translate deepl
+weather: weather! accuweather
 economy: aleqt investing tradingview
-university: blackboard moodle lms
+university: blackboard moodle lms!
