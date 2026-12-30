@@ -50,7 +50,7 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
 
   /* ---------- pinned ---------- */
   { const [x, y] = await mid(tile('Trip to Japan')), z = await mid('#track .pz'); await drag([x, y], [z[0], z[2].y + z[2].height - 6], { name: 'pinning' }); }
-  s = await look(); ok('a folder is pinned by dragging it to the bar', s.pins.includes('Trip to Japan') && !s.room.includes('Trip to Japan'), s);
+  s = await look(); ok('a folder is pinned by dragging it to the bar', s.pins.includes('Trip to Japan'), s); ok('and it stays in its room', s.room.includes('Trip to Japan'), s);
   await bar.mouse.click(1000, 600); await wait(300);
   await bar.click(`#track [data-folder="${japan}"]`); await wait(500); await shot('open');
   ok('a click opens its window', await bar.evaluate(() => document.querySelector('#pop.folder .fh b')?.textContent === 'Trip to Japan'));

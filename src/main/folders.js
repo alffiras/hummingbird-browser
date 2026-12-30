@@ -12,8 +12,8 @@ const COLOURS = { red: '#ff6259', blue: '#3f84ff', yellow: '#ffcf24', green: '#4
 const MOST = 200, SHOWN = 60; // folders; what the window of one shows of its notes and files
 
 /** Folders: sites, notes and files about one thing.
-    S.folders (browser.json) has the folder itself: id, name, c (its colour), e (its emoji), in (where it stands: 'pins', the id of a room, or '' for
-    only in Notes), at (its place among the sites there, see Browser.mixed), sites, files ({ id, file, name, size, at }; the files stay where they are), order
+    S.folders (browser.json) has the folder itself: id, name, c (its colour), e (its emoji), in (the room it stands in, or '' for
+    only in Notes), at (its place among the sites there, see Browser.mixed), pin (the same for the bar, when it is pinned), sites, files ({ id, file, name, size, at }; the files stay where they are), order
     (the notes and files as the person put them: 'n:' and 'f:' with their ids; what is not in it is newer and comes first), used, and n, p and urls: how many
     notes it has, their colours and the addresses among them (for the ticks in the menus), so that the bar can draw it without reading the notes.
     Which notes are in it is written with them, in `cols` of notes.json under the same id. Those were the collections, and versions before 1.13 still read them. */
@@ -22,7 +22,8 @@ class Folders {
     Object.assign(this, { B, notes, clips, ask, toast });
     this.look = null; this.last = Date.now();
     B.S.folders = B.S.folders.filter((f) => f?.id).map((f) => ({ ...this.blank(), ...f, sites: (Array.isArray(f.sites) ? f.sites : []).filter((x) => isWeb(x?.url)), files: (Array.isArray(f.files) ? f.files : []).filter((x) => x?.id && typeof x.file === 'string'), order: Array.isArray(f.order) ? f.order : [], c: COLOURS[f.c] ? f.c : 'red' }));
-    for (const f of B.S.folders) if (f.in && f.in !== 'pins' && !B.S.rooms.some((r) => r.id === f.in && !r.secret)) f.in = '';
+    for (const f of B.S.folders) if (f.in === 'pins') { f.pin = f.at; f.in = this.home().id; f.at = 1e6; } // up to 1.13.0-test.4 a pinned one stood in no room
+    for (const f of B.S.folders) if (f.in && !B.S.rooms.some((r) => r.id === f.in && !r.secret)) f.in = '';
   }
   blank() { return { name: 'New folder', c: 'red', e: '⭐', in: '', at: 0, sites: [], files: [], order: [], n: 0, p: [], urls: [], used: 0 }; }
 
@@ -83,14 +84,15 @@ class Folders {
   fits(name) { let tags = null; try { tags = this.notes.sight.words; } catch {} return fits(clean(name, 28), tags); }
   id() { this.last = Math.max(Date.now(), this.last + 1); return `c${this.last.toString(36)}`; }
 
-  /** A new one. `where` is 'pins' or a room; `what` goes into it at once. */
+  /** A new one. `where` is a room, or 'pins' for the bar and the room one is in; `what` goes into it at once. */
   async make({ name, c, e, in: where, at, what = [], F = [] } = {}) {
     if (this.list.length >= MOST) { this.B.emit('say', `${MOST} folders is the most there can be`); return null; }
-    const { B } = this, title = clean(name, 28) || 'New folder', to = where === 'pins' ? 'pins' : (B.S.rooms.find((r) => r.id === where && !r.secret) || this.home()).id;
+    const { B } = this, title = clean(name, 28) || 'New folder', bar = where === 'pins', to = (B.S.rooms.find((r) => r.id === where && !r.secret) || this.home()).id;
     const f = { ...this.blank(), id: this.id(), name: title, c: COLOURS[c] ? c : 'red', e: emoji(e) || this.fits(title)[0], as: title, used: Date.now() };
     B.S.folders.push(f);
     this.notes.data.cols.push({ id: f.id, t: title, c: COLOURS[f.c], F: this.notes.filters(F), ids: [], not: [] });
-    B.place(f.id, to, at);
+    B.place(f.id, to, bar ? undefined : at);
+    if (bar) B.place(f.id, 'pins', at);
     for (const w of [].concat(what)) await this.add(f, w);
     this.changed(f);
     return f.id;
@@ -103,19 +105,28 @@ class Folders {
     if (emoji(e)) f.e = emoji(e);
     this.changed(f);
   }
-  /** Moves it to the bar, to a room, or ('') leaves it only in Notes. */
+  /** Moves it to a room, or ('') out of all of them. 'pins' puts it in the bar, and it stays in its room. */
   keep(id, where, at) {
     const f = this.get(id), r = this.B.S.rooms.find((o) => o.id === where);
     if (!f || r?.secret || (where && where !== 'pins' && !r)) return;
     const was = [f.in, this.B.mixed(f.in).findIndex((x) => x.id === id)];
     this.B.place(id, where, at); this.changed();
-    if (!where) this.toast(`${f.name} is still in Notes`, ['Undo', () => { if (this.get(id)) { this.B.place(id, ...was); this.changed(); } }]);
+    if (!where) this.still(f, was);
   }
+  /** Off the bar. It stays in its room. */
+  unpin(id) {
+    const f = this.get(id), was = f ? this.B.mixed('pins').indexOf(f) : -1;
+    if (was < 0) return;
+    this.B.unpin(id); this.changed();
+    this.still(f, ['pins', was]);
+  }
+  /** It left one place, and this says where it still is. `was`: the way back. */
+  still(f, was) { this.toast(`${f.name} is still ${f.in ? `in ${this.B.S.rooms.find((r) => r.id === f.in)?.name}` : f.pin !== undefined ? 'in the bar' : 'in Notes'}`, ['Undo', () => { if (this.get(f.id)) { this.B.place(f.id, ...was); this.changed(); } }]); }
   /** The folder goes, and nothing that was in it: its sites go back to the room, its notes stay in Notes and its files on the PC. */
   del(id) {
     const { B } = this, f = this.get(id), { data } = this.notes, i = data.cols.findIndex((k) => k.id === id);
     if (!f) return;
-    const room = B.S.rooms.find((r) => r.id === f.in) || this.home(), list = B.mixed(room.id), at = list.indexOf(f), k = data.cols[i], back = f.sites.filter((x) => ![...B.S.pins, ...room.sites].some((o) => tidy(o.url) === tidy(x.url))), was = [f.in, B.mixed(f.in).indexOf(f)];
+    const room = B.S.rooms.find((r) => r.id === f.in) || this.home(), list = B.mixed(room.id), at = list.indexOf(f), k = data.cols[i], back = f.sites.filter((x) => ![...B.S.pins, ...room.sites].some((o) => tidy(o.url) === tidy(x.url))), was = [f.in, B.mixed(f.in).indexOf(f)], pin = B.mixed('pins').indexOf(f);
     B.S.folders = this.list.filter((x) => x !== f);
     if (at >= 0) list.splice(at, 1);
     list.splice(at >= 0 ? at : list.length, 0, ...back);
@@ -126,7 +137,8 @@ class Folders {
       if (this.get(id)) return;
       if (B.S.rooms.includes(room)) B.settle(room.id, B.mixed(room.id).filter((x) => !back.includes(x)));
       this.list.push(f); this.notes.data.cols.splice(Math.min(i, this.notes.data.cols.length), 0, k);
-      B.place(id, !was[0] || was[0] === 'pins' || B.S.rooms.some((r) => r.id === was[0]) ? was[0] : this.home().id, was[1]);
+      if (was[0] && !B.S.rooms.some((r) => r.id === was[0])) { f.in = ''; was[0] = this.home().id; }
+      B.place(id, ...was); if (pin >= 0) { delete f.pin; B.place(id, 'pins', pin); }
       this.changed();
     }]);
   }
@@ -265,7 +277,7 @@ class Folders {
   get does() {
     return {
       folderCols: () => this.notes.data.cols.map((k) => ({ ...k, order: this.get(k.id)?.order || [] })),
-      folder: (id, most) => this.view(id, most), folderMake: (o) => this.make(o), folderEdit: (id, o) => this.edit(id, o), folderKeep: (id, where, at) => this.keep(id, where, at), folderDel: (id) => this.del(id),
+      folder: (id, most) => this.view(id, most), folderMake: (o) => this.make(o), folderEdit: (id, o) => this.edit(id, o), folderKeep: (id, where, at) => this.keep(id, where, at), folderUnpin: (id) => this.unpin(id), folderDel: (id) => this.del(id),
       folderPut: (id, what, quiet) => this.put(id, what, quiet), folderOut: (id, what) => this.out(id, what), folderMove: (a, b, what) => this.move(a, b, what), folderSort: (id, o) => this.sort(id, o),
       folderFile: (id, n, show) => this.openFile(id, n, show), folderPick: (id) => this.pick(id), folderThumb: (id, n) => { const x = this.file(id, n); return x ? thumbOf(x.file) : ''; },
       emojiFits: (name) => this.fits(String(name)), emojiAll: (text) => every(String(text || '')),

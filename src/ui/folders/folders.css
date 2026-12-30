@@ -5,7 +5,7 @@
 #pop header .bk{width:32px;margin:0 -8px 0 -4px;flex:none}
 #pop .wr{position:relative;margin:0 2px 8px}#pop .wr textarea{display:block;width:100%;min-height:46px;padding:12px 14px;border:0;border-radius:16px;resize:none;color:var(--f);background:color-mix(in srgb,var(--f) 12%,transparent);font:400 15px/22px Onest,sans-serif;scrollbar-width:none}
 #pop .wr:has(.b:not([hidden])) textarea{padding-right:84px}#pop .wr .b{position:absolute;right:5px;bottom:5px;min-height:36px;padding:0 14px;border-radius:12px;font-size:14px}
-#pop.folder .apps{grid-template-columns:repeat(4,minmax(0,1fr))}#pop .apps.none{display:none}
+#pop.folder .apps{grid-template-columns:repeat(4,minmax(0,1fr))}#pop.folder #addsite{width:auto}
 #pop .app{position:relative}
 .fx{position:absolute;right:6px;top:6px;z-index:1;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#161616;box-shadow:0 1px 5px rgb(0 0 0/.4);opacity:0;pointer-events:none;transition:opacity .12s}.fx .ic{width:12px;height:12px;stroke-width:2.6}
 :is(.it,.app):hover>.fx,:is(.it,.app):focus-visible>.fx{opacity:1;pointer-events:auto}.moving .fx{opacity:0!important}.app>.fx{right:8px;top:2px;width:20px;height:20px;padding:0}.app>.fx .ic{width:10px;height:10px}

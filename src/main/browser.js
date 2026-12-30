@@ -603,31 +603,39 @@ class Browser extends EventEmitter {
   /** Sites in folders (folders.js). */
   inFolders() { return this.S.folders.flatMap((f) => f.sites); }
 
-  /* Folders stand among the sites of the bar and of the rooms. A folder says in `at` how many sites are before it there, and behind the point which one it is of those that stand together. */
+  /* Folders stand among the sites of the bar and of the rooms. A folder says in `at` how many sites are before it in its room, and behind the point which one it is of those that stand together.
+     `pin` is the same for the bar, where it can stand as well: it is one folder in two places. */
   /** Sites and folders of one place, as they stand. */
   mixed(where) {
     if (!where) return this.S.folders.filter((f) => !f.in);
-    const out = [...this.list(where)], l = this.S.folders.filter((f) => f.in === where).sort((a, b) => a.at - b.at);
-    l.forEach((f, i) => out.splice(Math.min(Math.floor(f.at) + i, out.length), 0, f));
+    const bar = where === 'pins', k = bar ? 'pin' : 'at', out = [...this.list(where)], l = this.S.folders.filter((f) => (bar ? f.pin !== undefined : f.in === where)).sort((a, b) => a[k] - b[k]);
+    l.forEach((f, i) => out.splice(Math.min(Math.floor(f[k]) + i, out.length), 0, f));
     return out;
   }
   /** Writes that order back. */
   settle(where, list) {
     const sites = [];
-    list.forEach((x, i) => { if (!x.sites) sites.push(x); else { x.in = where; x.at = sites.length + (i + 1) / 10000; } });
+    list.forEach((x, i) => { const n = sites.length + (i + 1) / 10000; if (!x.sites) sites.push(x); else if (where === 'pins') x.pin = n; else { x.in = where; x.at = n; } });
     if (where) this.list(where).splice(0, Infinity, ...sites);
   }
-  /** A folder goes to that place, or to another one in the same list. */
+  /** A folder goes to that room, or to another place in the same list. In the bar it stands besides. */
   place(id, where, at) {
     const f = this.S.folders.find((o) => o.id === id);
     if (!f) return;
-    const from = f.in, was = this.mixed(from), k = was.indexOf(f);
-    if (from !== where) { was.splice(k, 1); f.in = null; this.settle(from, was); }
+    if (where !== 'pins' && f.in !== where) { const from = f.in, was = this.mixed(from); was.splice(was.indexOf(f), 1); f.in = null; this.settle(from, was); }
     const list = this.mixed(where), i = list.indexOf(f);
     let to = Number.isInteger(at) && at >= 0 ? Math.min(at, list.length) : list.length;
     if (i >= 0) { list.splice(i, 1); if (i < to) to--; }
     list.splice(to, 0, f);
     this.settle(where, list);
+    this.changed();
+  }
+
+  /** A folder goes from the bar, and stays where it is besides. */
+  unpin(id) {
+    const l = this.mixed('pins'), f = l.find((o) => o.id === id);
+    if (!f) return;
+    delete f.pin; this.settle('pins', l.filter((o) => o !== f));
     this.changed();
   }
 

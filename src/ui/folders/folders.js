@@ -31,12 +31,14 @@ window.Folders = (D) => {
     const v = now?.id === f.id ? now : null, L = v?.items || [];
     return `<header class="fh">${back ? `<button class="bk" data-back="1" aria-label="Back to ${esc(back)}" title="Back to ${esc(back)}">${ic('back')}</button>` : ''}<i class="fo">${D.small(f)}</i><span><b dir="auto">${esc(f.name)}</b><small>${D.says(f)}</small></span></header>
 <div class="wr"><textarea id="fnote" rows="1" dir="auto" placeholder="Write a note" aria-label="Write a note in ${esc(f.name)}"></textarea><button type="button" class="b hot" data-putnote="1" hidden>Keep</button></div>
-<div class="apps${f.sites.length ? '' : ' none'}" data-list="${f.id}" style="--n:4">${f.sites.map((x, i) => D.siteBtn(x, i, f.id, OFF(x.name))).join('')}</div>
+<div class="apps" data-list="${f.id}" style="--n:4">${f.sites.map((x, i) => D.siteBtn(x, i, f.id, OFF(x.name))).join('')}<button class="app" style="--i:${f.sites.length}" data-add="1" aria-label="Add a site to ${esc(f.name)}"><i class="add">${ic('plus')}</i><span>Add</span></button></div>
 <div class="flow" style="height:${tall}px">${L.map(item).join('')}</div>
-${v && !L.length && !f.sites.length ? '<p class="nil">Nothing in here yet. Drag sites, pictures or files onto it, or right-click anything and choose Folder.</p>' : ''}
+${v && !L.length && !f.sites.length ? '<p class="nil">Add is for sites. Drag pictures, files and pages onto the folder, or right-click them and choose it there.</p>' : ''}
 ${v?.F.length ? `<p class="nil">Also adds notes with ${v.F.map((x) => `${x.not ? 'not ' : ''}${x.f === 'tag' ? '#' : ''}${esc(x.v)}`).join(', ')}</p>` : ''}
 ${L.length ? `<button class="mi" data-seeall="1">${ic('note')}<span class="nm">See all in Notes</span></button>` : ''}`;
   }
+  /** The form of a site for folder `f`, in the same window. */
+  const adding = (f, form) => `<header class="fh"><button class="bk" data-cancel="1" aria-label="Back to ${esc(f.name)}" title="Back to ${esc(f.name)}">${ic('back')}</button><i class="fo">${D.small(f)}</i><span><b dir="auto">${esc(f.name)}</b><small>Add a site</small></span></header>${form}`;
   /** Lays the notes and files in two columns, each into the shorter one, in their order. */
   function lay(order) {
     const box = $('.flow');
@@ -194,5 +196,5 @@ ${mk.all ? `<label class="es">${ic('go')}<input id="eseek" type="text" dir="auto
     return [{ who: `<span dir="auto">${esc(called(i.card))}</span>` }, { fold: what, has: (o) => o.id === f.id }, '-', web(i.card) && ['note', 'Show in Notes', () => D.note(f.id, i.card.id)], i.card.url && ['link', 'Copy link', () => D.copy(i.card.url)], '-', out];
   }
 
-  return { html, drawn, look, make, begin, click, menu, shut: () => { mk = null; }, get making() { return !!mk; }, still: () => calm.matches };
+  return { html, adding, drawn, look, make, begin, click, menu, shut: () => { mk = null; }, get making() { return !!mk; }, still: () => calm.matches };
 };

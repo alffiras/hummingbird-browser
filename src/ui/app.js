@@ -64,8 +64,8 @@ const folder_ = (id) => S.folders.find((f) => f.id === id), foldIcon = (f) => Fo
 const countOf = (f) => f.sites.length + f.n + f.files.length, foldSays = (f) => [[f.sites.length, 'site'], [f.n, 'note'], [f.files.length, 'file']].filter((x) => x[0]).map((x) => plural(...x)).join(', ') || 'Nothing in it yet';
 /** The sites and folders of the bar ('pins') or of a room in the order they stand in (Browser.mixed has the same). */
 function among(where) {
-  const out = [...((where === 'pins' ? S.pins : S.rooms.find((o) => o.id === where)?.sites) || [])], l = S.folders.filter((f) => f.in === where).sort((a, b) => a.at - b.at);
-  l.forEach((f, i) => out.splice(Math.min(Math.floor(f.at) + i, out.length), 0, f));
+  const bar = where === 'pins', k = bar ? 'pin' : 'at', out = [...((bar ? S.pins : S.rooms.find((o) => o.id === where)?.sites) || [])], l = S.folders.filter((f) => (bar ? f.pin !== undefined : f.in === where)).sort((a, b) => a[k] - b[k]);
+  l.forEach((f, i) => out.splice(Math.min(Math.floor(f[k]) + i, out.length), 0, f));
   return out;
 }
 const face2 = (x) => (icons[x.icon] ? `<i class="pin pict">${pic(x)}</i>` : face(x).replace('<i ', '<i class="pin" '));
@@ -652,18 +652,20 @@ function largest() {
   m.remove();
   return [Math.max(...l.map((v) => v[0])), Math.max(...l.map((v) => v[1]))];
 }
+/** Saves a site: the page one is on (`here`), or one that is typed. */
+const siteForm = (here, where) => `<form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" dir="auto" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" dir="auto" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to ${where}</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>`;
 let foldAt = null; // where the window of a folder began: it grows down from there
 function drawPop(keepForm = true) {
   const f = room === 'folder' && folder_(inFold);
   if ((room === 'folder' && !f) || (room === 'make' && !folds?.making)) room = null; // it was deleted
   const o = theRoom();
   if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; held = been = null; clearTimeout(parting); parting = 0; if (tip.classList.contains('on')) tipAt(); return; }
-  const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = (f ? inFold : '') + room + S.cur + adding, y0 = popped === k ? pop.scrollTop : 0;
+  const p = page(), here = p && !(f || o).sites.some((x) => same(x, p)), k = (f ? inFold : '') + room + S.cur + adding, y0 = popped === k ? pop.scrollTop : 0;
   if (popped === k && adding && keepForm) return;
   pop.style.cssText = `${rv(o)};--rn:${Math.min(4, S.rooms.length + 1)}`;
   pop.setAttribute('aria-label', f ? f.name : room === 'make' ? 'A folder' : o.name);
-  put(pop, f ? folds.html(f, foldBack && o.name) : room === 'make' ? folds.make() : room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
-    : adding ? `<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" dir="auto" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" dir="auto" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>` : inside(o), popped.endsWith('true') || adding || (!!f && popped !== k));
+  put(pop, f ? (adding ? folds.adding(f, siteForm(here, 'folder')) : folds.html(f, foldBack && o.name)) : room === 'make' ? folds.make() : room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
+    : adding ? `<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header>${siteForm(here, 'room')}` : inside(o), popped.endsWith('true') || adding || (!!f && popped !== k));
   const a = (f && [...$$(`[data-folder="${f.id}"]`, S.mode === 'menu' ? panel : track)].find((e) => e.offsetParent)) || (S.mode === 'menu' ? $('[data-addsite]', panel) : $(`[data-pop="${room === 'more' ? 'more' : 'room'}"]`, track));
   if (!a) { room = null; pop.className = ''; return; }
   const b = a.getBoundingClientRect(), n0 = inn.getBoundingClientRect(), W = app.clientWidth, H = app.clientHeight;
@@ -672,7 +674,7 @@ function drawPop(keepForm = true) {
   const all = room === 'room' && !adding && (held || largest()), up = bar.dataset.o === 'h' && bar.dataset.side === 'bottom';
   if (all) { pop.style.minWidth = `${all[0]}px`; if (up) pop.style.minHeight = `${Math.min(all[1], R.y - 24)}px`; }
   if (bar.dataset.o === 'h') pop.style.maxHeight = `${(up ? R.y : H - R.y - R.h) - 24}px`; // beside the bar, however much is open, and never over its icons
-  if (f) folds.drawn(f);
+  if (f && !adding) folds.drawn(f);
   const w = pop.offsetWidth, h = pop.offsetHeight, cx = R.x + b.left - n0.left + b.width / 2, cy = R.y + b.top - n0.top + b.height / 2;
   let x, y;
   if (bar.dataset.o === 'h') { x = cx - w / 2; y = R.y - h - 12; if (y < 12) y = R.y + R.h + 12; } else { x = R.x + R.w + 16; if (x + w > W - 12) x = R.x - w - 16; y = Math.min(cy - h / 2, H - (all ? all[1] : h) - 12); }
@@ -986,7 +988,7 @@ bar.addEventListener('pointerleave', () => { if (!spin) return; spin.left = true
 function shutAll() { if (sel) closeCtx(); mover?.end(); notesOff(); room = null; leaves = false; folds?.shut(); adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
 function dismiss() { if (notes || room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 /* Whatever took the keyboard is done with it: the page has it again, or the next letters would be lost and the numbers would open tools. */
-function giveBack() { if (S.open && document.hasFocus() && !(room || tool || notes || noting || desk || drawing || mover || drag || sel || ctxOn() || $('.card input:focus'))) ask('giveBack'); } // nor while a name and password are written, when the bar goes back to its circle by itself
+function giveBack() { if (S.open && document.hasFocus() && !(room || tool || notes || noting || coming || desk || drawing || mover || drag || sel || ctxOn() || $('.card input:focus'))) ask('giveBack'); } // nor while a name and password are written, when the bar goes back to its circle by itself
 /* from the rooms window under the pointer, a page or site opens behind it and the window stays */
 const fromRoom = () => { const on = (room === 'room' || room === 'folder') && !!been; if (on) leaves = true; return on; };
 function show(id, stay) { if (!stay) shutAll(); hush(); used(); ask('show', id); drawBar(); }
@@ -1002,7 +1004,7 @@ function pickRoom(id) {
 }
 function openPop(k, add) { hush(); used(); const off = room === k && adding === !!add; shutAll(); been = null; room = off ? null : k; adding = !off && !!add; err = ''; if (mini) { mini = false; home = true; } if (room) ask('focusBar'); drawBar(); }
 /* ---------- folders: their window, and the one where they are made (folders/), loaded when they are first used ---------- */
-let folds = null, foldAsk = 0;
+let folds = null, foldAsk = 0, coming = 0, came = -1e4; // coming: the one that is on its way, so that the keyboard isn't given back to the page meanwhile. The window would go with it. came: when it opened
 async function readyFolds() {
   if (folds) return;
   await Promise.all(['folders/folders.css', 'folders/folders.js'].map(load));
@@ -1019,9 +1021,10 @@ async function openFolder(id, back = false) {
   const me = ++foldAsk;
   hush(); used();
   if (room === 'folder' && inFold === id && !back) return dismiss();
-  await readyFolds(); await folds.look(id);
+  coming = me;
+  try { await readyFolds(); await folds.look(id); } finally { if (coming === me) setTimeout(() => { if (coming === me) coming = 0; }); }
   if (me !== foldAsk || !folder_(id)) return;
-  shutAll(); room = 'folder'; inFold = id; foldBack = back; popped = ''; been = null;
+  shutAll(); room = 'folder'; came = performance.now(); inFold = id; foldBack = back; popped = ''; been = null;
   if (mini) { mini = false; home = true; }
   ask('focusBar'); drawBar(); feel();
 }
@@ -1032,11 +1035,14 @@ const foldSoon = () => { foldIn ||= setTimeout(() => { foldIn = 0; if (room === 
 async function openMake(f, o = {}) {
   const me = ++foldAsk, over = !!notes?.all, from = room === 'folder' && inFold, back = foldBack, was = room;
   hush(); used();
-  await readyFolds();
-  if (over) folds.shut(); else shutAll(); // from the large window of Notes it is made over it
-  await folds.begin(f, { in: S.cur, ...o, done: (id) => { coach?.saw('folder'); room = null; if (over) { drawBar(); o.after?.(id); } else if (o.after) o.after(id); else if (from) openFolder(from, back); else if (was === 'room' && S.mode !== 'menu') openPop('room'); else { dismiss(); drawBar(); giveBack(); } } });
+  coming = me;
+  try {
+    await readyFolds();
+    if (over) folds.shut(); else shutAll(); // from the large window of Notes it is made over it
+    await folds.begin(f, { in: S.cur, ...o, done: (id) => { coach?.saw('folder'); room = null; if (over) { drawBar(); o.after?.(id); } else if (o.after) o.after(id); else if (from) openFolder(from, back); else if (was === 'room' && S.mode !== 'menu') openPop('room'); else { dismiss(); drawBar(); giveBack(); } } });
+  } finally { if (coming === me) setTimeout(() => { if (coming === me) coming = 0; }); }
   if (me !== foldAsk) return;
-  room = 'make'; adding = false; been = null;
+  room = 'make'; came = performance.now(); adding = false; been = null;
   if (mini) { mini = false; home = true; }
   ask('focusBar'); drawNow(); // it can follow a drag, whose button is only just let go
   $('#fname', pop)?.focus({ preventScroll: true }); if (f) $('#fname', pop)?.select();
@@ -1195,16 +1201,18 @@ pop.addEventListener('click', (e) => {
   else if (d.newroom) editRoom();
   else if (d.show) show(+d.show, fromRoom());
   else if (d.close) ask('close', +d.close);
-  else if (d.add) addMenu(b);
-  else if (d.cancel) dismiss();
-  else if (d.savehere) { ask('keep', S.cur, asSite(page())); saved(); }
+  else if (d.add) { if (room === 'folder') { hush(); adding = true; err = ''; drawNow(); } else addMenu(b); }
+  else if (d.cancel) { if (room === 'folder') backIn(); else dismiss(); }
+  else if (d.savehere) { ask('keep', room === 'folder' ? inFold : S.cur, asSite(page())); saved(); }
 });
-function saved() { shutAll(); err = ''; drawBar(); say(`Saved to ${apart(room_().name)}`); }
+/** From the form of a site to the folder it is for. */
+function backIn() { adding = false; err = ''; drawNow(); }
+function saved() { if (room === 'folder') { say(`Saved to ${apart(folder_(inFold).name)}`); return backIn(); } shutAll(); err = ''; drawBar(); say(`Saved to ${apart(room_().name)}`); }
 pop.addEventListener('submit', async (e) => {
   if (e.target.id !== 'addsite') return;
   e.preventDefault();
   const nm = $('#sname').value.trim(), raw = $('#surl').value.trim();
-  if (await ask('saveTyped', S.cur, nm, raw)) return saved();
+  if (await ask('saveTyped', room === 'folder' ? inFold : S.cur, nm, raw)) return saved();
   err = 'That address does not look right. Try something like uni.edu.';
   popped = ''; pop.drawn_ = null;
   drawPop(false);
@@ -1550,7 +1558,7 @@ puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) {
 function itemOf(b) {
   const d = b.dataset, p = d.show && pages().find((x) => x.id === +d.show);
   if (p) return { id: p.id, x: asSite(p), p };
-  if (d.folder) { const f = folder_(d.folder); return f && { f, x: f, where: f.in }; }
+  if (d.folder) { const f = folder_(d.folder); return f && { f, x: f, where: d.src }; }
   if (!d.url) return null;
   const list = d.src === 'pins' ? S.pins : (S.rooms.find((o) => o.id === d.src) || folder_(d.src))?.sites, x = list?.find((o) => o.url === d.url);
   return { x: x || { url: d.url, name: d.name || '', icon: '' }, where: x && d.src };
@@ -1571,7 +1579,7 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
 /* Carries a page or site with the pointer. A page pulled out of the strip is carried by the steps handed back, and by nothing else, because that window has the pointer then. */
 function take(it, sx, sy, strip = false) {
   carried = false;
-  const { x } = it, label = apart(nameOf(it.p || x));
+  const { x } = it, label = apart(nameOf(it.p || x)), since = performance.now(); // a quick click that slipped a little is still a click
   let on = false, back = false, z = null, at = 0, zone = null, into_, to_ = null, line = null;
   const lineAt = (el, side) => { if (line !== el || !el?.classList.contains(side)) { line?.classList.remove('before', 'after'); line = el || null; if (el) el.classList.add(side); } };
   const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = it.f ? `<i class="fo">${foldIcon(it.f)}</i>` : small ? face(x) : thumb(it.p); };
@@ -1601,7 +1609,7 @@ function take(it, sx, sy, strip = false) {
       if (els[at] ? els[at].previousElementSibling !== sl : sl.nextElementSibling?.matches('.t')) zone.insertBefore(sl, els[at] || $('.nopin', zone));
       if (z !== 'pin') { z = 'pin'; zone.classList.add('hot'); drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; }
       const c = zone.getBoundingClientRect();
-      say(it.where || isPinned(x) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
+      say((it.f ? it.f.pin !== undefined : it.where || isPinned(x)) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
       return;
     }
     if (it.f) { if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; } z = null; return; } // a folder is put in the bar or in a room
@@ -1630,7 +1638,7 @@ function take(it, sx, sy, strip = false) {
     setTimeout(() => { carried = false; }, 60);
     if (strip) { lifted = null; drawBar(); goHome(1200); }
   };
-  const up = () => { const Z = on ? z : null, l = to_; end(); if (Z === null) return; if (Z === 'fold') return landIn(it, l); if (Z === 'pin') return it.f ? (ask('folderKeep', it.f.id, 'pins', at), say(it.f.in === 'pins' ? 'Moved' : 'Pinned in every room')) : pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteLink', x.url, nameOf(x)), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
+  const up = (u) => { const Z = on ? z : null, l = to_, slip = on && u?.timeStamp - since < 250 && Math.hypot(u.clientX - sx, u.clientY - sy) < 24; end(); if (slip) { carried = false; return; } if (Z === null) return; if (Z === 'fold') return landIn(it, l); if (Z === 'pin') return it.f ? (ask('folderKeep', it.f.id, 'pins', at), say(it.f.pin !== undefined ? 'Moved' : 'Pinned in every room')) : pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteLink', x.url, nameOf(x)), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
   const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); spend(); } };
   if (!strip) { addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true); }
   return { mv, up, end };
@@ -1798,7 +1806,7 @@ const CTX = {
   room: (o, sure_) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
     : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => askFirst(CTX.room(o, true))]])],
   folder: (f) => [{ who: `<i class="fo">${foldIcon(f)}</i><span dir="auto">${esc(f.name)}</span>` },
-    { row: [['pen', 'Edit', () => openMake(f, { peek: peeks(f.sites.slice(0, 3)).concat(f.p.map((c) => ({ c }))), says: plural(countOf(f), 'item') }), 'Name, sticker and colour'], ['plus', 'Add files', () => ask('folderPick', f.id)], f.in === 'pins' ? ['unpin', 'Unpin', () => ask('folderKeep', f.id, (room_().secret ? S.rooms.find((o) => !o.secret) : room_()).id), 'Unpin from the bar'] : ['pin', 'Pin', () => { ask('folderKeep', f.id, 'pins'); say('Pinned in every room'); }, 'Pin to the bar']] },
+    { row: [['pen', 'Edit', () => openMake(f, { peek: peeks(f.sites.slice(0, 3)).concat(f.p.map((c) => ({ c }))), says: plural(countOf(f), 'item') }), 'Name, sticker and colour'], ['plus', 'Add files', () => ask('folderPick', f.id)], f.pin !== undefined ? ['unpin', 'Unpin', () => ask('folderUnpin', f.id), 'Unpin from the bar'] : ['pin', 'Pin', () => { ask('folderKeep', f.id, 'pins'); say('Pinned in every room'); }, 'Pin to the bar']] },
     { to: S.rooms.filter((o) => !o.secret), f, x: {} }, '-', ['bin', 'Delete folder', () => ask('folderDel', f.id)]],
   /* a file in Downloads */
   down: (d) => [{ who: `<span dir="auto">${esc(plainName(d.name))}</span>` }, { fold: { down: d.id } }],
@@ -2214,7 +2222,7 @@ app.addEventListener('dragstart', (e) => {
 function docked(on) {
   $('#dock')?.remove();
   if (!on || !S.folders.length) return;
-  const l = [...among('pins').filter((x) => x.sites), ...lately().filter((f) => f.in !== 'pins')].slice(0, 6), e = document.createElement('div'), b = bar.getBoundingClientRect();
+  const l = [...among('pins').filter((x) => x.sites), ...lately().filter((f) => f.pin === undefined)].slice(0, 6), e = document.createElement('div'), b = bar.getBoundingClientRect();
   e.id = 'dock'; e.innerHTML = l.map((x, i) => siteBtn(x, i, '')).join('');
   app.append(e);
   const right = b.right + 14 + e.offsetWidth < app.clientWidth;
@@ -2393,7 +2401,7 @@ const NEWS = {
   'page-down': (right) => { if (tool === 'go') sought = performance.now(); linkOff(); shutOnly = right && ((ctxOn() && !ctx.classList.contains('by')) || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn() && !ctx.classList.contains('by')) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (room === 'folder' || room === 'make' ? !within(pop.getBoundingClientRect(), ...near_, 0) : adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn() && !ctx.classList.contains('by')) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if ((room === 'folder' || room === 'make') && performance.now() - came < 250) ask('focusBar'); else if (tool === 'go' || (room && (room === 'folder' || room === 'make' ? !within(pop.getBoundingClientRect(), ...near_, 0) : adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
   'update-at': (at) => desk?.coming?.(at),

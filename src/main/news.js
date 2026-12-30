@@ -13,16 +13,16 @@ const { app } = require('electron');
 const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
+const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', A = '1.13.0-test.5', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is one release to people: who knows an earlier 1.12 is told all of it once more
 const NEWS = [
   { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
     ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
-    ['Click a folder', 'Its sites, notes and files open beside the bar.'],
+    ['Click a folder', 'Its sites, notes and files open beside the bar. The + in it adds a site'],
     ['Put something in', 'Drag it onto the folder, or right-click it and click one of your folders'],
     ['A note', 'Click a folder on the card while you write, then Keep'],
     ['Your order', 'Drag anything in the folder to where you want it. New notes and files come first'],
-    ['Drag the folder to the bar', 'It is pinned there, in every room'],
+    ['Drag the folder to the bar', 'It is pinned there, in every room, and stays in its own room too'],
     ['The x on something in it', 'Takes it out of the folder only. A note stays in Notes, a file stays on your PC'],
     ['Files', 'They stay where they are on your PC. The folder only remembers where'],
     ['The search', 'Click a folder there and it opens below your sites. What you type then is searched only in it'],
@@ -173,6 +173,13 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
+  { in: A, fresh: [
+    'A folder has a + for sites',
+    'A pinned folder stays in its room too',
+  ], lines: [
+    'A folder opens with every click',
+    'Hold the circle, let go on a folder: it opens',
+  ] },
   { in: Z, lines: [
     'The browser needs less memory, most of all at night',
     'WebP and GIF clips paste into other programs',

@@ -258,7 +258,7 @@ class Settings {
   /* ---------- a setup to take to another PC ---------- */
   setup() {
     const { S } = this.B, site = ({ url, name, icon, phone }) => ({ url, name, ...(phone && { phone: true }), ...(S.icons[icon] && { icon: { ...this.B.icons.whole(icon), f: undefined } }) });
-    return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), folders: S.folders.filter((f) => f.sites.length).map((f) => ({ name: f.name, c: f.c, e: f.e, in: f.in === 'pins' ? 'pins' : S.rooms.find((r) => r.id === f.in)?.name || '', sites: f.sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
+    return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), folders: S.folders.filter((f) => f.sites.length).map((f) => ({ name: f.name, c: f.c, e: f.e, in: S.rooms.find((r) => r.id === f.in)?.name || '', ...(f.pin !== undefined && { pin: true }), sites: f.sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
   }
 
   async save() {
@@ -293,6 +293,7 @@ class Settings {
     for (const o of list(file.folders).slice(0, 100)) { // the notes and files in a folder are not in the setup
       if (!o || typeof o.name !== 'string' || !o.name.trim() || !list(o.sites).length) continue;
       const id = S.folders.find((f) => f.name.toLowerCase() === o.name.trim().toLowerCase())?.id || await this.folders_.make({ name: o.name, c: o.c, e: o.e, in: o.in === 'pins' ? 'pins' : S.rooms.find((r) => !r.secret && r.name === o.in)?.id });
+      if (id && o.pin === true && S.folders.find((f) => f.id === id).pin === undefined) B.place(id, 'pins');
       if (id) bring(id, o.sites);
     }
     if (Array.isArray(file.tools)) S.tools = [...new Set([...S.tools, ...file.tools.filter((t) => /^[a-z]{1,12}$/.test(t))])].slice(0, 12);

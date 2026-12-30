@@ -33,13 +33,16 @@ const fs = require('fs'), path = require('path');
   await ask('folderKeep', 'k1', 'home', 1); await ask('folderKeep', 'k2', 'home', 2);
   ok('two stand side by side', String(await mixed('home')) === `D,k1,k2,B,C,${id}`, await mixed('home'));
   await ask('folderKeep', 'k1', 'home', 3); ok('and change places', String(await mixed('home')) === `D,k2,k1,B,C,${id}`, await mixed('home'));
-  await ask('folderKeep', 'k2', 'pins', 0); ok('one goes to the bar', String(await mixed('pins')) === 'k2,Pin' && String(await mixed('home')) === `D,k1,B,C,${id}`, [await mixed('pins'), await mixed('home')]);
+  await ask('folderKeep', 'k2', 'pins', 0); ok('one goes to the bar', String(await mixed('pins')) === 'k2,Pin' && String(await mixed('home')) === `D,k2,k1,B,C,${id}`, [await mixed('pins'), await mixed('home')]);
+  await ask('folderKeep', 'k2', 'pins', 2); ok('its place there is its own', String(await mixed('pins')) === 'Pin,k2' && String(await mixed('home')) === `D,k2,k1,B,C,${id}`, [await mixed('pins'), await mixed('home')]);
+  await ask('folderUnpin', 'k2'); ok('unpinned it is only gone from the bar', String(await mixed('pins')) === 'Pin' && String(await mixed('home')) === `D,k2,k1,B,C,${id}`, [await mixed('pins'), await mixed('home')]);
+  await undo(); ok('and Undo pins it again', await until(async () => String(await mixed('pins')) === 'Pin,k2'));
 
   /* 3. Things go in */
   await ask('folderPut', id, { site: { url: 'https://b.example/', name: 'B' }, from: 'home' });
-  ok('a site moves in', (await F(id)).sites.map((x) => x.name).join() === 'B' && String(await mixed('home')) === `D,k1,C,${id}`, await mixed('home'));
+  ok('a site moves in', (await F(id)).sites.map((x) => x.name).join() === 'B' && String(await mixed('home')) === `D,k2,k1,C,${id}`, await mixed('home'));
   ok('it says so, with Undo', await until(undo)); await until(async () => (await mixed('home')).includes('B'));
-  ok('Undo puts it back where it was', String(await mixed('home')) === `D,k1,B,C,${id}` && !(await F(id)).sites.length, await mixed('home'));
+  ok('Undo puts it back where it was', String(await mixed('home')) === `D,k2,k1,B,C,${id}` && !(await F(id)).sites.length, await mixed('home'));
   await ask('folderPut', id, { site: { url: 'https://b.example/', name: 'B' }, from: 'home' }, true);
   await ask('folderPut', id, { url: 'https://c.example/', name: 'C' }, true);
   ok('a whole site is an icon', (await F(id)).sites.length === 2 && !(await F(id)).n);
@@ -95,11 +98,13 @@ const fs = require('fs'), path = require('path');
   await app.close();
   const N = JSON.parse(fs.readFileSync(at('notes/notes.json'), 'utf8')), kept = N.cols.length;
   ok('the file still reads as collections', N.cols.every((k) => k.id && k.t && /^#[\da-f]{6}$/.test(k.c) && Array.isArray(k.F) && Array.isArray(k.ids)), N.cols);
+  const S0 = JSON.parse(fs.readFileSync(at('browser.json'), 'utf8')), o0 = S0.folders.find((f) => f.id === id); o0.in = 'pins'; o0.at = 0.0001; delete o0.pin; fs.writeFileSync(at('browser.json'), JSON.stringify(S0)); // as up to 1.13.0-test.4
   N.cols[0].t = 'Japan 2027'; N.cols[1].ids.push('n4'); N.cols[1].not = []; N.cols.push({ id: 'k9', t: 'Made there', c: '#48cf8e', F: [], ids: ['n4'], not: [] }); N.cols = N.cols.filter((k) => k.id !== id);
   fs.writeFileSync(at('notes/notes.json'), JSON.stringify(N));
   ({ app, bar, errors, main } = await launch(dir));
   k1 = await F('k1');
   ok('a name changed there is taken over, the place and the sites stay', k1.name === 'Japan 2027' && k1.in === 'home' && k1.sites.length === 1, k1);
+  ok('one that an older version pinned is in the bar and back in a room', (await mixed('pins')).includes(id) && (await mixed('home')).at(-1) === id, [await mixed('pins'), await mixed('home')]);
   ok('one made there is a folder', (await F('k9'))?.name === 'Made there' && (await F('k9')).n === 1);
   ok('one that is missing there is still here, with its sites', (await F(id))?.sites.length === 1 && await main(({ notes }, n) => notes.data.cols.length === n, kept + 1));
   /* 9. A minute after notes were used they are put away. The sites of a folder can still be changed. */
@@ -107,7 +112,7 @@ const fs = require('fs'), path = require('path');
   await ask('folderPut', 'k1', { url: 'https://late.example/', name: 'Late' }, true); ok('a site goes in while the notes are put away', (await F('k1')).sites.length === 2);
   await ask('folderSort', 'k1', { sites: ['https://late.example/'] }); ok('they can be sorted', (await F('k1')).sites[0].name === 'Late', (await F('k1')).sites);
   await ask('folderOut', 'k1', { url: 'https://late.example/' }); ok('one can be taken out', (await F('k1')).sites.length === 1);
-  await ask('folderKeep', 'k1', 'pins', 0); ok('and the folder can move', (await F('k1')).in === 'pins');
+  await ask('folderKeep', 'k1', 'pins', 0); ok('and the folder can be pinned', (await F('k1')).pin >= 0 && (await F('k1')).in === 'home');
   ok('no errors', !errors.length, errors);
   const before = await F('k1'); await app.close();
   /* 10. The notes are not read at the start when nothing touched their file: the folders know all the bar needs. */
