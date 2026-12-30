@@ -10,7 +10,7 @@ const server = http.createServer((q, r) => {
   if (q.url.endsWith('.exe')) { if (!pace) return r.end(body); r.write(body.subarray(0, 1e6)); if (pace === 'slow') setTimeout(() => { r.write(body.subarray(1e6, 2e6)); setTimeout(() => r.end(body.subarray(2e6)), 700); }, 700); return; } // or it stays silent after a third
   if (q.url.endsWith('/latest') && pace === 'none') { r.statusCode = 503; return r.end(); }
   if (q.url.endsWith('.page')) { r.setHeader('content-type', 'text/html'); return r.end('<title>Letter</title><textarea></textarea>'); }
-  r.end(JSON.stringify({ tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, size: body.length, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
+  r.end(JSON.stringify({ name: release.name, tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, size: body.length, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
 });
 server.listen(0, '127.0.0.1', async () => {
   ok('versions compare as numbers', newer('1.10.0', '1.9.3') && !newer('1.9.3', '1.9.3') && !newer('1.6.0', '2.0.0'));
@@ -62,7 +62,7 @@ server.listen(0, '127.0.0.1', async () => {
   if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/update-coming.png` });
   ok('a connection that broke off is given up, and that is said', await until(async () => /99\.0\.0 could not be fetched.*Try again/.test(await words())) && await main((f) => !f.update.busy && f.update.tries > 0) && !fs.readdirSync(path.join(data, 'updates')).length, await words());
   if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/update-failed.png` });
-  pace = 'slow'; await bar.click(last); ok('Try again goes on to the end', await until(async () => /Fetching 66%/.test(await words())) && await until(async () => /99\.0\.0 is ready.*Restart now/.test(await words())), await words());
+  pace = 'slow'; release.name = 'Hummingbird Browser 99.0'; await bar.click(last); ok('it is called what the release is called', await until(async () => /99\.0 is coming/.test(await words())), await words()); delete release.name; ok('Try again goes on to the end', await until(async () => /Fetching 66%/.test(await words())) && await until(async () => /99\.0 is ready.*Restart now/.test(await words())), await words());
   if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/update-ready.png` });
   pace = ''; await bar.keyboard.press('Escape'); await bar.keyboard.press('Escape'); await until(() => bar.evaluate(() => !document.querySelector('#st'))); await main((f) => { f.update.patience = 60000; });
   const ready = await main((f) => f.update.ready);

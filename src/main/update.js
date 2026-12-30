@@ -40,33 +40,33 @@ class Update {
       const from = session.fromPartition('updates'), get = (url, headers, signal) => from.fetch(url, { credentials: 'omit', headers, signal });
       const r = await get(FROM, { accept: 'application/vnd.github+json' }, AbortSignal.timeout(20000));
       if (!r.ok) return 'off';
-      const { tag_name = '', assets = [] } = await r.json(), version = /^v(\d+\.\d+\.\d+)$/.exec(tag_name)?.[1];
+      const { tag_name = '', name = '', assets = [] } = await r.json(), version = /^v(\d+\.\d+\.\d+)$/.exec(tag_name)?.[1];
       if (!version || !newer(version, this.ready?.version || app.getVersion())) return 'same';
       const file = assets.find((a) => a.name === `Hummingbird-Browser-Setup-${version}.exe`), sum = /^sha256:([0-9a-f]{64})$/.exec(file?.digest || '')?.[1];
       if (!sum) return 'same';
-      this.fetch(version, file, sum, get);
+      this.fetch(version, file, sum, get, /^Hummingbird Browser (\d+\.\d+(?:\.\d+)?)$/.exec(name)?.[1] || said(version)); // the release's title is what people call it
       return 'new';
     } catch { return 'off'; } // offline: it looks again later
   }
 
-  async fetch(version, file, sum, get) {
+  async fetch(version, file, sum, get, name) {
     const to = path.join(this.dir, file.name), stop = new AbortController();
     let quiet, had = 0, said_ = 0;
     const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(), this.patience); }; // a connection that broke off, or a PC that slept, can stay silent for ever
-    this.busy = true; this.tell({ is: 'coming', version: said(version), part: 0 }); alive();
+    this.busy = true; this.tell({ is: 'coming', version: name, part: 0 }); alive();
     try {
       const got = await get(file.browser_download_url, undefined, stop.signal), all = file.size || +got.headers.get('content-length') || 0;
       if (!got.ok) throw new Error(`${got.status}`);
       fs.mkdirSync(this.dir, { recursive: true });
-      const hash = crypto.createHash('sha256'), seen = (n) => { alive(); had += n; const part = all ? Math.min(1, had / all) : 0; if (Math.floor(part * 100) > said_) { said_ = Math.floor(part * 100); this.tell({ is: 'coming', version: said(version), part }); } };
+      const hash = crypto.createHash('sha256'), seen = (n) => { alive(); had += n; const part = all ? Math.min(1, had / all) : 0; if (Math.floor(part * 100) > said_) { said_ = Math.floor(part * 100); this.tell({ is: 'coming', version: name, part }); } };
       await pipeline(Readable.fromWeb(got.body), async function* (parts) { for await (const p of parts) { seen(p.length); hash.update(p); yield p; } }, fs.createWriteStream(to), { signal: stop.signal });
       if (hash.digest('hex') !== sum) throw new Error('cut short or changed on the way');
-      this.ready = { version, file: to }; this.tries = 0;
-      this.tell({ is: 'ready', version: said(version) });
+      this.ready = { version, name, file: to }; this.tries = 0;
+      this.tell({ is: 'ready', version: name });
       this.whenSeen(() => { if (this.ready?.version === version) { this.told = true; this.B.changed(); } });
     } catch {
       fs.rmSync(to, { force: true });
-      this.tell({ is: 'failed', version: said(version) });
+      this.tell({ is: 'failed', version: name });
       if (++this.tries < 3) setTimeout(() => this.look(), 5 * 60000).unref(); // then it waits for its usual time
     } finally { clearTimeout(quiet); this.busy = false; }
   }
