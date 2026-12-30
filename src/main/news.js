@@ -86,6 +86,7 @@ const W = '1.11.5-test.2', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test
 const FIXES = [
   { in: W, fresh: [
     'Open a site as a phone on top of your pages',
+    'A switch opens a site as a phone every time',
     'Scroll on the circle to switch pages',
     'Hold a page’s name for quick round icons',
     'A film can play in a small window on top',
@@ -110,12 +111,16 @@ const FIXES = [
     'No number of unread things before a page’s name',
     'The bar becomes a circle without a delay',
     'Previews of wide pages are no longer empty',
+    'Black names of sites are white at night',
   ] },
 ];
 const MORE = [
   { in: W, icon: 'phone', name: 'Open as phone', lines: [
     ['Right-click a page’s name or a saved site, Open as phone', 'The site opens in its phone version, in a small window above everything'],
+    ['Turn on the switch beside Open as phone', 'A click on that saved site then always opens the phone'],
     ['Point at it', 'Hold the line on top to move it. Close, normal page and back stand beside it'],
+    ['Go near a corner', 'An arc shows there. Pull it to resize the phone'],
+    ['Hold a row such as stories and push it', 'It moves as with a finger'],
     ['Drag it to the side of the screen', 'It hides behind a small tab. Click the tab and it is back'],
   ] },
   { in: W, icon: 'pages', name: 'Scroll on the circle', lines: [
