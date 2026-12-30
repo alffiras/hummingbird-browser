@@ -175,7 +175,7 @@ h1,h2,h3,p{margin:0}
 .seek #panel{display:flex;flex-direction:column;overflow:hidden}.seek #golist{min-height:0;overflow:auto;scrollbar-width:none;border-radius:18px;background:var(--solid)}.seek.decked #golist:has(.deck){background:none}
 .seek #panel #goin{flex:none;border-radius:18px;padding:12px 16px;background:color-mix(in srgb,var(--f) 11%,var(--solid));box-shadow:none}
 /* the shortcut that opens it, for who doesn't know it yet; it goes once something is typed */
-#gokey{flex:none;align-self:flex-end;height:48px;margin-top:-48px;padding-right:18px;font:400 13px/48px Onest,sans-serif;color:var(--f);opacity:.55;pointer-events:none;user-select:none}#goin:not(:placeholder-shown)+#gokey{visibility:hidden}
+#gokey{flex:none;align-self:flex-end;height:48px;margin-top:-48px;padding-right:32px;font:400 13px/48px Onest,sans-serif;color:var(--f);opacity:.55;pointer-events:none;user-select:none}#goin:not(:placeholder-shown)+#gokey{visibility:hidden}
 @media(prefers-reduced-motion:reduce){#ctx.on{animation:none}}
 #look{position:absolute;z-index:23;width:252px;padding:8px 8px 6px;border-radius:22px;background:#fff;color:#161616;box-shadow:0 14px 40px -6px rgb(0 0 0/.45);opacity:0;visibility:hidden;transition:opacity .14s,visibility .14s}
 #look.on{opacity:1;visibility:visible}#look .th{border-radius:15px}
