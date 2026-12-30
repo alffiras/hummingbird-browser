@@ -1113,7 +1113,7 @@ function openRooms(b) {
 /* A page held in the strip above the window: what can be done with it, in this order. `film`: 'film' when there is one in it, 'small' while that is in the small window. */
 let heldId = 0;
 const muteRow = (p) => (live(p).sound || p.mute) && [p.mute ? 'sound' : 'mute', p.mute ? 'Unmute' : 'Mute', () => ask('mute', p.id)];
-const smallRow = (p, film) => film && ['small', film === 'small' ? 'Back to the page' : 'Small window', async () => { if (!(await ask('film', p.id))) say('This film can’t leave its page'); }];
+const smallRow = (p, film) => film && ['small', film === 'small' ? 'Back to the page' : 'Picture in picture', async () => { if (!(await ask('film', p.id))) say('This film can’t leave its page'); }];
 const forPage = (p, film) => [muteRow(p), ['link', 'Copy link', () => copy(p.url, 'Link')], smallRow(p, film), noteRow(p)].filter(Boolean); // its right-click menu has them all too
 function openPage(p, x, y, film) {
   hush(); used(); closeCtx(); shutAll(); drawNow();
@@ -1434,14 +1434,14 @@ const pictureRows = (d) => [{ who: '<span>Picture</span>' }, { row: [['copy', 'C
 const pictured = (d, rest) => [...pictureRows(d), '-', ['sheet', 'This page', () => swap(rest({ ...d, image: '' })), { more: true }]];
 const CTX = {
   /* on a page that is open as a phone */
-  phone: (d) => { const p = d.phone; return d.image ? pictured(d, CTX.phone) : [...pageTop(p, ['big', 'Normal', () => ask('phoneBack', p.id), 'Normal page']), '-', ['reload', 'Reload', () => ask('phoneReload', p.id)]]; },
+  phone: (d) => { const p = d.phone; return d.image ? pictured(d, CTX.phone) : [...pageTop(p, ['big', 'Full page', () => ask('phoneBack', p.id)]), '-', ['reload', 'Reload', () => ask('phoneReload', p.id)]]; },
   page: (d = {}) => { const p = page(); return d.image ? pictured(d, CTX.page) : !p ? CTX.tools() : [...pageTop(p), '-', ['reload', 'Reload', () => ask('reload')], ...moreOf(p), '-', 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }]]; },
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>', bar: true },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', { row: [['gear', 'Settings', openSettings], ['report', 'Report', () => report(aimed_), 'Report a bug or idea'], ['shut', 'Quit', () => ask('quit'), 'Quit Hummingbird Browser']] }],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...siteRows(x, noteLink(x)), ...(d.image ? ['-', ...pictureRows(d)] : [])]; },
   field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', { row: [['cut', 'Cut', () => does('cut'), 'Cut', !d.can.canCut], ['copy', 'Copy', () => does('copy'), 'Copy', !d.can.canCopy], ['paste', 'Paste', () => does('paste')], ['whole', 'Select all', () => does('selectAll')]] }]),
-  open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')], pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)]]; },
+  open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')], pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close other pages', () => ask('closeOthers', id)]]; },
   /* a saved site, or one that search found */
   saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(nameOf(x))}</span>` }, ...siteRows(x, noteLink(x)), '-', where && ['phone', 'Always open as phone', null, { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }]],
   room: (o, sure_) => (sure_ ? bare : (l) => l)([{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
@@ -1546,10 +1546,11 @@ let spare = -1e4; // when the question in the menu came up: the second click of 
 ctx.addEventListener('click', (e) => { const s = e.target.closest('[data-flip]'); if (s) { const on = s.ariaChecked !== 'true'; s.ariaChecked = on; return acts[+s.dataset.flip](on); } // the menu stays, so that the switch is seen
   const b = e.target.closest('[data-a]'); if (!b || performance.now() - spare < 500) return; const f = acts[+b.dataset.a]; closeCtx(); f(); setTimeout(giveBack, 0); });
 ctx.addEventListener('keydown', (e) => {
-  const B = $$('button', ctx), i = B.indexOf(document.activeElement), k = e.key;
+  const B = [...$$('button:not(.rp):enabled', ctx), ...$$('.rp', ctx)], i = B.indexOf(document.activeElement), k = e.key, line = B[i]?.closest('.rw,.to');
   e.stopPropagation();
   const j = k === 'ArrowDown' || k === 'ArrowRight' ? i + 1 : k === 'ArrowUp' || k === 'ArrowLeft' ? (i < 0 ? 0 : i) - 1 : k === 'Home' ? 0 : k === 'End' ? -1 : null;
-  if (j !== null) { e.preventDefault(); B.at(j % B.length)?.focus(); } else if (k === 'Escape' || k === 'Tab') { e.preventDefault(); leaveCtx(); }
+  const past = (n, d) => { while (line && B[n] && line.contains(B[n])) n += d; return n; }; // up and down leave a row of buttons, left and right go along it
+  if (j !== null) { e.preventDefault(); B.at((k === 'ArrowDown' ? past(j, 1) : k === 'ArrowUp' ? past(j, -1) : j) % B.length)?.focus(); } else if (k === 'Escape' || k === 'Tab') { e.preventDefault(); leaveCtx(); }
 });
 addEventListener('pointerdown', (e) => { shutOnly = e.button === 2 && ctxOn(); if (shutOnly || !ctx.contains(e.target)) closeCtx(); }, true);
 

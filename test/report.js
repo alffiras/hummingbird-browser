@@ -13,7 +13,7 @@ server.listen(0, '127.0.0.1', async () => {
   const L = await launch(data), { bar: b, main } = L;
   b.setDefaultTimeout(6000);
   const pic = async (n) => { if (out) await b.screenshot({ path: path.join(out, `${n}.png`) }); };
-  const row = '#ctx >> text=Report a bug or idea', sub = () => b.innerText('#ttl small');
+  const row = '#ctx [aria-label="Report a bug or idea"]', sub = () => b.innerText('#ttl small');
   const report = async (where, o = {}) => { await b.click(where, { button: 'right', ...o }); await b.waitForSelector('#ctx.on'); await b.click(row); await b.waitForSelector('#post .rep'); await wait(450); };
   const away = async () => { await b.keyboard.press('Escape'); await until(async () => !(await b.$('#post'))); await wait(150); };
   /** The colours in a square of the picture that would go along, as how much they differ. */
@@ -21,7 +21,7 @@ server.listen(0, '127.0.0.1', async () => {
 
   /* ---------- the bar ---------- */
   await b.click('#puck', { button: 'right' }); await b.waitForSelector('#ctx.on'); await pic('menu');
-  ok('it stands above Settings and Quit', (await b.locator('#ctx .mi').allInnerTexts()).slice(-3).map((t) => t.trim()).join() === 'Report a bug or idea,Settings,Quit Hummingbird Browser', await b.locator('#ctx .mi').allInnerTexts());
+  ok('it stands between Settings and Quit', (await b.locator('#ctx .rw button').allInnerTexts()).map((t) => t.trim()).join() === 'Settings,Report,Quit' && !(await b.$('#ctx .rp')), await b.locator('#ctx .rw button').allInnerTexts());
   await b.keyboard.press('Escape');
   await report('#track [data-t=colour]'); await pic('colours');
   ok('a right-click on a tool knows which one', await sub() === 'Colours', await sub());

@@ -13,8 +13,8 @@ server.listen(0, async () => {
   const set = async (k, v) => { await bar.click(`#st [data-set=${k}][data-to='${JSON.stringify(v)}']`); await wait(120); };
 
   await bar.click('#puck', { button: 'right' }); await wait(200);
-  const rows = await bar.$$eval('#ctx .mi', (l) => l.map((b) => b.textContent.trim()));
-  ok('Settings stands right above Quit', /^Quit/.test(rows.at(-1)) && rows.at(-2) === 'Settings', rows); await shot('menu'); await bar.keyboard.press('Escape');
+  const rows = await bar.$$eval('#ctx .rw button', (l) => l.map((b) => b.textContent.trim()));
+  ok('Settings, Report and Quit are the last three', rows.join() === 'Settings,Report,Quit', rows); await shot('menu'); await bar.keyboard.press('Escape');
   await open(); await shot('home');
   const b = await bar.evaluate(() => { const r = document.querySelector('.bloom').getBoundingClientRect(); return [r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2]; });
   ok('it opens in the middle of the screen', b.every((v) => Math.abs(v) < 2), b);

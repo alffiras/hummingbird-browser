@@ -43,7 +43,7 @@ const leave = async (find, key) => {
       for (const k of ['position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'margin', 'transform', 'float', 'flex', 'grid-area', 'align-self', 'justify-self', 'vertical-align', 'z-index', 'border-radius', 'box-sizing', 'padding', 'max-width']) stand.style.setProperty(k, c.getPropertyValue(k), 'important');
       put(stand, { display: c.display === 'inline' ? 'inline-block' : c.display, background: '#000', overflow: 'hidden', ...(c.position === 'static' && { position: 'relative' }) });
       put(say, { position: 'absolute', inset: '0', display: 'grid', 'place-items': 'center', color: '#b8bac2', font: '500 15px/1.4 system-ui, sans-serif' });
-      say.textContent = 'Playing in the small window'; stand.append(say);
+      say.textContent = 'Playing in picture in picture'; stand.append(say);
     } else { copy = w.document.createElement('video'); copy.muted = copy.autoplay = true; copy.srcObject = stream; w.document.body.append(copy); }
   } catch { w?.close(); return false; }
 

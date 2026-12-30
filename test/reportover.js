@@ -13,7 +13,7 @@ server.listen(0, '127.0.0.1', async () => {
   const L = await launch(data), { bar: b, main } = L;
   b.setDefaultTimeout(6000);
   const pic = async (n) => { if (out) await b.screenshot({ path: path.join(out, `${n}.png`) }); };
-  const row = '#ctx >> text=Report a bug or idea', sub = () => b.innerText('#ttl small');
+  const row = '#ctx [aria-label="Report a bug or idea"]', sub = () => b.innerText('#ttl small');
   const report = async (where, o = {}) => { await b.click(where, { button: 'right', ...o }); await b.waitForSelector('#ctx.on'); await b.click(row); await b.waitForSelector('#post .rep'); await wait(450); };
   const away = async () => { await b.keyboard.press('Escape'); await until(async () => !(await b.$('#post'))); await wait(150); };
   /** The colours in a square of the picture that would go along, as how much they differ. */

@@ -11,7 +11,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
 
   // the menu
   await top.mouse.click(...await tabAt(app, 0), { button: 'right' }); await until(() => bar.$('#ctx.on')); const rows = (await bar.innerText('#ctx')).split('\n').map((x) => x.trim()).filter(Boolean);
-  ok('the menu has Copy link, after what opens and before Notes', rows.indexOf('Copy link') === rows.indexOf('Duplicate') + 1 && rows.indexOf('Add to Notes') === rows.indexOf('Copy link') + 1, rows);
+  ok('the menu has Copy link first, before Notes', rows.indexOf('Copy link') === 1 && rows.indexOf('Notes') === 2, rows);
   await wait(250); await bar.click('#ctx button:has-text("Copy link")'); ok('it copies the address of that page', await until(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === u('uni'))); await wait(300);
 
   // changing it

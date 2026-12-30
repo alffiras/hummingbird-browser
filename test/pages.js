@@ -27,7 +27,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   await top.mouse.move(400, 400); await wait(600); ok('it goes when the pointer leaves', !(await on('#look')));
 
   // menu
-  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); ok('right-click has the menu of that page', await until(() => on('#ctx')) && /LMS.*Save to Home.*Close the others/.test(await bar.textContent('#ctx')), await bar.textContent('#ctx'));
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); ok('right-click has the menu of that page', await until(() => on('#ctx')) && /LMS.*Copy link.*Save to.*Close other pages/.test(await bar.textContent('#ctx')), await bar.textContent('#ctx'));
   await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await wait(250); ok('again closes it', !(await on('#ctx')));
 
   // saved to a room that is not the one in use
@@ -36,7 +36,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   ok('the menu has Duplicate and Save to', /Duplicate/.test(await bar.textContent('#ctx')) && /Save to/.test(await bar.textContent('#ctx .to')) && !/Move to|Make a copy/.test(await bar.innerHTML('#ctx')), await bar.textContent('#ctx'));
   await bar.click('#ctx .to [aria-label="Save to University"]'); await wait(300); let is_ = await rooms();
   ok('a room in it saves the site there', is_.uni.length === had.uni.length + 1 && /lms\./.test(is_.uni.at(-1)) && is_.home === had.home, is_); ok('and the page stays open where it is', is_.open === had.open, [had.open, is_.open]);
-  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await until(() => on('#ctx')); await wait(250); await bar.click('#ctx .to [aria-label="Already in University"]'); await wait(300); is_ = await rooms(); ok('a room that has it already gets it once', is_.uni.length === had.uni.length + 1, is_);
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await until(() => on('#ctx')); await wait(250); await bar.click('#ctx .to [aria-label="Remove from University"]'); await wait(300); is_ = await rooms(); ok('a room that has it already gives it up', is_.uni.length === had.uni.length, is_);
 
   // order
   const [x0, y0] = await tabAt(app, 0), [x2] = await tabAt(app, 2);
