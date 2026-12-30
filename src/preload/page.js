@@ -81,7 +81,37 @@ function look() {
     }
     return under && (all < 6 || dark / all >= (said ? 0.5 : 0.7));
   };
-  const tell = () => { const now = isDark(); if (now !== said) { said = now; ipcRenderer.send('page:dark', now); } };
+  /* The engine turns small black drawings white at night, but takes those wider than 100 px for photos: a site's name beside its sign stayed black on
+     black. So wide, flat drawings that are only black, on a ground that the engine darkens, are turned around here. */
+  const luma = (c) => { const [x, y, z, a] = rgb(c); return a > 0.5 ? x * 0.3 + y * 0.59 + z * 0.11 : null; }, seen_ = new Map(); let styled = false;
+  /** What lies under it is light and grey, so the engine makes it dark. */
+  const onPaper = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none' || (e !== el && s.filter !== 'none')) return false; const [x, y, z, a] = rgb(s.backgroundColor); if (a > 0.5) return Math.min(x, y, z) > 190 && Math.max(x, y, z) - Math.min(x, y, z) < 24; } return true; };
+  const blackLines = (svg) => {
+    const l = [...svg.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line,text,use')].filter((e) => !e.closest('defs,clipPath,mask,symbol')); let n = 0;
+    if (!l.length || l.length > 150 || svg.querySelector('image,foreignObject')) return false;
+    for (const e of l) { const s = getComputedStyle(e); for (const k of ['fill', 'stroke']) { if (s[k] === 'none' || (k === 'stroke' && !parseFloat(s.strokeWidth))) continue; if (!/^(rgb|color)/.test(s[k]) || /currentcolor/i.test(String(e.computedStyleMap().get(k)))) return false; /* those the engine sees to */ const v = luma(s[k]); if (v === null) continue; if (v > 70) return false; n++; } }
+    return n > 0;
+  };
+  /** The same for a picture: some of it black, the rest see-through. One from elsewhere can only be looked at if that place allows it. */
+  const blackPicture = (src) => {
+    if (!seen_.has(src)) seen_.set(src, new Promise((done) => {
+      const i = new Image(); if (!/^(data|blob):/.test(src)) i.crossOrigin = 'anonymous';
+      i.onload = () => { try { const c = new OffscreenCanvas(96, 32).getContext('2d', { willReadFrequently: true }); c.drawImage(i, 0, 0, 96, 32); const d = c.getImageData(0, 0, 96, 32).data; let ink = 0, none = 0; for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 30) none++; else if (d[k + 3] > 140) { if (d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11 > 70) return done(false); ink++; } } done(ink > 60 && none > 300); } catch { done(false); } };
+      i.onerror = () => done(false); i.src = src;
+    }));
+    return seen_.get(src);
+  };
+  const drawings = async () => {
+    if (said || !matchMedia('(prefers-color-scheme:dark)').matches) { for (const e of document.querySelectorAll('[data-black-drawing]')) e.removeAttribute('data-black-drawing'); return; }
+    for (const e of [...document.querySelectorAll('svg,img')].slice(0, 600)) {
+      const b = e.getBoundingClientRect(), svg = e.localName === 'svg';
+      if (b.width <= 100 || b.width > 420 || b.height < 8 || b.height > 100 || b.bottom < 0 || b.top > innerHeight * 2 || e.hasAttribute('data-black-drawing') || (!svg && !e.complete) || e.parentElement?.closest('svg') || !onPaper(e)) continue;
+      if (!(svg ? blackLines(e) : await blackPicture(e.currentSrc || e.src)) || said) continue;
+      if (!styled) { styled = true; webFrame.insertCSS('@media screen and (prefers-color-scheme:dark){[data-black-drawing]{filter:invert(1)!important}}', { cssOrigin: 'user' }); }
+      e.setAttribute('data-black-drawing', '');
+    }
+  };
+  const tell = () => { const now = isDark(); if (now !== said) { said = now; ipcRenderer.send('page:dark', now); } drawings().catch(() => {}); };
   const again = (ms) => { clearTimeout(soon); soon = setTimeout(tell, ms); };
   addEventListener('DOMContentLoaded', () => {
     tell(); for (const ms of [300, 1000, 2500, 6000]) setTimeout(tell, ms); // many sites draw themselves only then
