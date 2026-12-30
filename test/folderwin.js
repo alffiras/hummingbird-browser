@@ -89,8 +89,7 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
   /* ---------- opening ---------- */
   await bar.click(tile('Shop')); await until(() => main(({ B }) => B.room().pages.some((p) => p.url.includes('shop')))); ok('a site opens beside it and the window stays under the pointer', !!(await bar.$('#pop.folder')));
   await bar.mouse.move(1200, 700); await wait(900); ok('and goes once the pointer has left', !(await bar.$('#pop.folder')));
-  await bar.click(`#track [data-folder="${japan}"]`); await wait(400); await bar.click('[data-openall]'); await wait(900);
-  ok('Open all opens its sites once each', await main(({ B }) => B.room().pages.length) === 3, await main(({ B }) => B.room().pages.map((p) => p.url)));
+  await bar.click(`#track [data-folder="${japan}"]`); await wait(400); ok('nothing opens all of it at once: Firas did not like that', !(await bar.evaluate(() => /open all/i.test(document.querySelector('#pop.folder').innerText)))); await bar.keyboard.press('Escape'); await wait(300);
 
   /* ---------- right-click, and search ---------- */
   await bar.click('[data-pop=room]'); await wait(400); await bar.click(tile('News'), { button: 'right' }); await wait(250);
@@ -120,8 +119,8 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
 
   /* ---------- its own menu ---------- */
   await bar.click(`#track [data-folder="${japan}"]`, { button: 'right' }); await wait(250);
-  ok('its menu', await bar.evaluate(() => [...document.querySelectorAll('#ctx .rw button')].map((b) => b.innerText.trim()).join()) === 'Open all,Edit,Add files,Unpin'); await shot('menu');
-  await bar.click('#ctx .rw button >> nth=1'); await bar.waitForSelector('#fname'); await wait(250); await bar.keyboard.type('Tokyo'); await wait(300); await bar.keyboard.press('Enter'); await wait(500);
+  ok('its menu', await bar.evaluate(() => [...document.querySelectorAll('#ctx .rw button')].map((b) => b.innerText.trim()).join()) === 'Edit,Add files,Unpin'); await shot('menu');
+  await bar.click('#ctx .rw button >> nth=0'); await bar.waitForSelector('#fname'); await wait(250); await bar.keyboard.type('Tokyo'); await wait(300); await bar.keyboard.press('Enter'); await wait(500);
   s = await look(); ok('its name is changed and nothing else', s.F[0].name === 'Tokyo' && s.F[0].e === four[1] && s.F[0].c === 'lilac', s.F[0]);
   await bar.click(`#track [data-folder="${japan}"]`, { button: 'right' }); await wait(250); await bar.click('#ctx .mi:has-text("Delete folder")'); await wait(400);
   s = await look(); ok('deleted, its sites are in the room', !s.F.some((f) => f.id === japan) && s.room.includes('taxi') && s.room.includes('Shop'), s);

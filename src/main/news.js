@@ -18,7 +18,7 @@ const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is
 const NEWS = [
   { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
     ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
-    ['Click a folder', 'Its sites, notes and files open beside the bar. “Open all” opens its sites'],
+    ['Click a folder', 'Its sites, notes and files open beside the bar.'],
     ['Put something in', 'Drag it onto the folder, or right-click it and choose Folder'],
     ['Your order', 'Drag anything in the folder to where you want it. New notes and files come first'],
     ['Drag the folder to the bar', 'It is pinned there, in every room'],

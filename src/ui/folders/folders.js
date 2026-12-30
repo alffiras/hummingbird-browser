@@ -29,7 +29,7 @@ window.Folders = (D) => {
   /** The window of folder `f`. `back`: the name of the room it was opened from. */
   function html(f, back) {
     const v = now?.id === f.id ? now : null, L = v?.items || [];
-    return `<header class="fh">${back ? `<button class="bk" data-back="1" aria-label="Back to ${esc(back)}" title="Back to ${esc(back)}">${ic('back')}</button>` : ''}<i class="fo">${D.small(f)}</i><span><b dir="auto">${esc(f.name)}</b><small>${D.says(f)}</small></span>${f.sites.length > 1 ? '<button class="b" data-openall="1">Open all</button>' : ''}</header>
+    return `<header class="fh">${back ? `<button class="bk" data-back="1" aria-label="Back to ${esc(back)}" title="Back to ${esc(back)}">${ic('back')}</button>` : ''}<i class="fo">${D.small(f)}</i><span><b dir="auto">${esc(f.name)}</b><small>${D.says(f)}</small></span></header>
 <div class="wr"><textarea id="fnote" rows="1" dir="auto" placeholder="Write a note" aria-label="Write a note in ${esc(f.name)}"></textarea><button type="button" class="b hot" data-putnote="1" hidden>Keep</button></div>
 <div class="apps${f.sites.length ? '' : ' none'}" data-list="${f.id}" style="--n:4">${f.sites.map((x, i) => D.siteBtn(x, i, f.id, OFF(x.name))).join('')}</div>
 <div class="flow" style="height:${tall}px">${L.map(item).join('')}</div>
@@ -163,7 +163,6 @@ ${mk.all ? `<label class="es">${ic('go')}<input id="eseek" type="text" dir="auto
     if (moved) return true;
     if (e.target.closest('[data-off]')) { const i = b.dataset.ref && entry(b.dataset.ref); ask('folderOut', f.id, i ? whatIs(i) : { url: site.dataset.url }); return true; }
     if (d.ref) { const i = entry(d.ref); if (i) open(i); return true; }
-    if (d.openall) { D.shut(); ask('folderOpen', f.id); return true; }
     if (d.putnote) { keep(); return true; }
     if (d.seeall) { D.note(f.id); return true; }
     if (!mk) return false;

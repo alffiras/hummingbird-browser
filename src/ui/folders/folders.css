@@ -2,7 +2,6 @@
 #pop.folder{width:392px;max-width:calc(100vw - 24px)}
 #pop .fh{padding:0 0 10px 4px;gap:12px}#pop .fh>span{flex:1;min-width:0}#pop .fh b{display:block;font-size:18px;line-height:1.3}#pop .fh small{display:block;font-size:13px;opacity:.8}
 #pop .fh .fo{width:44px;height:44px;flex:none}#pop .fh .fo .fold{width:44px;height:44px}
-#pop header .b{width:auto;height:40px;min-height:40px;padding:0 18px;border-radius:20px;flex:none}#pop header .b:hover{scale:none}
 #pop header .bk{width:32px;margin:0 -8px 0 -4px;flex:none}
 #pop .wr{position:relative;margin:0 2px 8px}#pop .wr textarea{display:block;width:100%;min-height:46px;padding:12px 14px;border:0;border-radius:16px;resize:none;color:var(--f);background:color-mix(in srgb,var(--f) 12%,transparent);font:400 15px/22px Onest,sans-serif;scrollbar-width:none}
 #pop .wr:has(.b:not([hidden])) textarea{padding-right:84px}#pop .wr .b{position:absolute;right:5px;bottom:5px;min-height:36px;padding:0 14px;border-radius:12px;font-size:14px}

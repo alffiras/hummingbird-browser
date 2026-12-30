@@ -234,14 +234,6 @@ class Folders {
     const faces = {}; for (const { card: c } of some) if (c?.site) faces[c.site] ??= this.B.S.hosts[c.site] || '';
     return { id, all: l.length, F: k.F, faces, dir: this.notes.does.noteDir(), items: some.map(({ ref, card, file: x }) => (card ? { ref, card: this.notes.shown(card) } : { ref, file: { id: x.id, name: x.name, size: x.size, dir: x.dir, gone: !there.get(x.id), seen: SEEN(x.file) } })) };
   }
-  openAll(id) {
-    const f = this.get(id), { B } = this;
-    if (!f?.sites.length) return;
-    f.used = Date.now();
-    const [one, ...rest] = f.sites; // the first is the one that shows, the others wait behind it
-    B.visit(one.url);
-    for (const x of rest) if (!B.room().pages.some((p) => p.from === tidy(x.url) || tidy(p.url) === tidy(x.url))) { const p = B.open(x.url, { quiet: true }); if (p) p.from = tidy(x.url); }
-  }
   file(id, n) { return this.get(id)?.files.find((x) => x.id === n); }
   async openFile(id, n, show) {
     const x = this.file(id, n);
@@ -276,7 +268,7 @@ class Folders {
       folderCols: () => this.notes.data.cols.map((k) => ({ ...k, order: this.get(k.id)?.order || [] })),
       folder: (id) => this.view(id), folderMake: (o) => this.make(o), folderEdit: (id, o) => this.edit(id, o), folderKeep: (id, where, at) => this.keep(id, where, at), folderDel: (id) => this.del(id),
       folderPut: (id, what, quiet) => this.put(id, what, quiet), folderOut: (id, what) => this.out(id, what), folderMove: (a, b, what) => this.move(a, b, what), folderSort: (id, o) => this.sort(id, o),
-      folderOpen: (id) => this.openAll(id), folderFile: (id, n, show) => this.openFile(id, n, show), folderPick: (id) => this.pick(id), folderThumb: (id, n) => { const x = this.file(id, n); return x ? thumbOf(x.file) : ''; },
+      folderFile: (id, n, show) => this.openFile(id, n, show), folderPick: (id) => this.pick(id), folderThumb: (id, n) => { const x = this.file(id, n); return x ? thumbOf(x.file) : ''; },
       emojiFits: (name) => this.fits(String(name)), emojiAll: (text) => every(String(text || '')),
     };
   }
