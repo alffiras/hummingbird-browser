@@ -6,12 +6,12 @@ const BIG = 3e6, open = new Set();
 let broken = 1, late = 0;
 const server = http.createServer((q, r) => {
   const name = q.url.slice(1), as = (n, more = {}) => ({ 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(n)}`, ...more });
-  if (!name) { r.setHeader('content-type', 'text/html'); return r.end(`<title>Files</title>${['plan.txt', 'photo.png', 'setup.exe', 'slow.zip', 'half.pdf', 'unknown.bin', 'kitchen plan with a very long name for the second floor.pdf'].map((n) => `<p><a href="/${n}">${n}</a>`).join('')}`); }
+  if (!name) { r.setHeader('content-type', 'text/html'); return r.end(`<title>Files</title>${['plan.txt', 'red bird.png', 'setup.exe', 'slow.zip', 'half.pdf', 'unknown.bin', 'kitchen plan with a very long name for the second floor.pdf'].map((n) => `<p><a href="/${n}">${n}</a>`).join('')}`); }
   const n = decodeURIComponent(name);
   if (n === 'gone.txt') return r.destroy();
   if (n === 'slow.zip' || n === 'unknown.bin') { r.writeHead(200, as(n, n === 'slow.zip' ? { 'content-length': BIG } : {})); let i = 0; open.add(r); const t = setInterval(() => { if (i >= BIG) { clearInterval(t); return r.end(); } const k = late ? BIG : 6e4; r.write(Buffer.alloc(Math.min(k, BIG - i))); i += Math.min(k, BIG - i); }, 100); r.on('close', () => { clearInterval(t); open.delete(r); }); return; }
   if (n === 'half.pdf' && broken) { r.writeHead(200, as(n, { 'content-length': 500000 })); r.write(Buffer.alloc(200000)); return void setTimeout(() => r.destroy(), 400); }
-  const body = n === 'photo.png' ? PNG : Buffer.alloc(n === 'half.pdf' ? 500000 : 25000, 'a');
+  const body = n === 'red bird.png' ? PNG : Buffer.alloc(n === 'half.pdf' ? 500000 : 25000, 'a');
   r.writeHead(200, as(n, { 'content-length': body.length })); r.end(body);
 }).listen(0, '127.0.0.1');
 
@@ -30,11 +30,11 @@ const server = http.createServer((q, r) => {
 
   /* ---------- empty, then the first files ---------- */
   await tool(); ok('empty, it says what will be here', /listed here for 30 days/.test(await b.innerText('#panel')) && /Nothing here yet/.test(await b.innerText('#ttl')), await b.innerText('#bar')); await shot('empty');
-  await get('plan.txt'); await get('photo.png'); await get('setup.exe');
-  ok('what was downloaded stands there, the newest first', await until(async () => (await rows()).map((x) => x[0]).join() === 'setup.exe,photo.png,plan.txt'), await rows());
+  await get('plan.txt'); await get('red bird.png'); await get('setup.exe');
+  ok('what was downloaded stands there, the newest first', await until(async () => (await rows()).map((x) => x[0]).join() === 'setup.exe,red bird.png,plan.txt'), await rows());
   ok('with its size and its site', await says('plan.txt', /^24 KB, 127\.0\.0\.1:\d+$/), await rows());
   ok('under the day', await b.innerText('#panel .lab') === 'Today' && /3 files/.test(await b.innerText('#ttl')));
-  ok('a picture is seen, others say what they are', await until(() => b.$('.dl:has-text("photo.png") .kd img')) && await b.innerText('.dl:has-text("plan.txt") .kd') === 'TXT');
+  ok('a picture is seen, others say what they are', await until(() => b.$('.dl:has-text("red bird.png") .kd img')) && await b.innerText('.dl:has-text("plan.txt") .kd') === 'TXT');
   await b.click('.dl:has-text("plan.txt") .mi'); ok('a click opens it', await until(async () => (await did()) === 'open plan.txt'));
   ok('and the list stays', await b.isVisible('#panel .dl'));
   await press('plan.txt', 'Show in its folder'); ok('the folder shows it', await until(async () => (await did()) === 'show plan.txt'));
@@ -67,9 +67,9 @@ const server = http.createServer((q, r) => {
   fs.renameSync(path.join(dir, 'moved.txt'), path.join(dir, 'plan.txt')); await b.keyboard.press('Escape'); await until(async () => !(await b.$('#panel .dl'))); await tool();
   ok('back in its place, it is there again', await says('plan.txt', /24 KB/), await rows());
   await main(({ over }) => { over.webContents.startDrag = (x) => { global.did.push(`drag ${x.file.split('/').pop()} ${!x.icon.isEmpty()}`); }; });
-  const at = await (await b.$('.dl:has-text("photo.png") .mi')).boundingBox(); await b.mouse.move(at.x + 60, at.y + 20); await b.mouse.down(); await b.mouse.move(at.x + 90, at.y + 60, { steps: 6 }); await wait(300); await b.mouse.up();
-  ok('it can be dragged out as a file', await until(did).then((x) => x === 'drag photo.png true'));
-  await press('photo.png', 'Take off the list'); ok('taken off the list, the file stays', await until(async () => !(await row('photo.png'))[0]) && fs.existsSync(path.join(dir, 'photo.png')));
+  const at = await (await b.$('.dl:has-text("red bird.png") .mi')).boundingBox(); await b.mouse.move(at.x + 60, at.y + 20); await b.mouse.down(); await b.mouse.move(at.x + 90, at.y + 60, { steps: 6 }); await wait(300); await b.mouse.up();
+  ok('it can be dragged out as a file', await until(did).then((x) => x === 'drag red bird.png true'));
+  await press('red bird.png', 'Take off the list'); ok('taken off the list, the file stays', await until(async () => !(await row('red bird.png'))[0]) && fs.existsSync(path.join(dir, 'red bird.png')));
   await get('kitchen plan with a very long name for the second floor.pdf'); await says('kitchen', /KB/); await b.mouse.move(700, 600); await wait(400); await shot('all');
   ok('a long name is cut, nothing sticks out', await b.$$eval('.dl', (l) => l.every((e) => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll('.do,small,.nm>span')].every((x) => { const o = x.getBoundingClientRect(); return o.right <= r.right + 1 && o.width > 0; }); })));
 

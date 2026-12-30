@@ -31,4 +31,4 @@ async function read(text) {
 
 let line = Promise.resolve();
 const work = (id, f) => { line = line.then(f).then((y) => process.parentPort.postMessage({ id, y }), (e) => process.parentPort.postMessage({ id, wrong: e.message })); };
-process.parentPort.on('message', ({ data: { id, px, text } }) => work(id, () => (px ? look(px) : read(text))));
+process.parentPort.on('message', ({ data: { id, px, text, wake } }) => work(id, () => (wake ? open('look').then(() => true) : px ? look(px) : read(text))));

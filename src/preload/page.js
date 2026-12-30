@@ -7,6 +7,7 @@ const eased = ease();
 if (self === top) { start(); look(); } // frames inside a page have nothing to tell
 films();
 flick();
+called();
 
 /* The right button held still, or moved away while it is down: the browser opens its four buttons there (src/main/flick.js). A site that uses that button
    itself keeps it: where it draws on a canvas, as maps and games do, where it takes the press or the pointer for itself, and where it has a menu of its own.
@@ -60,6 +61,37 @@ function flick() {
     const me = on, el = e.composedPath()[0]; if (me) me.asked = true;
     setTimeout(() => { if (e.defaultPrevented) { own.add(el); if (me && on === me) off(); } else if (me && on === me && me.up) { clearTimeout(me.last); end(); } });
   }, true);
+}
+
+/* A picture is being downloaded, and its file has only a number for a name (src/main/called.js). What does the page say about it? Everything that could be its name is
+   told, the best first: its own words, those of what it stands in, and the page's own title when it is what the page is about. */
+function called() {
+  let last = null;
+  addEventListener('pointerdown', (e) => { if (e.isTrusted) last = { el: new WeakRef(e.composedPath()[0]), t: Date.now() }; }, true);
+  const area = (i) => { const r = i.getBoundingClientRect(); return r.width * r.height; }, srcs = (i) => [i.currentSrc, i.src, ...(i.srcset || '').split(/,\s+/).map((x) => x.trim().split(/\s/)[0]), i.dataset.src, i.closest('a')?.href].filter(Boolean);
+  const full = (u) => { try { return new URL(u, document.baseURI).href; } catch { return ''; } }, up = (e) => e.parentElement || e.getRootNode().host;
+  /** The picture with this address, or with this name in another size; else the largest one near what was pressed last. */
+  const find = (url, name, pressed) => {
+    const all = [...document.images].sort((a, b) => area(b) - area(a)), base = name.length > 7 ? name : /([^/?#]{8,})\.\w{3,4}(?:[?#]|$)/.exec(url.slice(0, 4000))?.[1];
+    const same = all.find((i) => srcs(i).some((u) => u === url || full(u) === url)) || (base && all.find((i) => srcs(i).some((u) => u.length < 4000 && u.includes(base))));
+    if (same || !pressed || !last || Date.now() - last.t > 15000) return same;
+    for (let e = last.el.deref(); e; e = up(e)) {
+      const l = (e.localName === 'img' ? [e] : [...e.querySelectorAll('img')]).map((i) => [i, area(i)]).filter((x) => x[1] > 14000).sort((a, b) => b[1] - a[1]);
+      if (l.length) return (l.length < 2 || l[0][1] > l[1][1] * 1.8) && (e.localName !== 'body' || l[0][1] > innerWidth * innerHeight * 0.2) ? l[0][0] : null; // a menu can lie outside of everything: then only the one large picture is meant
+    }
+  };
+  ipcRenderer.on('page:called', (e, n, url, name, pressed) => {
+    let out = [];
+    try {
+      const i = find(url, name, pressed), text = (x) => (x?.innerText || x?.textContent || '').trim().slice(0, 300), a = i?.closest('a,button,[role=button]'), by = (i?.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((x) => text(document.getElementById(x))).join(' ');
+      if (i) {
+        out = [i.alt, i.getAttribute('aria-label'), by, i.title, text(i.closest('figure')?.querySelector('figcaption')), a?.getAttribute('aria-label'), a?.title, text(a)];
+        const card = i.closest('article,li,figure,[role=listitem],[role=article]'); if (card && card.querySelectorAll('img').length < 4) out.push(text(card.querySelector('h1,h2,h3,h4,[role=heading]')));
+        if (self === top && !/^image\//.test(document.contentType) && area(i) > innerWidth * innerHeight * 0.12 && ![...document.images].some((o) => o !== i && area(o) > area(i) * 0.6)) { const h = document.querySelectorAll('h1'); out.push(h.length === 1 ? text(h[0]) : ''); }
+      }
+    } catch {}
+    ipcRenderer.send('page:called', n, out.map((x) => String(x || '').slice(0, 2000)).filter(Boolean));
+  });
 }
 
 /* At night the engine darkens whatever is light and leaves drawings alone. Over a film that turned the lines for the sound and the
