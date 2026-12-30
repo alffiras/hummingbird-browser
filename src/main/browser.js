@@ -9,6 +9,7 @@ const { Naps } = require('./naps');
 const { Film } = require('./film');
 const { Peeks } = require('./peeks');
 const { Phones, settleDown } = require('./phone');
+const { ready, toFront } = require('./edge');
 const { WORDS } = require('./words');
 
 const FRESH = {
@@ -232,7 +233,11 @@ class Browser extends EventEmitter {
     const at = this.find(id), W = at && this.windowAt(at.p.w);
     if (!at) return;
     if (at.r === this.room() && W.sunk && W.win?.isMinimized()) for (const v of [...at.r.behind, at.r]) { const V = this.windowAt(v.w); if (V !== W && V.sunk && V.win?.isMinimized()) V.reveal(false); }
+    if (W.win) ready(W.win);
     this.show(id);
+    const up = () => { const w = this.windowOf(id); if (this.page()?.id === id && w.visible) { toFront(w.win); w.focusPage(); } };
+    if (process.platform === 'win32') up();
+    clearTimeout(this.rising); this.rising = setTimeout(up, 200); // a window that was minimised takes a moment, and what is asked of it meanwhile can get lost
   }
 
   /** Page `id` gets a window of its own, as it is: nothing in it starts again. Pulled out of the strip it opens at `spot`, and the only
