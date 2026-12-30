@@ -125,8 +125,8 @@ const MORE = [
   ] },
   { in: W, icon: 'pages', name: 'Scroll on the circle', lines: [
     ['Rest the pointer on the closed circle and scroll up', 'The page you were on before minimizing comes back'],
-    ['Keep scrolling', 'The next pages. The circle and a small picture show which one, and it opens when you stop'],
-    ['Scroll down', 'Goes back. After the first page, everything is minimized'],
+    ['Keep scrolling', 'The next pages, with the dots in the order of the bar above the pages. It opens when you stop'],
+    ['Scroll down', 'The pages before it. After the first one, everything is minimized'],
   ] },
   { in: W, icon: 'song', name: 'Download a video', lines: [
     ['Right-click a video, Download video', 'Pick one of its resolutions, or Audio only. The size stands beside each'],

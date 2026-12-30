@@ -1,4 +1,4 @@
-// The real mouse wheel on the shrunk circle: up brings the last page and then the next ones, down goes back and minimises everything.
+// The real mouse wheel on the shrunk circle: up brings the last page and then the next ones, down the ones before it, and at last minimises everything. The dots stand as the pages do in the strip.
 const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { execFileSync } = require('child_process');
 const x = (...a) => execFileSync('xdotool', a.map(String));
 (async () => {
@@ -21,25 +21,27 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
   await show(b); await main(({ B }) => B.window.win.minimize()); await until(async () => await on() === 0); await wait(400); await go();
   let s = await see(); ok('minimised, the circle has the bird and a dot for each page', s.bird && s.dots === 4 && s.at < 0, s); await shot('0');
   up(); s = await card(b); ok('up shows the page from before, beside the circle', !!s && s.site.includes('lms') && s.box[0] > s.c[2] + 12, s || await see());
-  ok('with its picture', await until(async () => (await see()).pic)); ok('the circle has its icon at once, before the page is there', !!s && !s.bird && await on() === 0); ok('and its dot is the lowest one', s.at === 3, s.at); const f1 = s.face; await shot('1');
-  up(); s = await card(c); ok('further up is the next page, and nothing opened yet', !!s && await on() === 0); ok('the icon changes with it, and the dot climbs', s.face !== f1 && s.at === 2, s.at); await shot('2');
-  ok('when the wheel rests that page opens', await open(c)); ok('and the card goes', await until(async () => !(await see()).card)); s = await see(); ok('the bar stays a circle with the dot of that page', await mini() && s.at === 2 && !s.bird, s); await shot('3');
+  ok('the circle has its icon at once, before the page is there', !!s && !s.bird && await on() === 0); ok('and its dot stands where the page does in the strip, the second from below', s.at === 2, s.at); const f1 = s.face; await shot('1');
+  up(); s = await card(c); ok('further up is the next page, and nothing opened yet', !!s && await on() === 0); ok('with its picture', await until(async () => (await see()).pic)); ok('the icon changes with it, and the dot climbs', s.face !== f1 && s.at === 1, s.at); await shot('2');
+  ok('when the wheel rests that page opens', await open(c)); ok('and the card goes', await until(async () => !(await see()).card)); s = await see(); ok('the bar stays a circle with the dot of that page', await mini() && s.at === 1 && !s.bird, s); await shot('3');
   ok('the page has the keyboard', await until(() => main(({ B }) => B.live.get(B.page().id).wc.isFocused())));
 
-  /* back the same way */
-  down(); ok('down goes back to the page before', !!(await card(b)) && await open(b)); await wait(300);
+  /* the other way */
+  down(); ok('down goes to the page before it in the strip', !!(await card(b)) && await open(b)); await wait(300);
+  down(); ok('and on to the first, the lowest dot', !!(await card(a)) && (await see()).at === 3 && await open(a)); await wait(300);
   down(); s = await until(async () => { const v = await see(); return v.bird && v; }); ok('before the first page the bird is back and no card shows', !!s && !s.card && s.at < 0, s); ok('and everything is minimised', await until(async () => await on() === 0)); await wait(400); await shot('4');
   down(3); await wait(700); ok('further down nothing happens', await on() === 0 && await mini());
-  up(); ok('up again brings the page that was there last', await open(b)); await wait(300);
+  up(); ok('up again brings the page that was there last', await open(a)); await wait(300);
+  const way = []; for (let i = 0; i < 4; i++) { up(); await wait(120); way.push((await see()).at); } ok('up goes through them in the order of the strip, and after the last comes the first', way.join() === '2,1,0,3', way); await wait(700);
 
   /* a quick turn, and the ends */
   await main(({ B }) => { global.shown_ = []; const f = B.show; B.show = function (i) { global.shown_.push(i); return f.call(this, i); }; });
-  up(9); ok('a quick turn ends at the last one', await open(a)); await wait(500); ok('and opens only that', (await app.evaluate(() => global.shown_)).join() === String(a), await app.evaluate(() => global.shown_));
+  up(6); ok('a quick turn goes around', await open(c)); await wait(500); ok('and opens only that', (await app.evaluate(() => global.shown_)).join() === String(c), await app.evaluate(() => global.shown_));
   down(9); ok('all the way down minimises, whatever was on the way', await until(async () => await on() === 0) && (await app.evaluate(() => global.shown_)).length === 1); await wait(400);
-  up(); ok('then the page seen last comes first', await open(a)); await wait(300);
+  up(); ok('then the page seen last comes first', await open(c)); ok('with its own dot', await until(async () => (await see()).at === 1)); await wait(300);
 
   /* another page was opened in between: the way begins there */
-  await show(d); await go(); down(); ok('a page opened otherwise is a new beginning', await until(async () => await on() === 0)); await wait(400); up(); ok('and it comes back', await open(d)); await wait(300);
+  await show(d); await go(); down(); ok('a page opened otherwise is a new beginning', await open(c)); await wait(300); await show(d);
   await off(); s = await see(); ok('away from the circle all dots are alike again', s.at < 0 && s.dots === 4, s);
 
   /* the page lies behind another program */
@@ -62,17 +64,18 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
 
   /* several windows, and another room */
   await main(({ B }, i) => B.apart(i), c); await until(async () => await on() === c); await wait(700); await go();
-  down(); ok('with two windows both are minimised', await until(() => main(({ B }) => [...B.windows.values()].every((W) => !W.visible)))); await wait(500); ok('and the one in front stays the one in front', await main(({ B }) => B.page().id) === c);
+  down(3); ok('with two windows both are minimised', await until(() => main(({ B }) => [...B.windows.values()].every((W) => !W.visible)))); await wait(500); ok('and the one in front stays the one in front', await main(({ B }) => B.page().id) === c);
   up(); ok('up brings both back, the last one in front', await until(() => main(({ B }) => B.windows.size > 1 && [...B.windows.values()].filter((W) => W.win).every((W) => W.visible))) && await open(c)); await wait(600); ok('where it stays', await on() === c);
   await main(({ B }, y) => { B.makeRoom({ name: 'Other', icon: 'star', color: '#3060a0' }); B.open(y); }, u('uni')); await wait(1200); await go(); s = await see(); const all = s.dots;
   up(2); await wait(150); s = await see(); ok('only the pages of this room are on the way, and have a dot meanwhile', all === 4 && s.dots === 1, [all, s.dots]); await wait(700); ok('the room stays', await main(({ B }) => B.room().name) === 'Other');
   await off(); ok('afterwards every page has its dot', (await see()).dots === 4);
 
   /* on each edge */
+  const last_ = (e) => bar.evaluate((v) => { const D = [...document.querySelectorAll('#dots i:not(.out)')].map((q) => { const g = parseFloat(q.style.rotate) / 180 * Math.PI; return { x: Math.sin(g), y: -Math.cos(g), at: q.classList.contains('at') }; }), m = D.find((q) => q.at); return D.length === 3 && D.every((q) => q === m || (v === 'right' ? q.y > m.y : q.x < m.x)); }, e);
   await main(({ B }) => { const r = B.S.rooms.find((o) => o.pages.length === 3); B.enter(r.id); }); await wait(600);
-  for (const [e, first] of [['right', 0], ['top', 2], ['bottom', 0]]) {
+  for (const [e, first] of [['right', 2], ['top', 0], ['bottom', 2]]) {
     await main(({ B }, v) => { B.S.dock = { ...B.S.dock, e: v, p: 0.5 }; B.changed(); }, e); await wait(700); await main(({ B }) => B.sink()); await until(async () => await on() === 0); await wait(400); await go(); up(); await wait(200); s = await see();
-    const [l, t, r, o] = s.box, k = s.c, clear = { right: r < k[0] - 12, top: t > k[3] + 12, bottom: o < k[1] - 12 }[e]; ok(`${e}: the picture stands clear of the circle, and the way begins at the lowest or the left dot`, s.card && clear && s.at === first, [s.box, s.c, s.at]); await shot(e); await until(async () => await on()); await wait(500);
+    const [l, t, r, o] = s.box, k = s.c, clear = { right: r < k[0] - 12, top: t > k[3] + 12, bottom: o < k[1] - 12 }[e]; ok(`${e}: the picture stands clear of the circle, and the dot of its page is the larger one`, s.card && clear && s.at === first, [s.box, s.c, s.at]); await shot(e); await until(async () => await on()); await wait(500); ok(`${e}: the first page has the lowest dot or the left one, the last one the other end`, await last_(e));
   }
   /* the picture of a page on a very wide screen shows the part where something is */
   const words = 'Words of an ordinary page, one after the other, from its left to its right. '.repeat(160), tiles = '<i></i>'.repeat(24), dark = (dir, at) => `<html dir=${dir}><style>body{margin:0;background:#000;color:#ddd;font:16px sans-serif}nav{position:fixed;inset-inline-start:20px;top:40px;line-height:50px}main{width:900px;margin:${at};display:grid;grid-template-columns:repeat(4,1fr);gap:4px}i{height:220px;background:repeating-linear-gradient(45deg,#e33 0 30px,#3ae 30px 60px,#fe8 60px 90px)}</style><nav>Home<br>Search<br>Reels</nav><main>${tiles}</main>`;

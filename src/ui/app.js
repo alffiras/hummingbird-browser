@@ -722,20 +722,25 @@ look.addEventListener('click', (e) => {
 });
 
 /* ---------- the wheel on the shrunk circle goes through the open pages of the room ----------
-   Up brings the page that was there before the windows were minimised, then the next ones. Down leads back the same way, and before the first
-   page everything is minimised. The circle has the icon of the chosen page at once, its dot is larger and its picture stands beside it. It
+   The dots stand in the order of the strip. Up brings the page that was there before the windows were minimised, then the next ones, and after the
+   last the first again. Down goes the other way, and before the first page everything is minimised. The circle has the icon of the chosen page at once, its dot is larger and its picture stands beside it. It
    opens when the wheel rests, so a quick turn doesn't open every page on the way. */
 const RESTS = 350, NOTCH = 120; // ms; what one notch of a wheel counts. A touchpad gives small pieces of it
-let spin = null; // L: the page ids on the way; i: the chosen one, -1 when all is to be minimised; set: it was asked for; done: it is there
-let trail = null, turnt = 0, turntAt = 0, sinceStep = 0, inquiry = false, owed = 0; // trail: the way that was gone last, as long as its page is still the one on screen
+let spin = null; // L: the page ids in the order of the strip; i: the chosen one, -1 when all is to be minimised; set: it was asked for; done: it is there
+let turnt = 0, turntAt = 0, sinceStep = 0, inquiry = false, owed = 0;
 const spun = () => pages().find((p) => p.id === spin.L[spin.i]) || null;
 function spinOff() { clearTimeout(spin?.wait); spin = null; owed = turnt = 0; if (look.classList.contains('spin')) lookOff(); }
-/** The way from here: `used` when the browser is in use. From another program the page that is open comes first, as it may lie behind that one. */
+/** The pages as in the strip, those of each window together. */
+const inRow = () => { const l = pages(), ws = [...new Set(l.map((p) => p.w))]; return ws.flatMap((w) => l.filter((p) => p.w === w)).map((p) => p.id); };
+/** Where it begins: `used` when the browser is in use. From another program the page that is open comes first, as it may lie behind that one. */
 function spinFrom(used) {
-  const l = pages(), on = page(), ids = l.map((p) => p.id);
-  if (on && trail?.room === S.cur && trail.L[trail.i] === on.id) { const L = trail.L.filter((id) => ids.includes(id)); return { L: [...L, ...ids.filter((id) => !L.includes(id))], i: L.indexOf(on.id), behind: !used }; }
-  const first = last() || [...l].sort((a, b) => b.t - a.t)[0], k = l.indexOf(first), round = [...l.slice(k), ...l.slice(0, k)]; // as in the strip, and around; then those of other windows
-  return { L: [...round.filter((p) => p.w === first.w), ...round.filter((p) => p.w !== first.w)].map((p) => p.id), i: on ? 0 : -1, behind: !!on && !used };
+  const L = inRow(), on = page(), was = last() || [...pages()].sort((a, b) => b.t - a.t)[0];
+  return { L, i: on ? L.indexOf(on.id) : -1, was: L.indexOf(was.id), behind: !!on && !used };
+}
+/** `n` steps on from the chosen page. */
+function spinOn(me, n) {
+  if (n > 0 && me.i < 0) { me.i = me.was; n--; }
+  me.i = n > 0 ? (me.i + n) % me.L.length : Math.max(-1, me.i + n);
 }
 async function spinBy(n) {
   if (!spin || spin.done) {
@@ -751,7 +756,7 @@ async function spinBy(n) {
   }
   const me = spin;
   if (me.behind) { me.behind = false; if (n > 0) n--; }
-  me.i = clamp(me.i + n, -1, me.L.length - 1); me.set = false;
+  spinOn(me, n); me.set = false;
   clearTimeout(me.wait); me.wait = setTimeout(spinTo, RESTS);
   drawBar(); spinLook();
 }
@@ -773,7 +778,6 @@ function spinLook() {
 /** The wheel rests: the chosen page opens, or everything is minimised. */
 function spinTo() {
   const me = spin, id = me.L[me.i];
-  trail = { room: S.cur, L: me.L, i: me.i };
   me.set = true;
   if (id) { used(); ask('rise', id); } else if (S.open) ask('sink');
   lookOff(id ? 160 : 0);
@@ -784,7 +788,7 @@ function spinDone() { if (!spin?.set) return; clearTimeout(spin.wait); spin.done
 /** News of the pages: the chosen one is there, or it is gone. */
 function spinNews() {
   if (!spin) return;
-  if (spin.done) { if (page() && !spin.L.includes(page().id)) spinOff(); return; } // another room, or a page that was opened otherwise
+  if (spin.done) { if (page() && !spin.L.includes(page().id)) spinOff(); else spin.L = inRow(); return; } // another room, or a page that was opened otherwise
   if (spin.set && (spin.i < 0 ? !S.open : page()?.id === spin.L[spin.i])) { clearTimeout(spin.wait); spin.wait = setTimeout(spinDone, 0); return; }
   if (spin.L.some((id) => !pages().some((p) => p.id === id))) spinOff();
 }
@@ -2002,7 +2006,7 @@ const NEWS = {
 function stance() {
   if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || spin || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
   const l = [bar, ...$$('i', dots), ...$$('#tell.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width), m = 44, x = Math.min(...l.map((r) => r.left)) - m, y = Math.min(...l.map((r) => r.top)) - m; // m: its shadow
-  return { mini, home, trail, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
+  return { mini, home, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
 }
 window.bar.on((name, ...a) => { if (S || name === 'state') NEWS[name]?.(...a); });
 
@@ -2016,7 +2020,7 @@ async function shown() {
 
 ask('ready').then((s) => {
   icons = s.icons; S = s;
-  if (s.as) { ({ mini, home, trail = null } = born = s.as); document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
+  if (s.as) { ({ mini, home } = born = s.as); document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
   drawBar();
   (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, [i.png]); })(); // kept from before icons were cut out
   const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); if (s.as) shown(); };

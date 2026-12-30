@@ -59,7 +59,7 @@ class Anew {
     const { how, box, shot } = seen, cover = new ImageView(), k = screen.getDisplayMatching(over.getBounds()).scaleFactor;
     cover.setImage(nativeImage.createFromBuffer(shot.toPNG(), { scaleFactor: k }));
     cover.setBounds(box);
-    this.as = { mini: how.mini, home: how.home, trail: how.trail, met: how.met };
+    this.as = { mini: how.mini, home: how.home, met: how.met };
     over.contentView.addChildView(cover);
     try {
       await this.veil(true, 100); // glass over the same glass would look darker
