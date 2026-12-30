@@ -58,8 +58,8 @@ class Clips {
     return { id: name, thumb: c.thumb, ready };
   }
 
-  async takePicture(src) { // a picture on a page, from its right-click menu
-    const p = this.B.page(), run = this.B.live.get(p?.id);
+  async takePicture(src, id) { // a picture on a page, from its right-click menu
+    const p = id ? this.B.find(id)?.p : this.B.page(), run = this.B.live.get(p?.id);
     if (!run) return null;
     const box = await run.wc.executeJavaScript(`(()=>{const i=[...document.images].find((i)=>i.currentSrc===${JSON.stringify(src)}&&i.getBoundingClientRect().bottom>0);if(!i)return null;const r=i.getBoundingClientRect(),z=${run.wc.getZoomFactor()};const x=Math.max(0,r.left),y=Math.max(0,r.top);return{x:x*z,y:y*z,width:(Math.min(innerWidth,r.right)-x)*z,height:(Math.min(innerHeight,r.bottom)-y)*z}})()`).catch(() => null);
     return box && box.width > 4 && box.height > 4 ? { ...await this.take(p.id, box), box } : null;

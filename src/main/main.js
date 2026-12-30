@@ -93,7 +93,9 @@ function start() {
 
   /** The desktop without the taskbar. One pixel short, so Windows never takes it for a full-screen app. */
   function room() { const a = B.display().workArea; return { x: a.x, y: a.y, width: a.width, height: a.height - 1 }; }
-  const refit = () => { over.setBounds(room()); for (const W of B.windows.values()) W.stretch(); B.changed(); };
+  const refit = () => { over.setBounds(room()); for (const W of B.windows.values()) W.stretch(); barAt(); B.phones.refit(); B.changed(); };
+  let barR = null; // where the bar is in its window
+  const barAt = () => { const o = over.getBounds(); if (barR) B.phones.barAt({ x: Math.round(o.x + num(barR.x)), y: Math.round(o.y + num(barR.y)), width: Math.round(num(barR.w)), height: Math.round(num(barR.h)) }); };
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, refit);
 
   let solid = false;
@@ -116,7 +118,7 @@ function start() {
 
   /* Another app can put itself on top later, or Windows can take the place away, so the bar asks for it again. moveTop alone
      only moves it among the ordinary windows once that has happened. */
-  const lift = () => { if (!over.isDestroyed() && over.isVisible()) { over.setAlwaysOnTop(true, 'screen-saver'); over.moveTop(); } };
+  const lift = () => { B.phones.lift(); if (!over.isDestroyed() && over.isVisible()) { over.setAlwaysOnTop(true, 'screen-saver'); over.moveTop(); } };
   setInterval(lift, 1000);
   B.on('window-focus', lift);
 
@@ -129,7 +131,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: see && !!B.window.full,
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], loads: B.loading(), login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -237,6 +239,7 @@ function start() {
     const f = from(e);
     if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size), touch: !!x.touch })), B.secret(f.id) ? hidden : undefined);
   });
+  const phoned = (id) => { const p = B.find(id)?.p; return p?.phone ? { id, url: p.url, title: p.title, icon: p.icon } : undefined; };
   B.on('menu', async (id, d) => {
     if (!placeOf(id) || B.windowOf(id).full) return;
     B.focusPane(id);
@@ -245,7 +248,7 @@ function start() {
     if (!o) return;
     send('menu', {
       id, x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: film ? '' : seen, film, covered: !!seen && !d.hasImageContents,
-      field: d.isEditable, can: d.editFlags, wrong: d.misspelledWord, fix: d.dictionarySuggestions.slice(0, 4),
+      field: d.isEditable, can: d.editFlags, wrong: d.misspelledWord, fix: d.dictionarySuggestions.slice(0, 4), phone: phoned(id),
       at: { x: d.x, y: d.y }, guarded: shield.guards(B.find(id)?.p.url),
     });
   });
@@ -327,7 +330,7 @@ function start() {
 
   /* ---------- what the bar can ask for ---------- */
   const page = () => B.page();
-  const wc = () => B.live.get(page()?.id)?.wc;
+  const wc = (id) => B.live.get(id || page()?.id)?.wc;
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   let sought = null; // the page that is searched for a word
   const does = {
@@ -341,6 +344,7 @@ function start() {
     go: (text) => { const [url, typed] = leads(text); B.open(url, { typed }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
+    phone: (id) => B.phones.take(id), phoneSite: (url) => { if (isWeb(url)) B.phones.site(url); }, phoneBack: (id) => B.phones.back(id), phoneReload: (id) => B.reload(false, id), barAt: (r) => { barR = r; barAt(); },
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
     /* the wheel on the circle */
     rise: (id) => B.rise(id), sink: () => B.sink(), inUse: () => !!B.window.win?.isFocused() || (over.isFocused() && Math.abs(got - lost) < 400),
@@ -358,7 +362,7 @@ function start() {
       B.changed();
     },
     dock: (e, p, x, y) => { // x and y say which screen the bar was dropped on
-      if (Number.isFinite(x)) { const o = over.getBounds(), d = screen.getDisplayNearestPoint({ x: Math.round(o.x + x), y: Math.round(o.y + y) }); if (d.id !== B.display().id) { S.dock.d = d.id; const a = d.workArea, nx = o.x + x - a.x, ny = o.y + y - a.y; [e, p] = edge(nx, ny, a.width, a.height); over.setBounds(room()); } else S.dock.d = d.id; }
+      if (Number.isFinite(x)) { const o = over.getBounds(), d = screen.getDisplayNearestPoint({ x: Math.round(o.x + x), y: Math.round(o.y + y) }); if (d.id !== B.display().id) { S.dock.d = d.id; const a = d.workArea, nx = o.x + x - a.x, ny = o.y + y - a.y; [e, p] = edge(nx, ny, a.width, a.height); over.setBounds(room()); barAt(); } else S.dock.d = d.id; }
       if (['left', 'right', 'top', 'bottom'].includes(e)) S.dock = { ...S.dock, e, p: Math.max(0, Math.min(1, num(p))) };
       B.changed();
     },
@@ -366,7 +370,7 @@ function start() {
     findStop: () => { if (sought && !sought.isDestroyed()) { sought.stopFindInPage('clearSelection'); tools.hold(sought); } sought = null; }, // another page may be on screen by now
     zoom: (step) => tools.zoom(step), night: () => tools.night(!S.night), read: () => tools.read(),
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
-    clipPicture: async (src) => { const c = await clips.takePicture(src), o = c && placeOf(page()?.id); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
+    clipPicture: async (src, id) => { const c = await clips.takePicture(src, id), o = c && placeOf(id || page()?.id); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
     openClip: (id) => clips.visit(id, (p, y) => tools.scroll(p, y)), copyClip: (id) => clips.copy(id), dropClip: (id) => clips.drop(id), pullClip: (id) => clips.pull(id, over.webContents), clipStay: (hours) => clips.stay(hours),
     editClip: (id) => clips.edit(id), clipDone: async (id, marks, png, hidden, how) => { const c = await clips.done(id, marks, png, hidden, how === 'copy'); if (c && how === 'save') does.saveClip(id); return c; },
     saveClip: (id) => { let to; try { to = clips.save(id); } catch { return toast('That clip could not be saved. Is the folder for downloads still there?'); } toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
@@ -376,8 +380,8 @@ function start() {
     copy: (text) => clipboard.writeText(String(text)),
     editStrip: (what) => { const W = B.window; if (!W.naming || !['cut', 'copy', 'paste', 'selectAll'].includes(what)) return; W.win.focus(); W.focusPage(); W.win.webContents[what](); }, // in the address at the top
     editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
-    edit: (what, word) => { const w = wc(); if (what === 'paste' && w) B.live.get(page().id).wrote = true; /* as good as typed */ B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
-    picture: (what, src, at_) => { if (what === 'copy') wc()?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc()?.downloadURL(src); },
+    edit: (what, word, id) => { const w = wc(id); if (what === 'paste' && w) B.live.get(id || page().id).wrote = true; /* as good as typed */ if (id && B.phones.get(id)) { B.phones.get(id).win.focus(); B.phones.get(id).focusPage(); } else B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
+    picture: (what, src, at_, id) => { if (what === 'copy') wc(id)?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc(id)?.downloadURL(src); },
     filmWays: (id) => films.choices(id), saveFilm: (id, i) => films.save(id, i),
     trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),

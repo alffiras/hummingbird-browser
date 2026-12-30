@@ -7,7 +7,7 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 const told = /^(https?|about|blob|data):/.test(location.protocol) ? ipcRenderer.sendSync('veil', location.href) : null;
 if (told?.no) { try { contextBridge.executeInMainWorld({ func: unasked, args: [told.no] }); } catch {} }
 if (told) { try { contextBridge.executeInMainWorld({ func: prompts, args: [(text, value) => ipcRenderer.sendSync('page:prompt', text, value)] }); } catch {} }
-if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent] }); } catch {} }
+if (told?.seed || told?.mute || told?.agent) { try { contextBridge.executeInMainWorld({ func: veil, args: [told.seed, told.mute, told.agent, told.phone] }); } catch {} }
 if (told?.hold) { try { contextBridge.executeInMainWorld({ func: hold, args: [ipcRenderer.invoke('veil:held')] }); } catch {} }
 if (told?.fonts) webFrame.insertCSS(told.fonts, { cssOrigin: 'user' });
 if (told?.hide) tidyUp();
@@ -31,7 +31,7 @@ function unasked(no) {
 }
 
 /** Runs inside the page, so it can use nothing from outside itself. */
-function veil(seed, mute, agent) {
+function veil(seed, mute, agent, phone) {
   const names = new WeakMap(), dressed = new WeakSet(), { apply, getOwnPropertyDescriptor: desc, defineProperty } = Object.assign({}, { apply: Reflect.apply, getOwnPropertyDescriptor: Object.getOwnPropertyDescriptor, defineProperty: Object.defineProperty });
 
   function dress(win) {
@@ -69,12 +69,12 @@ function veil(seed, mute, agent) {
     getter(win.Navigator.prototype, 'hardwareConcurrency', (call) => { call(); return [6, 8, 10, 12, 14, 16, 20, 24][(seed >>> 7) % 8]; }); // another number on each site, so two sites can't compare
     getter(win.Navigator.prototype, 'deviceMemory', (call) => { call(); return 8; });
     const sizes = [[1920, 1080], [2560, 1440], [3840, 2160]];
-    const screenOf = () => { const t = win; return t.document.fullscreenElement ? null : sizes.find(([w, h]) => t.innerWidth <= w && t.innerHeight <= h); };
+    const screenOf = () => { const t = win; return t.document.fullscreenElement ? null : phone ? [t.innerWidth, t.innerHeight] : sizes.find(([w, h]) => t.innerWidth <= w && t.innerHeight <= h); };
     const S = win.Screen.prototype;
     getter(S, 'width', (call) => { const v = call(); return screenOf()?.[0] ?? v; });
     getter(S, 'availWidth', (call) => { const v = call(); return screenOf()?.[0] ?? v; });
     getter(S, 'height', (call) => { const v = call(); return screenOf()?.[1] ?? v; });
-    getter(S, 'availHeight', (call) => { const v = call(), s = screenOf(); return s ? s[1] - 48 : v; });
+    getter(S, 'availHeight', (call) => { const v = call(), s = screenOf(); return s ? s[1] - (phone ? 0 : 48) : v; });
     getter(S, 'availLeft', (call) => { const v = call(); return screenOf() ? 0 : v; });
     getter(S, 'availTop', (call) => { const v = call(); return screenOf() ? 0 : v; });
     for (const n of ['screenX', 'screenY', 'screenLeft', 'screenTop']) getter(win, n, (call) => { const v = call(); return screenOf() ? 0 : v; });

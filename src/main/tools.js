@@ -92,7 +92,7 @@ class Tools {
     if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source;
     for (const [id, r] of this.B.live) { this.darken(r, on); if (!this.B.onScreen(id)) r.tone = r.edge = undefined; } // a page out of sight had its colour by the other light
     for (const rest of this.B.naps.kept.values()) rest.tone = undefined;
-    for (const W of this.B.windows.values()) W.paint();
+    for (const W of [...this.B.windows.values(), ...this.B.phones.all.values()]) W.paint();
     this.B.changed();
     this.tinted();
   }
@@ -107,6 +107,7 @@ class Tools {
     const { wc, view } = run, bug = wc.debugger;
     view.setBackgroundColor(on ? '#141414' : '#ffffff');
     try {
+      if (run.sessions) return void await Promise.all([undefined, ...run.sessions].map((s) => bug.sendCommand('Emulation.setAutoDarkModeOverride', on ? { enabled: !!s || !run.dark } : {}, s))); // a phone, which goes on being told what it is
       if (!on) { if (bug.isAttached()) bug.detach(); return; }
       if (!run.frames) { run.frames = true; bug.on('message', (e, what, d) => { if (what === 'Target.attachedToTarget') dim(d.sessionId).catch(() => {}); }); }
       if (!bug.isAttached()) bug.attach();

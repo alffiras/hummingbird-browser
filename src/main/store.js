@@ -40,8 +40,8 @@ class Store {
     const tmp = `${this.file}.tmp`;
     try {
       this.away();
-      // a private room is saved without what is open in it, and no room with the pages that were closed when no history is kept
-      fs.writeFileSync(tmp, JSON.stringify(this.data, (k, v) => (v?.secret ? { ...v, pages: [], panes: [], split: null, closed: [] } : this.data.history === 0 && v?.closed?.length ? { ...v, closed: [] } : v)), { flush: true }); // on the disk before it takes the old one's place, also when the power goes
+      // a private room is saved without what is open in it, also as a phone, and no room with the pages that were closed when no history is kept
+      fs.writeFileSync(tmp, JSON.stringify(this.data, (k, v) => (k === 'phones' && Array.isArray(v) ? v.filter((p) => !p.secret) : v?.secret ? { ...v, pages: [], panes: [], split: null, closed: [] } : this.data.history === 0 && v?.closed?.length ? { ...v, closed: [] } : v)), { flush: true }); // on the disk before it takes the old one's place, also when the power goes
       fs.renameSync(tmp, this.file);
       return true;
     } catch (e) {

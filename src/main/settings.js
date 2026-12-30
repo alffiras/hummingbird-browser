@@ -190,7 +190,7 @@ class Settings {
     }
     const sum = (pids) => pids.reduce((a, p) => a + (size.get(p) || 0), 0), total = Math.round(sum([...size.keys()]));
     const mb = (id) => { const l = [...(mine.get(id) || [])]; return l.some((p) => size.get(p) !== null) ? Math.round(l.reduce((a, p) => a + (size.get(p) || 0) / owners.get(p), 0)) : B.live.has(id) ? null : 0; };
-    const pages = B.S.rooms.flatMap((r) => r.pages.map((p) => ({ id: p.id, url: p.url, title: p.title, icon: p.icon, room: r.name, mb: mb(p.id), nap: !B.live.has(p.id), keep: B.naps.keeps(p), shown: B.onScreen(p.id) })));
+    const pages = B.S.rooms.flatMap((r) => [...r.pages, ...B.S.phones.filter((p) => B.phones.roomOf(p) === r)].map((p) => ({ id: p.id, url: p.url, title: p.title, icon: p.icon, room: r.name, mb: mb(p.id), nap: !B.live.has(p.id), keep: B.naps.keeps(p), shown: B.onScreen(p.id) })));
     const used = Math.min(total, pages.reduce((a, p) => a + p.mb, 0)), graphics = Math.min(total - used, Math.round(sum(all.filter((x) => x.type === 'GPU').map((x) => x.pid))));
     return { total: exact === undefined ? null : total, parts: [used, graphics, total - used - graphics], pages, lines: this.lines(all, size) };
   }

@@ -101,9 +101,9 @@ class Naps {
     for (const run of this.B.live.values()) {
       const { wc } = run;
       run.tidied ??= now;
-      if (now - run.tidied < TIDY || run.loading || run.napping || wc.isDestroyed() || wc.isDevToolsOpened() || wc.debugger.isAttached()) continue;
+      if (now - run.tidied < TIDY || run.loading || run.napping || wc.isDestroyed() || wc.isDevToolsOpened() || (wc.debugger.isAttached() && !run.sessions)) continue;
       run.tidied = now;
-      try { wc.debugger.attach(); await wc.debugger.sendCommand('HeapProfiler.collectGarbage'); } catch {} finally { if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach(); } // it may close meanwhile
+      try { if (!run.sessions) wc.debugger.attach(); await wc.debugger.sendCommand('HeapProfiler.collectGarbage'); } catch {} finally { if (!run.sessions && !wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach(); } // it may close meanwhile
     }
   }
 
@@ -156,8 +156,8 @@ class Naps {
   graphics() { return this.process((m) => m.type === 'GPU'); }
   barPid() { return this.bar && !this.bar.isDestroyed() ? this.bar.getOSProcessId() : 0; }
 
-  /** The person wants this site awake always. */
-  keeps(p) { return !!p && (!!p.keep || !!this.B.S.awake[hostOf(p.url)]); }
+  /** The person wants this site awake always. One hidden as a phone goes on as well: its sound, and what it waits for. */
+  keeps(p) { return !!p && (!!p.keep || !!p.phone || !!this.B.S.awake[hostOf(p.url)]); }
 
   shared(wc) { return wc.isBeingCaptured(); }
 
@@ -169,6 +169,7 @@ class Naps {
     if (run.loading) return 'It is still loading';
     if (wc.isCurrentlyAudible()) return 'Something is playing in it';
     if (this.B.film?.on?.id === this.B.idOf(wc)) return 'Its film is in the small window';
+    if (this.B.find(this.B.idOf(wc))?.p.phone) return 'It is open as a phone';
     if (this.shared(wc)) return 'It is being recorded or shared';
     if (!isWeb(url) || run.posted || run.kids > 0 || run.own.size || wc.isDevToolsOpened() || (wc.opener && !wc.opener.isDestroyed?.())) return 'It is in the middle of something';
     if (asked) return '';

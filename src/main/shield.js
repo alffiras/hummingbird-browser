@@ -142,6 +142,7 @@ class Shield {
     net.onBeforeSendHeaders(all, (d, done) => {
       const requestHeaders = d.requestHeaders, page = topOf(d) || d.referrer;
       const name = ownAgent(d.url);
+      this.B.phones?.headers(d, requestHeaders);
       if (name) requestHeaders['User-Agent'] = name;
       if (this.off(siteOf(d.resourceType === 'mainFrame' ? d.url : page))) return done({ requestHeaders });
       requestHeaders['Sec-GPC'] = '1'; // "do not sell or share my data", which sites must follow in some countries
@@ -209,10 +210,11 @@ class Shield {
     const f = e.senderFrame, top = f && f.parent ? urlOf(f.top) : href, site = siteOf(top), own = isWeb(href) ? href : top;
     const agent = ownAgent(own), run = this.B.live.get(this.B.idOf(e.sender)), hold = !!run?.held, kept = !f?.parent && run?.store, store = kept && href.startsWith(`${kept.origin}/`) ? kept.data : undefined;
     const no = f?.parent ? undefined : this.refused(e.sender.session, own);
-    if (!site || this.off(site)) return { agent, store, hold, no };
+    const phone = !!run?.start;
+    if (!site || this.off(site)) return { agent, store, hold, no, phone };
     const plain = isPlain(own) || isPlain(top);
     return {
-      agent, store, hold, no,
+      agent, store, hold, no, phone,
       seed: plain ? 0 : crypto.createHmac('sha256', this.secret).update(site).digest().readUInt32LE(0) || 1,
       hide: !isAlone(site), mute: !!f?.parent && this.outsider(own, top), fonts: plain ? '' : this.fonts,
     };

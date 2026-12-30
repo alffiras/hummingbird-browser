@@ -8,6 +8,7 @@ const { openView, idOf } = require('./page');
 const { Naps } = require('./naps');
 const { Film } = require('./film');
 const { Peeks } = require('./peeks');
+const { Phones, settleDown } = require('./phone');
 const { WORDS } = require('./words');
 
 const FRESH = {
@@ -18,7 +19,7 @@ const FRESH = {
     { id: 'home', name: 'Home', icon: 'home', color: '#ff8a3d', clear: true, sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
     { id: 'uni', name: 'University', icon: 'cap', color: '#f7c62f', sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
   ],
-  notes: {}, clips: [], clipStay: 24, picked: [], zoom: {}, allowed: {}, icons: {}, hosts: {},
+  notes: {}, clips: [], clipStay: 24, picked: [], phones: [], phoneAt: null, zoom: {}, allowed: {}, icons: {}, hosts: {},
   /* what the settings change; settings.js says what each may be */
   tint: 'red', size: 60, rest: 'stay', nightBy: 'me', engine: 'google', hints: true, words: WORDS, history: -1, nap: 5, folder: '', byroom: false, ask: false, keys: {}, text: 100, awake: {}, stopped: 0,
 };
@@ -48,6 +49,7 @@ class Browser extends EventEmitter {
     this.naps = new Naps(this);
     this.peeks = new Peeks(this);
     this.film = new Film(this);
+    this.phones = new Phones(this); // pages in their phone version, each in a small window of its own
     this.loads = new Set(); // downloads under way
     this.loaded = null; // the one that finished last, until the person has seen it: when, and how to tell of it again
     this.quitting = false;
@@ -58,6 +60,7 @@ class Browser extends EventEmitter {
     if (!this.S.rooms.some((r) => r.secret) && !this.S.noPrivate) this.S.rooms.push(structuredClone(PRIVATE));
     if (!this.S.rooms.some((r) => !r.secret)) this.S.rooms.unshift(structuredClone(FRESH.rooms[0])); // all others could be deleted once
     if (this.S.rooms.find((r) => r.id === this.S.cur)?.secret) this.S.cur = this.S.rooms.find((r) => !r.secret).id;
+    settleDown(this.S);
     for (const r of this.S.rooms) {
       r.pages = r.pages.filter((p) => isWeb(p?.url));
       this.mend(r);
@@ -85,7 +88,7 @@ class Browser extends EventEmitter {
   /** The window in front: the one the bar and the shortcuts act on. */
   get window() { return this.windowAt(this.room().w); }
   /** The window page `id` is in. */
-  windowOf(id) { return this.windowAt(this.find(id)?.p.w ?? this.room().w); }
+  windowOf(id) { return this.phones.get(id) || this.windowAt(this.find(id)?.p.w ?? this.room().w); }
   /** Whether any window of pages shows. */
   get shows() { return [...this.windows.values()].some((W) => W.visible); }
 
@@ -149,7 +152,7 @@ class Browser extends EventEmitter {
     }
   }
 
-  find(id) { for (const r of this.S.rooms) { const p = r.pages.find((q) => q.id === id); if (p) return { r, p }; } return null; }
+  find(id) { for (const r of this.S.rooms) { const p = r.pages.find((q) => q.id === id); if (p) return { r, p }; } const p = this.S.phones.find((q) => q.id === id); return p ? { r: this.phones.roomOf(p), p } : null; }
   display() { return screen.getAllDisplays().find((d) => d.id === this.S.dock.d) || screen.getPrimaryDisplay(); }
   secret(id) { return !!this.find(id)?.r.secret; }
   /** How large a site's text is: its own size, or the one chosen for every site. */
@@ -173,7 +176,7 @@ class Browser extends EventEmitter {
     return run && (run.err || !from(run.at) || from(run.at) !== from(p.url)) ? '' : wayOf(p.url);
   }
 
-  onScreen(id) { return [...this.windows.values()].some((W) => W.visible && W.shown.includes(id)); }
+  onScreen(id) { return !!this.phones.get(id)?.visible || [...this.windows.values()].some((W) => W.visible && W.shown.includes(id)); }
 
   /* ---------- pages ---------- */
   add(url, r = this.room(), more = {}) {
@@ -209,6 +212,7 @@ class Browser extends EventEmitter {
   show(id) {
     const at = this.find(id);
     if (!at) return;
+    if (at.p.phone) return this.phones.show(id);
     const { r } = at;
     this.go(r.id);
     this.front(r, at.p.w);
@@ -343,6 +347,7 @@ class Browser extends EventEmitter {
   close(id) {
     const at = this.find(id);
     if (!at) return;
+    if (at.p.phone) return this.phones.close(id);
     const { r, p } = at, { w } = p, k = this.pagesIn(r, w).indexOf(p), seen = this.viewOf(r, w).panes.includes(id);
     r.closed = [...r.closed, { url: p.url, title: p.title, t: Date.now() }].slice(-15);
     r.pages.splice(r.pages.indexOf(p), 1);
@@ -437,8 +442,8 @@ class Browser extends EventEmitter {
     if (step < 0 ? h.canGoBack() : h.canGoForward()) { if (step < 0) h.goBack(); else h.goForward(); }
   }
 
-  reload(hard) {
-    const p = this.page(), run = p && this.live.get(p.id);
+  reload(hard, id) {
+    const p = id ? this.find(id)?.p : this.page(), run = p && this.live.get(p.id);
     if (!run) return;
     if (run.err) return run.go(p.url);
     if (run.posted) return this.resend(run, p);
@@ -519,7 +524,7 @@ class Browser extends EventEmitter {
   }
 
   forget(r) {
-    const some = r.pages.length;
+    const some = r.pages.length + this.phones.clear(true).length;
     this.emptyRoom(r.id);
     this.faces.clear();
     this.emit('forget', some);
@@ -558,12 +563,15 @@ class Browser extends EventEmitter {
   /** Close every page of these rooms, and hand back a way to undo it. Only their addresses are kept for that; nothing goes on running. */
   sweep(rooms = this.S.rooms) {
     const seen = this.shows, full = rooms.filter((r) => r.pages.length).map((r) => [r, { ...sight(r), behind: r.behind, pages: r.pages, closed: r.closed }]);
-    if (!full.length) return null;
+    const phones = rooms === this.S.rooms ? this.phones.clear() : [];
+    if (!full.length && !phones.length) return null;
     for (const [r] of full) this.emptyRoom(r.id);
-    return { n: full.reduce((n, [, was]) => n + was.pages.length, 0), undo: () => {
+    this.changed();
+    return { n: full.reduce((n, [, was]) => n + was.pages.length, phones.length), undo: () => {
       const back = full.filter(([r]) => this.S.rooms.includes(r) && (!r.secret || r === this.room())); // a private room that was left stays forgotten
       for (const [r, was] of back) { Object.assign(r, was, { pages: [...was.pages, ...r.pages] }); this.mend(r); }
       if (back.some(([r]) => r === this.room()) && (seen || this.shows)) this.present(); else this.changed();
+      for (const x of phones) this.phones.again(x);
     } };
   }
 
@@ -607,7 +615,7 @@ class Browser extends EventEmitter {
     if (secret) { // shown while the page is open, never kept
       this.faces.set(key, icon);
       this.emit('icon-new', key, icon);
-      for (const p of S.rooms.filter((r) => r.secret).flatMap((r) => r.pages)) if (hostOf(p.url) === host && !p.icon) p.icon = key;
+      for (const p of [...S.rooms.filter((r) => r.secret).flatMap((r) => r.pages), ...S.phones.filter((p) => p.secret)]) if (hostOf(p.url) === host && !p.icon) p.icon = key;
       return this.changed();
     }
     const was = S.icons[old];
@@ -616,7 +624,7 @@ class Browser extends EventEmitter {
     S.hosts[host] = key;
     this.emit('icon-new', key, icon);
     for (const x of [...S.pins, ...S.rooms.flatMap((r) => r.sites)]) if (hostOf(x.url) === host && (!x.icon || x.icon === old || S.icons[x.icon]?.v !== 2)) x.icon = key;
-    for (const p of S.rooms.flatMap((r) => r.pages)) if (hostOf(p.url) === host && S.icons[p.icon]?.v !== 2) p.icon = key;
+    for (const p of [...S.rooms.flatMap((r) => r.pages), ...S.phones.filter((p) => !p.secret)]) if (hostOf(p.url) === host && S.icons[p.icon]?.v !== 2) p.icon = key;
     this.changed();
   }
 }

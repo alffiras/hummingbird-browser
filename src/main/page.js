@@ -7,7 +7,7 @@ const { goOn } = require('./naps');
 const { shoot } = require('./shot');
 
 const WORLD = 1207; // the browser's own questions run apart from the page's scripts
-const SITE = 500; // no browser lets its window get narrower, so no site is made for less
+const SITE = 500, PHONE = 320; // no browser lets its window get narrower, so no site is made for less; and the narrowest phone
 
 const FAILED = {
   '-105': "That address doesn't exist, or your connection can't find it. Check the spelling.",
@@ -49,8 +49,8 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
      the site's edge is cut off with no way to see it. So a page that needs more room than it has is shown smaller, whole. */
   wc.setZoomMode('isolated'); // its size is its own, not that of every page of the site
   run.text = B.zoomOf(p.url); run.wide = 0; run.tries = 0;
-  const known = B.secret(p.id) ? new Map() : B.needs, place = () => (wc.isDestroyed() ? '' : wc.getURL().split(/[?#]/)[0]);
-  run.fits = () => { const k = run.wide / Math.max(SITE, (known.get(place()) || 0) * run.text); return run.wide ? Math.max(0.5, Math.min(1, k)) : 1; };
+  const known = B.secret(p.id) || p.phone ? new Map() : B.needs, place = () => (wc.isDestroyed() ? '' : wc.getURL().split(/[?#]/)[0]);
+  run.fits = () => { const k = run.wide / Math.max(p.phone ? PHONE : SITE, (known.get(place()) || 0) * run.text); return run.wide ? Math.max(0.5, Math.min(1, k)) : 1; };
   run.size = () => { const z = run.text * run.fits(); if (!wc.isDestroyed() && Math.abs(wc.getZoomFactor() - z) > 0.002) wc.setZoomFactor(z); };
   run.sized = (w) => { if (w === run.wide) return; run.wide = w; run.tries = 0; run.size(); run.measure(300); };
   run.measure = (ms) => {
@@ -127,7 +127,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     B.windowOf(p.id).paint();
     B.changed();
   };
-  wc.on('did-navigate', (e, url, code) => { B.emit('page-new', run); run.code = code; run.at = url; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was } = run.rest; if (video && was === url) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
+  wc.on('did-navigate', (e, url, code) => { B.emit('page-new', run); run.code = code; run.at = url; run.titled = false; const same = hostOf(url) === hostOf(p.url); arrived(url); if (run.rest) { const { video, url: was, anew } = run.rest; if (video && (was === url || p.phone || anew)) wc.once('dom-ready', () => wc.executeJavaScript(`(${goOn})(${video.t}, ${video.d})`).catch(() => {})); run.rest = null; if (anew) setImmediate(() => { if (!wc.isDestroyed()) wc.reloadIgnoringCache(); }); /* what is kept of it is its phone version */ } run.typed = run.wrote = false; if (!secret || !same) run.text = B.zoomOf(url); /* in the private room only the page itself knows the size chosen for its site */ run.tries = 0; run.size(); run.measure(600); B.emit('page-arrived', p.id); });
   wc.on('did-navigate-in-page', (e, url, main) => { if (main) { arrived(url); B.emit('page-moved', p.id); run.tries = 0; run.size(); run.measure(600); } });
   wc.on('did-fail-load', (e, code, text, url, main) => {
     if (!main || code === -3) return; // -3: the load was replaced by another one
@@ -165,6 +165,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   wc.on('before-input-event', (e, i) => {
     const act = actionFor(i, B.S.keys);
     if (!act) return;
+    if (p.phone && B.phones.key(p.id, act)) return e.preventDefault();
     if (act === 'esc') { if (wc.isLoadingMainFrame()) wc.stop(); } else if (act !== 'up') e.preventDefault();
     B.emit('key', act);
   });
@@ -174,7 +175,10 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   });
 
   B.emit('opened', run);
-  if (!webContents) {
+  if (p.phone) { // it begins anew: from its history or from what is kept, the site would come as it was on the computer
+    run.start = p.url; B.phones.dress(run);
+    wc.loadURL(p.url, { extraHeaders: 'pragma: no-cache\ncache-control: no-cache\n' }).catch(() => {});
+  } else if (!webContents) {
     if (rest?.entries?.length) wc.navigationHistory.restore({ index: rest.index, entries: rest.entries }).catch(() => run.go(p.url));
     else if (p.trail?.entries?.length > 1) wc.navigationHistory.restore(p.trail).catch(() => {});
     else run.go(p.url);
@@ -200,10 +204,11 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
     return {
       action: 'allow', outlivesOpener: true /* or closing this page, or its falling asleep, would end every page opened from it */, overrideBrowserWindowOptions: { webPreferences: webPreferences(secret, disposition === 'background-tab') },
       createWindow: (options) => {
-        const from = B.find(idOf(B, wc)), p = B.add(isWeb(url) ? url : 'about:blank', from?.r, from && { w: from.p.w, by: from.p.id }); // in the window it was opened from
-        const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' });
+        const from = B.find(idOf(B, wc)), phone = from?.p.phone, room = phone ? B.phones.roomFor(from.p) : from?.r, away = !!room && room !== B.room(); // from a phone it opens as a page like any other
+        const p = B.add(isWeb(url) ? url : 'about:blank', room, from && !phone && { w: from.p.w, by: from.p.id }); // in the window it was opened from
+        const r = openView(B, p, { webContents: options.webContents, behind: disposition === 'background-tab' || away });
         B.live.set(p.id, r);
-        if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in a new page'); } else if (apart && from) B.apart(p.id); else B.show(p.id);
+        if (away) { B.arrange(room, p.id); r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', `Opened in ${room.name}`); } else if (disposition === 'background-tab') { r.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 }); B.changed(); B.emit('say', 'Opened in a new page'); } else if (apart && from) B.apart(p.id); else B.show(p.id);
         if (r.wc.opener) { run.kids++; r.wc.once('destroyed', () => run.kids--); }
         return r.wc;
       },
@@ -211,6 +216,8 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
   });
   wc.on('did-create-window', (win) => {
     win.setMenu(null);
+    const phone = B.phones.get(idOf(B, wc));
+    if (phone) win.setParentWindow(phone.win); // or it would open behind the phone, which lies over everything
     guard(B, win.webContents, { input: 0, kids: 0, own: run.own }, secret); // what it opens in turn belongs to the same page
     run.own.add(win); win.once('closed', () => run.own.delete(win));
     const name = () => win.setTitle(`${hostOf(win.webContents.getURL()) || hostOf(wc.isDestroyed() ? '' : wc.getURL()) || 'New page'} - ${win.webContents.getTitle()}`); // an empty one that a page writes in belongs to that page

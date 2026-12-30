@@ -539,7 +539,7 @@ function part() {
 
 /* ---------- where things go ---------- */
 const clamp = (v, a, b) => Math.max(a, Math.min(v, Math.max(a, b)));
-let R = { x: 0, y: 0, w: 60, h: 60, side: 'left' };
+let R = { x: 0, y: 0, w: 60, h: 60, side: 'left' }, toldAt = '';
 /* the pages on screen, or the whole desktop when there are none */
 function area() {
   if (!S.open || !S.rects.length) return { x: 0, y: 0, w: app.clientWidth, h: app.clientHeight, none: true };
@@ -628,6 +628,7 @@ function place() {
   else { x = gx === 'r' ? cx + half - w : cx - half; y = gy === 'b' ? cy + half - h : cy - half; }
   sit({ x, y, w, h, c: round ? [gx === 'r' && !drag ? x + w - half : x + half, gy === 'b' && !drag ? y + h - half : y + half] : null });
   R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
+  if (!drag) { const b = JSON.stringify([x, y, w, h]); if (b !== toldAt) { toldAt = b; ask('barAt', { x, y, w, h }); } } // a phone keeps clear of it
   telling(st, cx, cy);
   dots.classList.toggle('on', st === 'mini' && !ringOn); // the ring shows the pages themselves
   const stood = dots.style.left + dots.style.top;
@@ -1420,12 +1421,12 @@ async function toggle(t) {
   tool = null; use(t); // the others open beside the bar, so the menu makes way
 }
 /* Another window with the page in it, or the page once more. The copy waits beside the first one. */
-const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['pages', 'Duplicate', () => { ask('copyPage', p.id); say('The duplicate is waiting beside it'); }]];
+const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['phone', 'Open as phone', () => ask('phone', p.id)], ['pages', 'Duplicate', () => { ask('copyPage', p.id); say('The duplicate is waiting beside it'); }]];
 /* Notes takes a picture, a page that is open, and a site or link that isn't. */
 const noteRow = (p) => ['note', 'Add to Notes', () => keepNote(ask('notePage', p.id), 'That page could not be added')], linkRow = (x) => ['note', 'Add to Notes', () => keepNote(ask('noteLink', x.url, x.name), 'That link could not be added')];
 /* Every menu has the same order, so that a thing is always found at the same place. What was clicked comes first: a link, then a picture,
    then the page, each under its name. In each of them: open, copy, Notes, Clips, download, pin, save to a room. Then the tools, and last what takes something away. */
-const pictureRows = (d) => (d.image ? ['-', { who: '<span class="what">Picture</span>' }, !d.covered && ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at); say('Picture copied'); }], ['note', 'Add to Notes', () => keepNote(ask('notePicture', page().id, d.image), 'That picture could not be added')], ['clip', 'Keep in Clips', () => ask('clipPicture', d.image).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], ['down', 'Download', () => ask('picture', 'save', d.image)]] : []);
+const pictureRows = (d) => (d.image ? ['-', { who: '<span class="what">Picture</span>' }, !d.covered && ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at, d.phone?.id); say('Picture copied'); }], ['note', 'Add to Notes', () => keepNote(ask('notePicture', d.phone?.id || page().id, d.image), 'That picture could not be added')], ['clip', 'Keep in Clips', () => ask('clipPicture', d.image, d.phone?.id).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], ['down', 'Download', () => ask('picture', 'save', d.image, d.at, d.phone?.id)]] : []);
 /* A film comes before everything else. Its sizes stand in the same menu, once it is asked for. */
 const filmRows = (d) => (d.film ? ['-', { who: '<span class="what">Video</span>' }, d.film.no ? { dead: 'Download video', why: d.film.no } : ['down', 'Download video', () => pickFilm(d.film.id)]] : []);
 async function pickFilm(id) {
@@ -1440,15 +1441,17 @@ async function pickFilm(id) {
 }
 const pageRows = (p) => ['-', { who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...moreOf(p)];
 const CTX = {
+  /* on a page that is open as a phone */
+  phone: (d) => { const p = d.phone; return [...filmRows(d), ...pictureRows(d), '-', { who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ['big', 'Normal page', () => ask('phoneBack', p.id)], ['reload', 'Reload', () => ask('phoneReload', p.id)], ['copy', 'Copy link', () => copy(p.url, 'Link')], noteRow(p), ...saveRows(asSite(p))]; },
   page: (d = {}) => { const p = page(), L = Object.keys(TOOLS).filter((t) => !S.tools.includes(t)); return [
     ...filmRows(d), ...pictureRows(d), ...(p ? pageRows(p) : []), ['reload', 'Reload', () => ask('reload')], ...(p ? [noteRow(p), ...saveRows(asSite(p))] : []), p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), ['tools', 'Tools', () => swap(CTX.tools())]]; },
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', REPORT, ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ['copy', 'Copy link', () => copy(d.link, 'Link')], linkRow(x), ...saveRows(x), ...filmRows(d), ...pictureRows(d)]; },
-  field: (d, does = (what, word) => ask('edit', what, word)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]]),
+  field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]]),
   open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [...pageRows(p), ['copy', 'Copy link', () => copy(p.url, 'Link')], noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
-  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, ['copy', 'Copy link', () => copy(x.url, 'Link')], linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], '-', where !== 'pins' && ['bin', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
+  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, ['phone', 'Open as phone', () => ask('phoneSite', x.url)], ['copy', 'Copy link', () => copy(x.url, 'Link')], linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], '-', where !== 'pins' && ['bin', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
   room: (o, sure_) => (sure_ ? bare : (l) => l)([{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
     : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])]),
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
@@ -1957,7 +1960,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) { sel = ''; float = null; } desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
@@ -1973,7 +1976,7 @@ const NEWS = {
   'card-gone': (id) => { $(`.card[data-id="${id}"]`, cards)?.remove(); place(); },
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
   select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; selOn = d.id; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
-  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return giveBack(); } if (!d.field && !d.link && d.text) { sel = d.text; selOn = d.id; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(d.strip ? CTX.field(d, (what) => ask('editStrip', what)) : CTX[d.field ? 'field' : d.link ? 'link' : 'page'](d), d.x, d.y); },
+  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return giveBack(); } if (!d.field && !d.link && d.text) { sel = d.text; selOn = d.id; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(d.strip ? CTX.field(d, (what) => ask('editStrip', what)) : CTX[d.field ? 'field' : d.link ? 'link' : d.phone ? 'phone' : 'page'](d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
   /* the plus behind the open pages. Pressed while search is open it closes it: the press has done that already */
   plus: () => { const was = performance.now() - sought < 1500; sought = -1e4; if (was) return ask('leave'); if (!desk && !drawing && !mover && !drag) seek(); },
