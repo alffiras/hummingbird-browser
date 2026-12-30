@@ -313,7 +313,7 @@ class Small {
     const { state: s, grab: g, B } = this, p = B.find(this.film.on?.id)?.p;
     this.top.say({
       on: (this.hot || g?.what === 'move') && g?.what !== 'size', held: g?.what === 'move', dir: g?.what === 'size' ? g.dir : '', beat: !!g || !!this.glides, ways: this.ways(), wide: this.box.width,
-      light: this.arc, name: p ? hostOf(p.url).replace(/^www\./, '') : '', icon: (B.S.icons[p?.icon] || B.faces?.get(p?.icon))?.png || '', ...(s && { t: Math.floor(s.t), d: Math.floor(s.d), paused: s.paused, loud: Math.round(s.loud * 100), mute: s.mute || !!p?.mute || !s.loud }),
+      light: this.arc, name: p ? hostOf(p.url).replace(/^www\./, '') : '', icon: B.iconOf(p?.icon)?.png || '', ...(s && { t: Math.floor(s.t), d: Math.floor(s.d), paused: s.paused, loud: Math.round(s.loud * 100), mute: s.mute || !!p?.mute || !s.loud }),
     });
   }
 

@@ -257,7 +257,7 @@ class Settings {
 
   /* ---------- a setup to take to another PC ---------- */
   setup() {
-    const { S } = this.B, site = ({ url, name, icon, phone }) => ({ url, name, ...(phone && { phone: true }), ...(S.icons[icon] && { icon: S.icons[icon] }) });
+    const { S } = this.B, site = ({ url, name, icon, phone }) => ({ url, name, ...(phone && { phone: true }), ...(S.icons[icon] && { icon: { ...this.B.icons.whole(icon), f: undefined } }) });
     return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), folders: S.folders.filter((f) => f.sites.length).map((f) => ({ name: f.name, c: f.c, e: f.e, in: f.in === 'pins' ? 'pins' : S.rooms.find((r) => r.id === f.in)?.name || '', sites: f.sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
   }
 

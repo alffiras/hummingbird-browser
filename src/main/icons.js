@@ -8,8 +8,43 @@ const TYPES = { '89504e47': 'image/png', '00000100': 'image/x-icon', ffd8ffe0: '
 /** A picture's bytes as an address an <img> can show, or null when it is no picture. */
 function picture(b) {
   const type = TYPES[b.subarray(0, 4).toString('hex')] || (/<svg[\s>]/i.test(b.subarray(0, 2000).toString('utf8')) ? 'image/svg+xml' : null);
+  if (type === 'image/svg+xml' && heavy(b)) return null;
   return type && `data:${type};base64,${b.toString('base64')}`;
 }
+
+/** The body of an answer up to `most` bytes, or null when it is longer. A page can hand out one without an end, which would fill the PC's memory. */
+async function within(r, most) {
+  if (+r.headers.get('content-length') > most) { r.body?.cancel().catch(() => {}); return null; }
+  const all = [], from = r.body?.getReader();
+  for (let n = 0; from;) {
+    const { done, value } = await from.read();
+    if (done) break;
+    n += value.length;
+    if (n > most) { from.cancel().catch(() => {}); return null; }
+    all.push(value);
+  }
+  return Buffer.concat(all);
+}
+
+/** The first `most` bytes of a page, as text. */
+async function start(r, most) {
+  const parts = [], from = r.body.getReader();
+  for (let n = 0; n < most;) { const { done, value } = await from.read(); if (done) break; parts.push(value); n += value.length; }
+  from.cancel().catch(() => {});
+  return Buffer.concat(parts).subarray(0, most).toString('utf8');
+}
+
+/** A drawing can say "this again, ten times" and in that again, and so ask for a million shapes in a few letters; the bar has to draw them all.
+    At worst the shapes there are come three times as often for every three such words. What could come to more than an icon has is passed over. */
+function heavy(b) {
+  if (b.length > 400000) return true;
+  const t = b.toString('utf8'), n = (re) => (t.match(re) || []).length;
+  if (/<!entity[^>]*&/i.test(t)) return true;
+  return n(/</g) * 3 ** ((n(/<use\b/gi) + (/<(pattern|mask|marker)\b/i.test(t) ? n(/url\(/gi) : 0)) / 3) > 20000;
+}
+
+/** What a data: address holds. */
+function plain(url) { const i = url.indexOf(','); try { return /;base64/i.test(url.slice(0, i)) ? Buffer.from(url.slice(i + 1), 'base64') : Buffer.from(decodeURIComponent(url.slice(i + 1))); } catch { return Buffer.from(url); } }
 
 /** How big a picture says it is, by its `sizes`, or by its own name when the page gives none. A drawing fits every size. */
 const sizeOf = ({ href, size }) => (/\.svg($|\?)|^data:image\/svg/.test(href) ? 512 : size || Math.max(0, ...[...(href.startsWith('data:') ? '' : href).matchAll(/(?:^|\D)(\d{2,3})x\1(?!\d)/g)].map((m) => +m[1])));
@@ -27,15 +62,15 @@ class Icons {
   }
 
   async fetch(url, from, page) {
-    if (url.startsWith('data:image/')) return url.length < 400000 ? url : null;
+    if (url.startsWith('data:image/')) return url.length < 400000 && !(/^data:image\/svg/i.test(url) && heavy(plain(url))) ? url : null;
     if (!/^https?:/.test(url)) return null;
     try {
       const { shield } = this.B, far = !!page && shield.outsider(url, page); // an icon on another company's server follows the same rules as everything else in a page
       if (far && shield.refuses(url, page)) return null;
       const r = await this.get(url, from, far ? 'omit' : undefined);
       if (!r) return null;
-      const b = Buffer.from(await r.arrayBuffer());
-      return b.length && b.length <= 600000 ? picture(b) : null;
+      const b = await within(r, 600000);
+      return b?.length ? picture(b) : null;
     } catch { return null; }
   }
 
@@ -71,7 +106,7 @@ class Icons {
     const list = [{ href: `${origin}/favicon.ico`, size: 0 }, { href: `${origin}/apple-touch-icon.png`, size: 170, touch: true }];
     try {
       const r = await this.get(origin, undefined, 'omit'), at = r?.url || origin;
-      if (r && hostOf(at) === host && /html/.test(r.headers.get('content-type'))) for (const [tag] of (await r.text()).slice(0, 300000).matchAll(/<link\b[^>]*>/gi)) {
+      if (r && hostOf(at) === host && /html/.test(r.headers.get('content-type'))) for (const [tag] of (await start(r, 300000)).matchAll(/<link\b[^<>]{0,3000}>/gi)) { // without an end to look for, a page could make this take minutes
         const say = (k) => (tag.match(new RegExp(`\\s${k}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')) || []).slice(1).find(Boolean)?.replace(/&amp;/g, '&') || '', rel = say('rel'), touch = /apple-touch-icon/i.test(rel);
         if ((touch || /(^|\s)icon(\s|$)/i.test(rel)) && say('href') && !/dark/.test(say('media'))) list.push({ href: new URL(say('href'), at).href, size: parseInt(say('sizes'), 10) || (touch ? 170 : 0), touch });
       }
@@ -87,7 +122,7 @@ class Icons {
 
   done(key, png, tint, kind, px) {
     const { host, secret } = this.asked.get(key) || {}, { icons } = this.B.S, fine = ['solid', 'clear', 'light'].includes(kind);
-    if (!host && icons[key] && !icons[key].kind && fine && /^data:image\/png;base64,/.test(png) && png.length < 60000) { icons[key] = { png, tint: icons[key].tint, kind }; this.B.emit('icon-new', key, icons[key]); return; } // one from before 1.2, drawn again
+    if (!host && icons[key] && !icons[key].kind && fine && /^data:image\/png;base64,/.test(png) && png.length < 60000) { const i = { png, tint: icons[key].tint, kind }; this.B.icons.put(key, i); this.B.emit('icon-new', key, i); return; } // one from before 1.2, drawn again
     if (!host || !fine || !/^data:image\/png;base64,/.test(png) || png.length > 60000 || !/^#[\da-f]{6}$/.test(tint)) return;
     this.asked.delete(key);
     this.B.setIcon(host, key, { png, tint, kind, px: Math.min(512, Math.max(1, Math.round(px) || 1)), v: 2 }, secret);
@@ -99,8 +134,8 @@ class Icons {
     const hosts = Object.entries(S.hosts).filter(([h]) => S.history !== 0 || open.includes(h)).slice(-400); // without a history, a site's picture must not tell that it was visited
     const used = new Set([...hosts.map(([, k]) => k), ...[...S.pins, ...this.B.inFolders()].map((x) => x.icon), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages].map((x) => x.icon))]);
     S.hosts = Object.fromEntries(hosts);
-    for (const k of Object.keys(S.icons)) if (!used.has(k)) delete S.icons[k];
+    for (const k of Object.keys(S.icons)) if (!used.has(k)) this.B.icons.drop(k);
   }
 }
 
-module.exports = { Icons, picture };
+module.exports = { Icons, picture, within, start, heavy };

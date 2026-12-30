@@ -297,7 +297,7 @@ class PageWindow {
     if (!this.sent) return;
     if (this.sentFor !== r.id) { this.sentFor = r.id; this.sent.clear(); } // the strip forgets a room's icons as well when it is left
     const pics = {};
-    for (const { icon } of pages) { const i = B.S.icons[icon] || B.faces.get(icon); if (i && !this.sent.has(icon)) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
+    for (const { icon } of pages) { const i = !this.sent.has(icon) && B.iconOf(icon); if (i) { this.sent.add(icon); pics[icon] = { png: i.png, kind: i.kind }; } }
     this.win.webContents.send('paint', {
       room: r.id, now: p?.id, more: r.behind.length > 0, pics, tabs: pages.map((q) => ({ id: q.id, name: shortName(q.title, q.url), letter: ([...((B.hostOf(q.url).startsWith('xn--') && q.title) || B.hostOf(q.url))][0] || '?').toUpperCase(), icon: q.icon, load: !!B.live.get(q.id)?.loading, sound: !!B.live.get(q.id)?.sound && !q.mute && !B.onScreen(q.id), mute: !!q.mute, duo: !two && !!v.split?.includes(q.id), open: B.way(q) === 'open' })),
       night, two, full: !!this.full, max: this.max || this.all, round: this.corner, strip: STRIP, system: BUTTONS && !this.whole,

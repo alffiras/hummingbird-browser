@@ -11,6 +11,7 @@ const { Peeks } = require('./peeks');
 const { Phones, settleDown } = require('./phone');
 const { ready, toFront } = require('./edge');
 const { WORDS } = require('./words');
+const { Faces } = require('./faces');
 
 const FRESH = {
   v: 1, next: 1, cur: 'home', night: false, hinted: false, win: null, mode: 'rail',
@@ -44,6 +45,8 @@ class Browser extends EventEmitter {
     this.needs = new Map(); // address -> the width it needs, for pages that need more than a narrow window has
     this.live = new Map(); // page id -> its running view; pages from last time have none until they are opened
     this.faces = new Map(); // icons of sites in the private room, which are never saved
+    this.icons = new Faces(path.join(path.dirname(store.file), 'icons'), this.S.icons); // all others
+    this.icons.kept = () => this.save();
     this.windows = new Map(); // number -> window; 0 is shared by all rooms
     this.face = null; // the bird on them, in the colour chosen in the settings
     this.on('changed', () => { for (const W of this.windows.values()) if (W.visible) W.paint(); });
@@ -72,11 +75,11 @@ class Browser extends EventEmitter {
 
   idOf(wc) { return idOf(this, wc); }
 
-  save() { this.store.save(); }
+  save(ms) { this.store.save(ms); }
 
   /** Tell the bar, once per burst of changes. */
-  changed() {
-    this.save();
+  changed(ms) {
+    this.save(ms);
     if (this.pending) return;
     this.pending = setImmediate(() => { this.pending = null; this.emit('changed'); });
   }
@@ -666,6 +669,9 @@ class Browser extends EventEmitter {
     return { name: r.name, undo: () => { if (!this.S.rooms.includes(r) || r.sites.some((o) => tidy(o.url) === tidy(url))) return; const now = this.mixed(id); now.splice(Math.min(k, now.length), 0, x); this.settle(id, now); this.changed(); } };
   }
 
+  /** The icon of that name with its picture, also one of the private room. */
+  iconOf(key) { return this.icons.whole(key) || this.faces.get(key); }
+
   /** An icon belongs to every page and saved site of its host that has none, or an older one. */
   setIcon(host, key, icon, secret) {
     const { S } = this, old = S.hosts[host];
@@ -677,7 +683,7 @@ class Browser extends EventEmitter {
     }
     const was = S.icons[old];
     if (was && icon.px < (was.v === 2 ? Math.min(64, was.px) : 32)) return; // this page of the site only names a small one
-    S.icons[key] = icon;
+    this.icons.put(key, icon);
     S.hosts[host] = key;
     this.emit('icon-new', key, icon);
     for (const x of [...S.pins, ...S.rooms.flatMap((r) => r.sites), ...this.inFolders()]) if (hostOf(x.url) === host && (!x.icon || x.icon === old || S.icons[x.icon]?.v !== 2)) x.icon = key;

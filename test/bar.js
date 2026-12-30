@@ -103,12 +103,12 @@ const svg = (b) => `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="4
   // icons
   const pics = { small: svg('<circle cx="24" cy="24" r="20" fill="#d8262f"/>'), four: svg(four), tile: svg('<rect width="48" height="48" fill="#0f6cbd"/><circle cx="24" cy="24" r="9" fill="#fff"/>') };
   const s = http.createServer((q_, a) => { const k = q_.url.match(/^\/(\w+)\.svg/)?.[1]; if (pics[k]) { a.setHeader('content-type', 'image/svg+xml'); return a.end(pics[k]); } if (q_.url !== '/') { a.statusCode = 404; return a.end(); } a.setHeader('content-type', 'text/html'); a.end('<title>Shapes</title><link rel="apple-touch-icon" sizes="180x180" href="/tile.svg"><link rel="shortcut icon" href="/four.svg">'); });
-  await new Promise((y) => { s.listen(0, '127.0.0.1', y); }); const at = `http://shapes.localhost:${s.address().port}/`, icon = () => main(({ B }, x) => B.S.icons[B.S.hosts[new URL(x).host]], at);
+  await new Promise((y) => { s.listen(0, '127.0.0.1', y); }); const at = `http://shapes.localhost:${s.address().port}/`, icon = () => main(({ B }, x) => B.iconOf(B.S.hosts[new URL(x).host]), at);
   await main(({ B }, x) => { B.keep('pins', { url: x, name: 'Shapes' }); B.open(x); }, at); const i = await until(icon);
   ok('of a square tile and the logo itself, the logo is taken', i?.kind === 'clear' && i.v === 2 && i.px >= 48, i && { ...i, png: 0 });
   const see = await bar.evaluate(async (png) => { const m = new Image(); m.src = png; await m.decode(); const c = document.createElement('canvas'), W = c.width = c.height = m.naturalWidth, g = c.getContext('2d'); g.drawImage(m, 0, 0); const a = (x, y) => g.getImageData(Math.round(x * W), Math.round(y * W), 1, 1).data[3]; return [a(0.05, 0.05), a(0.5, 0.25), a(0.94, 0.94)]; }, i.png);
   ok('its corners stay sharp and its gaps open', see[0] > 200 && see[1] < 60 && see[2] > 200, see);
-  await main(({ B, icons }, x) => { const h = new URL(x).host, k = 'old1'; B.S.icons[k] = { ...B.S.icons[B.S.hosts[h]], kind: 'solid' }; delete B.S.icons[k].v; B.S.hosts[h] = k; for (const p of B.S.pins) if (p.url === x) p.icon = k; icons.tried.clear(); return icons.renew(); }, at);
+  await main(({ B, icons }, x) => { const h = new URL(x).host, k = 'old1'; B.S.icons[k] = { ...B.iconOf(B.S.hosts[h]), kind: 'solid' }; delete B.S.icons[k].v; B.S.hosts[h] = k; for (const p of B.S.pins) if (p.url === x) p.icon = k; icons.tried.clear(); return icons.renew(); }, at);
   ok('an icon kept by an older version is renewed', await until(() => main(({ B }, x) => { const p = B.S.pins.find((o) => o.url === x), n = B.S.icons[p.icon]; return p.icon !== 'old1' && n.v === 2 && n.kind === 'clear'; }, at))); s.close(); s.closeAllConnections();
   ok('no errors', errors.length === 0, errors);
   await app.close(); sites.stop(); done();

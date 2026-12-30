@@ -113,7 +113,7 @@ class Practice {
     }
     for (const c of S.clips.filter(ours)) this.clips.drop(c.id);
     this.notes.empty(ours);
-    for (const k of Object.keys(S.hosts)) if (k.startsWith(HOST)) { delete S.icons[S.hosts[k]]; delete S.hosts[k]; }
+    for (const k of Object.keys(S.hosts)) if (k.startsWith(HOST)) { B.icons.drop(S.hosts[k]); delete S.hosts[k]; }
     delete S.practising;
     B.changed();
   }
