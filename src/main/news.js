@@ -85,6 +85,9 @@ const HABITS = [
 const W = '1.11.5-test.1', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test.1 to 4; who comes from one of those is told all that came after BEFORE
 const FIXES = [
   { in: W, fresh: [
+    'Hold a page’s name for quick round icons',
+    'A film can play in a small window on top',
+    'Mute one page, a crossed speaker marks it',
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
     'Double-click a page’s name to edit its address',
@@ -97,9 +100,17 @@ const FIXES = [
     'YouTube keeps its own colours in night mode',
     'No gap under a large page if the taskbar is hidden',
     'Dots around the circle turn black on white',
+    'Add to Notes works for pages in the back',
   ] },
 ];
 const MORE = [
+  { in: W, icon: 'small', name: 'Hold a page', lines: [
+    ['Hold a page’s name at the top', 'Round icons open around it. Slide to one and let go'],
+    ['Small window', 'The film leaves its page and stays above everything, also while you use another app'],
+    ['Back to the page', 'Hold the name again, or press the button in the small window'],
+    ['Mute', 'There while the page plays sound. A crossed speaker shows that you muted it'],
+    ['Copy link and Add to Notes', 'For any page in the row, without opening it'],
+  ] },
   { in: W, icon: 'go', name: 'Search', lines: [
     ['The + after your open pages', 'Opens the search. Press it again to close it'],
     ['Before you type', 'The sites saved in this room stand there. Click one to open it'],
@@ -108,7 +119,6 @@ const MORE = [
   { in: W, icon: 'link', name: 'Address', lines: [
     ['Rest on a page’s name at the top', 'Its address stands under the name. The button beside it still copies it'],
     ['Double-click the name', 'Change the address and press Enter. Esc leaves it as it was'],
-    ['Right-click it, Copy link', 'The same, without waiting for the picture'],
     ['A closed lock', 'The connection is private: nobody on the way can read along. It does not say that the site is honest'],
     ['“Not secure”', 'Others on the way could read what you type. Such a page also has an open lock beside its name'],
   ] },
