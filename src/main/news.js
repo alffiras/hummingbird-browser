@@ -14,6 +14,7 @@ const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
+const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is one release to people: who knows an earlier 1.12 is told all of it once more
 const NEWS = [
   { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
@@ -148,7 +149,6 @@ const HABITS = [
 const FIXES = [
   { in: '1.12.1', lines: [
     'Pages in one strong colour no longer flash at night',
-    'After “Try it”, you go on to the next new thing',
   ] },
   { in: W, lines: [
     'When a page hangs, you can wait or close it',
@@ -205,7 +205,8 @@ class News {
   constructor(B, was, now = app.getVersion()) {
     Object.assign(this, { B, now });
     /* someone who only knows an older big version, or a test of this one, is told all of it: `told` is where they stopped */
-    this.from = (B.S.told && newer(B.S.told, now) ? BEFORE : B.S.told) || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
+    const { told } = B.S, start = `${ANEW.split('.').slice(0, 2).join('.')}.0-test.0`, anew = told && newer(told, start) && newer(ANEW, told) && !newer(ANEW, now);
+    this.from = (told && newer(told, now) ? BEFORE : anew ? start : told) || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
     if (!this.waiting) this.told();
     else if (!B.S.told) { B.S.told = this.from; B.save(); } // the browser may close before it was seen, and then the version that ran here last says nothing any more
