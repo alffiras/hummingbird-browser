@@ -95,6 +95,9 @@ const watch = {};
   await at(`#grid [data-id=${todo.id}] [data-tick="0"]`).click(); ok('a line is ticked off on the card', await until(async () => (await cards()).find((x) => x.k === 'todo').items[0][1] === 1));
   await at(`#grid [data-id=${clip.id}]`).click({ modifiers: ['Control'] }); await at(`#grid [data-id=${todo.id}]`).click({ modifiers: ['Control'], position: { x: 10, y: 10 } }); await at('#picked .addt').fill('Thursday'); await bar.keyboard.press('Enter');
   ok('several get a tag at once', await until(async () => (await cards()).filter((x) => x.tags.includes('thursday')).length === 2));
+  const tagged = async () => JSON.stringify((await cards()).map((x) => x.tags)), tags0 = await tagged(), menuOn = () => until(() => bar.$('#ctx.on'));
+  await wait(300); if (!(await at('#drop [data-v=thursday]').count())) await at('.fc[data-f=tag]').click(); await at('#drop [data-v=thursday]').click({ button: 'right' }); await menuOn(); await wait(200); await bar.click('#ctx .mi:has-text("Remove from all cards")');
+  ok('a tag is taken off every card', await until(async () => !(await cards()).some((x) => x.tags.includes('thursday')))); await at('#say button').click(); ok('and Undo puts it back at its place', await until(async () => await tagged() === tags0), [tags0, await tagged()]); if (await at('.fc[data-f=tag][aria-expanded=true]').count()) await at('.fc[data-f=tag]').click(); await wait(200);
   await drag(`#grid [data-id=${todo.id}]`, '[data-drop="gone:"]'); ok('let go, it waits', await until(async () => (await cards()).find((x) => x.k === 'todo').gone > 0) && (await shown()).length === total - 1); await at('#say button').click(); await wait(300); ok('and comes back with Undo', (await shown()).length === total && !(await cards()).find((x) => x.k === 'todo').gone);
   // one card
   await at(`#grid [data-id=${clip.id}]`).click({ button: 'right' }); await bar.waitForSelector('#ctx.on'); ok('right-click has what no click does', (await bar.locator('#ctx .mi').allInnerTexts()).join() === 'Details and tags,Copy', await bar.locator('#ctx .mi').allInnerTexts());
@@ -178,7 +181,9 @@ const watch = {};
   await at('#end').click(); await until(async () => !(await bar.$('#notes'))); await bar.click(icon); await at('#col .more').click(); await at('#win').waitFor(); await wait(900); const w1 = await at('#win').boundingBox(); ok('its size can be changed, and is remembered', Math.abs(w0.width - w1.width - 140) < 8, [w0.width, w1.width]);
   const n1 = (await shown()).length, one = `#grid [data-id=${c.id}]`; await at(one).scrollIntoViewIfNeeded(); await at(one).hover(); await at(`${one} .off_`).click(); ok('the cross on a card removes it', await until(async () => (await shown()).length === n1 - 1) && (await cards()).find((x) => x.id === c.id).gone > 0);
   await at('#say button').click(); ok('and Undo brings it back', await until(async () => (await shown()).length === n1));
-  await at(one).focus(); await bar.keyboard.press('Delete'); ok('the Delete key removes one too', await until(async () => (await shown()).length === n1 - 1)); await at('#say button').click(); await wait(300);
+  await at(one).focus(); await bar.keyboard.press('Delete'); ok('the Delete key removes one too', await until(async () => (await shown()).length === n1 - 1));
+  await at('[data-go="gone:"]').click({ button: 'right' }); await until(() => bar.$('#ctx.on')); await bar.locator('#ctx .mi').first().dblclick(); await wait(200); ok('Delete forever asks first, also on a double click', /Delete 1 card forever.*Keep it/s.test(await bar.textContent('#ctx')) && (await cards()).some((x) => x.gone)); await wait(500); await bar.click('#ctx .mi:has-text("Keep it")'); ok('and Keep it keeps them', (await cards()).some((x) => x.gone));
+  await at('#say button').click(); await wait(300);
   await at('#often button').first().click(); await wait(300); ok('a tag in the row filters', (await shown()).length < n1 && (await all('#find .f')) === 1, await shown()); await at('#find .f').click(); await wait(300);
   await at('#end').click(); await until(async () => !(await bar.$('#notes')));
 

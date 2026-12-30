@@ -623,6 +623,15 @@ class Browser extends EventEmitter {
     this.changed();
   }
 
+  /** Out of a room by one press in a menu, with the way back: the same site, at the same place in the list. */
+  takeOut(id, url) {
+    const r = this.S.rooms.find((o) => o.id === id), k = r ? r.sites.findIndex((o) => o.url === url) : -1;
+    if (k < 0) return null;
+    const [x] = r.sites.splice(k, 1);
+    this.changed();
+    return { name: r.name, undo: () => { if (!this.S.rooms.includes(r) || r.sites.some((o) => tidy(o.url) === tidy(url))) return; r.sites.splice(Math.min(k, r.sites.length), 0, x); this.changed(); } };
+  }
+
   /** An icon belongs to every page and saved site of its host that has none, or an older one. */
   setIcon(host, key, icon, secret) {
     const { S } = this, old = S.hosts[host];

@@ -551,6 +551,17 @@ window.Notes = {
       ask('noteGo', cs.map((c) => c.id));
       say(cs.length > 1 ? `${cs.length} cards removed` : 'Removed', 'Undo', () => takeBack(...cs));
     }
+    /** Puts a tag back on the cards, the collections and the search it was taken off, each at its old place. What changed meanwhile stays. */
+    function wayBack(tag) {
+      const mine = (f) => f.f === 'tag' && f.v === tag, put = (l, i, v, is) => { if (!l.some(is)) l.splice(Math.min(i, l.length), 0, v); };
+      const cs = C.filter((c) => c.tags.includes(tag)).map((c) => [c, c.tags.indexOf(tag)]), ks = COLS.filter((k) => k.F.some(mine)).map((k) => [k, k.F.findIndex(mine), k.F.find(mine)]), i = S.f.findIndex(mine), f = S.f[i];
+      return () => {
+        for (const [c, at] of cs) if (C.includes(c)) { put(c.tags, at, tag, (v) => v === tag); change(c, 'tags'); }
+        for (const [k, at, x] of ks) if (COLS.includes(k)) put(k.F, at, x, mine);
+        saveCols(); if (f) put(S.f, i, f, mine);
+        if (S.all && !past) draw();
+      };
+    }
     function takeBack(...cs) { GONE = GONE.filter((c) => !cs.includes(c)); for (const c of cs) { delete c.gone; C.push(c); } ask('noteBack', cs.map((c) => c.id)); if (S.all && !past) draw(); else if (!S.all) column(true); }
 
     /* ---------- looking back at what was kept a while ago ---------- */
@@ -596,10 +607,10 @@ window.Notes = {
       const t = e.target, el = t.closest('#grid .card,#col .card,.mini'), tag = pulled === 'tag' && t.closest('#drop [data-v]')?.dataset.v, kl = t.closest('[data-go^="col:"]'), [x, y] = [e.clientX, e.clientY];
       if (t.closest('input,textarea')) return;
       e.preventDefault(); e.stopPropagation();
-      if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([{ who: '<span>Removed cards</span>' }, ['bin', 'Delete forever', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }]], x, y);
+      if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([{ who: '<span>Removed cards</span>' }, ['bin', 'Delete forever', () => { const n = GONE.length; D.sure([{ who: '<span>Removed cards</span>' }, ['bin', n > 1 ? `Delete ${n} cards forever` : 'Delete 1 card forever', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }], ['back', n > 1 ? 'Keep them' : 'Keep it', () => {}]]); }]], x, y);
       if (tag) {
         const all = (n) => { for (const c of C) if (c.tags.includes(tag)) { c.tags = [...new Set(c.tags.flatMap((v) => (v !== tag ? [v] : n ? [n] : [])))]; change(c, 'tags'); } for (const k of COLS) k.F = k.F.flatMap((f) => (f.f !== 'tag' || f.v !== tag ? [f] : n ? [{ ...f, v: n }] : [])); saveCols(); S.f = S.f.filter((f) => f.f !== 'tag' || f.v !== tag); };
-        return D.menu([{ who: `<span dir="auto">#${esc(tag)}</span>` }, ['pen', 'Rename', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Remove from all cards', () => { all(); draw(); }]], x, y);
+        return D.menu([{ who: `<span dir="auto">#${esc(tag)}</span>` }, ['pen', 'Rename', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Remove from all cards', () => { const back = wayBack(tag), n = C.filter((c) => c.tags.includes(tag)).length; all(); draw(); say(`\u2068#${tag}\u2069 removed from ${n} card${n === 1 ? '' : 's'}`, 'Undo', back); }]], x, y);
       }
       if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([{ who: `<span dir="auto">${esc(k.t)}</span>` }, ['pen', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
       const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);

@@ -365,7 +365,7 @@ function start() {
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
     back: () => B.history(-1), forward: () => B.history(1), reload: () => B.reload(), 'reload-hard': () => B.reload(true),
     enter: (id, focus) => B.enter(id, focus), makeRoom: (o) => B.makeRoom(o), editRoom: (id, o) => B.editRoom(id, o), deleteRoom: (id) => B.deleteRoom(id), emptyRoom: (id) => B.emptyRoom(id),
-    keep: (where, x, i, from) => B.keep(where, x, i, from), drop: (where, url) => B.drop(where, url),
+    keep: (where, x, i, from) => B.keep(where, x, i, from), drop: (where, url) => B.drop(where, url), takeOut: (where, url) => { const o = B.takeOut(where, url); if (o) toast(`Removed from ${o.name}`, ['Undo', o.undo]); },
     saveTyped: (where, name, text) => { const url = toAddress(text); if (!url) return false; B.keep(where, { url, name, typed: true }); return true; },
     set: (key, v) => {
       if (key === 'tools' && Array.isArray(v)) S.tools = v.filter((t) => typeof t === 'string').slice(0, 12);

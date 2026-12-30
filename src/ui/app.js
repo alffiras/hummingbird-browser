@@ -1402,7 +1402,7 @@ bar.addEventListener('drop', (e) => {
    Nothing in it repeats what a click, a drag or the bar already does; a tool is either pinned in the bar or listed here. ---------- */
 let acts = [], ctxAt = [0, 0], shutOnly = false, blurred = 0; // shutOnly: this right-click closed a menu, so it opens none
 const ctxOn = () => ctx.classList.contains('on');
-function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; app.style.zIndex = ''; cardsOff(); }
+function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; unname(); app.style.zIndex = ''; cardsOff(); }
 /* Closed by a key the menu gives the keyboard back to what had it: a button reached with the keys, a field, or the page. */
 let ctxOf = null;
 const deepest = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e; };
@@ -1412,6 +1412,8 @@ const unpin = (x) => { const o = S.pins.find((y) => same(y, x)); ask('drop', 'pi
 const siteRows = (x, note, phone) => [{ row: [['link', 'Copy link', () => copy(x.url, 'Link')], ['note', 'Notes', note, 'Add to Notes'], isPinned(x) ? ['unpin', 'Unpin', () => unpin(x), 'Unpin from the bar'] : ['pin', 'Pin', () => pin(x), 'Pin to the bar'], phone || ['phone', 'Phone', () => ask('phoneSite', x.url), 'Open as phone']] },
   { to: S.rooms, x: { ...x, ...(room_().secret && { icon: '' }) } }];
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
+/* the question before something is gone for good, in the menu's own place */
+const askFirst = (items) => { const t = performance.now(); swap(bare(items)); spare = t; };
 const setTools = (l) => { S.tools = l; ask('set', 'tools', l); drawBar(); };
 const again = (id, pin_) => { openCtx(CTX.tools(), ...ctxAt, true); $(`[data-row="${id}"]${pin_ ? '+.pb' : ''}`, ctx)?.focus({ preventScroll: true }); };
 const running = (t) => tool === t || isOn(t);
@@ -1439,13 +1441,13 @@ const CTX = {
   tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>', bar: true },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', { row: [['gear', 'Settings', openSettings], ['report', 'Report', () => report(aimed_), 'Report a bug or idea'], ['shut', 'Quit', () => ask('quit'), 'Quit Hummingbird Browser']] }],
-  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...siteRows(x, noteLink(x)), ...(d.image ? ['-', ...pictureRows(d)] : [])]; },
+  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}${d.linkName ? `<small>${esc(hostOf(d.link))}</small>` : ''}</span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...siteRows(x, noteLink(x)), ...(d.image ? ['-', ...pictureRows(d)] : [])]; },
   field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', { row: [['cut', 'Cut', () => does('cut'), 'Cut', !d.can.canCut], ['copy', 'Copy', () => does('copy'), 'Copy', !d.can.canCopy], ['paste', 'Paste', () => does('paste')], ['whole', 'Select all', () => does('selectAll')]] }]),
-  open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')], pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close other pages', () => ask('closeOthers', id)]]; },
+  open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ['reload', 'Reload', () => ask('phoneReload', p.id)], ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')], pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close other pages', () => ask('closeOthers', id)]]; },
   /* a saved site, or one that search found */
   saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(nameOf(x))}</span>` }, ...siteRows(x, noteLink(x)), '-', where && ['phone', 'Always open as phone', null, { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }]],
-  room: (o, sure_) => (sure_ ? bare : (l) => l)([{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
-    : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])]),
+  room: (o, sure_) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
+    : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => askFirst(CTX.room(o, true))]])],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now under All tools`); }], ['tools', 'All tools', () => swap(CTX.tools()), { more: true }]],
   clip: (id) => [{ who: '<span>Clip</span>' }, ['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
@@ -1500,9 +1502,9 @@ function openCtx(items, x, y, calm) {
   const told = !items.bare && items.find((a) => a?.who && !a.bar); // the name that has the button for reporting
   acts = [];
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
-  ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}${a === told ? `<button class="rp" tabindex="-1" data-a="${act_(() => report(aimed_))}" role="menuitem" aria-label="Report a bug or idea" title="Report a bug or idea">${ic('report')}</button>` : ''}</div>`
+  ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}${a === told ? `<button class="rp" tabindex="-1" data-a="${act_(() => report(aimed_))}" role="menuitem" aria-label="Report a bug or idea">${ic('report')}</button>` : ''}</div>`
     : a.row ? `<div class="rw">${a.row.map(([i, t, f, long = t, off]) => `<button role="menuitem" tabindex="-1" data-a="${act_(f)}" aria-label="${long}" title="${long}" ${off ? 'disabled' : ''}>${ic(i)}<span>${t}</span></button>`).join('')}</div>`
-    : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = o.sites.find((y) => same(y, a.x)), does = `${has ? 'Remove from' : 'Save to'} ${esc(o.name)}`; return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (has) ask('drop', o.id, has.url); else ask('keep', o.id, a.x); say(`${has ? 'Removed from' : 'Saved to'} ${apart(o.name)}`); })}" aria-label="${does}" title="${does}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
+    : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = o.sites.find((y) => same(y, a.x)), does = `${has ? 'Remove from' : 'Save to'} ${esc(o.name)}`; return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (has) return ask('takeOut', o.id, has.url); ask('keep', o.id, a.x); say(`Saved to ${apart(o.name)}`); })}" aria-label="${does}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
     : a[3]?.flip ? `<div class="tr"><button class="mi fw" tabindex="-1" data-row="${a[3].id}" data-flip="${act_(a[3].flip.set)}" role="menuitemcheckbox" aria-checked="${a[3].flip.on}">${ic(a[0])}<span>${esc(a[1])}</span><u class="fl"><i></i></u></button></div>`
     : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : a[3]?.more ? ic('chev').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
@@ -1540,6 +1542,9 @@ app.addEventListener('contextmenu', (e) => {
   if (t.closest('#bar')) at(CTX.tools());
 });
 ctx.addEventListener('mousedown', (e) => e.preventDefault());
+/* The rooms and Report are pictures only, so they say their name at once, for the pointer and for the arrow keys. */
+for (const k of ['mouseover', 'focusin']) ctx.addEventListener(k, (e) => { const b = e.target.closest('.to button,.rp'); if (b && (k === 'mouseover' || b.matches(':focus-visible'))) nameTip(b); else unname(); });
+ctx.addEventListener('mouseleave', () => unname());
 let spare = -1e4; // when the question in the menu came up: the second click of a double click is no answer to it
 ctx.addEventListener('click', (e) => { const s = e.target.closest('[data-flip]'); if (s) { const on = s.ariaChecked !== 'true'; s.ariaChecked = on; return acts[+s.dataset.flip](on); } // the menu stays, so that the switch is seen
   const b = e.target.closest('[data-a]'); if (!b || performance.now() - spare < 500) return; const f = acts[+b.dataset.a]; closeCtx(); f(); setTimeout(giveBack, 0); });
@@ -1835,7 +1840,7 @@ async function draw(id, thumb_, from) {
 let notes = null, noting = false; // while they are open; while they are being fetched
 const noteBtn = () => [$('[data-t=note]', track), $('[data-run=note]', panel)].find((b) => b?.offsetParent && !b.hidden);
 const forNotes = {
-  app, ask, ic, esc, chip, hostOf, menu: openCtx, faces: {},
+  app, ask, ic, esc, chip, hostOf, menu: openCtx, sure: askFirst, faces: {},
   rooms: () => S.rooms, page, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
   face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
   iconOf: (h) => [...pages(), ...S.pins, ...S.rooms.flatMap((r) => r.sites)].find((x) => hostOf(x.url) === h && x.icon)?.icon || '',
