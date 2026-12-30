@@ -431,6 +431,9 @@ const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\
 const apart = (t) => (/[\u0590-\u08ff]/.test(t) ? `\u2068${t}\u2069` : t);
 /* the letters of an address as they are read, not as %D8%A7; anything but letters and digits stays as it is */
 const plainly = (u) => u.replace(/(?:%[89a-f][\da-f])+/gi, (m) => { try { const t = decodeURIComponent(m); return /^[\p{L}\p{M}\p{N}]+$/u.test(t) ? t : m; } catch { return m; } });
+/* The icon of the search in use. It comes with the browser, so it is there at once and without internet. */
+const LOGOS = ['google', 'duck', 'brave'], engineIcon = () => `<i><img src="engines/${LOGOS.includes(S.engine) ? S.engine : 'google'}.svg" alt="" decoding="sync" draggable="false"></i>`;
+for (const k of LOGOS) new Image().src = `engines/${k}.svg`;
 const FIRST = 0, ICON = 1, LINE = 2, CARD = 3; // where something stands: over everything else, or in one of the three rows of what is in this browser
 /* What is typed, and what it finds. Enter only browses: it opens an address, a site by its own name or address, or searches the web. One exception, a question
    that can hardly be anything but a sum, whose answer it copies. Notes, files, tools, settings, folders, rooms and old pages found by their title stand
@@ -445,14 +448,14 @@ function goItems() {
   if (!t) return once([...open, ...saved, ...rooms]).slice(0, 7);
 
   /* ---------- the web ---------- */
-  const web = (a, v = t) => ({ k: 'web', v, a, b: S.searcher, i: `<i>${ic('go')}</i>` }), look_ = web(`Search the web for “${apart(t)}”`), address = found.q === t && found.address;
+  const web = (a, v = t) => ({ k: 'web', v, a, b: S.searcher, i: engineIcon() }), look_ = web(`Search the web for “${apart(t)}”`), address = found.q === t && found.address;
   /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
   const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
   const past = found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false, was: true, often: x.n > 2 } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: plainly(x.url.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), i: face(x), been: true, was: front_(x), often: x.n > 2 }; });
   const mine = once([...open.filter((x) => m(x.a) || has_(x.a, hostOf(x.url))), ...saved.filter((x) => m(x.a) || m(x.b)), ...past]);
   const hosts = new Set(mine.filter((x) => x.k === 'show' || front_(x)).map((x) => hostOf(x.url)));
   const known = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!m(x.name) && !m(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
-  const words = online.words.filter((w) => w.toLowerCase() !== t.toLowerCase() && (online.q === t || m(w))).map((w) => ({ k: 'plain', v: w, a: w, b: `Search ${S.searcher}`, i: `<i>${ic('go')}</i>` }));
+  const words = online.words.filter((w) => w.toLowerCase() !== t.toLowerCase() && (online.q === t || m(w))).map((w) => ({ k: 'plain', v: w, a: w, b: `Search ${S.searcher}`, i: engineIcon() }));
   /* The site that is meant by name: a saved one by what it is called here, one that is open or was visited a few times by the beginning of its address, and any other, also a well-known one, only when its whole name stands there: one visit to papersizes.com must not take "paper" away. */
   const named = (x) => {
     const h = fold(x.b && x.k === 'visit' && !x.been ? x.b : hostOf(x.url)), own = saved.find((o) => hostOf(o.url) === hostOf(x.url) && front_(o));
@@ -571,7 +574,7 @@ function shelfItems() {
   const sites = f.sites.filter((x) => has(x.name, hostOf(x.url))).map((x) => ({ k: 'visit', v: x.url, site: x }));
   const rest = v.items.filter(({ card: c, file: x }) => (x ? has(plainName(x.name)) : has(c.t || '', c.x || '', (c.items || []).map((i) => i[0]).join(' '), c.site || '', c.by || '', (c.tags || []).join(' ')))).slice(0, t ? 30 : 60);
   const cards = rest.map(({ card: c, file: x }) => (x ? { k: 'ffile', v: `${id} ${x.id}`, file: x } : { k: 'fnote', v: `${id} ${c.id}${c.url && !['note', 'todo', 'quote', 'colour'].includes(c.k) ? ' web' : ''}`, card: c }));
-  return [...sites, ...cards, ...(t ? [{ k: 'plain', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: `<i>${ic('go')}</i>` }] : [])];
+  return [...sites, ...cards, ...(t ? [{ k: 'plain', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: engineIcon() }] : [])];
 }
 const keyOf = (x) => x.k + x.v, shelfThumbs = new Map(); // small pictures of files, as they come
 function shelfCard({ card: c, file: x }, data, sel, t) {

@@ -36,6 +36,7 @@ const NEWS = [
     ['24/7 or 35mm', 'These are searched for. Write = at the end, 24/7=, to get the sum'],
     ['Under “In your browser”', 'Your notes, downloads, clips, folders, rooms, tools and settings with that word. Click one, or go there with the arrow keys'],
     ['Without a click or an arrow', 'Enter only opens a site or searches the web'],
+    ['The icon beside a web search', 'The search engine you use. Choose another one in Settings, Search'],
     ['Is it sent anywhere?', 'No. What has an answer is worked out on your PC'],
   ] },
   { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [

@@ -90,7 +90,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   await bar.keyboard.press('Control+s'); await bar.waitForSelector('#goin'); await bar.keyboard.type('Book');
   ok('Book offers Booking.com with its icon', await until(async () => (await rows()).includes('Booking.com|booking.com|icon')), await rows());
   await until(async () => (await rows()).some((x) => /Book club/.test(x))); const l = await rows(); console.log('     ', l.join('\n      ')); await wait(300); await bar.screenshot({ path: '/tmp/s-book.png' });
-  ok('and likely searches', l.includes('Book club|Search Google|') && l.some((x) => /^BookBub\|bookbub\.com/.test(x))); ok('sums and the like are left out', !l.some((x) => /2\+2/.test(x)));
+  ok('and likely searches', l.includes('Book club|Search Google|icon') && l.some((x) => /^BookBub\|bookbub\.com/.test(x))); ok('sums and the like are left out', !l.some((x) => /2\+2/.test(x)));
   ok('Enter still searches for the word', /Search the web for “Book”/.test(await bar.textContent('#golist .sel')));
   await bar.keyboard.press('ArrowDown'); ok('one key down is Booking.com', /Booking\.com/.test(await bar.textContent('#golist .sel')));
   await bar.keyboard.type('ing'); await wait(500); ok('its whole name puts it first', /Booking\.com/.test(await bar.textContent('#golist .sel')), await rows());
