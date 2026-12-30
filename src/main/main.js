@@ -21,6 +21,7 @@ const { Shield } = require('./shield');
 const { News } = require('./news');
 const { Behind } = require('./behind');
 const { Anew } = require('./anew');
+const { inUse } = require('./edge');
 const { Update } = require('./update');
 const { Report } = require('./report');
 const { said } = require('./version');
@@ -349,7 +350,7 @@ function start() {
     phone: (id) => B.phones.take(id), phoneSite: (url) => { if (isWeb(url)) B.phones.site(url); }, phoneBack: (id) => B.phones.back(id), phoneReload: (id) => B.reload(false, id), barAt: (r) => { barR = r; barAt(); },
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
     /* the wheel on the circle */
-    rise: (id) => B.rise(id), sink: () => B.sink(), inUse: () => !!B.window.win?.isFocused() || (over.isFocused() && Math.abs(got - lost) < 400),
+    rise: (id) => B.rise(id), sink: () => B.sink(), inUse: () => (B.window.visible && inUse(B.window.win)) || (over.isFocused() && Math.abs(got - lost) < 400),
     swap: () => B.swap(),
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },

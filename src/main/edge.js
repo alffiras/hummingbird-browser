@@ -19,4 +19,15 @@ function piece(x, y, w, h) {
   return paint.behind(px, x, y, w, h) ? px : null;
 }
 
-module.exports = { edge, piece };
+/** Windows only lets a program come to the front after a key or a button was pressed in it, and the wheel is neither (build/edge/edge.c). */
+const raise = (win, how) => paint.raise(win.getNativeWindowHandle(), how);
+const inUse = (win) => (paint?.raise ? raise(win, 0) : win.isFocused());
+const ready = (win) => { if (paint?.raise) raise(win, 1); };
+function toFront(win) {
+  if (paint?.raise) return raise(win, 2);
+  if (win.isFocused()) return true;
+  win.setAlwaysOnTop(true); win.setAlwaysOnTop(false); win.moveTop(); win.focus();
+  return false;
+}
+
+module.exports = { edge, piece, inUse, ready, toFront };

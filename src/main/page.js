@@ -23,11 +23,26 @@ const FAILED = {
 const webPreferences = (secret, behind) => ({ ...(secret && { partition: 'private' }), ...(behind !== undefined && { focusOnNavigation: false }), // the keyboard stays where it is: only the small windows a page opens, which say nothing about `behind`, take it as they load
   preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, safeDialogs: true, safeDialogsMessage: 'No more messages from this page', disableHtmlFullscreenWindowResize: true });
 
+/** Where a part `wide` pixels wide shows most of a page that is much wider: at its beginning, unless nearly all of it is elsewhere. On a very wide screen
+    many sites stand in the middle with nothing beside them, and their preview was all but empty. */
+function where(img, wide, right) {
+  const { width: w } = img.getSize(), W = 128, s = img.resize({ width: W, quality: 'good' }), { height: H } = s.getSize(), px = s.toBitmap(), n = Math.min(W, Math.round(wide / w * W)), sum = [0];
+  for (let x = 0; x < W; x++) {
+    let v = 0;
+    for (let y = 0; y < H; y++) for (const o of [x && 4, y && W * 4]) if (o) { const i = (y * W + x) * 4, d = Math.abs(px[i] - px[i - o]) + Math.abs(px[i + 1] - px[i + 1 - o]) + Math.abs(px[i + 2] - px[i + 2 - o]); if (d > 24) v += Math.min(d, 200); }
+    sum.push(sum[x] + v);
+  }
+  const all = Array.from({ length: W - n + 1 }, (_, x) => sum[x + n] - sum[x]), most = Math.max(...all), first = right ? W - n : 0;
+  if (all[first] >= most * 0.6) return right ? w - wide : 0;
+  const good = all.flatMap((v, x) => (v >= most * 0.97 ? [x] : [])); // what it shows stands in the middle of it
+  return Math.max(0, Math.min(w - wide, Math.round((good[0] + good.at(-1)) / 2 / W * w)));
+}
+
 /** The small picture of a page: its top left part (top right, where it is read from right to left) in the shape of a preview (16:11, 256 wide), drawn at twice that size so it is sharp.
     Shrinking the whole page instead left a very wide one too low to fill the preview, and it was blown up again. */
 function small(img, right) {
   const { width: w, height: h } = img.getSize(), cut = { x: 0, y: 0, width: Math.min(w, Math.round(h * 16 / 11)), height: Math.min(h, Math.round(w * 11 / 16)) };
-  if (right) cut.x = w - cut.width;
+  cut.x = w > cut.width * 1.15 ? where(img, cut.width, right) : right ? w - cut.width : 0;
   return `data:image/jpeg;base64,${img.crop(cut).resize({ width: 512, height: 352, quality: 'best' }).toJPEG(88).toString('base64')}`;
 }
 
@@ -260,4 +275,4 @@ const leaves = (win, url) => dialog.showMessageBoxSync(win, { type: 'question', 
 
 const idOf = (B, wc) => [...B.live].find(([, r]) => r.wc === wc)?.[0];
 
-module.exports = { openView, idOf };
+module.exports = { openView, idOf, small };

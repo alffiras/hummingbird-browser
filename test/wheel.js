@@ -46,6 +46,13 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
   await go(); await app.evaluate(({ BrowserWindow }) => { const w = global.other = new BrowserWindow({ width: 300, height: 200 }); w.focus(); }); await until(() => app.evaluate(() => global.other.isFocused())); await wait(300);
   up(); ok('from another program the open page itself comes first', !!(await card(d))); ok('to the front', await until(() => main(({ B }) => B.window.win.isFocused())) && await on() === d); await app.evaluate(() => global.other.destroy()); await wait(400);
 
+  /* Windows doesn't give the front to a program that only heard the wheel: asking for the keyboard does nothing then, and the page stayed behind the other program */
+  const top = () => main(({ B }) => { const n = (w) => w.getNativeWindowHandle().readUInt32LE(0); return [n(B.window.win), n(global.other)]; }).then(([p, o]) => { const l = execFileSync('xprop', ['-root', '_NET_CLIENT_LIST_STACKING']).toString().match(/0x[0-9a-f]+/g).map(Number); return l.indexOf(p) > l.indexOf(o); });
+  await app.evaluate(({ BrowserWindow }) => { const w = global.other = new BrowserWindow({ width: 1300, height: 800 }); w.focus(); }); await until(() => app.evaluate(() => global.other.isFocused())); await wait(300);
+  await main(({ B }) => { const w = B.window.win; for (const k of ['focus', 'show', 'restore']) w[k] = () => {}; for (const r of B.live.values()) r.wc.focus = () => {}; }); ok('another program covers the page', !(await top())); await go();
+  up(); await card(d); ok('the page still comes on top of it when it may not take the front', await until(top, 3000)); ok('and doesn\'t stay above everything for ever', !(await main(({ B }) => B.window.win.isAlwaysOnTop())));
+  await main(({ B }) => { const w = B.window.win; for (const k of ['focus', 'show', 'restore']) delete w[k]; for (const r of B.live.values()) delete r.wc.focus; }); await app.evaluate(() => global.other.destroy()); await wait(400); await show(d); await go();
+
   /* a click in the middle of it */
   up(); await card(a); x('click', 1); await until(async () => !(await mini())); await wait(700); ok('a click on the circle opens the bar, and no page', !(await mini()) && await on() === d && !(await see()).card);
   up(2); await wait(700); ok('the wheel on the open bar turns no pages', await on() === d); await bar.click('#puck'); await until(mini); await wait(500);
@@ -67,6 +74,17 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
     await main(({ B }, v) => { B.S.dock = { ...B.S.dock, e: v, p: 0.5 }; B.changed(); }, e); await wait(700); await main(({ B }) => B.sink()); await until(async () => await on() === 0); await wait(400); await go(); up(); await wait(200); s = await see();
     const [l, t, r, o] = s.box, k = s.c, clear = { right: r < k[0] - 12, top: t > k[3] + 12, bottom: o < k[1] - 12 }[e]; ok(`${e}: the picture stands clear of the circle, and the way begins at the lowest or the left dot`, s.card && clear && s.at === first, [s.box, s.c, s.at]); await shot(e); await until(async () => await on()); await wait(500);
   }
+  /* the picture of a page on a very wide screen shows the part where something is */
+  const words = 'Words of an ordinary page, one after the other, from its left to its right. '.repeat(160), tiles = '<i></i>'.repeat(24), dark = (dir, at) => `<html dir=${dir}><style>body{margin:0;background:#000;color:#ddd;font:16px sans-serif}nav{position:fixed;inset-inline-start:20px;top:40px;line-height:50px}main{width:900px;margin:${at};display:grid;grid-template-columns:repeat(4,1fr);gap:4px}i{height:220px;background:repeating-linear-gradient(45deg,#e33 0 30px,#3ae 30px 60px,#fe8 60px 90px)}</style><nav>Home<br>Search<br>Reels</nav><main>${tiles}</main>`;
+  const seen = async (html, right) => main(async ({}, [h, r, p]) => { const { BrowserWindow, nativeImage } = process.mainModule.require('electron'), { small } = process.mainModule.require(p), w = new BrowserWindow({ show: false, width: 1200, height: 400, webPreferences: { offscreen: { deviceScaleFactor: 2.5 }, zoomFactor: 0.4 } });
+    let img; w.webContents.on('paint', (e, d, i) => { img = i; }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(h)); await new Promise((d) => setTimeout(d, 400)); w.webContents.invalidate(); await new Promise((d) => setTimeout(d, 200));
+    const s = nativeImage.createFromDataURL(small(img, r)), Z = s.getSize(), b = s.toBitmap(), H = img.getSize().height, cut = H * 16 / 11, full = img.toBitmap(); w.destroy(); let lit = 0; for (let k = 0; k < b.length; k += 4) if (b[k] + b[k + 1] + b[k + 2] > 150) lit++;
+    let at = -1, best = 1e12; for (let x = 0; x + cut <= 3000; x += 10) { let e = 0; for (let py = 4; py < Z.height; py += 16) for (let q = 4; q < Z.width; q += 8) { const i = (Math.floor((py + 0.5) * H / Z.height) * 3000 + Math.floor(x + (q + 0.5) * cut / Z.width)) * 4, j = (py * Z.width + q) * 4; e += Math.abs(full[i] - b[j]) + Math.abs(full[i + 1] - b[j + 1]) + Math.abs(full[i + 2] - b[j + 2]); } if (e < best) { best = e; at = x; } }
+    return { size: [Z.width, Z.height], lit: lit / (Z.width * Z.height), at }; }, [html, right, require.resolve('../src/main/page')]);
+  let v = await seen(dark('ltr', '0 auto')); ok('of a site in the middle of a very wide window the preview shows the middle', v.lit > 0.5 && Math.abs(v.at - 773) < 120 && v.size.join() === '512,352', v);
+  v = await seen(dark('ltr', '0 0 0 300px')); ok('of one at the left its left part, as ever', v.at < 20, v); v = await seen(`<body style="font:16px sans-serif">${words}`); ok('so also of a page that is full of words', v.at < 20, v);
+  v = await seen(dark('rtl', '0 300px 0 0'), true); ok('of one read from the right its right part', v.at > 1520, v); v = await seen('<body style="background:#fff">'); ok('and an empty page is no trouble', v.at === 0, v);
+
   await main(({ B }) => { for (const r of B.S.rooms) for (const p of [...r.pages]) B.close(p.id); }); await wait(700); await go(); up(2); down(); await wait(600); ok('without pages the wheel does nothing', await mini() && !(await see()).card && (await see()).bird);
   ok('no errors', !errors.length, errors);
   await app.close(); await sites.stop?.(); done();

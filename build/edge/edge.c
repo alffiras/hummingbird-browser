@@ -3,6 +3,7 @@
    it puts behind every window with a title bar: nearly white with the light theme, dark grey with the dark one, whatever colours
    the window asks for. So the window says that it has no backdrop, and a border, where Windows draws one, takes the page's colour.
    It also reads a small piece of the screen, for the dots around the circle, which are dark where it is light behind them.
+   And it brings a window to the front that was asked for without a click, by the wheel over the circle.
    Loaded by src/main/edge.js. Node's functions are looked up while running, so nothing of Node is needed to build it. */
 #include <windows.h>
 #include <dwmapi.h>
@@ -71,11 +72,46 @@ static value_t behind(env_t env, info_t info) {
   return out;
 }
 
+/* raise(handle, how): 0 only says whether the window is the one in use, 1 makes ready to bring it to the front, 2 does so. True when it is in front.
+   Windows lets a program come to the front only if it is in use or had the last press of a key or button; otherwise its button in the taskbar
+   just flashes. The wheel doesn't count. An empty movement of the mouse, sent by the program itself, does. Should Windows refuse all the same, the window
+   is at least laid over the others: for a moment it is one that stays on top, and then the first of the ordinary ones. */
+static value_t raise(env_t env, info_t info) {
+  size_t n = 2, size = 0;
+  value_t args[2], out = NULL;
+  void *at = NULL;
+  int32_t how = 0;
+  char ok = 0;
+  if (!get_args(env, info, &n, args, NULL, NULL) && n == 2 && !get_buffer(env, args[0], &at, &size) && size >= sizeof(HWND) && !get_int(env, args[1], &how)) {
+    HWND win = *(HWND *)at;
+    if (IsWindow(win)) {
+      ok = GetForegroundWindow() == win;
+      if (!ok && how) {
+        INPUT none;
+        SecureZeroMemory(&none, sizeof none);
+        none.type = INPUT_MOUSE;
+        SendInput(1, &none, sizeof none);
+      }
+      if (!ok && how == 2 && IsWindowVisible(win) && !IsIconic(win)) {
+        SetForegroundWindow(win);
+        ok = GetForegroundWindow() == win;
+        if (!ok) {
+          const UINT stay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+          SetWindowPos(win, HWND_TOPMOST, 0, 0, 0, 0, stay);
+          SetWindowPos(win, HWND_NOTOPMOST, 0, 0, 0, 0, stay);
+        }
+      }
+    }
+  }
+  make_bool(env, ok, &out);
+  return out;
+}
+
 __declspec(dllexport) int32_t node_api_module_get_api_version_v1(void) { return 8; }
 
 __declspec(dllexport) value_t napi_register_module_v1(env_t env, value_t exports) {
   HMODULE node = GetModuleHandleW(NULL);
-  value_t f = NULL, g = NULL;
+  value_t f = NULL, g = NULL, h = NULL;
 #define FIND(to, name) if (!(to = (void *)GetProcAddress(node, name))) return exports
   FIND(get_args, "napi_get_cb_info");
   FIND(get_buffer, "napi_get_buffer_info");
@@ -86,5 +122,6 @@ __declspec(dllexport) value_t napi_register_module_v1(env_t env, value_t exports
   FIND(make_function, "napi_create_function");
   if (make_function(env, "paint", 5, paint, NULL, &f)) return exports;
   if (!make_function(env, "behind", 6, behind, NULL, &g)) set_named(env, f, "behind", g);
+  if (!make_function(env, "raise", 5, raise, NULL, &h)) set_named(env, f, "raise", h);
   return f;
 }
