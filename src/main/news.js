@@ -13,7 +13,7 @@ const { app } = require('electron');
 const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
+const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is one release to people: who knows an earlier 1.12 is told all of it once more
 const NEWS = [
   { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
@@ -173,6 +173,10 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
+  { in: Z, lines: [
+    'The browser needs less memory, most of all at night',
+    'WebP and GIF clips paste into other programs',
+  ] },
   { in: '1.12.3', lines: [
     'Pop-ups can no longer pass as Windows messages',
   ] },
