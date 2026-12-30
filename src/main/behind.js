@@ -1,6 +1,6 @@
 'use strict';
 const { screen } = require('electron');
-const { piece, white } = require('./edge');
+const { piece } = require('./edge');
 
 const PARTS = 36; // all around
 const LIGHT = 140, SURE = 12; // how bright, of 255; a part that is close to it stays what it was, so that nothing flickers
@@ -13,7 +13,7 @@ class Behind {
       top on and clockwise, or null where the screen can't be read. */
   around(o, x, y, r) {
     if (![x, y, r].every(Number.isFinite) || r > 200) return null;
-    const mid = { x: Math.round(o.x + x), y: Math.round(o.y + y) }, d = screen.getDisplayNearestPoint(mid), { bounds: b, scaleFactor: k } = d;
+    const mid = { x: Math.round(o.x + x), y: Math.round(o.y + y) }, { bounds: b, scaleFactor: k } = screen.getDisplayNearestPoint(mid);
     const at = (p) => (process.platform === 'win32' ? screen.dipToScreenPoint(p) : { x: Math.round(p.x * k), y: Math.round(p.y * k) });
     const c = at(mid), a = at(b), end = { x: a.x + Math.round(b.width * k), y: a.y + Math.round(b.height * k) }, far = Math.ceil((r + 12) * k), size = far * 2 + 1;
     const px = this.piece(c.x - far, c.y - far, size, size);
@@ -30,8 +30,7 @@ class Behind {
     });
     px.fill(0); // it is used again for the next look, and until then nothing of the screen stays in it
     const near = (i) => { for (let n = 0; n <= PARTS / 2; n++) for (const j of [i + n, i - n + PARTS]) if (parts[j % PARTS] !== null) return parts[j % PARTS]; return 0; };
-    const part = white(d, Math.max(...parts)) / 255;
-    this.was = parts.map((_, i) => near(i) > (LIGHT + (this.was[i] ? -SURE : SURE)) * part);
+    this.was = parts.map((_, i) => near(i) > LIGHT + (this.was[i] ? -SURE : SURE));
     return this.was.map(Number).join('');
   }
 }

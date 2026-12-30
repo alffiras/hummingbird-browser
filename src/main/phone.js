@@ -9,7 +9,7 @@ const { app, BaseWindow, WebContentsView, ipcMain, screen } = require('electron'
 const { getDomain } = require('tldts-experimental');
 const { hostOf, tidy } = require('./address');
 const { ownAgent } = require('./agent');
-const { covered, piece: pixels, white } = require('./edge');
+const { covered, piece: pixels } = require('./edge');
 
 const BAND = 18, TOP = 26, HOLD = 8; // the shadow around the phone, more of it above for the line, and how much of it can be pulled to resize
 const LEAST = { width: 300, height: 380 }, USUAL = { width: 390, height: 780 }, MOST = 620, ROUND = 30, CORNER = 34; // how near to a corner its arc comes
@@ -436,17 +436,17 @@ class Phones {
   /** Whether it is light (1) or dark (0) in the part `r` of the screen where `at` says so, or what it was where that can't be told. In between it stays what it
       was, and unless it is `quick` it changes only when it is seen twice: a film behind it is light and dark in turn. */
   lit(f, what, r, at, quick) {
-    const was = f[what], doubt = `${what}?`, on = screen.getDisplayMatching(r), { bounds: d, scaleFactor: k } = on, px = (p) => (process.platform === 'win32' ? screen.dipToScreenPoint({ x: Math.round(p.x), y: Math.round(p.y) }) : { x: Math.round(p.x * k), y: Math.round(p.y * k) });
+    const was = f[what], doubt = `${what}?`, { bounds: d, scaleFactor: k } = screen.getDisplayMatching(r), px = (p) => (process.platform === 'win32' ? screen.dipToScreenPoint({ x: Math.round(p.x), y: Math.round(p.y) }) : { x: Math.round(p.x * k), y: Math.round(p.y * k) });
     const o = px(r), a = px(d), W = Math.round(r.width * k), H = Math.round(r.height * k), p = this.pixels(o.x, o.y, W, H);
     if (!p) return was;
-    let sum = 0, n = 0, top = 0;
+    let sum = 0, n = 0;
     for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
       if (!at(x / k, y / k) || o.x + x < a.x || o.y + y < a.y || o.x + x >= a.x + d.width * k || o.y + y >= a.y + d.height * k) continue;
-      const j = (y * W + x) * 4, v = p[j] * 0.11 + p[j + 1] * 0.59 + p[j + 2] * 0.3; sum += v; n++; if (v > top) top = v;
+      const j = (y * W + x) * 4; sum += p[j] * 0.11 + p[j + 1] * 0.59 + p[j + 2] * 0.3; n++;
     }
     p.fill(0); // nothing of the screen stays
     if (n < 8) return was;
-    const now = sum / n > (135 + (was === 1 ? -25 : was === 0 ? 25 : 0)) * white(on, top) / 255 ? 1 : 0;
+    const now = sum / n > 135 + (was === 1 ? -25 : was === 0 ? 25 : 0) ? 1 : 0;
     if (now === was) { f[doubt] = 0; return was; }
     if (was !== undefined && !quick && !f[doubt]) { f[doubt] = 1; return was; }
     f[doubt] = 0;
