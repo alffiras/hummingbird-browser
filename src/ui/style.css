@@ -168,7 +168,6 @@ h1,h2,h3,p{margin:0}
 #ctx .mi{min-height:38px;font-size:15px;gap:12px;border-radius:15px;padding:0 10px}#ctx .mi .ic{width:19px;height:19px}#ctx .mi kbd{margin-left:auto;font:500 13px Onest,sans-serif;opacity:.85}
 #ctx .mi span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ctx .mi .tk{margin-left:auto;width:16px;height:16px}
 #ctx .mi:hover,#ctx .mi:focus{background:color-mix(in srgb,var(--f) 14%,transparent);outline:none}#ctx button:focus{outline:none}#ctx button:focus-visible{box-shadow:inset 0 0 0 2px var(--f)}#ctx button:disabled{opacity:.4}
-#ctx .n_{margin-left:auto;font-size:13px;opacity:.75;white-space:nowrap}#ctx .dead{height:auto;padding:9px 12px;align-items:center}#ctx .dead:hover,#ctx .wait:hover{background:none}#ctx .dead>.ic{opacity:.45}#ctx .dead>span{color:color-mix(in srgb,var(--f) 50%,transparent);white-space:normal}#ctx .dead small{display:block;margin-top:2px;font-size:13px;line-height:1.35;color:color-mix(in srgb,var(--f) 85%,transparent)}#ctx .wait{font-size:14px;animation:late .2s .15s backwards}@keyframes late{from{opacity:0}}
 #ctx .who .what{font-size:13px;font-weight:500;opacity:.8}#ctx .who small{display:block;font-weight:400;font-size:13px;white-space:normal}#ctx.still{animation:none}
 #ctx hr{border:0;height:1px;margin:6px 10px;background:color-mix(in srgb,var(--f) 24%,transparent)}
 #ctx .to{padding:4px 10px 6px;font-size:13px}#ctx .to div{display:flex;flex-wrap:wrap;gap:4px;margin:6px -6px 0}#ctx .to button{border-radius:50%;padding:5px;display:grid}#ctx .to .has{opacity:.4}

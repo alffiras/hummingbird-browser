@@ -91,8 +91,6 @@ const FIXES = [
     'Hold a page’s name for quick round icons',
     'A film can play in a small window on top',
     'Mute one page, a crossed speaker marks it',
-    'Right-click a video to download it',
-    'Pick its resolution, or only the sound',
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
     'It also shows its shortcut, Ctrl + S',
@@ -127,11 +125,6 @@ const MORE = [
     ['Rest the pointer on the closed circle and scroll up', 'The page you were on before minimizing comes back'],
     ['Keep scrolling', 'The next pages, with the dots in the order of the bar above the pages. It opens when you stop'],
     ['Scroll down', 'The pages before it. After the first one, everything is minimized'],
-  ] },
-  { in: W, icon: 'song', name: 'Download a video', lines: [
-    ['Right-click a video, Download video', 'Pick one of its resolutions, or Audio only. The size stands beside each'],
-    ['While it comes in', 'It is in the list of downloads like any file, and you can pause it there'],
-    ['When the line is grey', 'It says why. YouTube and sites that lock their videos don’t allow it'],
   ] },
   { in: W, icon: 'small', name: 'Hold a page', lines: [
     ['Hold a page’s name at the top', 'Round icons open around it. Slide to one and let go'],

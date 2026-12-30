@@ -9,7 +9,6 @@ const { Icons } = require('./icons');
 const { Tools } = require('./tools');
 const { Clips } = require('./clips');
 const { Downloads } = require('./downloads');
-const { Films } = require('./films');
 const unread = require('./unread');
 const { Notes } = require('./notes');
 const { Suggest } = require('./suggest');
@@ -60,7 +59,6 @@ function start() {
   const past = new Past(pastStore);
   const B = new Browser(store, past);
   const { S } = B;
-  const films = B.films = new Films(B); // before the shield and the rules, which hand it what they see
   const shield = B.shield = new Shield(B);
 
   /* ---------- the bar: a see-through window over the whole desktop that lets clicks fall through
@@ -253,10 +251,10 @@ function start() {
     if (!placeOf(id) || B.windowOf(id).full) return;
     B.focusPane(id);
     over.focus();
-    const [film, seen] = await Promise.all([d.isEditable ? null : films.pointed(B.live.get(id).wc), d.mediaType === 'image' && d.hasImageContents ? d.srcURL : d.isEditable || d.selectionText.trim() ? '' : notes.beneath(id, d.x, d.y)]), o = placeOf(id);
+    const seen = d.mediaType === 'image' && d.hasImageContents ? d.srcURL : d.isEditable || d.selectionText.trim() ? '' : await notes.beneath(id, d.x, d.y), o = placeOf(id);
     if (!o) return;
     send('menu', {
-      id, x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: film ? '' : seen, film, covered: !!seen && !d.hasImageContents,
+      id, x: o.x + d.x, y: o.y + d.y, text: d.selectionText.trim().slice(0, 5000), link: isWeb(d.linkURL) ? d.linkURL : '', linkName: d.linkText.trim().slice(0, 60), image: seen, covered: !!seen && !d.hasImageContents,
       field: d.isEditable, can: d.editFlags, wrong: d.misspelledWord, fix: d.dictionarySuggestions.slice(0, 4), phone: phoned(id),
       at: { x: d.x, y: d.y }, guarded: shield.guards(B.find(id)?.p.url),
     });
@@ -391,7 +389,6 @@ function start() {
     editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
     edit: (what, word, id) => { const w = wc(id); if (what === 'paste' && w) B.live.get(id || page().id).wrote = true; /* as good as typed */ if (id && B.phones.get(id)) { B.phones.get(id).win.focus(); B.phones.get(id).focusPage(); } else B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
     picture: (what, src, at_, id) => { if (what === 'copy') wc(id)?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc(id)?.downloadURL(src); },
-    filmWays: (id) => films.choices(id), saveFilm: (id, i) => films.save(id, i),
     trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),
     full: () => { const w = B.window.win; if (B.window.full) return unhide(); if (w && B.window.visible) B.window.toggleAll(); },
@@ -416,7 +413,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'filmWays', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
