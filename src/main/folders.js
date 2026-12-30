@@ -14,18 +14,17 @@ const MOST = 200, SHOWN = 60; // folders; what the window of one shows of its no
 /** Folders: sites, notes and files about one thing.
     S.folders (browser.json) has the folder itself: id, name, c (its colour), e (its emoji), in (where it stands: 'pins', the id of a room, or '' for
     only in Notes), at (its place among the sites there, see Browser.mixed), sites, files ({ id, file, name, size, at }; the files stay where they are), order
-    (the notes and files as the person put them: 'n:' and 'f:' with their ids; what is not in it is newer and comes first), used, and n and p, how many
-    notes it has and their colours, so that the bar can draw it without reading the notes.
+    (the notes and files as the person put them: 'n:' and 'f:' with their ids; what is not in it is newer and comes first), used, and n, p and urls: how many
+    notes it has, their colours and the addresses among them (for the ticks in the menus), so that the bar can draw it without reading the notes.
     Which notes are in it is written with them, in `cols` of notes.json under the same id. Those were the collections, and versions before 1.13 still read them. */
 class Folders {
   constructor(B, { notes, clips, ask, toast }) {
     Object.assign(this, { B, notes, clips, ask, toast });
-    this.urls = new Map(); // folder -> the addresses of its cards, for the ticks in the menus
     this.look = null; this.last = Date.now();
     B.S.folders = B.S.folders.filter((f) => f?.id).map((f) => ({ ...this.blank(), ...f, sites: (Array.isArray(f.sites) ? f.sites : []).filter((x) => isWeb(x?.url)), files: (Array.isArray(f.files) ? f.files : []).filter((x) => x?.id && typeof x.file === 'string'), order: Array.isArray(f.order) ? f.order : [], c: COLOURS[f.c] ? f.c : 'red' }));
     for (const f of B.S.folders) if (f.in && f.in !== 'pins' && !B.S.rooms.some((r) => r.id === f.in && !r.secret)) f.in = '';
   }
-  blank() { return { name: 'New folder', c: 'red', e: '⭐', in: '', at: 0, sites: [], files: [], order: [], n: 0, p: [], used: 0 }; }
+  blank() { return { name: 'New folder', c: 'red', e: '⭐', in: '', at: 0, sites: [], files: [], order: [], n: 0, p: [], urls: [], used: 0 }; }
 
   get list() { return this.B.S.folders; }
   get(id) { return this.list.find((f) => f.id === id); }
@@ -53,8 +52,8 @@ class Folders {
     let on = false;
     for (const f of this.list) {
       const l = this.cards(f.id, cards), p = l.slice(0, 2).map((c) => (c.k === 'colour' ? c.cols : c.c)?.[0] || (c.k === 'quote' ? '#ffd9d2' : '#ffffff'));
-      this.urls.set(f.id, l.filter((c) => c.url && ['page', 'video', 'book', 'recipe', 'thing'].includes(c.k)).map((c) => tidy(c.url)));
-      if (f.n !== l.length || String(f.p) !== String(p)) { f.n = l.length; f.p = p; on = true; }
+      const urls = l.filter((c) => c.url && ['page', 'video', 'book', 'recipe', 'thing'].includes(c.k)).map((c) => tidy(c.url));
+      if (f.n !== l.length || String(f.p) !== String(p) || String(f.urls) !== String(urls)) { f.n = l.length; f.p = p; f.urls = urls; on = true; }
     }
     return on;
   }
@@ -261,7 +260,7 @@ class Folders {
     }
     return out;
   }
-  picture() { return this.list.map(({ order, as, files, ...f }) => ({ ...f, files: files.map(({ id, name }) => ({ id, name })), urls: this.urls.get(f.id) || [] })); }
+  picture() { return this.list.map(({ order, as, files, ...f }) => ({ ...f, files: files.map(({ id, name }) => ({ id, name })) })); }
 
   get does() {
     return {

@@ -42,19 +42,31 @@ function about(withText) {
   return { kind, images, title: (!old && meta('og:title')) || document.title, text, by: name(main?.author) || (kind === 'video' ? meta('author') : ''), price: String(price), min: min && min < 1440 ? (kind === 'page' ? `${min} min read` : `${min} min`) : '', tags };
 }
 
+/** What a page says in its scripts for search engines. */
+function scripts(html) {
+  let out = '', from = 0;
+  for (const m of html.matchAll(/<script\b[^<>]{0,300}application\/ld\+json[^<>]{0,300}>/gi)) {
+    if (m.index < from) continue;
+    const at = m.index + m[0].length, end = html.indexOf('</script', at);
+    if (end < 0 || out.length > 400000) break;
+    out += ` ${html.slice(at, end)}`; from = end;
+  }
+  return out.slice(0, 400000);
+}
+
 /** The same in short for a page that isn't open, from its text. */
 function told(html, url) {
   const plain = (t) => t.replace(/&#(x?)([\da-f]+);/gi, (_, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ''; } }).replace(/&(amp|quot|apos|lt|gt|nbsp);/g, (_, n) => ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' })[n]).replace(/\s+/g, ' ').trim(), meta = {};
-  for (const [tag] of html.matchAll(/<meta\s[^>]*>/gi)) {
+  for (const [tag] of html.matchAll(/<meta\s[^<>]{0,20000}>|<meta\s[^>]{0,1000}>/gi)) {
     const a = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map((m) => [m[1].toLowerCase(), m[2] ?? m[3] ?? m[4]])), k = (a.property || a.name || '').toLowerCase();
     if (k && a.content) meta[k] ??= plain(a.content);
   }
   const at = new URL(url), tube = /(^|\.)youtube\.com$/.test(at.host) && (at.searchParams.get('v') || /^\/(?:shorts|live)\/([\w-]+)/.exec(at.pathname)?.[1]);
   const images = [...new Set([meta['og:image:secure_url'], meta['og:image'], meta['twitter:image'], tube && `https://i.ytimg.com/vi/${tube}/hqdefault.jpg`].map((i) => { try { return i && new URL(i, url).href; } catch { return ''; } }).filter((i) => /^https?:/.test(i)))];
-  const ld = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join(' ').slice(0, 400000), is = (...t) => t.some((x) => new RegExp(`"@type"\\s*:\\s*(\\[[^\\]]*)?"${x}"`).test(ld)), said = (k) => /^\s*"((?:[^"\\]|\\.){2,200})"/.exec(ld.split(new RegExp(`"${k}"\\s*:\\s*\\[?`))[1] || '')?.[1] || '', og = meta['og:type'] || '';
+  const ld = scripts(html), is = (...t) => t.some((x) => new RegExp(`"@type"\\s*:\\s*(\\[[^\\]]*)?"${x}"`).test(ld)), said = (k) => /^\s*"((?:[^"\\]|\\.){2,200})"/.exec(ld.split(new RegExp(`"${k}"\\s*:\\s*\\[?`))[1] || '')?.[1] || '', og = meta['og:type'] || '';
   const front = at.pathname === '/' && !at.search, kind = front ? '' : /^(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|vimeo\.com\/\d|dailymotion\.com\/video|ted\.com\/talks)/.test(at.host + at.pathname) || /^video/.test(og) ? 'video' : is('Recipe') ? 'recipe' : is('Product', 'ProductGroup') || /product/.test(og) ? 'thing' : is('Book') || /^books?\b/.test(og) ? 'book' : '';
   const tags = [...new Set([meta['article:section'], said('articleSection'), said('genre'), said('recipeCuisine'), ...(meta['article:tag'] || '').split(/[,،]/), ...(meta.keywords || '').split(/[,،]/)].map((t) => plain(t || '')).filter((t) => t && t.length < 40 && t.split(' ').length < 5))].slice(0, 14);
-  return { kind, title: meta['og:title'] || plain(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), images, tags };
+  return { kind, title: meta['og:title'] || plain(/<title\b[^<>]{0,500}>([^<]*)/i.exec(html)?.[1] || ''), text: (meta['og:description'] || meta.description || '').slice(0, 2000), images, tags };
 }
 
 /** The picture under a point, also when the page has laid something over it. */

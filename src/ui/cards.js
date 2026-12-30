@@ -14,7 +14,8 @@ const Cards = (() => {
     for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) if (!i || !/[\p{L}\p{N}]/u.test(t[i - 1])) return i;
     return w.length > 3 ? t.indexOf(w) : -1;
   }
-  const finds = (s, typed) => { const { t } = flat(String(s || '')), W = wordsOf(typed); return W.length > 0 && W.every((w) => placeOf(t, w) >= 0); };
+  /** The text is made bare all at once: letter by letter, a few hundred notes held the whole browser up at every key. */
+  const finds = (s, typed) => { const t = bare(String(s || '')), W = wordsOf(typed); return W.length > 0 && W.every((w) => placeOf(t, w) >= 0); };
   /** A piece of the text with the typed words marked, beginning near the first of them. */
   function lit(s, typed, most = 110) {
     s = String(s || '').replace(/\s+/g, ' ').trim();

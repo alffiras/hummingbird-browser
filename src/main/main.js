@@ -5,7 +5,7 @@ const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nati
 const { Store } = require('./store');
 const { Past } = require('./past');
 const { Browser, FRESH } = require('./browser');
-const { Icons } = require('./icons');
+const { Icons, within } = require('./icons');
 const { Tools } = require('./tools');
 const { Clips } = require('./clips');
 const { Downloads } = require('./downloads');
@@ -144,7 +144,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, folders: folders.picture(), icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, uncounted: undefined, tell: update.told ? { is: 'update', version: update.ready.name || said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
+      ...S, folders: folders.picture(), icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, uncounted: undefined, notesAt: undefined, tell: update.told ? { is: 'update', version: update.ready.name || said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], loads: B.loading(), login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -204,8 +204,8 @@ function start() {
   const practice = new Practice(B, { clips, notes, over, refit });
   icons.tidy();
   const folders = notes.folders = new Folders(B, { notes, clips, toast: (...a) => toast(...a), ask: (o) => settings.choose('showOpenDialog', o) });
-  if (unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }
-  folders.agree(); // what was in Collections is a folder from the first start on
+  if (!S.uncounted && unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }
+  if (!notes.known) folders.agree(); // what was in Collections is a folder from the first start on. When the notes are as the browser left them there is nothing to agree on, and they are not read
   B.naps.bar = over.webContents;
   const anew = B.naps.anew = new Anew(over, { send, load: draw });
   B.called = new Called({ sight: () => notes.sight, draw: (src) => notes.draw(src) });
@@ -256,7 +256,7 @@ function start() {
   /* a drawing on the page from a place that lets no script look at it: at night the page has to know whether it is black (src/preload/page.js). Only what is small, and without the person's cookies. */
   ipcMain.handle('page:picture', async (e, url) => {
     if (!from(e) || !isWeb(url)) return null;
-    try { const r = await e.sender.session.fetch(url, { credentials: 'omit', cache: 'force-cache', signal: AbortSignal.timeout(8000) }), type = r.headers.get('content-type') || ''; if (!r.ok || !/^image\/[\w.+-]+/.test(type) || +r.headers.get('content-length') > 4e5) return null; const b = Buffer.from(await r.arrayBuffer()); return b.length > 4e5 ? null : `data:${type.split(';')[0]};base64,${b.toString('base64')}`; } catch { return null; }
+    try { const r = await e.sender.session.fetch(url, { credentials: 'omit', cache: 'force-cache', signal: AbortSignal.timeout(8000) }), type = r.headers.get('content-type') || ''; if (!r.ok || !/^image\/[\w.+-]+/.test(type)) return null; const b = await within(r, 4e5); return !b ? null : `data:${type.split(';')[0]};base64,${b.toString('base64')}`; } catch { return null; }
   });
   ipcMain.on('page:dark', (e, is) => { const f = from(e); if (f) tools.dark(f.run, is === true); });
   ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
@@ -373,7 +373,7 @@ function start() {
   const toWindow = (id, x, y) => { const o = placeOf(id); return o && { x: x - o.x, y: y - o.y }; };
   let sought = null; // the page that is searched for a word
   const does = {
-    ready: () => { if (anew.as) return { ...picture(), icons: S.icons, as: anew.as }; for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); return { ...picture(), icons: S.icons, welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
+    ready: () => { if (anew.as) return { ...picture(), icons: B.icons.all(), as: anew.as }; for (const x of S.pins) if (!x.icon) icons.fromSite(x.url).catch(() => {}); setTimeout(() => icons.renew(), 5000).unref?.(); setTimeout(() => B.icons.move(), 20000).unref?.(); return { ...picture(), icons: B.icons.all(), welcome: moving.greet && !fromArgs(process.argv) && !process.argv.includes('--quiet') }; },
     introduce: () => onScreen,
     behind: (x, y, r) => behind.around(over.getBounds(), num(x), num(y), num(r)),
     sawLoaded: () => B.sawLoaded(),
@@ -500,7 +500,9 @@ function start() {
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
   if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); rates.store.flush(); notes.flush(); });
+  app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); keepAll(); });
+  const keepAll = () => { notes.flush(); store.flush(); pastStore.flush(); downStore.flush(); rates.store.flush(); }; // the notes first: browser.json says how their file stands
+  if (process.platform === 'win32') over.on('session-end', keepAll); // Windows shuts down, and then nothing says that the browser quits
 
   if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, folders, does, settings, tray, shield, update, moving, news, posts, icons, behind, practice }; // for the tests
 }

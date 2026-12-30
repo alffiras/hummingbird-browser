@@ -19,6 +19,7 @@ async function open(name) {
   if (now === name) return half;
   await half?.release(); half = null; now = '';
   half = await ort.InferenceSession.create(fs.readFileSync(path.join(dir, `${name}.onnx`)), { executionProviders: ['wasm'] }); now = name;
+  globalThis.gc?.(); // the runtime has a copy of its own of the file, 50 to 60 MB; ours would lie about until the end
   return half;
 }
 async function look(px) { const { y } = await (await open('look')).run({ x: new ort.Tensor('float32', px, [1, 3, 224, 224]) }); return Float32Array.from(y.data); }

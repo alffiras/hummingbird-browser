@@ -31,7 +31,7 @@ class Sight {
   ask(what) {
     clearTimeout(this.rest);
     if (!this.eye) {
-      const eye = this.eye = utilityProcess.fork(path.join(__dirname, 'eye.js'), [], { serviceName: 'Hummingbird Eye', stdio: 'ignore' });
+      const eye = this.eye = utilityProcess.fork(path.join(__dirname, 'eye.js'), [], { serviceName: 'Hummingbird Eye', stdio: 'ignore', execArgv: ['--expose-gc'] });
       eye.on('message', ({ id, y, wrong }) => { const w = this.asked.get(id); this.asked.delete(id); if (!this.asked.size) this.rest = setTimeout(() => this.shut(), REST); if (y) w?.[0](y); else w?.[1](new Error(wrong)); });
       eye.on('exit', () => { if (this.eye === eye) this.shut(); });
     }
@@ -72,11 +72,12 @@ class Sight {
   }
 
   /* ---------- the words written in a picture, read by Windows itself ---------- */
+  /** `imgs` are functions that open a picture: twelve large photos open at once would take 400 MB. */
   async letters(imgs) {
     if (process.platform !== 'win32' || !imgs.length) return imgs.map(() => '');
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hummingbird-'));
     try {
-      const files = imgs.map((img, i) => { const f = path.join(dir, `${i}.jpg`), { width, height } = img.getSize(), k = Math.min(1, 2000 / Math.max(width, height)); fs.writeFileSync(f, (k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' }) : img).toJPEG(92)); return f; });
+      const files = imgs.map((get, i) => { const img = get(), f = path.join(dir, `${i}.jpg`), { width, height } = img.getSize(), k = Math.min(1, 2000 / Math.max(width, height)); fs.writeFileSync(f, (k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' }) : img).toJPEG(92)); return f; });
       const said = await run(files), out = imgs.map(() => '');
       for (const line of said.split(/\r?\n/)) { const m = /^(\d+)=([\w+/=]*)$/.exec(line); if (m && +m[1] in out) out[m[1]] = Buffer.from(m[2], 'base64').toString('utf8').replace(/\s+/g, ' ').trim().slice(0, 5000); }
       return out;

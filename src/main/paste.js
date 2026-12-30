@@ -19,11 +19,13 @@ class Paste {
 
   /** The PNG at `file` as clip `id`. */
   async put(id, file) {
-    const img = nativeImage.createFromPath(file);
+    let img = nativeImage.createFromPath(file);
+    if (img.isEmpty() && this.draw) img = nativeImage.createFromDataURL((await this.draw(file)) || 'data:,'); // WebP, GIF, AVIF
     if (img.isEmpty()) return false;
-    if (!HELPER) return plain(file);
+    const png = /\.png$/i.test(file) ? null : img.toPNG();
+    if (!HELPER) return plain(file, png);
     const own = path.join(this.dir, `out-${Date.now()}`), files = [`${own}.dib`, `${own}.png`], tidy = () => { for (const f of files) fs.rm(f, { force: true }, () => {}); };
-    try { await Promise.all([fs.promises.writeFile(files[0], dib(img)), fs.promises.copyFile(file, files[1])]); } catch { tidy(); return plain(file); }
+    try { await Promise.all([fs.promises.writeFile(files[0], dib(img)), png ? fs.promises.writeFile(files[1], png) : fs.promises.copyFile(file, files[1])]); } catch { tidy(); return plain(file, png); }
     const was = this.now;
     const ok = await new Promise((done) => {
       let run, text = '';
@@ -45,7 +47,7 @@ class Paste {
     });
     if (ok) return true;
     was?.run.stdin.end();
-    return plain(file);
+    return plain(file, png);
   }
 
   /** The clip is gone from Clips; its picture stays on the clipboard, but nobody needs to know about pastes any more. */
@@ -69,7 +71,7 @@ class Paste {
 }
 
 /** Copied the ordinary way. */
-async function plain(file) { try { await clipboard.write([new ClipboardItem({ 'image/png': new Blob([await fs.promises.readFile(file)], { type: 'image/png' }) })]); return true; } catch { return false; } }
+async function plain(file, png) { try { await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png || await fs.promises.readFile(file)], { type: 'image/png' }) })]); return true; } catch { return false; } }
 
 /** A picture the way every Windows program can paste it: 24 bits, from the bottom row up. */
 function dib(img) {

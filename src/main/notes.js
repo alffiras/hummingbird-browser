@@ -12,6 +12,7 @@ const { Sight } = require('./sight');
 const { form, open } = require('./tags');
 const { glance } = require('./glance');
 const { shoot } = require('./shot');
+const { within, start } = require('./icons');
 
 const WORLD = 1207; // apart from the page's own scripts, like the reading view
 const WAIT = 30 * 864e5; // what was let go waits this long
@@ -34,6 +35,7 @@ const TYPES = { png: /^\x89PNG/, jpg: /^\xff\xd8\xff/, gif: /^GIF8/, webp: /^RIF
 class Notes {
   constructor(B, { clips, draw, send = () => {} }) {
     Object.assign(this, { B, clips, draw, send });
+    clips.paste.draw = async (file) => (await draw(`data:image/${{ svg: 'svg+xml' }[path.extname(file).slice(1)] || path.extname(file).slice(1)};base64,${(await fs.promises.readFile(file)).toString('base64')}`))?.jpg;
     this.sight = new Sight(); this.looks = new Map(); this.failed = new Set();
     this.dir = path.join(app.getPath('userData'), 'notes');
     this.store = null; this.inUse = false; this.last = 0;
@@ -60,8 +62,12 @@ class Notes {
     if (!this.inUse) this.rest = setTimeout(() => this.leave(), 60000);
     return this.store.data;
   }
-  leave() { if (this.inUse || this.looks.size || this.busy || !this.store) return; clearTimeout(this.rest); if (this.store.flush()) this.store = null; else this.rest = setTimeout(() => this.leave(), 60000); /* the disk is full: they stay until they are on it */ }
-  flush() { if (this.store) this.store.flush(); }
+  leave() { if (this.inUse || this.looks.size || this.busy || !this.store) return; clearTimeout(this.rest); if (!this.store.timer || this.store.flush()) { this.mark(); this.store = null; } else this.rest = setTimeout(() => this.leave(), 60000); /* the disk is full: they stay until they are on it */ }
+  flush() { if (this.store) { if (this.store.timer) this.store.flush(); this.mark(); } }
+  /** How the file stood when the browser wrote or read it last. While it is still like that, the folders know all they need of the notes, and those are not read at the start: up to 25 MB for many. */
+  get stamp() { try { const s = fs.statSync(this.file('notes.json')); return `${s.size} ${Math.round(s.mtimeMs)}`; } catch { return 'none'; } }
+  get known() { return this.B.S.notesAt === this.stamp; }
+  mark() { const { stamp } = this; if (this.B.S.notesAt !== stamp) { this.B.S.notesAt = stamp; this.B.save(); } }
   save() {
     const n = {};
     for (const c of this.data.cards) if (c.site && !c.gone) n[c.site] = (n[c.site] || 0) + 1;
@@ -167,11 +173,11 @@ class Notes {
     await this.view(c);
     if (c.a !== EYE) await this.think(c).catch(() => {});
     this.named(c);
-    if (c.k === 'picture' && !c.words && c.small) this.sight.letters([this.whole(c)]).then(([t]) => this.spelled(c, t)).then((is) => is && this.send('note-seen', [face(c)])).catch(() => {});
+    if (c.k === 'picture' && !c.words && c.small) this.sight.letters([() => this.whole(c)]).then(([t]) => this.spelled(c, t)).then((is) => is && this.send('note-seen', [face(c)])).catch(() => {});
   }
   /** The words in a picture are known now: they say what it is about too. */
   async spelled(c, t) {
-    if (t.length < 3 || !this.get(c.id)) return false;
+    c = this.get(c.id); if (t.length < 3 || !c) return false;
     c.words = t;
     if ((t.match(/\p{L}{3,}/gu) || []).length > 2) await this.think(c).catch(() => {});
     this.named(c);
@@ -194,7 +200,7 @@ class Notes {
         for (const c of l) { const was = c.small; await this.view(c).catch(() => {}); if (!was && c.small) this.send('note-seen', [face(c)]); } // first all pictures, then all texts: only one half of the model is open at a time
         for (const c of l) { if (this.get(c.id) && (c.v || c.a !== EYE)) await this.think(c).catch(() => {}); if (c.a !== EYE) this.failed.add(c.id); if (far(c)) c.blind = 1; this.named(c); }
         this.send('note-seen', l.map(face));
-        const p = l.filter((c) => c.k === 'picture' && !c.words), t = await this.sight.letters(p.map((c) => this.whole(c))), got = [];
+        const p = l.filter((c) => c.k === 'picture' && !c.words), t = await this.sight.letters(p.map((c) => () => this.whole(c))), got = [];
         for (const [i, c] of p.entries()) if (await this.spelled(c, t[i])) got.push(face(c));
         if (got.length) this.send('note-seen', got);
       }
@@ -246,9 +252,9 @@ class Notes {
 
   /* ---------- pictures ---------- */
   /** Keeps a picture's bytes and a small one of it. Undefined when it isn't a picture. */
-  async picture(bytes) {
+  async picture(bytes, most = 210e6) {
     const head = bytes.subarray(0, 4000).toString('latin1'), type = Object.keys(TYPES).find((k) => TYPES[k].test(head));
-    if (!type || bytes.length > 40e6) return undefined;
+    if (!type || bytes.length > 40e6 || points(bytes, type) > most) return undefined; // less than a megabyte can unpack to a whole one of 1000
     let img = nativeImage.createFromBuffer(bytes), size = img.getSize();
     if (img.isEmpty() || (type === 'jpg' && turned(bytes))) { // a kind only a page can read, or a photo that says which side is up
       const d = await this.draw(`data:image/${{ jpg: 'jpeg', svg: 'svg+xml' }[type] || type};base64,${bytes.toString('base64')}`);
@@ -304,7 +310,7 @@ class Notes {
       if (/^blob:/.test(src)) return Buffer.from(await this.run(run.wc, `(${fetched})(${JSON.stringify(src)})`), 'base64');
       if (!isWeb(src)) return null;
       const r = await run.wc.session.fetch(src, { ...this.quiet(src, from), headers: { Referer: new URL(from).origin + '/' }, signal: AbortSignal.timeout(12000) });
-      return r.ok && !(+r.headers.get('content-length') > 40e6) ? Buffer.from(await r.arrayBuffer()) : null;
+      return r.ok ? await within(r, 40e6) : null;
     } catch { return null; }
   }
 
@@ -351,7 +357,7 @@ class Notes {
   async told(wc, text) { return (await Promise.race([this.run(wc, `${ARTICLE};(${about})(${text})`), new Promise((r) => setTimeout(r, 4000))])) || {}; }
   /** The first of these addresses with a real picture behind it, kept. */
   async first(images, get) {
-    for (const src of images || []) { const b = await get(src).catch(() => null), pic = b && await this.picture(b); if (pic?.w >= 100 && pic.h >= 60) return pic; if (pic) for (const f of [pic.file, pic.small]) fs.rm(this.file(f), { force: true }, () => {}); }
+    for (const src of images || []) { const b = await get(src).catch(() => null), pic = b && await this.picture(b, 60e6); if (pic?.w >= 100 && pic.h >= 60) return pic; if (pic) for (const f of [pic.file, pic.small]) fs.rm(this.file(f), { force: true }, () => {}); }
     return null;
   }
   /** A page that isn't open, from a link to it. Its card is there at once; its name and picture come a moment later. */
@@ -363,12 +369,12 @@ class Notes {
   async fill(c) {
     delete c.bare; if (!c.x) c.far = 1; // known from afar: its text comes when the page itself is kept
     const secret = !c.r && this.B.room().secret, from = secret ? session.fromPartition('private') : session.defaultSession, referer = new URL(c.url).origin + '/';
-    const get = async (src) => { const r = await from.fetch(src, { ...this.quiet(src, c.url), headers: { Referer: referer }, signal: AbortSignal.timeout(6000) }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; };
+    const get = async (src) => { const r = await from.fetch(src, { ...this.quiet(src, c.url), headers: { Referer: referer }, signal: AbortSignal.timeout(6000) }); return r.ok ? within(r, 40e6) : null; };
     let a = {}, pic = null, page = true;
     try {
       const r = await from.fetch(c.url, { signal: AbortSignal.timeout(9000) }), type = r.headers.get('content-type') || '';
       page = /html/.test(type);
-      if (r.ok && page) { a = told(await start(r), r.url || c.url); pic = await this.first(a.images, get); } else if (r.ok && /^image\//.test(type)) pic = await this.picture(Buffer.from(await r.arrayBuffer())); else r.body?.cancel();
+      if (r.ok && page) { a = told(await start(r, 3e6), r.url || c.url); pic = await this.first(a.images, get); } else if (r.ok && /^image\//.test(type)) { const b = await within(r, 40e6); pic = b && await this.picture(b); } else r.body?.cancel();
     } catch {}
     if (!pic && page && net.isOnline()) { // it has to be seen
       const g = await glance(c.url, { secret, ask: (wc) => this.told(wc, !secret) });
@@ -438,12 +444,16 @@ function onPaper(img) {
   for (let i = 0; i < b.length; i += 4) { const a = (255 - b[i + 3]) / 255; for (let k = 0; k < 3; k++) b[i + k] = Math.min(255, b[i + k] + paper[k] * a); b[i + 3] = 255; }
   return nativeImage.createFromBitmap(b, { width, height });
 }
-/** The beginning of a page, where it says what it is. Some have most of a million letters of script before that. */
-async function start(r) {
-  const parts = [], read = r.body.getReader();
-  for (let n = 0; n < 3e6;) { const { done, value } = await read.read(); if (done) break; parts.push(value); n += value.length; }
-  read.cancel().catch(() => {});
-  return Buffer.concat(parts).toString('utf8');
+/** How many points a picture has, by what its first bytes say. 0 when that isn't known. */
+function points(b, type) {
+  try {
+    if (type === 'png') return b.readUInt32BE(16) * b.readUInt32BE(20);
+    if (type === 'gif') return b.readUInt16LE(6) * b.readUInt16LE(8);
+    if (type === 'bmp') return Math.abs(b.readInt32LE(18) * b.readInt32LE(22));
+    if (type === 'webp') { const k = b.toString('latin1', 12, 16); if (k === 'VP8X') return (b.readUIntLE(24, 3) + 1) * (b.readUIntLE(27, 3) + 1); if (k === 'VP8L') { const n = b.readUInt32LE(21); return ((n & 0x3fff) + 1) * ((n >>> 14 & 0x3fff) + 1); } return (b.readUInt16LE(26) & 0x3fff) * (b.readUInt16LE(28) & 0x3fff); }
+    if (type === 'jpg') for (let i = 2; i < b.length - 9;) { if (b[i] !== 0xff) { i++; continue; } const m = b[i + 1]; if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return b.readUInt16BE(i + 5) * b.readUInt16BE(i + 7); i += m === 0xff ? 1 : m === 1 || (m >= 0xd0 && m <= 0xd8) ? 2 : 2 + b.readUInt16BE(i + 2); }
+  } catch {}
+  return 0;
 }
 /** A card as the bar gets it: without the numbers. */
 const face = ({ v, q, no, mark, auto, was, say, ...c }) => ({ ...c, tags: [...c.tags] });
@@ -489,4 +499,4 @@ function holdOf({ words = [], marks = [] }) {
   return best;
 }
 
-module.exports = { Notes };
+module.exports = { points, Notes };
