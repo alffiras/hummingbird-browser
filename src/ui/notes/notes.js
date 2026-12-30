@@ -596,15 +596,15 @@ window.Notes = {
       const t = e.target, el = t.closest('#grid .card,#col .card,.mini'), tag = pulled === 'tag' && t.closest('#drop [data-v]')?.dataset.v, kl = t.closest('[data-go^="col:"]'), [x, y] = [e.clientX, e.clientY];
       if (t.closest('input,textarea')) return;
       e.preventDefault(); e.stopPropagation();
-      if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([['bin', 'Empty now', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }]], x, y);
+      if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([{ who: '<span>Removed cards</span>' }, ['bin', 'Empty now', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }]], x, y);
       if (tag) {
         const all = (n) => { for (const c of C) if (c.tags.includes(tag)) { c.tags = [...new Set(c.tags.flatMap((v) => (v !== tag ? [v] : n ? [n] : [])))]; change(c, 'tags'); } for (const k of COLS) k.F = k.F.flatMap((f) => (f.f !== 'tag' || f.v !== tag ? [f] : n ? [{ ...f, v: n }] : [])); saveCols(); S.f = S.f.filter((f) => f.f !== 'tag' || f.v !== tag); };
-        return D.menu([['tag', 'Rename tag', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Take off every card', () => { all(); draw(); }]], x, y);
+        return D.menu([{ who: `<span dir="auto">#${esc(tag)}</span>` }, ['pen', 'Rename', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Take off every card', () => { all(); draw(); }]], x, y);
       }
-      if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([['stack', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
+      if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([{ who: `<span dir="auto">${esc(k.t)}</span>` }, ['pen', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
       const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);
-      if (!c) return D.menu([], x, y);
-      D.menu([web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['stack', `Take out of ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }]], x, y);
+      if (!c) return;
+      D.menu([{ who: `<span dir="auto">${esc(nameOf(c))}</span>` }, web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['shut', `Take out of ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }]], x, y);
     });
 
     /* ---------- keys, and pictures that are pasted or dropped ---------- */

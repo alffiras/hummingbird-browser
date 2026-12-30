@@ -1407,9 +1407,11 @@ function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className =
 let ctxOf = null;
 const deepest = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e; };
 function leaveCtx() { const e = ctxOf; closeCtx(); if (e?.isConnected && e.offsetParent) e.focus({ preventScroll: true }); else giveBack(); }
-const saveRows = (x) => [!isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], !room_().sites.some((o) => same(o, x)) && ['save', `Save to ${apart(room_().name)}`, () => { ask('keep', S.cur, x); say(`Saved to ${apart(room_().name)}`); }]];
+/* What can be done with any site or page: four round buttons, always the same ones at the same place, and below them the rooms it can be saved in. */
+const unpin = (x) => { const o = S.pins.find((y) => same(y, x)); ask('drop', 'pins', o.url); say(`${apart(o.name)} is unpinned`); };
+const siteRows = (x, note, phone) => [{ row: [['link', 'Copy link', () => copy(x.url, 'Link')], ['note', 'Notes', note, 'Add to Notes'], isPinned(x) ? ['unpin', 'Unpin', () => unpin(x), 'Unpin from the bar'] : ['pin', 'Pin', () => pin(x), 'Pin to the bar'], phone || ['phone', 'Phone', () => ask('phoneSite', x.url), 'Open as phone']] },
+  { to: S.rooms, x: { ...x, ...(room_().secret && { icon: '' }) } }];
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
-const toolRow = (t) => [t === 'night' ? 'dim' : t, ALL[t], () => { tool = null; use(t); }, t === 'night' || t === 'read' ? { on: isOn(t) } : undefined];
 const setTools = (l) => { S.tools = l; ask('set', 'tools', l); drawBar(); };
 const again = (id, pin_) => { openCtx(CTX.tools(), ...ctxAt, true); $(`[data-row="${id}"]${pin_ ? '+.pb' : ''}`, ctx)?.focus({ preventScroll: true }); };
 const running = (t) => tool === t || isOn(t);
@@ -1422,34 +1424,34 @@ async function toggle(t) {
   tool = null; use(t); // the others open beside the bar, so the menu makes way
 }
 /* Another window with the page in it, or the page once more. The copy waits beside the first one. */
-const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['phone', 'Open as phone', () => ask('phone', p.id)], ['pages', 'Duplicate', () => { ask('copyPage', p.id); say('The duplicate is waiting beside it'); }]];
+const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)], ['pages', 'Duplicate', () => { ask('copyPage', p.id); say('The duplicate is waiting beside it'); }]];
 /* Notes takes a picture, a page that is open, and a site or link that isn't. */
-const noteRow = (p) => ['note', 'Add to Notes', () => keepNote(ask('notePage', p.id), 'That page could not be added')], linkRow = (x) => ['note', 'Add to Notes', () => keepNote(ask('noteLink', x.url, x.name), 'That link could not be added')];
-/* Every menu has the same order, so that a thing is always found at the same place. What was clicked comes first: a link, then a picture,
-   then the page, each under its name. In each of them: open, copy, Notes, Clips, download, pin, save to a room. Then the tools, and last what takes something away. */
-const pictureRows = (d) => (d.image ? ['-', { who: '<span class="what">Picture</span>' }, !d.covered && ['copy', 'Copy picture', () => { ask('picture', 'copy', d.image, d.at, d.phone?.id); say('Picture copied'); }], ['note', 'Add to Notes', () => keepNote(ask('notePicture', d.phone?.id || page().id, d.image), 'That picture could not be added')], ['clip', 'Keep in Clips', () => ask('clipPicture', d.image, d.phone?.id).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept')))], ['down', 'Download', () => ask('picture', 'save', d.image, d.at, d.phone?.id)]] : []);
-const pageRows = (p) => ['-', { who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...moreOf(p)];
+const noteOf = (p) => () => keepNote(ask('notePage', p.id), 'That page could not be added'), noteRow = (p) => ['note', 'Add to Notes', noteOf(p)], noteLink = (x) => () => keepNote(ask('noteLink', x.url, x.name), 'That link could not be added');
+/* Every menu has the same order, so that a thing is always found at the same place: the name of what was clicked, its round buttons, the rooms, what opens it,
+   what only this one has, and last what takes something away. A picture has its own buttons, and a way to the menu of the page it is on. */
+const pageTop = (p, phone = ['phone', 'Phone', () => ask('phone', p.id), 'Open as phone']) => [{ who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...siteRows(asSite(p), noteOf(p), phone)];
+const pictureRows = (d) => [{ who: '<span>Picture</span>' }, { row: [['copy', 'Copy', () => { ask('picture', 'copy', d.image, d.at, d.phone?.id); say('Picture copied'); }, 'Copy picture', !!d.covered], ['note', 'Notes', () => keepNote(ask('notePicture', d.phone?.id || page().id, d.image), 'That picture could not be added'), 'Add to Notes'], ['clip', 'Clips', () => ask('clipPicture', d.image, d.phone?.id).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept'))), 'Keep in Clips'], ['down', 'Download', () => ask('picture', 'save', d.image, d.at, d.phone?.id)]] }];
+const pictured = (d, rest) => [...pictureRows(d), '-', ['sheet', 'This page', () => swap(rest({ ...d, image: '' })), { more: true }]];
 const CTX = {
   /* on a page that is open as a phone */
-  phone: (d) => { const p = d.phone; return [...pictureRows(d), '-', { who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ['big', 'Normal page', () => ask('phoneBack', p.id)], ['reload', 'Reload', () => ask('phoneReload', p.id)], ['copy', 'Copy link', () => copy(p.url, 'Link')], noteRow(p), ...saveRows(asSite(p))]; },
-  page: (d = {}) => { const p = page(), L = Object.keys(TOOLS).filter((t) => !S.tools.includes(t)); return [
-    ...pictureRows(d), ...(p ? pageRows(p) : []), ['reload', 'Reload', () => ask('reload')], ...(p ? [noteRow(p), ...saveRows(asSite(p))] : []), p && 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }], '-', ...L.map(toolRow), ['tools', 'Tools', () => swap(CTX.tools())]]; },
-  tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>' },
+  phone: (d) => { const p = d.phone; return d.image ? pictured(d, CTX.phone) : [...pageTop(p, ['big', 'Normal', () => ask('phoneBack', p.id), 'Normal page']), '-', ['reload', 'Reload', () => ask('phoneReload', p.id)]]; },
+  page: (d = {}) => { const p = page(); return d.image ? pictured(d, CTX.page) : !p ? CTX.tools() : [...pageTop(p), '-', ...moreOf(p), ['reload', 'Reload', () => ask('reload')], '-', 'guarded' in d && ['shield', d.guarded ? 'Allow trackers here' : 'Block trackers here', () => { ask('trust'); say(d.guarded ? 'Trackers are let through here' : 'Trackers are blocked here'); }]]; },
+  tools: () => [{ who: '<span>Tools<small>Press to use, pin to keep in the bar</small></span>', bar: true },
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
-    '-', REPORT, ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
-  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ['copy', 'Copy link', () => copy(d.link, 'Link')], linkRow(x), ...saveRows(x), ...pictureRows(d)]; },
-  field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]]),
-  open: (id, film) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [...pageRows(p), ['copy', 'Copy link', () => copy(p.url, 'Link')], noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', muteRow(p), smallRow(p, film), '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
-  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, ['phone', 'Open as phone', () => ask('phoneSite', x.url), { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }], ['copy', 'Copy link', () => copy(x.url, 'Link')], linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], '-', where !== 'pins' && ['bin', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
+    '-', { row: [['report', 'Report', () => report(aimed_), 'Report a bug or idea'], ['gear', 'Settings', openSettings], ['shut', 'Quit', () => ask('quit'), 'Quit Hummingbird Browser']] }],
+  link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ...siteRows(x, noteLink(x)), '-', ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...(d.image ? ['-', ...pictureRows(d)] : [])]; },
+  field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', { row: [['cut', 'Cut', () => does('cut'), 'Cut', !d.can.canCut], ['copy', 'Copy', () => does('copy'), 'Copy', !d.can.canCopy], ['paste', 'Paste', () => does('paste')], ['whole', 'Select all', () => does('selectAll')]] }]),
+  open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
+  /* a saved site, or one that search found */
+  saved: (x, where) => { const o = S.rooms.find((r) => r.id === where); return [{ who: `${face(x)}<span dir="auto">${esc(nameOf(x))}</span>` }, ...siteRows(x, noteLink(x)), '-', where && ['phone', 'Always open as phone', null, { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }], o && ['bin', `Remove from ${apart(o.name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]]; },
   room: (o, sure_) => (sure_ ? bare : (l) => l)([{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
     : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])]),
-  tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now in the right-click menu`); }], ['tools', 'Tools', () => swap(CTX.tools())]],
-  clip: (id) => [['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+  tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now under All tools`); }], ['tools', 'All tools', () => swap(CTX.tools()), { more: true }]],
+  clip: (id) => [{ who: '<span>Clip</span>' }, ['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
-/* The last line of every menu, but for a box to type in and a question; among the tools it stands above Settings, so that Quit stays where it was. What was right-clicked says which part it is about. */
+/* Reporting stands as a small button beside the name in every menu, so that what was right-clicked says which part it is about; among the tools it is one of the last three. */
 const bare = (l) => Object.assign(l, { bare: true });
 let aimed_ = null, posting = null;
-const REPORT = ['report', 'Report a bug or idea', () => report(aimed_)];
 /** The part of the browser at a place, in words, and what a picture of it has to show. */
 function partAt(x, y) {
   const el = document.elementFromPoint(x, y), at = (q) => el?.closest?.(q), own = (part, boxes, tree) => ({ part, boxes, tree, x, y });
@@ -1496,14 +1498,16 @@ function openCtx(items, x, y, calm) {
   if (!ctxOn()) { const e = deepest(); ctxOf = e?.matches(':focus-visible') && e !== ctx ? e : null; }
   closeCtx(); hush(); used();
   if (!calm) aimed_ = partAt(x, y);
-  if (!items.bare && !items.includes(REPORT)) items = [...items, '-', REPORT];
+  if (!items.length) return;
+  const told = !items.bare && items.find((a) => a?.who && !a.bar); // the name that has the button for reporting
   acts = [];
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
-  ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}</div>`
-    : a.to ? `<div class="to">Save to<div>${a.to.map((o) => { const has = o.sites.some((s) => same(s, a.x)); return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (!has) ask('keep', o.id, a.x); say(has ? `${apart(o.name)} already has it` : `Saved to ${apart(o.name)}`); })}" aria-label="${has ? `Already in ${esc(o.name)}` : `Save to ${esc(o.name)}`}" title="${esc(o.name)}${has ? ', already has it' : ''}">${chip(o)}</button>`; }).join('')}</div></div>`
+  ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}${a === told ? `<button class="rp" tabindex="-1" data-a="${act_(() => report(aimed_))}" role="menuitem" aria-label="Report a bug or idea" title="Report a bug or idea">${ic('report')}</button>` : ''}</div>`
+    : a.row ? `<div class="rw">${a.row.map(([i, t, f, long = t, off]) => `<button role="menuitem" tabindex="-1" data-a="${act_(f)}" aria-label="${long}" title="${long}" ${off ? 'disabled' : ''}>${ic(i)}<span>${t}</span></button>`).join('')}</div>`
+    : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = o.sites.some((s) => same(s, a.x)); return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (!has) ask('keep', o.id, a.x); say(has ? `${apart(o.name)} already has it` : `Saved to ${apart(o.name)}`); })}" aria-label="${has ? `Already in ${esc(o.name)}` : `Save to ${esc(o.name)}`}" title="${esc(o.name)}${has ? ', already has it' : ''}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
-    : a[3]?.flip ? `<div class="tr"><button class="mi" tabindex="-1" data-row="${a[3].id}" data-a="${act_(a[2])}" role="menuitem">${ic(a[0])}<span>${esc(a[1])}</span></button><button class="fl" tabindex="-1" data-flip="${act_(a[3].flip.set)}" role="menuitemcheckbox" aria-checked="${a[3].flip.on}" aria-label="${a[3].flip.title}" title="${a[3].flip.title}"><i></i></button></div>`
-    : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
+    : a[3]?.flip ? `<div class="tr"><button class="mi fw" tabindex="-1" data-row="${a[3].id}" data-flip="${act_(a[3].flip.set)}" role="menuitemcheckbox" aria-checked="${a[3].flip.on}">${ic(a[0])}<span>${esc(a[1])}</span><u class="fl"><i></i></u></button></div>`
+    : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : a[3]?.more ? ic('chev').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
   ctx.className = calm ? 'on still' : 'on';
   const w = ctx.offsetWidth, h = ctx.offsetHeight, W = app.clientWidth, H = app.clientHeight, b = bar.getBoundingClientRect(), slim = !bar.classList.contains('wide') && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom && S.dock.e;
   /* beside the thin bar, never across its icons */
@@ -1530,7 +1534,7 @@ app.addEventListener('contextmenu', (e) => {
   if (id && pages().some((p) => p.id === id)) return ask('filmIn', id).then((is) => { if (pages().some((p) => p.id === id)) at(CTX.open(id, is)); });
   if (get('pull')) return at(CTX.clip(get('pull')));
   const m = t.closest('[data-url]');
-  if (m) { const i = itemOf(m); return at(i.where ? CTX.saved(i.x, i.where) : [{ who: `${face(i.x)}<span>${esc(nameOf(i.x))}</span>` }, linkRow(i.x), ...saveRows(i.x)]); }
+  if (m) { const i = itemOf(m); return at(CTX.saved(i.x, i.where)); }
   if (get('enter')) return at(CTX.room(S.rooms.find((o) => o.id === get('enter'))));
   if (t.closest('[data-pop=room]')) return at(CTX.room(room_()));
   if (get('t') && S.tools.includes(get('t'))) return at(CTX.tool(get('t')));
@@ -1555,8 +1559,8 @@ const loads = {}, load = (src) => loads[src] ||= new Promise((done) => { const c
 const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, 46 * big()]; };
 /* The settings' looks are taken off with them: some of their names are the bar's too, and it would change as well. */
 const worn = (on) => { $('link[href="settings/settings.css"]').disabled = !on; };
-/* What lies over the bar has a menu too; the bar's window comes in front of it for that long. */
-const deskMenu = (x, y) => { openCtx([], x, y); app.style.zIndex = 40; }, deskMenuOff = () => { closeCtx(); app.style.zIndex = ''; };
+/* What lies over the bar has no menu of its own: there is nothing in it that a click does not do. */
+const deskMenu = () => {}, deskMenuOff = () => { closeCtx(); app.style.zIndex = ''; };
 async function openSettings() {
   if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
