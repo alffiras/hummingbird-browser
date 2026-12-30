@@ -51,9 +51,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npm ci && npx install-electron --no
+      - run: npm ci
       - name: Newest engine
-        run: node build/engine.js
+        run: node build/engine.js && npx install-electron --no
       - name: Tools for the tests
         run: |
           sudo apt-get update -q
@@ -74,9 +74,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npm ci && npx install-electron --no
+      - run: npm ci
       - name: Newest engine
-        run: node build/engine.js
+        run: node build/engine.js && npx install-electron --no
       - name: Tools for the installer
         run: |
           sudo apt-get update -q
