@@ -226,6 +226,7 @@ class PageWindow {
       if (!run) continue;
       if (id === this.view?.panes[this.view.focus] && run.view.getVisible() === !!run.err) turned = true;
       if (!box.children.includes(run.view)) for (const W of this.browser.windows.values()) if (W !== this) W.win?.contentView.removeChildView(run.view); // it came from another window
+      if (!box.children.includes(run.view)) this.browser.film.free(run.view); // or from behind its small film
       if (!box.children.includes(run.view)) box.addChildView(run.view, 0); // under the page it replaces, which goes once this one has drawn
       run.view.setBounds(r);
       run.view.setBorderRadius(this.corner);
