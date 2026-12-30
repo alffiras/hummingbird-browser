@@ -16,6 +16,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:transparent;color:var(
 #strip button:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)}#strip button:disabled{opacity:.42;cursor:default}
 #strip button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 #strip svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* the arrow back at the left end is also pressed in the very corner and along both edges, so that a pointer thrown there needs no aim. With nowhere to go back to, a press there does nothing */
+.name:first-child .back{position:relative}.name:first-child .back::after{content:"";position:absolute;inset:-3px 0 -3px calc(-4px - env(titlebar-area-x,0px));-webkit-app-region:no-drag}
 #strip .shut:hover{background:#d93a3f!important;color:#fff}
 .own{position:absolute;right:6px;top:0;height:var(--strip);display:flex;align-items:center;gap:2px}
 /* the open pages: an icon and a name each, without boxes; the one on screen lies on a soft light. The empty end stays free to move the window by */
