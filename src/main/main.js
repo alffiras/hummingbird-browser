@@ -39,6 +39,9 @@ if (app.isPackaged) app.setPath('userData', own(moved(path.join(app.getPath('app
 if (!app.commandLine.hasSwitch('js-flags')) app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=30 --max-semi-space-size=8');
 app.commandLine.appendSwitch('mse-video-buffer-size-limit-mb', '48'); // how much video a page may hold ready, instead of 150: well over 10 s of 4K, more than a minute of 1080p
 app.commandLine.appendSwitch('process-per-site'); // pages of one site share a process, and so do the bar and the strip above the pages; different sites stay apart
+/* Windows' engine looks which windows cover a page and then stops its film. It can take the see-through ones of the bar, the phones and the small film for
+   solid while they have the pointer. The price: a page that another program covers wholly goes on drawing; a minimised one still rests. */
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', [app.commandLine.getSwitchValue('disable-features'), 'CalculateNativeWinOcclusion'].filter(Boolean).join());
 app.commandLine.appendSwitch('hide-scrollbars'); // pages still scroll; the circle shows how far
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else app.whenReady().then(start);
