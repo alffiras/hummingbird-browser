@@ -9,6 +9,7 @@ const { Icons } = require('./icons');
 const { Tools } = require('./tools');
 const { Clips } = require('./clips');
 const { Downloads } = require('./downloads');
+const { Called } = require('./called');
 const unread = require('./unread');
 const { Notes } = require('./notes');
 const { Suggest } = require('./suggest');
@@ -201,6 +202,7 @@ function start() {
   if (unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }
   B.naps.bar = over.webContents;
   const anew = B.naps.anew = new Anew(over, { send, load: draw });
+  B.called = new Called({ sight: () => notes.sight, draw: (src) => notes.draw(src) });
   const downs = B.downs = new Downloads(B, downStore, { send, say: (t) => send('say', t), unask }), downDoes = downs.does(over.webContents);
   setRules(B, { ask, toast, bar: over.webContents });
   setQuestions(B, ask);
@@ -410,7 +412,7 @@ function start() {
     editStrip: (what) => { const W = B.window; if (!W.naming || !['cut', 'copy', 'paste', 'selectAll'].includes(what)) return; W.win.focus(); W.focusPage(); W.win.webContents[what](); }, // in the address at the top
     editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
     edit: (what, word, id) => { const w = wc(id); if (what === 'paste' && w) B.live.get(id || page().id).wrote = true; /* as good as typed */ if (id && B.phones.get(id)) { B.phones.get(id).win.focus(); B.phones.get(id).focusPage(); } else B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
-    picture: (what, src, at_, id) => { if (what === 'copy') wc(id)?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) wc(id)?.downloadURL(src); },
+    picture: (what, src, at_, id) => { if (what === 'copy') wc(id)?.copyImageAt(Math.round(at_.x), Math.round(at_.y)); else if (/^(https?|data|blob):/.test(src)) { const w = wc(id); if (w) B.called.before(w, src).then(() => { if (!w.isDestroyed()) w.downloadURL(src); }); } },
     trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),
     full: () => { const w = B.window.win; if (B.window.full) return unhide(); if (w && B.window.visible) B.window.toggleAll(); },

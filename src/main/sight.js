@@ -25,6 +25,9 @@ class Sight {
   /** The numbers of a text. */
   async read(text) { return pack(await this.ask({ text })); }
 
+  /** A picture is on its way: the eye opens already. */
+  wake() { this.ask({ wake: true }).catch(() => {}); }
+
   ask(what) {
     clearTimeout(this.rest);
     if (!this.eye) {
@@ -127,4 +130,4 @@ function run(files) {
   });
 }
 
-module.exports = { Sight };
+module.exports = { Sight, pixels };

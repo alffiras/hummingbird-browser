@@ -52,6 +52,7 @@ class Browser extends EventEmitter {
     this.film = new Film(this);
     this.phones = new Phones(this); // pages in their phone version, each in a small window of its own
     this.loads = new Set(); // downloads under way
+    this.naming = 0; // pictures that are here and get their name
     this.loaded = null; // the one that finished last, until the person has seen it: when, and how to tell of it again
     this.quitting = false;
     this.hostOf = hostOf;
@@ -162,7 +163,7 @@ class Browser extends EventEmitter {
   /** For the circle: how many files are on their way, how much of them is here in percent (-1 while a site doesn't say how large one is), and whether one has just arrived. */
   loading() {
     const l = [...this.loads].filter((x) => x.getSavePath?.()), all = l.map((x) => x.getTotalBytes()), sum = (a) => a.reduce((x, y) => x + y, 0);
-    return l.length ? { n: l.length, part: all.every((x) => x > 0) ? Math.min(100, Math.round(sum(l.map((x) => x.getReceivedBytes())) / sum(all) * 100)) : -1 } : this.loaded ? { done: true } : null;
+    return l.length ? { n: l.length, part: all.every((x) => x > 0) ? Math.min(100, Math.round(sum(l.map((x) => x.getReceivedBytes())) / sum(all) * 100)) : -1 } : this.naming ? { n: this.naming, part: 100 } : this.loaded ? { done: true } : null;
   }
   /** The person looked at the circle: the tick goes. When the message about the file is gone by then, it comes once more. */
   sawLoaded() { const x = this.loaded; if (!x || this.loads.size) return; this.loaded = null; if (Date.now() - x.at > 9000) x.tell(); this.emit('loads'); }

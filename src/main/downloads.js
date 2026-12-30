@@ -16,7 +16,7 @@ const RUNS = /\.(exe|com|scr|pif|cpl|msi|msix|msixbundle|msp|mst|msu|appx|appxbu
 class Downloads {
   constructor(B, store, { send, say, unask }) {
     Object.assign(this, { B, store, send, say, unask });
-    this.items = new Map(); this.again_ = new Map(); this.gone = new Set(); this.next = Date.now(); this.timer = 0;
+    this.items = new Map(); this.again_ = new Map(); this.gone = new Set(); this.naming = new Map(); this.next = Date.now(); this.timer = 0;
     this.list = store.data.list.filter((d) => d?.file && d.id);
     for (const d of this.list) if (d.is === 'going' || d.is === 'held') d.is = 'failed'; // the browser was closed meanwhile
     this.tidy();
@@ -53,6 +53,20 @@ class Downloads {
     if (is) this.changed(); else this.news();
   }
 
+  /** The file gets another name, once `naming` has one (called.js); `free` makes a place of it that nothing has. Until then nobody opens it. Comes back with where it is. */
+  rename(d, naming, free) {
+    const from = d.file, done = (async () => {
+      const name = await naming.catch(() => '');
+      for (let i = 0; name && i < 4; i++) {
+        try { if (!fs.existsSync(from)) break; const to = free(name); fs.renameSync(from, to); /* at once after looking, so that nothing takes the name between */ d.file = to; d.name = path.basename(to); break; } catch { await new Promise((r) => setTimeout(r, 250)); } // something is still reading it, such as the PC's guard against viruses
+      }
+      this.naming.delete(d.id); this.changed();
+      return d.file;
+    })();
+    this.naming.set(d.id, done);
+    return done;
+  }
+
   changed() {
     this.tidy(); this.news();
     this.store.data.list = this.off ? [] : this.list.filter((d) => !d.secret && d.file);
@@ -81,6 +95,7 @@ class Downloads {
     return this.picture();
   }
   async there(d) {
+    await this.naming.get(d.id);
     const here = await fs.promises.access(d.file).then(() => true, () => false);
     if (here === this.gone.has(d.id)) { if (here) this.gone.delete(d.id); else this.gone.add(d.id); this.news(); }
     return here;
@@ -122,6 +137,7 @@ class Downloads {
   }
   /** A small picture of a picture or a film. */
   async small(d) {
+    await this.naming.get(d.id);
     if (d.is !== 'done' || !(PICTURES.test(d.file) || FILMS.test(d.file))) return '';
     try {
       const img = process.platform === 'win32' ? await nativeImage.createThumbnailFromPath(d.file, { width: 96, height: 96 }) : nativeImage.createFromPath(d.file).resize({ height: 96 });

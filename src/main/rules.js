@@ -2,9 +2,10 @@
 const fs = require('fs');
 const path = require('path');
 const { app, ipcMain, shell, desktopCapturer, session, webContents } = require('electron');
-const { hostOf } = require('./address');
+const { hostOf, isWeb } = require('./address');
 const { idOf } = require('./page');
 const { glancing } = require('./glance');
+const { ending } = require('./called');
 
 const WANTS = {
   camera: 'use your camera', microphone: 'use your microphone', both: 'use your camera and microphone', geolocation: 'know where you are',
@@ -78,7 +79,11 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
     else if (wc?.getURL() === 'about:blank' && B.find(idOf(B, wc))) { const n = idOf(B, wc); wc.executeJavaScript('!document.title && !document.body?.childNodes.length').then((bare) => bare && gone(n), () => {}); } // or a site opened an empty page first
     let dir = B.folderFor(room);
     try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = app.getPath('downloads'); } // a drive that is not there today
-    let file = freeName(dir, item.getFilename() || 'download'), name = path.basename(file);
+    /* A picture whose name is only a number gets a proper one: at once when the page has told it already, else as soon as it is here. */
+    const { called } = B, url = item.getURL(), plain = item.getFilename() || 'download', known = called.taken(url), poor = called.wants(plain, item.getMimeType(), !!known), busy = () => new Set([...B.loads].map((x) => x.getSavePath()));
+    const here = wc && !wc.isDestroyed() && isWeb(wc.getURL()) ? wc : B.live.get(B.page()?.id)?.wc, said = poor && !known && !B.S.ask ? called.ask(here, url, plain, here === wc) : null;
+    said?.then((s) => { if (!s) called.sight().wake(); });
+    let file = freeName(dir, poor && known ? known + ending(plain) : plain, busy()), name = path.basename(file);
     if (B.S.ask) item.setSaveDialogOptions({ title: 'Save', defaultPath: file }); else item.setSavePath(file); // it shows on the circle from here on
     B.loads.add(item); B.loaded = null; B.emit('loads');
     const d = B.downs.add(item, { site: hostOf(wc?.getURL()) || hostOf(item.getURL()), secret });
@@ -93,10 +98,13 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
     item.on('updated', (_, state) => { B.downs.tell(d); B.emit('loads'); clearTimeout(still); if (state === 'interrupted') still = setTimeout(() => { if (item.getState() === 'interrupted') broken(); }, 1500); });
     item.once('done', (_, state) => {
       B.loads.delete(item); clearTimeout(still);
+      const naming = state === 'completed' && said ? called.name(said, item.getSavePath()) : null;
       B.downs.tell(d, state === 'completed' ? 'done' : state === 'cancelled' && d.is !== 'failed' && !B.quitting ? 'stopped' : 'failed');
       if (item.getSavePath()) { file = item.getSavePath(); name = path.basename(file); }
       const tell = () => toast(`${name} is in ${path.basename(path.dirname(file)) || 'your folder'}`, ['Show it', () => shell.showItemInFolder(file)]);
-      if (state === 'completed') { B.loaded = { at: Date.now(), tell }; tell(); } else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);
+      const here_ = () => { B.loaded = { at: Date.now(), tell }; tell(); };
+      if (naming) { B.naming++; B.downs.rename(d, naming, (to) => freeName(path.dirname(file), to + ending(file), busy())).then((to) => { file = to; name = path.basename(file); B.naming--; here_(); B.emit('loads'); }); }
+      else if (state === 'completed') here_(); else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);
       B.emit('loads');
     });
   });
@@ -127,11 +135,12 @@ function setQuestions(B, ask) {
   });
 }
 
-function freeName(dir, name) {
+/** A name nothing has in this folder. `taken` are the places of downloads that are still on their way. */
+function freeName(dir, name, taken = new Set()) {
   const safe = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(-180) || 'download';
   const { name: base, ext } = path.parse(safe);
   let file = path.join(dir, safe);
-  for (let i = 1; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+  for (let i = 1; fs.existsSync(file) || taken.has(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
   return file;
 }
 
