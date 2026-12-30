@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 one() {
   case $1 in
     setup) sh test/setup.sh;;
-    rooms|clipdrag|windows|snap|notes|turn|fits|t3|browse|tools|keys|between|stuck|dots|hold) sh test/desk.sh "test/$1.js";;
+    rooms|clipdrag|windows|snap|notes|turn|fits|t3|browse|tools|keys|between|stuck|dots|hold|wheel) sh test/desk.sh "test/$1.js";;
     *) sh test/still.sh "test/$1.js";;
   esac
 }

@@ -342,6 +342,8 @@ function start() {
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
+    /* the wheel on the circle */
+    rise: (id) => B.rise(id), sink: () => B.sink(), inUse: () => !!B.window.win?.isFocused() || (over.isFocused() && Math.abs(got - lost) < 400),
     swap: () => B.swap(),
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
@@ -401,7 +403,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'filmWays', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'filmWays', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */

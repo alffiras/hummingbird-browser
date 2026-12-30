@@ -216,6 +216,21 @@ class Browser extends EventEmitter {
     this.present();
   }
 
+  /** Every window of the room is minimised. The one in front goes last, so it is still the one in front afterwards. */
+  sink() {
+    const r = this.room(), l = [...r.behind, r].map(({ w }) => this.windowAt(w)).filter((W) => W.visible);
+    for (const W of l) for (const id of W.shown) this.live.get(id)?.snap();
+    for (const W of l) { W.sunk = true; W.win.minimize(); }
+  }
+
+  /** Page `id` comes to the front. When its window was minimised together with others, those come back as well, behind it. */
+  rise(id) {
+    const at = this.find(id), W = at && this.windowAt(at.p.w);
+    if (!at) return;
+    if (at.r === this.room() && W.sunk && W.win?.isMinimized()) for (const v of [...at.r.behind, at.r]) { const V = this.windowAt(v.w); if (V !== W && V.sunk && V.win?.isMinimized()) V.reveal(false); }
+    this.show(id);
+  }
+
   /** Page `id` gets a window of its own, as it is: nothing in it starts again. Pulled out of the strip it opens at `spot`, and the only
       page of a window takes that window along; otherwise that one stays where it is, and a copy opens. */
   async apart(id, spot) {

@@ -197,13 +197,16 @@ function paintGlass(o, st, live_) {
   paintGlass.hue = hue; glass = fill;
 }
 /* The shrunk circle has a small dot for each open page in any room, side by side along its edge, on the side that faces the screen.
-   They can go all the way around. Each is white, or black where it is light behind it on the screen. */
+   They can go all the way around. While the wheel goes through the pages of this room, only those have one. Each is white, or black where it is light behind it on the screen. */
 const FACING = { left: 90, right: -90, top: 180, bottom: 0 };
 function drawDots() {
-  const step = 9 / (HALF * big() + 6.5) * 180 / Math.PI, n = Math.min(Math.floor(360 / step), openAll()), L = $$('i:not(.out)', dots);
+  const step = 9 / (HALF * big() + 6.5) * 180 / Math.PI, n = Math.min(Math.floor(360 / step), spin ? spin.L.length : openAll()), L = $$('i:not(.out)', dots);
   for (const e of L.slice(n)) { e.className = 'out'; setTimeout(() => e.remove(), 260); }
   for (let i = L.length; i < n; i++) L.push(dots.appendChild(document.createElement('i')));
-  L.slice(0, n).forEach((e, i) => { e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step).toFixed(1)}deg`; });
+  const at = !spin ? -1 : spin.done ? spin.L.indexOf(page()?.id) : spin.i, k = Math.round(at * (n - 1) / Math.max(1, spin ? spin.L.length - 1 : 1)), back = /left|top/.test(S.dock.e); // the first page is the lowest dot, or the left one, and the wheel climbs from there
+  dots.classList.toggle('spin', at >= 0);
+  const big_ = at < 0 ? -1 : back ? n - 1 - k : k, more = at >= 0 && (n + 1) * step < 360 ? step / 2 : 0; // the others make room for the larger one
+  L.slice(0, n).forEach((e, i) => { e.classList.toggle('at', i === big_); e.style.rotate = `${(FACING[S.dock.e] + (i - (n - 1) / 2) * step + Math.sign(i - big_) * more).toFixed(1)}deg`; });
   inkDots();
 }
 let light = '', shadeIn = 0, shading = false; // `light`: around the circle, from the top on, 1 where it is light (src/main/behind.js)
@@ -233,7 +236,9 @@ const drawNow = () => { const b = busy; busy = false; drawBar(); busy = b; };
 function drawBar() {
   if (snapped && snapped.beside !== open_()) unsnap(true); // something else opens where it stands
   if (busy || pulling) { late = true; return; } // redrawing under a pressed pointer would drop what it is holding
-  const st = state(), p = page(), r = room_(), base = p ? tintOf(p) : r.color;
+  const st = state(), r = room_();
+  if (spin && st !== 'mini') spinOff();
+  const p = spin && !spin.done ? spun() : page(), base = p ? tintOf(p) : r.color; // the circle goes along with the wheel
   paintGlass(tool === 'room' && ed ? ed : r, st);
   app.style.display = S.full && tool !== 'go' ? 'none' : ''; // a film has the screen to itself, until search is asked for
   if (!bar.classList.contains(st)) bar.dataset.from = bar.dataset.o || ''; // how it lay before: icons that leave a standing bar fade where they are
@@ -637,7 +642,7 @@ function place() {
 let tell = null, born = null; // born: how the bar stood in the process before this one
 function telling(st, cx, cy) {
   if (S.tell && !tell) { tell = { say() {}, place() {} }; Promise.all(['tell.css', 'tell.js'].map(load)).then(() => { tell = new window.Tell(app, { update: () => ask('updateNow'), news: () => openNews() }); place(); if (born) tell.still(born.met); }); }
-  const free = !(room || tool || notes || sel || float || drag || linkDrag || ringOn || mover || desk || drawing);
+  const free = !(room || tool || notes || sel || float || drag || linkDrag || ringOn || mover || desk || drawing || (spin && !spin.done));
   tell?.say(S.tell); tell?.place(free, { x: cx, y: cy, r: HALF * big(), side: S.dock.e, K: big(), W: app.clientWidth, inside: st === 'menu' && { x: R.x, w: R.w, right: bar.dataset.gx === 'r' } });
 }
 let tt, tipY = null, tipX, named = false; // `named`: it is the name of what the pointer is on, not news
@@ -680,17 +685,17 @@ const placeOf = (p) => {
 const called = (p) => `<b dir="auto">${esc(nameOf(p))}</b>${placeOf(p)}`;
 /** The page went on to another address, or got its name, while its picture shows. */
 function relook() {
-  const p = lookId && pages().find((o) => o.id === lookId), box = $('.nm>div', look);
+  const p = lookId && pages().find((o) => o.id === lookId), box = $('.nm>div', look), b = $('[data-link]', look);
   if (!p || !box || look.said === called(p)) return;
   box.innerHTML = look.said = called(p);
-  $('[data-link]', look).dataset.link = p.url;
+  if (b) b.dataset.link = p.url;
 }
 function lookAt(id, r, strip, x) {
   clearTimeout(lt);
   const p = pages().find((x) => x.id === id);
   if (!p) return;
-  if (lookId !== id) {
-    lookId = id;
+  if (lookId !== id || look.classList.contains('spin')) {
+    lookId = id; look.classList.remove('spin');
     look.innerHTML = `${thumb(p)}<button class="go" data-show="${id}" tabindex="-1" aria-label="Show ${esc(nameOf(p))}"></button><div class="nm"><div>${look.said = called(p)}</div><button class="cl" data-link="${esc(p.url)}" tabindex="-1" aria-label="Copy link to ${esc(nameOf(p))}" title="Copy link">${ic('link')}</button>${strip && !x ? '' : `<button class="cl" data-close="${id}" title="Close" tabindex="-1" aria-label="Close ${esc(nameOf(p))}">${X}</button>`}</div>`;
     freshThumb(id);
   }
@@ -714,6 +719,90 @@ look.addEventListener('click', (e) => {
   }
   if (b.dataset.close) { ask('close', +b.dataset.close); lookOff(); } else show(+b.dataset.show);
 });
+
+/* ---------- the wheel on the shrunk circle goes through the open pages of the room ----------
+   Up brings the page that was there before the windows were minimised, then the next ones. Down leads back the same way, and before the first
+   page everything is minimised. The circle has the icon of the chosen page at once, its dot is larger and its picture stands beside it. It
+   opens when the wheel rests, so a quick turn doesn't open every page on the way. */
+const RESTS = 350, NOTCH = 120; // ms; what one notch of a wheel counts. A touchpad gives small pieces of it
+let spin = null; // L: the page ids on the way; i: the chosen one, -1 when all is to be minimised; set: it was asked for; done: it is there
+let trail = null, turnt = 0, turntAt = 0, sinceStep = 0, inquiry = false, owed = 0; // trail: the way that was gone last, as long as its page is still the one on screen
+const spun = () => pages().find((p) => p.id === spin.L[spin.i]) || null;
+function spinOff() { clearTimeout(spin?.wait); spin = null; owed = turnt = 0; if (look.classList.contains('spin')) lookOff(); }
+/** The way from here: `used` when the browser is in use. From another program the page that is open comes first, as it may lie behind that one. */
+function spinFrom(used) {
+  const l = pages(), on = page(), ids = l.map((p) => p.id);
+  if (on && trail?.room === S.cur && trail.L[trail.i] === on.id) { const L = trail.L.filter((id) => ids.includes(id)); return { L: [...L, ...ids.filter((id) => !L.includes(id))], i: L.indexOf(on.id), behind: !used }; }
+  const first = last() || [...l].sort((a, b) => b.t - a.t)[0], k = l.indexOf(first), round = [...l.slice(k), ...l.slice(0, k)]; // as in the strip, and around; then those of other windows
+  return { L: [...round.filter((p) => p.w === first.w), ...round.filter((p) => p.w !== first.w)].map((p) => p.id), i: on ? 0 : -1, behind: !!on && !used };
+}
+async function spinBy(n) {
+  if (!spin || spin.done) {
+    owed += n;
+    if (inquiry) return;
+    inquiry = true;
+    const used = await ask('inUse').catch(() => true);
+    inquiry = false; n = owed; owed = 0;
+    if (!n || state() !== 'mini' || !pages().length) return;
+    clearTimeout(spin?.wait);
+    spin = { ...spinFrom(used), left: !bar.matches(':hover') };
+    untip();
+  }
+  const me = spin;
+  if (me.behind) { me.behind = false; if (n > 0) n--; }
+  me.i = clamp(me.i + n, -1, me.L.length - 1); me.set = false;
+  clearTimeout(me.wait); me.wait = setTimeout(spinTo, RESTS);
+  drawBar(); spinLook();
+}
+/** The picture of the chosen page beside the circle, clear of the dots. */
+function spinLook() {
+  const p = spun();
+  if (!p) return lookOff();
+  clearTimeout(lt);
+  if (lookId !== p.id || !look.classList.contains('spin')) {
+    lookId = p.id; look.classList.add('spin');
+    look.innerHTML = `${thumb(p)}<div class="nm">${face(p)}<div>${look.said = called(p)}</div></div>`;
+    freshThumb(p.id);
+  }
+  const w = look.offsetWidth, h = look.offsetHeight, e = S.dock.e, gap = 28;
+  const l = e === 'left' ? R.x + R.w + gap : e === 'right' ? R.x - w - gap : R.x + (R.w - w) / 2, y = e === 'top' ? R.y + R.h + gap : e === 'bottom' ? R.y - h - gap : R.y + (R.h - h) / 2;
+  look.style.left = `${clamp(l, 12, app.clientWidth - w - 12)}px`; look.style.top = `${clamp(y, 12, app.clientHeight - h - 12)}px`;
+  look.classList.add('on');
+}
+/** The wheel rests: the chosen page opens, or everything is minimised. */
+function spinTo() {
+  const me = spin, id = me.L[me.i];
+  trail = { room: S.cur, L: me.L, i: me.i };
+  me.set = true;
+  if (id) { used(); ask('rise', id); } else if (S.open) ask('sink');
+  lookOff(id ? 160 : 0);
+  me.wait = setTimeout(spinDone, 1500); // should it never come
+  spinNews();
+}
+function spinDone() { if (!spin?.set) return; clearTimeout(spin.wait); spin.done = true; if (spin.left) spinOff(); drawBar(); }
+/** News of the pages: the chosen one is there, or it is gone. */
+function spinNews() {
+  if (!spin) return;
+  if (spin.done) { if (page() && !spin.L.includes(page().id)) spinOff(); return; } // another room, or a page that was opened otherwise
+  if (spin.set && (spin.i < 0 ? !S.open : page()?.id === spin.L[spin.i])) { clearTimeout(spin.wait); spin.wait = setTimeout(spinDone, 0); return; }
+  if (spin.L.some((id) => !pages().some((p) => p.id === id))) spinOff();
+}
+bar.addEventListener('wheel', (e) => {
+  if (state() !== 'mini' || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  if (busy || drag || linkDrag || ringOn || mover || desk || drawing || ctxOn() || !pages().length) return;
+  const d = e.wheelDeltaY, now = performance.now(), pad = d % NOTCH !== 0;
+  if (now - turntAt > 250 || d * turnt < 0) turnt = 0;
+  turntAt = now; turnt += d;
+  let n = Math.trunc((turnt + Math.sign(turnt)) / NOTCH);
+  if (!n) return;
+  turnt = Math.abs(turnt) < NOTCH ? 0 : turnt % NOTCH;
+  if (pad) { if (now - sinceStep < 110) return; n = Math.sign(n); } // a touchpad goes on by itself for a while
+  sinceStep = now;
+  spinBy(n);
+}, { passive: false });
+bar.addEventListener('pointerenter', () => { if (spin) spin.left = false; });
+bar.addEventListener('pointerleave', () => { if (!spin) return; spin.left = true; if (spin.done) { spinOff(); drawBar(); } });
 
 /* ---------- doing things ---------- */
 function shutAll() { mover?.end(); notesOff(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
@@ -1096,6 +1185,7 @@ let moved = false, carried = false;
 let loose = null; // how to end the press that is on
 function clean() {
   const f = loose;
+  if (spin) { spinOff(); drawBar(); }
   loose = null; f?.();
   lifted?.end(); lifted = null;
   linkOff(); pulling = ''; carried = spent = false;
@@ -1821,7 +1911,7 @@ function probe(x, y) {
   solid = on;
   window.bar.solid(on);
   if (on) clearTimeout(going); else goHome(document.hasFocus() ? 4000 : 700);
-  if (!on && !busy) { unname(); if (lookId) lookOff(160); }
+  if (!on && !busy) { unname(); if (lookId && !(spin && !spin.set)) lookOff(160); }
 }
 /** Search came up under a pointer that lies still, or went away there: a click is for what is seen at that place now. */
 const feel = () => { if (spot_ && !busy) probe(...spot_); };
@@ -1867,7 +1957,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
@@ -1905,9 +1995,9 @@ const NEWS = {
 };
 /* While nothing is open and nobody uses it, the bar may get a new process (main/anew.js). This is where it is and how it stands, which the new one takes over. */
 function stance() {
-  if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
+  if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || spin || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
   const l = [bar, ...$$('i', dots), ...$$('#tell.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width), m = 44, x = Math.min(...l.map((r) => r.left)) - m, y = Math.min(...l.map((r) => r.top)) - m; // m: its shadow
-  return { mini, home, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
+  return { mini, home, trail, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
 }
 window.bar.on((name, ...a) => { if (S || name === 'state') NEWS[name]?.(...a); });
 
@@ -1921,7 +2011,7 @@ async function shown() {
 
 ask('ready').then((s) => {
   icons = s.icons; S = s;
-  if (s.as) { ({ mini, home } = born = s.as); document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
+  if (s.as) { ({ mini, home, trail = null } = born = s.as); document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
   drawBar();
   (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, [i.png]); })(); // kept from before icons were cut out
   const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); if (s.as) shown(); };

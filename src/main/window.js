@@ -52,7 +52,7 @@ class PageWindow {
     const moved = () => { this.layout(); this.remember(); this.browser.changed(); };
     for (const e of ['resize', 'move', 'restore', 'minimize', 'show', 'hide']) win.on(e, moved);
     win.on('minimize', () => this.browser.lowered(this));
-    win.on('restore', () => { this.browser.toFront(this.w); this.browser.raised(this); });
+    win.on('restore', () => { this.sunk = false; this.browser.toFront(this.w); this.browser.raised(this); });
     /* However it came to fill the screen: its button, a drag to the top, the Windows key with an arrow, or a double click on the strip. */
     win.on('maximize', () => { if (this.whole) return; this.max = true; moved(); });
     win.on('unmaximize', () => { if (this.whole || win.isMinimized()) return; this.max = false; moved(); });
@@ -137,6 +137,7 @@ class PageWindow {
   reveal(focus = true) {
     if (!this.win) this.create();
     this.away = false;
+    this.sunk = false; // minimised together with the room's other windows, by the wheel on the circle
     if (this.win.isMinimized()) this.win.restore();
     if (!this.win.isVisible()) { if (this.max && !this.win.isMaximized()) this.win.maximize(); /* shows it too */ else if (focus) this.win.show(); else this.win.showInactive(); }
     this.stretch();
