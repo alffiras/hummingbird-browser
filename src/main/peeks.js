@@ -65,6 +65,7 @@ class Peeks {
   async draw(run, at) {
     const { win } = this.where, { view, wc } = run, end = Date.now() + MOST, mine = () => this.run === run && !wc.isDestroyed();
     wc.setBackgroundThrottling(false); // or it isn't drawn at all, being covered
+    this.B.film.free(view);
     win.contentView.addChildView(view, 0);
     view.setBounds(at);
     let from = Date.now(), done = false;

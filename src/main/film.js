@@ -35,7 +35,7 @@ const leave = async (find, key) => {
     w = own ? await documentPictureInPicture.requestWindow({ width: 480, height: 270 }) : open('about:blank', '_blank', 'popup');
     if (!w) return false;
     const css = new w.CSSStyleSheet(); // a pixel larger than the window: its own size is never quite the shape of the film, and a black line showed at a side. The filter changes nothing, but keeps the corners round: without one Windows shows a film as a square surface of its own (see veil.js)
-    css.replaceSync('html,body{margin:0;height:100%;overflow:hidden;background:#000}video{all:initial!important;position:fixed!important;inset:-1px!important;width:calc(100% + 2px)!important;height:calc(100% + 2px)!important;object-fit:contain!important;background:#000!important;filter:brightness(1)!important}video::-webkit-media-controls{display:none!important}');
+    css.replaceSync('html,body{margin:0;height:100%;overflow:hidden;background:#000}video{all:initial!important;position:fixed!important;inset:-1px!important;width:calc(100% + 2px)!important;height:calc(100% + 2px)!important;object-fit:contain!important;background:#000!important;filter:brightness(1)!important}canvas{position:fixed;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px)}video::-webkit-media-controls{display:none!important}');
     w.document.adoptedStyleSheets = [css];
     if (own) {
       stand = document.createElement('div');
@@ -47,14 +47,35 @@ const leave = async (find, key) => {
     } else { copy = w.document.createElement('video'); copy.muted = copy.autoplay = true; copy.srcObject = stream; w.document.body.append(copy); }
   } catch { w?.close(); return false; }
 
+  /* The engine makes a film smaller by leaving points out: from 1080p to this size only one in three is left, and letters fall to pieces. So a film much
+     larger than its window is drawn over it once more, halved until it nearly fits, which takes all of its points in. Not one with a lock on it, which can't be drawn. */
+  const shown = own ? v : copy, fine = w.document.createElement('canvas'), half = [];
+  let due = 0;
+  const pen = (c, wide, high) => { if (c.width !== wide || c.height !== high) { c.width = wide; c.height = high; } return c.getContext('2d', { alpha: false }); };
+  const draw = () => {
+    const k = w.devicePixelRatio, W = Math.round((w.innerWidth + 2) * k), H = Math.round((w.innerHeight + 2) * k); let x = shown.videoWidth, y = shown.videoHeight;
+    const by = Math.min(W / x, H / y), on = shown.readyState > 1 && !v.mediaKeys && by < 0.72;
+    fine.hidden = !on;
+    if (!on) return;
+    try {
+      let from = shown;
+      for (let i = 0; by * shown.videoWidth / x <= 0.5; i++) { x = Math.ceil(x / 2); y = Math.ceil(y / 2); const c = half[i] ||= w.document.createElement('canvas'); pen(c, x, y).drawImage(from, 0, 0, x, y); from = c; }
+      const g = pen(fine, W, H), a = shown.videoWidth * by, b = shown.videoHeight * by;
+      if (a < W - 2 || b < H - 2) g.clearRect(0, 0, W, H);
+      g.drawImage(from, (W - a) / 2, (H - b) / 2, a, b);
+    } catch { fine.hidden = true; }
+  };
+  const step = () => { draw(); due = shown.requestVideoFrameCallback(step); };
+
   const controls = v.controls;
   if (own) { v.replaceWith(stand); w.document.body.append(v); v.controls = false; }
+  w.document.body.append(fine); step(); w.addEventListener('resize', draw); shown.addEventListener('emptied', draw);
   const tell = () => { news = true; if (wake) { wake(); wake = null; } };
   const back = (pause) => {
     if (gone) return;
     gone = true;
     for (const e of heard) v.removeEventListener(e, tell);
-    watch?.disconnect();
+    watch?.disconnect(); shown.cancelVideoFrameCallback(due); shown.removeEventListener('emptied', draw); fine.remove();
     if (pause) v.pause();
     if (own && v.ownerDocument === w.document) { if (stand.isConnected) stand.replaceWith(v); else { v.pause(); v.remove(); } v.controls = controls; } // the site has put something else in its place
     stand?.remove();
@@ -139,6 +160,7 @@ class Small {
   /** It goes on to the screen where `c` is. */
   move(c) {
     if (this.stage.id === screen.getDisplayNearestPoint(c).id) return;
+    this.film.free(this.film.B.live.get(this.film.on?.id)?.view); // it follows with the next step
     const was = this.stage, to = this.stage = this.stageAt({ ...c, width: 1, height: 1 });
     for (const v of [this.view, this.top, this.tuck?.view]) if (v) { was.take(v); to.add(v); v.at = ''; }
     this.view.setBorderRadius(ROUND); this.at = '';
@@ -163,7 +185,7 @@ class Small {
   tick() {
     if (this.gone || this.stage.gone || this.B.quitting) return;
     const c = screen.getCursorScreenPoint();
-    this.glides?.();
+    this.film.keep(); this.glides?.();
     if (this.grab) { this.tint(this.grab.what === 'size' ? this.grab.dir : '', true); return this.pull(c); }
     const more = this.hot ? SLACK : 0, { box: b } = this, l = this.hidden ? [] : this.ways(), at = `${c.y < b.y + CORNER ? 'n' : c.y >= b.y + b.height - CORNER ? 's' : ''}${c.x < b.x + CORNER ? 'w' : c.x >= b.x + b.width - CORNER ? 'e' : ''}`;
     const hot = !this.hidden && (inside(c, b) || (l.includes(at) && inside(c, b, (at.length > 1 ? BAND - SLACK : HOLD) + more)));
@@ -388,7 +410,27 @@ class Film {
     }
   }
 
-  over(on) { if (this.on === on) this.on = null; on.small?.drop(); }
+  /** The engine shows a film only as long as the page it comes from is in some window: without one, four pictures a second were left of it, while its
+      sound went on. So the page that no window shows stands behind the film, out of sight, and is not told that nobody looks at it: many sites stop then. */
+  keep() {
+    const { on, B } = this, s = on?.small, run = B.live.get(on?.id);
+    if (!s || s.gone || s.stage.gone || !run || run.wc.isDestroyed()) return;
+    if (run.wc.getBackgroundThrottling()) run.wc.setBackgroundThrottling(false);
+    const wins = [s.stage.win, ...[...B.windows.values()].map((W) => W.win), ...[...B.phones.stages.values()].filter((x) => !x.gone).map((x) => x.win)];
+    if (wins.some((w) => w && !w.isDestroyed() && w.contentView.children.includes(run.view))) return;
+    run.view.setVisible(false); s.stage.win.contentView.addChildView(run.view, 0);
+  }
+  /** Lets go of it, as when a window wants to show it. */
+  free(view) { const st = this.on?.small?.stage; if (st && !st.gone && st.win.contentView.children.includes(view)) { st.take(view); view.setVisible(true); } }
+
+  over(on) {
+    const run = this.B.live.get(on.id);
+    if (this.on === on) {
+      if (run && on.small) { this.free(run.view); if (!run.wc.isDestroyed() && !this.B.phones.get(on.id)?.hidden) run.wc.setBackgroundThrottling(true); }
+      this.on = null;
+    }
+    on.small?.drop();
+  }
   /** The browser quits. With such a window still there, the engine never came to its end. */
   end() { if (this.on) this.over(this.on); }
   /** Stops the film and puts it back into its page, which stays where it is. */
