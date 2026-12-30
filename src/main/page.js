@@ -20,6 +20,13 @@ const FAILED = {
   '-310': 'The site keeps sending the page in circles. Clearing it from another tab or signing in again may help.',
 };
 
+/* A small window that a page opens looks like any other. The words a page gives with it (`frame=0,alwaysOnTop=1`) reach the engine as if they were ours,
+   and with those it could lay itself over the whole desktop, without a frame, and look like Windows asking for a password. Only its size and place are the page's. */
+const PLAIN = {
+  autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', frame: true, titleBarStyle: 'default', titleBarOverlay: false, transparent: false, opacity: undefined, backgroundMaterial: undefined, alwaysOnTop: false, skipTaskbar: false, focusable: true, closable: true, movable: true, minimizable: true,
+  maximizable: true, resizable: true, fullscreen: false, kiosk: false, simpleFullscreen: false, modal: false, hasShadow: true, roundedCorners: true, thickFrame: true, type: undefined, icon: undefined, title: 'Hummingbird Browser',
+};
+
 const webPreferences = (secret, behind) => ({ ...(secret && { partition: 'private' }), ...(behind !== undefined && { focusOnNavigation: false }), // the keyboard stays where it is: only the small windows a page opens, which say nothing about `behind`, take it as they load
   preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true /* the preloads also run in frames; Node itself stays off */, plugins: true, spellcheck: true, safeDialogs: true, safeDialogsMessage: 'No more messages from this page', disableHtmlFullscreenWindowResize: true });
 
@@ -233,7 +240,7 @@ function guard(B, wc, run = { input: 0, kids: 0, own: new Set() }, secret = fals
     if (Date.now() - run.input > 5000 || run.input === run.used) { B.emit('say', `Blocked a pop-up from ${hostOf(wc.getURL())}`); return { action: 'deny' }; }
     run.used = run.input; // one click or key opens one page, or a single click could fill the screen
     // Sign-in and payment pop-ups ask for their own small window, and need to talk to the page that opened them.
-    if (disposition === 'new-window' && !apart) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, show: true, backgroundColor: '#ffffff', webPreferences: webPreferences(secret) } };
+    if (disposition === 'new-window' && !apart) return { action: 'allow', overrideBrowserWindowOptions: { ...PLAIN, webPreferences: webPreferences(secret) } };
     return {
       action: 'allow', outlivesOpener: true /* or closing this page, or its falling asleep, would end every page opened from it */, overrideBrowserWindowOptions: { webPreferences: webPreferences(secret, disposition === 'background-tab') },
       createWindow: (options) => {
