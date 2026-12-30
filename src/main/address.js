@@ -45,6 +45,9 @@ function tidy(url) {
 
 const isLocal = (host) => host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
 
+/** The pages of “Try it” (practice.js): they are never remembered. */
+const HOST = 'practice.localhost', isPractice = (url) => /^http:\/\/practice\.localhost:\d+\//.test(url || '');
+
 /** On this PC or in this home or office, where a page has no need to be secure. */
 const isNear = (host) => !host.includes('.') && !host.startsWith('[') || /\.(localhost|local|lan|internal|home\.arpa)$/.test(host) || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/.test(host) || /^\[(::1\]|f[cd]|fe[89ab])/.test(host);
 
@@ -82,4 +85,4 @@ function toAddress(text) {
   } catch { return null; }
 }
 
-module.exports = { isWeb, isLocal, wayOf, toRead, hostOf, siteName, shortName, tidy, readable, toAddress };
+module.exports = { HOST, isPractice, isWeb, isLocal, wayOf, toRead, hostOf, siteName, shortName, tidy, readable, toAddress };

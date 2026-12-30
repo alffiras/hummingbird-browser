@@ -13,8 +13,8 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   const head = () => b.evaluate(() => document.querySelector('#nw h1')?.textContent || ''), gone = () => until(() => b.evaluate(() => !document.querySelector('#nw') && !document.querySelector('.flown')));
   const names = () => b.$$eval('#nw .line button', (l) => l.map((x) => x.textContent)), now = () => b.evaluate(() => document.querySelector('#nw .line [aria-current=step]')?.textContent || '');
   ok('after an update the screen with what is new opens by itself', !!(await b.waitForSelector('#nw.on').catch(() => null)) && /^What’s new in \d/.test(await head()), await head());
-  const all = await main((f) => f.news.get(true));
-  ok('with a name for each new thing, and the rest', (await names()).join() === [...all.items.map((x) => x.name), 'All details'].join() && all.items.length > 0, await names());
+  const all = await main((f) => f.news.get(true)), intro = all.items.filter((x) => x.intro); ok('the intro takes the best four', intro.length === 4 && all.items.slice(0, 4).every((x) => x.intro), intro.map((x) => x.name));
+  ok('with a name for each new thing, and the rest', (await names()).join() === [...intro.map((x) => x.name), 'All details'].join() && all.items.length > 0, await names());
   await wait(900);
   const mid = await b.evaluate(() => { const r = document.querySelector('#nw .big').getBoundingClientRect(); return [r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2, r.x, r.y].map(Math.round); });
   ok('it stands in the middle and fits the screen', Math.abs(mid[0]) < 2 && Math.abs(mid[1]) < 2 && mid[2] > 0 && mid[3] > 0, mid);
@@ -24,7 +24,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   ok('it opens by itself only once, but is not yet read to its end', await main((f) => [f.B.S.shown, f.news.waiting, f.news.opens]).then((x) => x.join()) === [version, true, false].join());
   await b.keyboard.press('ArrowRight'); ok('an arrow goes to the next', await now() === all.items[1].name, await now());
   await b.keyboard.press('ArrowLeft'); await b.keyboard.press('Enter'); ok('so does Enter', await now() === all.items[1].name, await now());
-  await b.click('#nw .line button:has-text("Downloads")'); ok('a click goes anywhere', await now() === 'Downloads', await now());
+  await b.click('#nw .line button:has-text("Video")'); ok('a click goes anywhere', await now() === 'Video', await now());
   ok('a line under the film says what the hand does', await until(() => b.evaluate(() => (document.querySelector('#nw .big>.lay .sub')?.textContent || '').trim().length > 5), 4000));
   /* the round button stops the film and lets it go on, so does the space bar */
   const label = () => b.getAttribute('#nw .hold', 'aria-label');
@@ -44,8 +44,9 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
     return out;
   });
   ok('every new thing has its scene', all.items.every((x) => len[x.id]), Object.keys(len));
+  ok('the intro takes about a minute', intro.reduce((t, x) => t + len[x.id][1], 3600) < 75000, intro.map((x) => len[x.id][1]));
   ok('no scene is cut short, and none waits long at its end', Object.values(len).every(([a, z]) => a + 420 <= z && z - a < 2500), len);
-  ok('once the person leads, nothing goes on by itself', await now() === 'Downloads');
+  ok('once the person leads, nothing goes on by itself', await now() === 'Video');
   /* ---------- closed too early ---------- */
   await b.keyboard.press('Escape'); ok('Esc closes it', await gone());
   ok('closed before its end, a button stays', await until(() => b.evaluate(() => !!document.querySelector('#tell.on')), 4000));
@@ -57,17 +58,21 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   ok('the window grows into the guide, within the screen', sizes.every((n) => n >= 18) && Math.abs(sizes[1] - sizes[3]) < 3, sizes);
   ok('a card for everything, and what changed', await b.evaluate(() => [document.querySelectorAll('#nw section').length, document.querySelectorAll('#nw tbody tr').length, document.querySelectorAll('#nw .film .lay *').length > 100].join()) === [2 + all.items.length + all.more.length, all.habits.length, true].join());
   ok('no line is empty or left with a placeholder', await b.$$eval('#nw dt,#nw dd,#nw td,#nw section>p,#nw section h2', (l) => l.every((x) => x.textContent.trim() && !/[{}]|undefined/.test(x.textContent))));
+  ok('a card has one sentence and at most three lines, the rest under More', await b.$$eval('#nw section:has(.film)', (l) => l.every((e) => e.querySelectorAll(':scope>p').length === 1 && e.querySelectorAll(':scope>dl>div').length <= 4 && e.querySelectorAll(':scope>dl>div').length >= 1 && (!e.querySelector('details') || !e.querySelector('details').open))));
   ok('it now counts as told', await main((f) => f.B.S.told) === version && await until(() => b.evaluate(() => !document.querySelector('#tell.on')), 3000));
   await b.click('#nw aside nav button:has-text("Notes")'); await wait(1300);
   const top = (n) => b.evaluate((i) => { const c = document.querySelectorAll('#nw section')[i].getBoundingClientRect(), r = document.querySelector('#nw .roll').getBoundingClientRect(); return Math.round(c.y - r.y); }, n), part = () => b.evaluate(() => document.querySelector('#nw aside [aria-current]')?.textContent);
-  ok('a name goes to its card', Math.abs(await top(1 + all.items.findIndex((x) => x.name === 'Notes')) - 28) < 6 && await part() === 'Notes', await part());
-  await b.mouse.move(900, 500); await b.mouse.wheel(0, -9000); await wait(600); ok('scrolling moves the mark along', await part() === 'What changed', await part());
+  ok('a name goes to its card', Math.abs(await top(all.items.findIndex((x) => x.name === 'Notes')) - 28) < 6 && await part() === 'Notes', await part());
+  await b.mouse.move(900, 500); await b.mouse.wheel(0, -9000); await wait(600); ok('scrolling moves the mark along', await part() === all.items[0].name, await part());
   await b.mouse.wheel(0, 20000); await wait(600); ok('down to the last one', await part() === `From ${all.old}`, await part());
-  await b.click('#nw aside nav button:nth-child(2)'); await wait(1300);
-  const film = await b.evaluate(() => { const r = document.querySelector('#nw section .film').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), plays = () => b.evaluate(() => document.querySelectorAll('#nw .plays').length);
-  await b.mouse.move(...film); ok('pointing at a picture plays its film', await until(plays, 2000)); await wait(700);
-  await b.mouse.move(film[0], film[1] + 260); ok('and leaving it stops it', await until(async () => !(await plays()), 1500));
-  await b.click('#nw section[data-n="1"] .see'); await wait(200); ok('so does its button', await plays() === 1);
+  /* films */
+  await b.click('#nw aside nav button:nth-child(1)'); await wait(1300);
+  const plays = () => b.evaluate(() => [...document.querySelectorAll('#nw .plays')].map((e) => e.closest('section').dataset.n).join());
+  ok('the film of the card in view plays by itself', await until(async () => await plays() === '0', 2000), await plays());
+  await b.click('#nw aside nav button:nth-child(3)'); ok('further down the next one does, and the first rests', await until(async () => await plays() === '2', 4000), await plays());
+  await b.click('#nw section[data-n="2"] .stay_'); await wait(200); const rests = () => b.evaluate(() => document.querySelector('#nw section[data-n="2"] .lay').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length); ok('a click stops it', await b.evaluate(() => document.querySelector('#nw section[data-n="2"] .stay_').matches('.on')) && await rests() === 0, await rests());
+  await b.click('#nw section[data-n="2"] .stay_'); await wait(200); ok('and another lets it go on', await b.evaluate(() => !document.querySelector('#nw section[data-n="2"] .stay_').matches('.on')));
+  await b.click('#nw section[data-n="0"] summary'); await wait(200); ok('More shows the rest', await b.evaluate(() => document.querySelector('#nw section[data-n="0"] details dl').offsetHeight > 60));
   await b.click('#nw .again'); await wait(900); ok('the intro can be played again', await now() === all.items[0].name && await b.evaluate(() => !document.querySelector('#nw.tall')), await now());
   await b.click('#nw .line button:has-text("All details")'); await wait(900);
   /* who never saw the big version before finds its guide at the end, with its films */
@@ -83,7 +88,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
 
   /* ---------- its buttons, and what goes before it ---------- */
   L = await launch(from({ version: '1.10.0', hinted: true, oneSeek: 2 })); ({ bar: b, main } = L); b.setDefaultTimeout(6000);
-  await b.waitForSelector('#nw.on'); ok('who skipped a big version is shown the newest', (await names()).join() === [...all.items.map((x) => x.name), 'All details'].join());
+  await b.waitForSelector('#nw.on'); ok('who skipped a big version is shown the newest', (await names()).join() === [...intro.map((x) => x.name), 'All details'].join());
   await main((f, u) => f.B.open(u), `http://127.0.0.1:${server.address().port}/`); ok('a page that is opened goes before it', await gone() && await main((f) => f.B.window.visible)); server.close();
   await until(() => b.evaluate(() => !!document.querySelector('#tell.on')), 4000); await wait(500); await b.click('#tell'); await b.waitForSelector('#nw.on');
   await wait(600); await b.click('#nw .line button:last-child'); await wait(1300); await b.click('#nw [data-act=old]'); await older(); await wait(900); await b.click('#nw .again'); await b.click('#nw .line button:has-text("Search")'); await b.click('#nw .go .act');
@@ -112,7 +117,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   const seen = new Set(); for (let i = 0; i < 8; i++) { seen.add(await pic()); await wait(700); }
   ok('and its films move', seen.size > 4, seen.size);
   ok('up to the next one', await until(() => now().then((x) => x === all.items[1].name), 20000), await now());
-  await b.click('#nw .line button:last-child'); await wait(1300); ok('the guide has its buttons to play them', await b.isVisible('#nw .see'));
+  await b.click('#nw .line button:last-child'); await wait(1300); ok('the guide plays them too', await until(() => b.evaluate(() => !!document.querySelector('#nw .plays')), 3000));
   ok('no errors there', !L.errors.length, L.errors); await L.app.close();
 
   /* ---------- an update that only mends things (made up, since this version has more) ---------- */

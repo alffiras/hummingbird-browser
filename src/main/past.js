@@ -1,5 +1,5 @@
 'use strict';
-const { isWeb, tidy, hostOf } = require('./address');
+const { isWeb, isPractice, tidy, hostOf } = require('./address');
 
 /** For comparing: without the marks over and under letters, and with one way to write those that people mix up in Arabic. Like fold in the bar and in Notes. */
 const fold = (s) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0640\u064b-\u065f\u0670]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
@@ -10,7 +10,7 @@ class Past {
 
   /** `was` is the address this one takes the place of, when a page renames itself again and again. That is one visit, or it would push all others out. */
   visit(url, title, was) {
-    if (this.off()) return;
+    if (this.off() || isPractice(url)) return;
     const key = tidy(url), old = was && tidy(was) !== key ? this.list.findIndex((x) => x.url === was && x.n === 1) : -1;
     if (old >= 0) this.list.splice(old, 1);
     const i = this.list.findIndex((x) => tidy(x.url) === key);

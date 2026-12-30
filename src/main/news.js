@@ -15,55 +15,64 @@ const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const NEWS = [
-  { id: 'scroll', in: W, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel. Your open pages pass by, and the one you stop at opens.', lines: [
-    ['Scroll up', 'First the page you used last, then the others in the order of the row at the top'],
-    ['Scroll down', 'The pages before it. Past the first one, every page is minimised'],
-    ['The dots around the circle', 'One for each open page. The large dot is the one you are at'],
-  ] },
-  { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'On a page or a link: copy the link, save it in Notes, pin it, or open it in phone size. On a picture: copy it, keep it in Notes or Clips, or download it.', lines: [
+  { id: 'flick', in: W, intro: 1, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy a link, save it, pin it or open it as a phone, without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
+    ['On a picture', 'Copy it, keep it in Notes or Clips, or download it'],
     ['A quick right-click', 'The menu, now shorter and always in the same order'],
     ['“Save to”', 'All your rooms in one line. A tick shows where the site is saved. Press that room to take it out'],
     ['The speech bubble beside the name', 'Report a bug or an idea'],
     ['On a site that needs the right button itself', 'Maps and games keep it. There the menu opens as before'],
   ] },
-  { id: 'phone', in: W, name: 'Phone', title: 'Open a site as if on your phone', text: 'Right-click a page or a saved site and choose Phone. It opens in a small window that stays on top of everything.', lines: [
-    ['“Always open as phone”', 'Right-click a site in the bar or in a room. From then on it always opens this way, and a small phone at its icon says so'],
+  { id: 'scroll', in: W, intro: 1, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel.', lines: [
+    ['Scroll up', 'The page you used last, then the others'],
+    ['Scroll down', 'The page before it. Past the first one, every page is minimised'],
+    ['The dots around the circle', 'Your open pages. The large dot is the one you are at'],
+  ] },
+  { id: 'phone', in: W, intro: 1, name: 'Phone', title: 'Open a site as if on your phone', text: 'It opens in a small window that stays on top of everything.', lines: [
+    ['Right-click a page', 'Choose Phone'],
+    ['“Always open as phone”', 'Right-click a site in the bar or in a room, and it always opens this way'],
+    ['In the way?', 'Push it to the edge of the screen. A small arrow brings it back'],
     ['Point at the phone', 'Close, full page and back stand beside it'],
     ['Go near a corner', 'An arc shows there. Pull it to make the phone larger or smaller'],
     ['A row such as stories', 'Hold it and push it to the side, as with a finger'],
     ['The small arrow at the side', 'Drag it up or down if it is in the way'],
   ] },
-  { id: 'video', in: W, name: 'Video', title: 'Keep watching while you work', text: 'Hold the left button on the name of a page that plays a video, and slide to “Picture in picture”. It goes on in a small window on top.', lines: [
-    ['Hold the name of any page', 'Copy its link or save it in Notes, without opening it'],
-    ['Mute', 'There while the page plays sound. A crossed speaker by its name shows that you muted it'],
+  { id: 'video', in: W, intro: 1, name: 'Video', title: 'Keep watching while you work', text: 'A video goes on in a small window, on top of every app.', lines: [
+    ['Hold the left button on the page’s name', 'Slide to “Picture in picture” and let go'],
     ['Its corners', 'Pull one to make the video larger or smaller'],
-    ['The line button', 'Hides the video at the side. It plays on behind a small arrow'],
     ['Back to the page', 'The button beside the x, or hold the page’s name again'],
+    ['Mute', 'Also there when you hold the name of a page that plays sound'],
+    ['Any page', 'Hold its name to copy its link or save it in Notes, without opening it'],
+    ['The line button', 'Hides the video at the side. It plays on behind a small arrow'],
   ] },
-  { id: 'plus', in: W, name: 'New page', title: 'Press +, or double-click a name', text: 'The + opens the search, with the sites you saved in this room. A double click on a page’s name lets you change its address.', lines: [
-    ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
+  { id: 'plus', in: W, name: 'New page', title: 'Press +, or double-click a name', text: 'The + opens a new page. A double click on a page’s name changes its address.', lines: [
+    ['After the +', 'Type, or click a site you saved in this room'],
     ['Rest on a page’s name', 'Its address stands under the picture'],
-    ['A closed lock', 'The connection is private: nobody on the way can read along. It does not say that the site is honest'],
+    ['A closed lock', 'The connection is private. It does not say that the site is honest'],
     ['“Not secure”', 'Others on the way could read what you type there'],
+    ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
   ] },
-  { id: 'files', in: W, name: 'Downloads', title: 'All your downloads in one list', text: 'Right-click the circle and choose Downloads. Click a file to open it, or drag it into any app or folder.', lines: [
-    ['The pin beside “Downloads”', 'Keeps the list in the bar'],
+  { id: 'files', in: W, name: 'Downloads', title: 'All your downloads in one list', text: 'Everything you downloaded in the last 30 days.', lines: [
+    ['Right-click the circle', 'Choose Downloads. The pin beside it keeps the list in the bar'],
+    ['A file', 'Click it to open it, or drag it into any app'],
     ['While it downloads', 'See how far it is, pause it or cancel it'],
     ['It didn’t finish?', 'Try it again from the list'],
     ['A program', 'It is only shown in its folder, and never started from here'],
     ['The x', 'Takes a file off the list, but never deletes it'],
   ] },
-  { id: 'hide', in: W, name: 'Blur', title: 'Blur finds faces by itself', text: 'It is one of the tools for a clip. Point at a face, a person, a thing or a text, and a click hides it exactly.', lines: [
-    ['Scroll while you point', 'Up takes more: from a word to its line, from a face to the whole person. Down takes less'],
+  { id: 'hide', in: W, name: 'Blur', title: 'Blur finds faces by itself', text: 'Point at a face, a person, a thing or a text in a clip, and click to hide it.', lines: [
+    ['Where it is', 'Click the small picture of a clip, then press the drop'],
+    ['Scroll while you point', 'Up takes more, such as the whole person. Down takes less'],
+    ['Your pictures', 'They never leave your PC'],
     ['Click it again', 'It is no longer hidden'],
     ['Names, numbers, dates and amounts', 'Each is found by itself inside a text, in English and Arabic'],
-    ['Your pictures', 'Everything is found on your own PC. No picture is sent anywhere'],
   ] },
-  { id: 'tags', in: W, name: 'Notes', title: 'Notes understands what you save', text: 'Pictures, pages and texts get tags that say what they are about, in English and Arabic. Later one word finds them again.', lines: [
+  { id: 'tags', in: W, name: 'Notes', title: 'Notes understands what you save', text: 'Everything you save gets tags, so one word finds it again.', lines: [
+    ['Save a picture', 'Right-click it and choose Notes'],
+    ['Find it again', 'Open Notes and type a word, in English or Arabic'],
+    ['Your notes', 'They never leave your PC'],
     ['Add a tag, or take one off', 'Notes learns from it: something very much like it is tagged your way'],
     ['Your older notes', 'They get better tags while Notes is open. Tags you added stay'],
-    ['Your notes', 'All of it happens on your own PC. Nothing is sent anywhere'],
   ] },
   { id: 'circle', in: V, name: 'Circle', title: 'Click the circle once, or twice', text: 'One click opens the bar, and another closes it. A double click opens the wide bar, with your rooms, sites and tools.', lines: [
     ['Double click again', 'Back to the narrow one'],

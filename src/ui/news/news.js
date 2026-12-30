@@ -14,15 +14,15 @@ window.News = class {
   }
   build() {
     const { D, box, scenes } = this, { what } = D;
-    const { items, old } = what, n = items.length, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = items.reduce((t, x) => t + scenes[x.id].time, 0);
-    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} big changes, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...items, { id: 'guide', name: 'All details' }];
+    const { items, old } = what, shown = items.some((x) => x.intro) ? items.filter((x) => x.intro) : items, n = shown.length, rest = items.length > n, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = shown.reduce((t, x) => t + scenes[x.id].time, 0);
+    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} ${rest ? 'things to try' : 'big changes'}, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...shown, { id: 'guide', name: 'All details' }];
     this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1;
-    /* the cards of the guide, in its own order: first what no longer works as it did */
-    const lines = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
+    /* the cards of the guide: the new things first, each with at most three lines (the rest behind “More”), then what no longer works as it did */
+    const list = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`, lines = (l) => (l.length > 4 ? `${list(l.slice(0, 3))}<details><summary>More</summary>${list(l.slice(3))}</details>` : list(l));
     const more = (l) => l.map((x) => ({ name: x.name, in: x.in, html: `<h2>${D.ic(x.icon)}${x.name}${x.in ? `<em>New in ${x.in}</em>` : ''}</h2>${x.fixed ? `<ul>${x.fixed.map((t) => `<li>${t}</li>`).join('')}</ul>` : lines(x.lines)}` })), late = (x) => what.again && x.in; // what came after the big version stands first for who knows that one
-    this.parts = [...more(what.more.filter(late)), ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []),
-      ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div></div><h2>${x.title}<button class="see" aria-label="Play its film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z"/></svg>Play</button></h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
-      ...more(what.more.filter((x) => !late(x))), ...(old ? [{ name: `From ${old}`, html: `<h2>What came with ${old}</h2><p>That guide is still here, with all its films. To open these pages later: Settings, This PC.</p><button class="act" data-act="old">Open the guide of ${old}</button>` }] : [])];
+    this.parts = [...more(what.more.filter(late)), 
+      ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div><button class="stay_" aria-label="Pause the film"></button></div><h2>${x.title}${D.canTry?.(x.id) ? `<button class="try ${D.tried.has(x.id) ? 'did' : ''}" data-try="${x.id}">${D.tried.has(x.id) ? `${D.ic('tick')}Try again` : 'Try it'}</button>` : ''}</h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
+      ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []), ...more(what.more.filter((x) => !late(x))), ...(old ? [{ name: `From ${old}`, html: `<h2>What came with ${old}</h2><p>That guide is still here, with all its films. To open these pages later: Settings, This PC.</p><button class="act" data-act="old">Open the guide of ${old}</button>` }] : [])];
     box.innerHTML = `<div class="dim"></div><div class="big" role="dialog" aria-modal="true" aria-label="What’s new" tabindex="-1"><button class="off" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
       <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><div><button class="hold" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M7.500 5.500h2.500v13H7.500zM14 5.500h2.500v13H14z"/><path class="p" d="M8.500 5.500v13l10-6.500z"/></svg></button><button class="on1">Next</button></div></div></div>
       <nav class="line" aria-label="New things">${this.named.map((x, i) => `<button data-i="${i}"><i></i><span>${x.name}</span></button>`).join('')}</nav>
@@ -113,9 +113,10 @@ window.News = class {
     const G = this.guide, T = [this.talk.parentNode, this.cells[0].parentNode];
     G.inert = !tall; for (const e of T) e.inert = tall;
     if (!tall) { this.film?.stop(); this.big.focus({ preventScroll: true }); return; }
-    this.auto = false; this.D.told(); this.roll.scrollTop = 0; this.mark(0); this.roll.focus({ preventScroll: true });
+    this.auto = false; this.D.told(); const i = Math.max(0, this.parts.findIndex((x) => x.scene && x.scene === this.D.to)); this.roll.scrollTop = i ? this.cards[i].offsetTop - 28 : 0; this.mark(i); // back from “Try it”: at its card again
+    this.roll.focus({ preventScroll: true });
     if (this.pictured) return;
-    this.pictured = true; this.parts.forEach((x, i) => { if (x.scene) setTimeout(() => { if (this.on && !this.leaving) this.still(i); }, 60 * i); }); // one after another, so that the window grows smoothly
+    this.pictured = true; this.parts.forEach((x, i) => { if (x.scene) setTimeout(() => { if (this.on && !this.leaving) this.still(i); }, 60 * i); }); this.watch(700); // one after another, so that the window grows smoothly
     if (!this.calm) this.cards.slice(0, 2).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(36px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 180 + i * 70, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
   }
   /** The film of a card, standing still at the moment that says most. */
@@ -126,20 +127,39 @@ window.News = class {
     if (!card.querySelector('.sky')) lay.insertAdjacentHTML('beforebegin', `<div class="sky">${News.sky(scene.tint)}</div>`);
     lay.innerHTML = scene.html(h); h.start(); scene.play(h).catch(() => {});
   }
-  /** Plays it once, for who points at it or presses its button. */
+  /** The film of the card that is being read plays by itself, again and again, as long as the person is here. */
+  watch(ms = 260) {
+    clearTimeout(this.soon);
+    this.soon = setTimeout(() => {
+      if (!this.on || this.leaving || !this.tall) return;
+      const { scrollTop: t, clientHeight: h } = this.roll, seen = (e) => Math.min(t + h, e.offsetTop + 241) - Math.max(t, e.offsetTop); // how much of its film shows
+      const i = this.cards.map((e, n) => [this.parts[n].scene ? seen(e) : 0, n]).reduce((a, x) => (x[0] > a[0] + 40 ? x : a), [120, -1])[1];
+      if (i < 0) this.film?.stop(); else if (!this.quiet?.has(i)) this.play(i);
+    }, ms);
+  }
+  /** A click on a film lets it rest, or go on. */
+  rest(i) { this.quiet ||= new Set(); const f = this.film?.i === i && this.film; if (f) f.hold(!f.held); else { this.quiet.delete(i); this.play(i); } const b = this.cards[i].querySelector('.stay_'), on = !!f?.held; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Play the film' : 'Pause the film'); }
   async play(i) {
     if (this.film?.i === i) return;
     this.film?.stop();
     const card = this.cards[i], scene = this.scenes[this.parts[i].scene], lay = card.querySelector('.lay'), h = new News.Hand(lay, { tint: this.D.S.tint, keys: this.D.what.keys, calm: false }), { stop } = h;
-    const back = () => { if (this.film !== h) return; this.film = null; if (!this.leaving) this.still(i); };
+    const back = () => { if (this.film !== h) return; this.film = null; if (!this.leaving) this.still(i); }; card.querySelector('.stay_').classList.remove('on');
     h.i = i; h.stop = () => { stop.call(h); back(); }; this.film = h; card.querySelector('.film').classList.add('plays');
     lay.innerHTML = scene.html(h); h.start();
-    try { await h.wait(300); await scene.play(h); await h.wait(500); } catch (e) { if (e !== News.STOP) throw e; }
+    try {
+      for (;;) {
+        await h.wait(300); await scene.play(h); await h.wait(1400);
+        while (!document.hasFocus()) await h.wait(700); // in another app nobody sees it
+        await lay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished; h.check();
+        lay.innerHTML = scene.html(h); h.start(); lay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+      }
+    } catch (e) { if (e !== News.STOP) throw e; }
     back();
   }
   /** Which part is being read: its name is marked, and the bird sits beside it. */
   mark(i) { this.part = i; this.spots.forEach((e, n) => { if (n === i) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }); const e = this.spots[i], n = e.parentNode, y = e.offsetTop - n.offsetTop; n.scrollTop = Math.max(y + e.offsetHeight - n.clientHeight, Math.min(y, n.scrollTop)); } // on a low screen the names scroll too
   read() {
+    this.watch();
     if (this.sent != null) return;
     const { scrollTop: t, clientHeight: h, scrollHeight: all } = this.roll, i = t + h >= all - 2 && t > 0 ? this.cards.length - 1 : this.cards.findLastIndex((e) => e.offsetTop <= t + h * 0.35);
     if (i !== this.part) this.mark(Math.max(0, i));
@@ -197,16 +217,11 @@ window.News = class {
     addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });
     this.roll.addEventListener('scroll', () => this.read(), { passive: true });
     this.roll.addEventListener('wheel', () => { this.sent = null; }, { passive: true });
-    for (const f of box.querySelectorAll('.film')) { // resting on it is enough
-      const i = +f.parentNode.dataset.n; let soon;
-      f.addEventListener('pointerenter', () => { soon = setTimeout(() => this.play(i), 220); });
-      f.addEventListener('pointerleave', () => { clearTimeout(soon); if (this.film?.i === i) this.film.stop(); });
-    }
     box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.on && !this.leaving && e.target.closest('.big')) this.D.menu(e.clientX, e.clientY); });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) { if (!e.target.closest('.big')) this.close(); return; }
-      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.see')) this.play(+b.closest('section').dataset.n);
+      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.stay_')) this.rest(+b.closest('section').dataset.n); else if (b.dataset.try) { this.does = `try:${b.dataset.try}`; this.close(); }
       else if (b.matches('.again')) { this.auto = true; this.go(1); } else if (b.dataset.i) this.lead(this.steps.indexOf(this.named[b.dataset.i]));
     });
   }
