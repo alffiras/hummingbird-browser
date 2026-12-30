@@ -21,7 +21,7 @@ const { Shield } = require('./shield');
 const { News } = require('./news');
 const { Behind } = require('./behind');
 const { Anew } = require('./anew');
-const { inUse } = require('./edge');
+const { inUse, covered } = require('./edge');
 const { Update } = require('./update');
 const { Report } = require('./report');
 const { said } = require('./version');
@@ -72,7 +72,9 @@ function start() {
      then drops them under every app whenever the taskbar itself is not on top. */
   over.setAlwaysOnTop(true, 'screen-saver');
   if (process.platform === 'win32') over.setOpacity(1); // keeps one kind of window; switching kinds as the pointer comes and goes makes it blink
-  over.setIgnoreMouseEvents(true, { forward: true });
+  /* Never with `forward`: Windows then sends every movement of the mouse here as well, also those over a page or a phone, and the pointer flickers
+     between the hand of the one and the arrow of the other. Where the pointer is, is asked below. */
+  over.setIgnoreMouseEvents(true);
   const draw = () => over.loadFile(path.join(__dirname, '../ui/index.html')).catch(() => {});
   draw();
   over.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -105,9 +107,9 @@ function start() {
     if (e.sender !== over.webContents || on === solid) return;
     solid = B.naps.touched = !!on;
     B.naps.stir();
-    over.setIgnoreMouseEvents(!solid, { forward: true });
+    over.setIgnoreMouseEvents(!solid);
   });
-  /* Windows forwards the pointer to a see-through window, but not over every other app, so its place is also checked here. */
+  /* A window that lets the pointer through hears nothing of it, so its place is asked here. */
   let at = '';
   setInterval(() => {
     if (over.isDestroyed() || !over.isVisible()) return;
@@ -116,12 +118,13 @@ function start() {
     at = k;
     const o = over.getBounds();
     send('pointer', c.x - o.x, c.y - o.y);
-  }, 33);
+  }, 16);
 
   /* Another app can put itself on top later, or Windows can take the place away, so the bar asks for it again. moveTop alone
      only moves it among the ordinary windows once that has happened. */
   const lift = () => { B.phones.lift(); B.film.lift(); if (!over.isDestroyed() && over.isVisible()) { over.setAlwaysOnTop(true, 'screen-saver'); over.moveTop(); } };
-  setInterval(lift, 1000);
+  /* Only when something has come over it: putting it there again for nothing disturbs a film that plays under it. */
+  setInterval(() => { if ((!over.isDestroyed() && over.isVisible() && covered(over)) || B.phones.covered() || B.film.covered()) lift(); }, 1000);
   B.on('window-focus', lift);
 
   /* ---------- what the bar draws ---------- */
@@ -445,7 +448,7 @@ function start() {
   let died = 0;
   over.webContents.on('render-process-gone', () => {
     if (anew.as) return; // meant to; anew.js has it drawn again
-    if (solid) { solid = B.naps.touched = false; over.setIgnoreMouseEvents(true, { forward: true }); }
+    if (solid) { solid = B.naps.touched = false; over.setIgnoreMouseEvents(true); }
     does.seeking(false); endPull();
     for (const f of [...cards.values()]) f(-1);
     cards.clear();

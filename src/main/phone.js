@@ -9,6 +9,7 @@ const { app, BaseWindow, WebContentsView, ipcMain, screen } = require('electron'
 const { getDomain } = require('tldts-experimental');
 const { hostOf, tidy } = require('./address');
 const { ownAgent } = require('./agent');
+const { covered } = require('./edge');
 
 const BAND = 18, TOP = 26, HOLD = 8; // the shadow around the phone, more of it above for the line, and how much of it can be pulled to resize
 const LEAST = { width: 300, height: 380 }, USUAL = { width: 390, height: 780 }, MOST = 620, ROUND = 30, CORNER = 34; // how near to a corner its arc comes
@@ -368,6 +369,7 @@ class Phones {
 
   /** The screens changed. */
   refit() { for (const s of this.stages.values()) s.fit(); for (const f of this.all.values()) { const b = this.keep(f.box); f.move(b); f.put(b); f.stretch(); } this.line(); }
+  covered() { return [...this.stages.values()].some((s) => !s.gone && s.win.isVisible() && covered(s.win, true)); }
   lift() { for (const s of this.stages.values()) if (!s.gone && s.win.isVisible()) s.win.setAlwaysOnTop(true, 'screen-saver'); }
 
   /** The bar says where it is. */

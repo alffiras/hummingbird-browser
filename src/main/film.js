@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const { WebContentsView, screen, ipcMain } = require('electron');
 const { hostOf } = require('./address');
+const { covered } = require('./edge');
 const { Stage, piece, inside, meet, fit, grown, TAB, EDGE } = require('./phone');
 
 const BAND = 18, ROUND = 18, HOLD = 8, CORNER = 14; // the shadow around it, its corners, and how much can be pulled to resize: outside its edges, and inside at a corner
@@ -368,6 +369,7 @@ class Film {
   /** It plays on in its page, which comes to the front. */
   async back() { const { on, B } = this; await late(this.tell('back()'), 500); this.over(on); B.show(on.id); B.window.reveal(); }
 
+  covered() { const s = this.on?.small?.stage; return !!s && !s.gone && s.win.isVisible() && covered(s.win, true); }
   lift() { this.on?.small?.lift(); }
   refit() { this.on?.small?.refit(); }
   line() { this.on?.small?.line(); }

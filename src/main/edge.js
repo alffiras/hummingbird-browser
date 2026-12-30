@@ -30,4 +30,7 @@ function toFront(win) {
   return false;
 }
 
-module.exports = { edge, piece, inUse, ready, toFront };
+/** Whether a window that belongs on top of everything has to be put there again. `own`: those of the browser may lie over it. Where that can't be seen, yes. */
+const covered = (win, own) => (paint?.covered ? paint.covered(win.getNativeWindowHandle(), own ? 1 : 0) : true);
+
+module.exports = { edge, piece, inUse, ready, toFront, covered };

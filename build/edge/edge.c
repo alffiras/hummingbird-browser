@@ -3,7 +3,8 @@
    it puts behind every window with a title bar: nearly white with the light theme, dark grey with the dark one, whatever colours
    the window asks for. So the window says that it has no backdrop, and a border, where Windows draws one, takes the page's colour.
    It also reads a small piece of the screen, for the dots around the circle, which are dark where it is light behind them.
-   And it brings a window to the front that was asked for without a click, by the wheel over the circle.
+   And it brings a window to the front that was asked for without a click, by the wheel over the circle, and tells whether something lies
+   over one that belongs on top.
    Loaded by src/main/edge.js. Node's functions are looked up while running, so nothing of Node is needed to build it. */
 #include <windows.h>
 #include <dwmapi.h>
@@ -22,7 +23,7 @@ static int (*set_named)(env_t, value_t, const char *, value_t);
 static int (*make_bool)(env_t, char, value_t *);
 static int (*make_function)(env_t, const char *, size_t, call_t, void *, value_t *);
 
-enum { BORDER = 34, BACKDROP = 38, NO_BACKDROP = 1 }; /* DWMWA_BORDER_COLOR and DWMWA_SYSTEMBACKDROP_TYPE, from Windows 11 on; Windows 10 has no backdrop and says no */
+enum { CLOAKED = 14, BORDER = 34, BACKDROP = 38, NO_BACKDROP = 1 }; /* DWMWA_CLOAKED, DWMWA_BORDER_COLOR and DWMWA_SYSTEMBACKDROP_TYPE, from Windows 11 on; Windows 10 has no backdrop and says no */
 
 /* paint(handle, colour): the handle as BrowserWindow.getNativeWindowHandle() gives it, the colour as 0xRRGGBB. True when Windows took it. */
 static value_t paint(env_t env, info_t info) {
@@ -107,11 +108,37 @@ static value_t raise(env_t env, info_t info) {
   return out;
 }
 
+/* covered(handle, own): whether a window that belongs above all others has lost that place, or has one over it that can be seen. With `own` those of this
+   program don't count. Asked before it is put on top again: doing so for no reason makes Windows put the whole screen together anew, and a film under it stumbles. */
+static value_t covered(env_t env, info_t info) {
+  size_t n = 2, size = 0;
+  value_t args[2], out = NULL;
+  void *at = NULL;
+  int32_t own = 0;
+  char yes = 1;
+  if (!get_args(env, info, &n, args, NULL, NULL) && n == 2 && !get_buffer(env, args[0], &at, &size) && size >= sizeof(HWND) && !get_int(env, args[1], &own)) {
+    HWND win = *(HWND *)at, w = win;
+    RECT mine, r, both;
+    if (IsWindow(win) && GetWindowRect(win, &mine) && (GetWindowLongW(win, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+      yes = 0;
+      for (int i = 0; i < 2000 && !yes && (w = GetWindow(w, GW_HWNDPREV)); i++) {
+        DWORD who = 0, cloaked = 0;
+        if (!IsWindowVisible(w) || IsIconic(w) || !GetWindowRect(w, &r) || !IntersectRect(&both, &mine, &r)) continue;
+        if (SUCCEEDED(DwmGetWindowAttribute(w, CLOAKED, &cloaked, sizeof cloaked)) && cloaked) continue;
+        GetWindowThreadProcessId(w, &who);
+        if (!own || who != GetCurrentProcessId()) yes = 1;
+      }
+    }
+  }
+  make_bool(env, yes, &out);
+  return out;
+}
+
 __declspec(dllexport) int32_t node_api_module_get_api_version_v1(void) { return 8; }
 
 __declspec(dllexport) value_t napi_register_module_v1(env_t env, value_t exports) {
   HMODULE node = GetModuleHandleW(NULL);
-  value_t f = NULL, g = NULL, h = NULL;
+  value_t f = NULL, g = NULL, h = NULL, k = NULL;
 #define FIND(to, name) if (!(to = (void *)GetProcAddress(node, name))) return exports
   FIND(get_args, "napi_get_cb_info");
   FIND(get_buffer, "napi_get_buffer_info");
@@ -123,5 +150,6 @@ __declspec(dllexport) value_t napi_register_module_v1(env_t env, value_t exports
   if (make_function(env, "paint", 5, paint, NULL, &f)) return exports;
   if (!make_function(env, "behind", 6, behind, NULL, &g)) set_named(env, f, "behind", g);
   if (!make_function(env, "raise", 5, raise, NULL, &h)) set_named(env, f, "raise", h);
+  if (!make_function(env, "covered", 7, covered, NULL, &k)) set_named(env, f, "covered", k);
   return f;
 }
