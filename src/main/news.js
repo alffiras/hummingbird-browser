@@ -92,7 +92,6 @@ const FIXES = [
     'Picture in picture: a film plays on top',
     'Mute one page, a crossed speaker marks it',
     'Right-click menus are short, with round buttons',
-    'Mute and Picture in picture in a page’s right-click',
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
     'It also shows its shortcut, Ctrl + S',

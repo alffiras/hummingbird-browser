@@ -62,7 +62,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await main(({ B }, y) => { B.keep('home', { url: y, name: `${'x'.repeat(39)}\u{1f600}` }); B.editRoom('uni', { name: 'غرفة الدراسة والعمل في المنزل' }); }, u('video')); await wait(300); ok('a long name is not cut in the middle of an emoji', await main(({ B }) => B.room().sites.at(-1).name) === 'x'.repeat(39));
   await press(ICON); ok('an Arabic name reads from its beginning', await bar.evaluate((q) => getComputedStyle(document.querySelector(q).lastElementChild).direction, room('uni')) === 'rtl');
 
-  const edit = async (id) => { await go(room(id)); x('click', 3); await wait(300); await press('#ctx [data-a="0"]'); }, list = () => main(({ B }) => B.S.rooms.map((r) => r.id).join());
+  const edit = async (id) => { await go(room(id)); x('click', 3); await wait(300); await press('#ctx [data-a="1"]'); }, list = () => main(({ B }) => B.S.rooms.map((r) => r.id).join());
   await edit('uni'); await go('#panel [data-roomdel]'); x('click', '--repeat', 2, '--delay', 80, 1); await wait(600); ok('a double click on Delete room only asks', await list() === 'home,uni,private' && /and its pages/.test(await bar.textContent('[data-roomdel]')));
   await press('#panel [data-roomdel]'); ok('the next click deletes it', await list() === 'home,private', await list());
   await main(({ does }) => does.makeRoom({ name: 'Travel', icon: 'plane', color: '#2f9e6b', sites: [] })); await wait(300); const trip = (await list()).split(',').at(-1);

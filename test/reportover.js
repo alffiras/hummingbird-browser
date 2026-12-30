@@ -46,16 +46,12 @@ server.listen(0, '127.0.0.1', async () => {
   /* ---------- the windows over the bar ---------- */
   await b.click('#track [data-t=note]'); await b.waitForSelector('#notes'); await wait(700);
   await pic('notes-open');
-  await b.click('#notes #col .find .ic', { button: 'right' }); await b.waitForSelector('#ctx.on'); await b.click(row); await b.waitForSelector('#post .rep'); await wait(400); await pic('notes');
-  ok('Notes', await sub() === 'Notes' && !!(await b.$('.rep figure')), await sub()); await away();
-  await b.click('#puck', { button: 'right' }); await b.click('#ctx >> text=Settings'); await b.waitForSelector('#st.on'); await wait(1100); await b.click('#st [data-tab=keys]'); await b.waitForSelector('.leaf.in'); await wait(600);
-  await b.click('#st [data-hear=find]', { button: 'right' }); await b.waitForSelector('#ctx.on'); await wait(200); await pic('settings-menu');
-  await b.keyboard.press('Escape'); await wait(100); ok('Escape closes only the menu over the settings', !(await b.$('#ctx.on')) && !!(await b.$('#st.on')));
-  await b.click('#st [data-hear=find]', { button: 'right' }); await b.waitForSelector('#ctx.on'); await b.click(row); await b.waitForSelector('#post .rep', { timeout: 9000 }); await wait(400); await pic('settings');
-  ok('the settings, with the page that was open', await sub() === 'Settings, Keys' && !(await b.$('#st')), await sub()); await away();
-  await main((f) => { f.B.S.told = '1.10.0'; }); await b.click('#puck', { button: 'right' }); await b.click('#ctx >> text=Settings'); await b.waitForSelector('#st.on'); await wait(1100); await b.click('#st [data-tab=pc]'); await b.waitForSelector('.leaf.in'); await b.click('#st [data-news]'); await b.waitForSelector('#nw.on', { timeout: 9000 }); await wait(1200);
-  await b.click('#nw .big', { button: 'right', position: { x: 300, y: 60 } }); await b.waitForSelector('#ctx.on'); await b.click(row); await b.waitForSelector('#post .rep', { timeout: 9000 }); await wait(400); await pic('news');
-  ok('and what is new', await sub() === 'What’s new', await sub()); await away();
+  const none = async (where, o = {}) => { await b.click(where, { button: 'right', ...o }); await wait(400); return !(await b.$('#ctx.on')); };
+  ok('an empty place in Notes has no menu', await none('#notes #col .find .ic')); await b.keyboard.press('Escape'); await until(async () => !(await b.$('#notes')));
+  await main((f) => { f.B.S.told = '1.10.0'; }); await b.click('#puck', { button: 'right' }); await b.click('#ctx >> text=Settings'); await b.waitForSelector('#st.on'); await wait(1100); await b.click('#st [data-tab=keys]'); await b.waitForSelector('.leaf.in'); await wait(600);
+  ok('nor have the settings, and they stay open', await none('#st [data-hear=find]') && !!(await b.$('#st.on')));
+  await b.click('#st [data-tab=pc]'); await b.waitForSelector('.leaf.in'); await b.click('#st [data-news]'); await b.waitForSelector('#nw.on', { timeout: 9000 }); await wait(1200);
+  ok('nor has what is new', await none('#nw .big', { position: { x: 300, y: 60 } }) && !!(await b.$('#nw.on'))); await b.keyboard.press('Escape'); await until(async () => !(await b.$('#nw')) && !(await b.$('.flown'))); await wait(300);
 
   /* ---------- on every side ---------- */
   const bad = [];

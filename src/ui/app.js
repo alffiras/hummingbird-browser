@@ -1455,8 +1455,6 @@ let aimed_ = null, posting = null;
 /** The part of the browser at a place, in words, and what a picture of it has to show. */
 function partAt(x, y) {
   const el = document.elementFromPoint(x, y), at = (q) => el?.closest?.(q), own = (part, boxes, tree) => ({ part, boxes, tree, x, y });
-  if (at('#st')) return own(`Settings${desk?.tab ? `, ${$(`[data-tab="${desk.tab}"] span`).textContent}` : ''}`, [$('#st .bloom')]);
-  if (at('#nw')) return own($('#nw.fixed') ? 'What was fixed' : 'What’s new', [$('#nw .big')]);
   if (at('#notes')) { const tree = $('#notes').shadowRoot, all = !!notes?.all; return own(all ? 'Notes, everything' : 'Notes', [tree.querySelector(all ? '#win' : '#col')], tree); }
   if (at('#kept')) return own('Notes', [$('#kept').shadowRoot.lastElementChild], $('#kept').shadowRoot);
   const near = (part) => own(part, [bar, pop, look, $('#tell'), $('#snap')].filter(Boolean)), t = at('[data-t],[data-run]')?.dataset;
