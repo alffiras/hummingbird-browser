@@ -62,9 +62,10 @@ const server = http.createServer((q, r) => {
   c = await by(-70, 0); ok('and comes away again', c.x + c.width === W - GAP - 70, c); c = await by(-2000, -2000); ok('pushed far out it stays on the screen, in the corner', c.x === GAP && c.y === GAP, c); ok('where the corner above on the left does nothing', c.ways.split(',').filter((x) => x.length === 2).join() === 'ne,sw,se', c.ways);
   await drag(c.x + c.width - 4, c.y + c.height - 4, c.x + c.width + 36, c.y + c.height - 4); b = await look(); ok('and the one across resizes', close(b.width, c.width + 40) && b.x === GAP && b.y === GAP, [c, b]); ok('the see-through window never changes', ['x', 'y', 'width', 'height'].every((k) => b.stage[k] === f.stage[k])); ok('the film goes along', b.film.x === b.x && b.film.width === b.width && b.film.height === b.height, b);
 
-  // hiding
+  // hiding, from the middle of the screen
+  b = await by(260, 240);
   await press('[data-do=hide]'); await till((x) => x.hidden); away(); await wait(400); c = await look(); ok('hidden, a tab stays at that side', c.hidden && c.tuck?.x === 0, c); ok('and it plays on', await (async () => { const a = await js(id, 'film.currentTime'); await wait(700); return await js(id, 'film.currentTime') > a + 0.3; })()); await shot('hidden');
-  move(c.tuck.x + 12, c.tuck.y + 36); await wait(300); sh('xdotool click 1'); await till((x) => !x.hidden && !x.glides); c = await look(); ok('the tab brings it back where it was', c.x === b.x && c.y === b.y && c.width === b.width && !c.tuck, [b, c]);
+  const tab = c.tuck; move(tab.x + 12, tab.y + 36); await wait(300); sh('xdotool click 1'); await till((x) => !x.hidden && !x.glides); c = await look(); ok('the tab brings it back beside itself, not to the middle', b.x > 200 && c.x === GAP && close(c.y + c.height / 2, tab.y + tab.height / 2) && c.width === b.width && !c.tuck, [b, tab, c]); b = c;
 
   // going back, closing, the next time
   move(b.x + 100, b.y + 100); await wait(200); await press('[data-do=page]'); ok('back to the page: it plays on there, and the page comes to the front', await until(async () => !(await look()) && await now() === id) && !(await js(id, 'film.paused')) && await js(id, 'box.firstElementChild === film && !film.controls && box.children.length === 1')); ok('nothing was stopped on the way', !/emptied|loadstart|error/.test(await js(id, 'said.join()')), await js(id, 'said.join()'));

@@ -242,9 +242,10 @@ class Small {
   bring() {
     const { tuck: t } = this;
     if (!t) return;
+    const a = this.area(t.b), to = this.keep({ ...t.back, x: t.side === 'left' ? a.x : a.x + a.width - t.back.width, y: Math.round(t.b.y + (TAB.height - t.back.height) / 2) }, a); // beside the tab that was pressed, not where it was before
     this.tuck = null; this.hidden = false; this.glides = null;
     this.stage.take(t.view); if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
-    this.layout(); this.glide(t.back, 260);
+    this.layout(); this.glide(to, 260); this.remember(to);
     this.B.phones.line();
   }
   /** Puts its tab beside the bar and the tabs of the phones, never over them. */
