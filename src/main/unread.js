@@ -11,8 +11,8 @@ const bare = (title) => String(title || '').replace(COUNT, '');
 function inAddress(title, url) {
   const n = COUNT.exec(title)?.[1];
   if (!n) return false;
-  let u = url; try { u = decodeURIComponent(url.replace(/\+/g, ' ')); } catch {}
-  return flat(u).includes(flat(n) + flat(bare(title)).slice(0, 6));
+  let l = [url]; try { const u = new URL(url); l = [u.hostname, u.pathname + u.search + u.hash]; } catch {} // apart, or a port and what comes after it read as one
+  return l.some((x) => { try { x = decodeURIComponent(x.replace(/\+/g, ' ')); } catch {} return flat(x).includes(flat(n) + flat(bare(title)).slice(0, 6)); });
 }
 
 /** Runs in the page: does it call what it shows by this name, number and all? */
