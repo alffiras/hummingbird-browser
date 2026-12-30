@@ -37,7 +37,8 @@ const film = `data:video/webm;base64,${fs.readFileSync(file).toString('base64')}
 
   // the film in a small window
   const js = (code) => main(({ B }, [id, c]) => B.live.get(id).wc.executeJavaScript(c, true), [ids[1], code]), small = () => main(({ B }, id) => !!B.film.on?.small?.shown && B.film.on.id === id, ids[1]), win = () => main(({ B }) => !!B.film.on);
-  const press = async (what) => { await app.windows().find((w) => w.url().endsWith('film/film.html')).evaluate((x) => document.querySelector(`[data-do=${x}]`).click(), what); await until(async () => !(await win())); await wait(300); }; // its buttons are pressed with a real pointer in small.js
+  const press = async (what) => { await app.windows().find((w) => w.url().endsWith('film/film.html')).evaluate((x) => document.querySelector(`[data-do=${x}]`).click(), what).catch((e) => { if (!/closed/.test(e.message)) throw e; }); // the window can be gone before it has answered
+    await until(async () => !(await win())); await wait(300); }; // its buttons are pressed with a real pointer in small.js
   await main(({ B }, id) => B.show(id), ids[1]); await js(`new Promise((r) => { document.body.innerHTML = '<video id=v loop disablepictureinpicture style="width:640px">'; window.v = v; v.onplaying = () => r(1); v.src = '${film}'; v.play(); })`); await until(() => main(({ B }, id) => !!B.live.get(id).sound, ids[1]), 8000);
   await grab(1); r = await to('Picture in picture'); ok('a page with a film has all four', r.n === `Mute,Copy link,Picture in picture,${NOTE}`, r); await shot('four'); await top.mouse.up(); ok('the film goes into a small window', await until(small));
   await main(({ B }, id) => B.show(id), ids[0]); await wait(600); ok('and plays on while another page is used', await small() && !(await js('v.paused'))); ok('nothing is said about it', !(await bar.evaluate(() => /can.t leave/.test(document.querySelector('#tip').textContent)))); await shot('small');
