@@ -51,7 +51,7 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit'), { hand
   await bar.click('#pop [data-enter=uni]'); await wait(300);
   ok('a room with nothing open leaves only the bar', await main(({ B }) => !B.window.visible && B.S.cur === 'uni'));
   ok('its pop-out stays for picking a site', await bar.evaluate(() => document.querySelector('#pop').classList.contains('on')));
-  await bar.click('#pop [data-add]'); await bar.fill('#sname', 'Course page'); await bar.fill('#surl', 'not an address'); await bar.click('#addsite .hot >> nth=-1'); await wait(200);
+  await bar.click('#pop [data-add]'); await bar.click('#ctx .mi'); await bar.fill('#sname', 'Course page'); await bar.fill('#surl', 'not an address'); await bar.click('#addsite .hot >> nth=-1'); await wait(200);
   ok('a wrong address is explained', /does not look right/.test(await bar.textContent('#pop')));
   await bar.fill('#surl', `article.localhost:${port}/`); await bar.click('#addsite button.hot >> nth=-1'); await wait(300);
   ok('site saved to the room', await main(({ B }) => B.room().sites[0]?.name === 'Course page'));

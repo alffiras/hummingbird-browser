@@ -85,12 +85,12 @@ class Folders {
   id() { this.last = Math.max(Date.now(), this.last + 1); return `c${this.last.toString(36)}`; }
 
   /** A new one. `where` is 'pins' or a room; `what` goes into it at once. */
-  async make({ name, c, e, in: where, at, what = [] } = {}) {
+  async make({ name, c, e, in: where, at, what = [], F = [] } = {}) {
     if (this.list.length >= MOST) { this.B.emit('say', `${MOST} folders is the most there can be`); return null; }
     const { B } = this, title = clean(name, 28) || 'New folder', to = where === 'pins' ? 'pins' : (B.S.rooms.find((r) => r.id === where && !r.secret) || this.home()).id;
     const f = { ...this.blank(), id: this.id(), name: title, c: COLOURS[c] ? c : 'red', e: emoji(e) || this.fits(title)[0], as: title, used: Date.now() };
     B.S.folders.push(f);
-    this.notes.data.cols.push({ id: f.id, t: title, c: COLOURS[f.c], F: [], ids: [], not: [] });
+    this.notes.data.cols.push({ id: f.id, t: title, c: COLOURS[f.c], F: this.notes.filters(F), ids: [], not: [] });
     B.place(f.id, to, at);
     for (const w of [].concat(what)) await this.add(f, w);
     this.changed(f);
@@ -141,10 +141,10 @@ class Folders {
     const { B } = this, { url } = o, site = o.site || (o.page ? (({ p } = {}) => p && this.whole(p.url) && { url: p.url, name: new URL(p.url).pathname === '/' ? '' : p.title, icon: p.icon })(B.find(o.page)) : url && isWeb(url) && this.whole(url) && { url, name: new URL(url).pathname === '/' ? '' : o.name });
     if (site) {
       if (!isWeb(site.url)) return null;
-      const had = f.sites.some((x) => tidy(x.url) === tidy(site.url)), from = o.from && B.list(o.from), i = from ? from.findIndex((x) => tidy(x.url) === tidy(site.url)) : -1, was = i >= 0 && from[i];
+      const had = f.sites.some((x) => tidy(x.url) === tidy(site.url)), from = o.from && B.mixed(o.from), i = from ? from.findIndex((x) => x.url && tidy(x.url) === tidy(site.url)) : -1, was = i >= 0 && from[i];
       B.keep(f.id, was || site, o.at);
-      if (was && from !== f.sites) from.splice(i, 1);
-      return () => { if (!had) f.sites = f.sites.filter((x) => tidy(x.url) !== tidy(site.url)); if (was && !B.list(o.from).includes(was)) B.list(o.from).splice(i, 0, was); };
+      if (was && o.from !== f.id) { const l = B.mixed(o.from); l.splice(l.indexOf(was), 1); B.settle(o.from, l); }
+      return () => { if (!had) f.sites = f.sites.filter((x) => tidy(x.url) !== tidy(site.url)); if (was && !B.list(o.from).includes(was)) { const l = B.mixed(o.from); l.splice(Math.min(i, l.length), 0, was); B.settle(o.from, l); } };
     }
     const file = o.down ? this.downs.get(o.down)?.file : o.path;
     if (file) {
@@ -156,7 +156,7 @@ class Folders {
       this.top(f, `f:${x.id}`);
       return () => { f.order = order; if (!had) f.files = f.files.filter((y) => y !== x); };
     }
-    const { notes } = this, fresh = async () => (o.note ? notes.put({ k: 'note', ...(typeof o.note === 'string' ? { x: o.note } : o.note), file: undefined, small: undefined }) : o.page ? notes.fromPage(o.page) : url ? notes.fromLink(url, o.name) : o.picture ? notes.fromPicture(o.id, o.picture) : o.words ? notes.fromWords(o.words) : o.clip ? notes.fromClip(String(o.clip)) : null);
+    const { notes } = this, fresh = async () => (o.note ? notes.put({ k: 'note', ...(typeof o.note === 'string' ? { x: o.note } : o.note), file: undefined, small: undefined }) : o.page ? notes.fromPage(o.page) : url ? notes.fromLink(url, o.name) : o.picture ? notes.fromPicture(o.id, o.picture) : o.words ? notes.fromWords(o.words) : o.clip ? (this.clips.reading = notes.fromClip(String(o.clip))) : null);
     const cards = o.cards ? o.cards.map((id) => notes.get(String(id))).filter(Boolean) : [await fresh()].filter(Boolean), k = this.col(f.id);
     if (!cards.length || !k) return null;
     const [ids, not, order] = [[...k.ids], [...k.not], [...f.order]], out = o.from && o.from !== f.id && this.get(o.from), wasOut = out && this.cardsOut(out, cards.map((c) => c.id));
@@ -217,7 +217,7 @@ class Folders {
     const f = this.get(id);
     if (!f) return;
     if (sites) f.sites = [...sites.map((u) => f.sites.find((x) => x.url === u)).filter(Boolean), ...f.sites.filter((x) => !sites.includes(x.url))];
-    if (refs) { const all = this.stream(f).map((x) => x.ref); f.order = [...refs.filter((r) => all.includes(r)), ...all.filter((r) => !refs.includes(r))]; }
+    if (refs) { const all = this.stream(f).map((x) => x.ref), l = refs.filter((r) => all.includes(r)); f.order = all.map((r) => (l.includes(r) ? r : '')).map(((i) => (r, j) => (r ? l[i++] : all[j]))(0)); } // what wasn't on screen there stays at its place
     this.changed();
   }
 
@@ -273,6 +273,7 @@ class Folders {
 
   get does() {
     return {
+      folderCols: () => this.notes.data.cols.map((k) => ({ ...k, order: this.get(k.id)?.order || [] })),
       folder: (id) => this.view(id), folderMake: (o) => this.make(o), folderEdit: (id, o) => this.edit(id, o), folderKeep: (id, where, at) => this.keep(id, where, at), folderDel: (id) => this.del(id),
       folderPut: (id, what, quiet) => this.put(id, what, quiet), folderOut: (id, what) => this.out(id, what), folderMove: (a, b, what) => this.move(a, b, what), folderSort: (id, o) => this.sort(id, o),
       folderOpen: (id) => this.openAll(id), folderFile: (id, n, show) => this.openFile(id, n, show), folderPick: (id) => this.pick(id), folderThumb: (id, n) => { const x = this.file(id, n); return x ? thumbOf(x.file) : ''; },

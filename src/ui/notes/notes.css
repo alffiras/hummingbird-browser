@@ -20,7 +20,7 @@ button{cursor:pointer}h2,h3,h4,p,ul{margin:0;padding:0}ul{list-style:none}
 .tag,.addt{height:30px;padding:0 11px;border-radius:15px;background:var(--lift);font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
 .tag{padding:0 3px 0 11px;gap:2px}.tag b{font-weight:500}.tag .x{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:var(--soft)}.tag .x .ic{width:12px;height:12px;stroke-width:2.6}.tag .x:hover{background:var(--hot);color:var(--warm)}
 .tag .pick{height:30px}.tag:has(.pick:hover){background:var(--tint)}
-.addt{width:112px;outline-offset:0}.addt::placeholder,textarea::placeholder,#q::placeholder,#cname::placeholder{color:var(--soft);opacity:1}
+.addt{width:112px;outline-offset:0}.addt::placeholder,textarea::placeholder,#q::placeholder{color:var(--soft);opacity:1}
 /* what comes out when something was kept */
 #saved{width:320px;padding:12px;border-radius:20px;animation:pop .3s var(--ease)}@keyframes pop{from{opacity:0;scale:.8}}
 #saved .top{display:flex;gap:12px;align-items:center;font-weight:600;font-size:15px;line-height:1.3}#saved .th{width:52px;height:52px;border-radius:10px;flex:none}#saved .tags{margin-top:10px}
@@ -59,7 +59,6 @@ button{cursor:pointer}h2,h3,h4,p,ul{margin:0;padding:0}ul{list-style:none}
 button.row:hover{background:var(--gone)}.row[aria-current=true]{background:var(--paper)!important;box-shadow:0 6px 18px -8px rgb(60 30 20/.4)}
 span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:visible}
 .lifting [data-drop]{background:var(--gone)}.row.over{background:#ffcf4d!important;color:#1c1613;scale:1.05}.row.over b{color:#1c1613}
-#cname{width:100%;height:36px;outline:0;font-weight:600}label.row{background:var(--paper)}
 #main{position:relative}
 #top{position:sticky;top:0;z-index:6;margin:0 -10px;padding:18px 10px 16px;background:linear-gradient(var(--veil) calc(100% - 14px),transparent)}
 #find{position:relative;width:100%;min-height:58px;border-radius:29px;background:var(--paper);display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 8px 7px 20px;box-shadow:0 14px 34px -14px rgb(60 30 20/.45)}
@@ -162,3 +161,7 @@ span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:vi
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* each line of a text runs its own way, as in the box it was written in, and a name below it stands on its side */
 :is(.b,.read,.lft.quote) :is(p,small){unicode-bidi:plaintext}
+/* folders */
+.row>i.fo{background:none;border-radius:0}.fold{display:block;width:32px;height:32px;overflow:visible}
+#kin{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}#kin[hidden]{display:none}.ks{display:flex;align-items:center;gap:9px;height:44px;padding:0 16px 0 11px;border-radius:22px;background:var(--paper);font-size:14.5px;font-weight:600;max-width:240px}.ks .ic{width:18px;height:18px;flex:none}.ks>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ks:hover:enabled{background:var(--gone)}.ks:disabled{opacity:.5}
+#grid .ahead,#grid .behind{overflow:visible}#grid .ahead::before,#grid .behind::before{content:"";position:absolute;left:0;right:0;height:4px;border-radius:2px;top:-11px;background:#ffcf4d}#grid .behind::before{top:auto;bottom:-11px}

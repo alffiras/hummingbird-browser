@@ -195,7 +195,7 @@ h1,h2,h3,p{margin:0}
 #tip.on{opacity:1}#ctx.on+#tip{z-index:32;background:var(--df);color:var(--deep)}
 #drop{position:absolute;z-index:18;border-radius:28px;display:none;place-items:end center;padding-bottom:22px;border:3px solid #fff;background:rgb(0 0 0/.34);transition:left .22s,top .22s,width .22s,height .22s}
 #drop span{padding:10px 18px;border-radius:22px;background:#fff;color:#161616;font-weight:600}
-#carry{position:absolute;z-index:23;width:190px;margin:-60px 0 0 -95px;pointer-events:none;display:none;rotate:-2deg;filter:drop-shadow(0 16px 26px rgb(0 0 0/.45))}
+#carry{position:absolute;z-index:26;width:190px;margin:-60px 0 0 -95px;pointer-events:none;display:none;rotate:-2deg;filter:drop-shadow(0 16px 26px rgb(0 0 0/.45))}
 #pop.lent{opacity:.12;pointer-events:none}
 #bar.lent{pointer-events:none}
 #bar.lent #head,#bar.lent #track>:not(.pz):not(.tl),#bar.lent #track .tl>*,#bar.lent #panel>:not(.pz){opacity:.22;transition:opacity .15s}
@@ -375,3 +375,16 @@ svg.snd{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-wi
 :is(#ttl b,.tile>span,.sh span,.li b,.li small,#ctx .who span,#ctx .mi span,#look .nm span,#pop header b,.rs span){text-align:left}
 /* lines this close would cut the marks over and under Arabic letters, so what is shown reaches a little further than the line */
 :is(#ttl b,.li b,.rooms span:last-child,.app>span){padding-block:4px;margin-block:-4px}
+/* ---------- folders: icons among the sites, whose sticker and papers may stand out of them ---------- */
+.fold{display:block;overflow:visible;fill:currentColor;stroke:none;filter:none!important}
+.pin.fo,.app>i.fo,.li i.fo,#ctx i.fo,#carry i.fo{overflow:visible;background:none;border-radius:0}
+.pin.fo,.pin.fo>svg.fold{width:40px;height:40px}.wide .pin.fo,.wide .pin.fo>svg.fold{width:38px;height:38px}#ring .pin.fo,#ring .pin.fo>svg{width:46px;height:46px}
+.app>i.fo>svg.fold,#carry i.fo svg{width:52px;height:52px}.own .app>i.fo,.own .app>i.fo>svg.fold{width:36px;height:36px}.li i.fo>svg.fold{width:36px;height:36px}
+#ctx .mi i.fo,#ctx .mi i.fo>svg{width:24px;height:24px;flex:none}#ctx .who>i.fo,#ctx .who>i.fo>svg{width:32px;height:32px}
+#ctx .fd{align-items:center;gap:6px;padding-right:2px}#ctx .fd>.mi{flex:1;min-width:0;padding:0 8px;gap:9px;border-radius:15px;display:flex;align-items:center}#ctx .fd>.pb{opacity:.8;width:34px;padding:0;border-radius:15px;display:grid;place-items:center}
+.into>i,.onto>i{scale:1.22!important;translate:0 0!important}.into>i.fo{filter:drop-shadow(0 0 0 #fff) drop-shadow(0 0 7px rgb(255 255 255/.9))}.dinky .into>i.fo{filter:drop-shadow(0 0 6px rgb(0 0 0/.55))}.onto>i{outline:3px solid var(--f);outline-offset:3px}
+[data-list] :is(.app,.t){position:relative}:is(.before,.after)::after{content:"";position:absolute;top:8px;height:52px;width:4px;border-radius:2px;background:var(--f);left:-4px}.after::after{left:auto;right:-4px}.t:is(.before,.after)::after{top:2px;height:40px;left:-2px}.t.after::after{left:auto;right:-2px}
+#bar.lent #panel>[data-list]{opacity:1}
+#dock{position:absolute;z-index:24;display:grid;grid-template-columns:repeat(2,84px);gap:4px;padding:12px;border-radius:28px;color:var(--df);--f:var(--df);background:var(--deep);box-shadow:0 16px 40px -8px rgb(0 0 0/.45);animation:popin .2s cubic-bezier(.3,1.3,.5,1)}
+@media(prefers-reduced-motion:reduce){#dock{animation:none}}
+#tip.bright{z-index:32;background:var(--df);color:var(--deep)}

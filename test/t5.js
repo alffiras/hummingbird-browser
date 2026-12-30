@@ -46,8 +46,8 @@ const { launch, fresh, ok, wait, until, sites, done, handle, topOf } = require('
   // 13, 9: rooms, sites, adding
   await bar.click('[data-pop=room]'); await wait(300); ok('the rooms icon opens the whole window', await bar.evaluate(() => document.querySelectorAll('#pop [data-enter]').length === 3 && !!document.querySelector('#pop [data-add]') && document.querySelectorAll('#pop .pg').length === 4)); await bar.screenshot({ path: '/tmp/k-rooms.png' });
   await bar.click('#pop [data-enter=uni]'); await wait(900); await bar.screenshot({ path: '/tmp/k-uni.png' }); ok('the bar takes the colour of the room', /color-mix|rgb/.test(await bar.evaluate(() => document.querySelector('#bar').style.getPropertyValue('--new'))) && await bar.evaluate(async () => { const c = document.querySelector('#bar').style.getPropertyValue('--new'); return c.includes('f7c62f'); }));
-  await bar.click('#pop [data-add]'); await wait(150); await bar.click('#pop [data-cancel]'); await wait(250); ok('Cancel closes it all', await shut('#pop'));
-  await bar.click('[data-pop=room]'); await wait(200); await bar.click('#pop [data-enter=uni]'); await wait(200); await bar.click('#pop [data-add]'); await wait(150); await bar.mouse.click(700, 500); await wait(250); ok('so does a press outside', await shut('#pop'));
+  await bar.click('#pop [data-add]'); await bar.click('#ctx .mi'); await wait(150); await bar.click('#pop [data-cancel]'); await wait(250); ok('Cancel closes it all', await shut('#pop'));
+  await bar.click('[data-pop=room]'); await wait(200); await bar.click('#pop [data-enter=uni]'); await wait(200); await bar.click('#pop [data-add]'); await bar.click('#ctx .mi'); await wait(150); await bar.mouse.click(700, 500); await wait(250); ok('so does a press outside', await shut('#pop'));
   await main(({ B }) => { B.enter('home'); }); await wait(1200); ok('home is clear glass', (await bar.evaluate(() => document.querySelector('#bar').style.getPropertyValue('--new'))).includes('0 0 0'));
 
   // holding the rooms icon

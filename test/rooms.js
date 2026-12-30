@@ -42,7 +42,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await press(ICON); const n = await box('#pop .pg:last-child [data-close]'); x('mousemove', n.x, n.y); await wait(150); x('click', 1); await until(async () => (await rows()) === 3); await wait(200); x('mousemove', n.x + 1, n.y); await wait(900);
   ok('closing a page makes it smaller, not closed', await on() && await rows() === 3 && n.b > (await box('#pop')).b - 12, [await on(), n, await box('#pop')]);
   await go(room('uni')); x('click', 3); await wait(400); const c = await box('#ctx'); x('mousemove', c.r - 8, c.b - 8); await wait(900); ok('its right-click menu does not close it', await on() && await bar.evaluate(() => document.querySelector('#ctx').classList.contains('on'))); x('key', 'Escape'); await wait(200);
-  await press('#pop [data-add]'); x('mousemove', ...away); await wait(1000); ok('nor does it go while a site is being added', !!(await bar.$('#addsite'))); await press('#pop [data-cancel]'); ok('Cancel closes it', !(await on()));
+  await press('#pop [data-add]'); await press('#ctx .mi'); x('mousemove', ...away); await wait(1000); ok('nor does it go while a site is being added', !!(await bar.$('#addsite'))); await press('#pop [data-cancel]'); ok('Cancel closes it', !(await on()));
 
   await main(({ B }) => B.enter('home')); await wait(300); if (await on()) { x('key', 'Escape'); await wait(300); }
   for (const e of ['bottom', 'top', 'right']) {
@@ -57,7 +57,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500); await press(ICON); await press(room('home')); ok('a click on the room one is in brings its minimised pages back', await main(({ B }) => B.window.visible && B.S.cur === 'home')); x('mousemove', ...away); await wait(1000);
   await main(({ B }) => { B.window.win.minimize(); B.changed(); }); await wait(500); a = await go(ICON); x('mousedown', 1); await wait(600); b = await box('#ring>span:first-child'); x('mousemove', b.x, b.y); await wait(200); x('mouseup', 1); await wait(600); ok('and so does sliding onto it', await main(({ B }) => B.window.visible));
 
-  const type = async (name, url) => { await press(ICON); await press('#pop [data-add]'); await press('#sname'); x('type', name); await press('#surl'); x('type', url); x('key', 'Return'); await wait(500); };
+  const type = async (name, url) => { await press(ICON); await press('#pop [data-add]'); await press('#ctx .mi'); await press('#sname'); x('type', name); await press('#surl'); x('type', url); x('key', 'Return'); await wait(500); };
   await type('Maps', u('maps')); await type('My maps', u('maps')); ok('a site saved again takes the name given now', await main(({ B }) => B.room().sites.map((s) => s.name).join()) === 'My maps', await main(({ B }) => B.room().sites));
   await main(({ B }, y) => { B.keep('home', { url: y, name: `${'x'.repeat(39)}\u{1f600}` }); B.editRoom('uni', { name: 'غرفة الدراسة والعمل في المنزل' }); }, u('video')); await wait(300); ok('a long name is not cut in the middle of an emoji', await main(({ B }) => B.room().sites.at(-1).name) === 'x'.repeat(39));
   await press(ICON); ok('an Arabic name reads from its beginning', await bar.evaluate((q) => getComputedStyle(document.querySelector(q).lastElementChild).direction, room('uni')) === 'rtl');

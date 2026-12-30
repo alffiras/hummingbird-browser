@@ -1,6 +1,6 @@
 'use strict';
 /* Notes. First a column beside the bar: a blank sheet and what was kept from the site on screen. From there Everything opens, in a
-   window beside the bar as large as the person makes it: rooms and collections on the left, a line to search and filter with, the tags,
+   window beside the bar as large as the person makes it: rooms and folders on the left, a line to search and filter with, the tags,
    and all the cards. It is drawn in a tree of its own
    (a shadow root), so its styles and the bar's leave each other alone, and it is taken away when it closes.
    The main process has the cards (src/main/notes.js); what is changed here is changed in both places. `D` is what it needs of the bar (app.js). */
@@ -61,7 +61,7 @@ window.Notes = {
   async open(D) {
     const { app, ask, ic, esc, chip } = D, [data, [host, root]] = await Promise.all([ask('notes'), this.root(D, 'notes', `<div id="in"><div id="win"><div id="veil"></div>
 <div id="all"><nav id="side" aria-label="Your notes"></nav><div id="main"><div id="top"><div id="find"><input id="q" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search your notes"><button id="look" aria-label="Look back at old notes" title="Look back at old notes"><img src="birds/${D.tint()}.png" alt="" draggable="false"></button><button id="end" aria-label="Close Notes" title="Close">${ic('shut')}</button><div id="ways" hidden></div></div><div id="facets" role="group" aria-label="Filters"></div><div id="often" role="group" aria-label="Tags"></div><button id="oftmore" hidden></button></div>
-<div id="drop" hidden></div><div id="shelf"></div><div id="grid"></div><p id="none" hidden></p><p id="fine"></p></div></div>
+<div id="drop" hidden></div><div id="kin" hidden></div><div id="shelf"></div><div id="grid"></div><p id="none" hidden></p><p id="fine"></p></div></div>
 <div id="picked" class="pill" hidden></div><div id="open" hidden></div><div id="back" hidden></div><span id="grip" title="Drag to make it larger or smaller"></span></div>
 <div id="box" hidden></div><div id="col" hidden></div><div id="ren" class="pill" hidden></div><div id="say" class="pill" role="status" hidden></div></div>`)]);
     const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)], box = $('#in');
@@ -70,18 +70,20 @@ window.Notes = {
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, byTime = (a, b) => b.at - a.at;
     for (const c of data.cards) c.tags ||= [];
     let C = data.cards.filter((c) => !c.gone), GONE = data.cards.filter((c) => c.gone).sort((a, b) => b.gone - a.gone), COLS = data.cols, draft = data.draft || '';
-    /* place: where you stand (everything, a room, a collection, let go); f: the filters on top of it */
+    /* place: where you stand (everything, a room, a folder, let go); f: the filters on top of it */
     const S = { place: { t: 'all' }, f: [], all: false, open: null, by: 'new', pick: new Set(), size: data.size?.[0] ? data.size : null, at: null };
     const get = (id) => C.find((c) => c.id === id), col_ = (id) => COLS.find((k) => k.id === id);
     const rooms = () => D.rooms().filter((r) => !r.secret), room_ = (c) => rooms().find((r) => r.id === c.r);
-    const change = (c, ...keys) => { L.forget(c); ask('noteEdit', c.id, Object.fromEntries(keys.map((k) => [k, c[k]]))); }, saveCols = () => ask('noteCols', COLS);
+    const change = (c, ...keys) => { L.forget(c); ask('noteEdit', c.id, Object.fromEntries(keys.map((k) => [k, c[k]]))); }, saveCols = () => ask('noteCols', COLS.map(({ order, ...k }) => k));
+    /* cards go into a folder at the top, here at once and in the browser (main/folders.js); `from`: out of that one */
+    const putIn = (id, cs, from) => { const k = col_(id), ids = cs.map((c) => c.id), refs = ids.map((i) => `n:${i}`), o = from && col_(from); k.not = k.not.filter((v) => !ids.includes(v)); k.ids.push(...ids.filter((i) => !k.ids.includes(i))); k.order = [...refs, ...(k.order || []).filter((r) => !refs.includes(r))]; if (o) { o.ids = o.ids.filter((i) => !ids.includes(i)); o.not.push(...ids); } return ask(o ? 'folderMove' : 'folderPut', ...(o ? [from, id, { cards: ids }] : [id, { cards: ids }, true])); };
     const host_ = () => { const p = D.page(); return p ? D.hostOf(p.url) : ''; }, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
     /* ---------- the sheet to write on ---------- */
     const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.tags ||= []; C.push(c); L.unlearn(); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
     async function keep(g) {
       const { say: _, ...o } = g, at = S.all && S.place.t === 'room' ? S.place.id : undefined, c = took(await ask('noteKeep', at === undefined ? o : { ...o, r: at }));
-      if (S.all && S.place.t === 'col') { col_(S.place.id)?.ids.push(c.id); saveCols(); }
+      if (S.all && S.place.t === 'col' && col_(S.place.id)) await putIn(S.place.id, [c]);
       return c;
     }
     function sheet(site) {
@@ -231,7 +233,7 @@ window.Notes = {
     const late = new Set(); // cards that got a picture or tags meanwhile
     let blank = null, most = MORE; // how many cards are drawn; more come while scrolling
     function everything(words = '') {
-      S.all = true; column(false); q.value = words;
+      S.all = true; column(false); q.value = words; sync();
       box.classList.add('all'); frame();
       blank = sheet(''); grid.append(blank);
       draw(); page_.scrollTop = 0;
@@ -246,36 +248,56 @@ window.Notes = {
     /* the newest first; when words were typed, the cards that have them come before those that only look like them, the best of these first. Of a colour or a kind what is so comes before what only says so */
     const far = (c, w) => { for (const v of w) if (!L.sees(c).includes(v)) return 1 + (L.means.get(v)?.ids.get(c.id) ?? 500); return 0; };
     function found(l, t) { const w = t.filter((x) => x.f === 'text' && !x.not).map((x) => x.v), k = t.filter((x) => x.w && !x.not), only = (c) => k.filter((x) => !FACET[x.f].has(c, x.v)).length; return l.filter((c) => match(c, t)).sort((a, b) => (k.length ? only(a) - only(b) : 0) || (w.length ? far(a, w) - far(b, w) : 0) || byTime(a, b)); }
-    const hits = () => { const t = terms(), l = pool(); return S.place.t === 'gone' ? l.filter((c) => match(c, t)) : found(l, t); };
-    function go(to) { S.place = to; S.pick.clear(); pull(''); most = MORE; draw(); page_.scrollTo({ top: 0 }); }
+    /* a folder keeps the order its things were put in; what is new comes first (Folders.cards) */
+    const kept = () => S.place.t === 'col' && S.by === 'new' && !terms().length;
+    const inOrder = (l) => { const at = new Map((col_(S.place.id).order || []).map((r, i) => [r, i])), p = (c) => at.get(`n:${c.id}`) ?? -1; return [...l].sort((a, b) => p(a) - p(b) || byTime(a, b)); };
+    const hits = () => { const t = terms(), l = pool(); return kept() ? inOrder(l) : S.place.t === 'gone' ? l.filter((c) => match(c, t)) : found(l, t); };
+    function go(to) { S.place = to; kinOf = null; S.pick.clear(); pull(''); most = MORE; draw(); page_.scrollTo({ top: 0 }); }
 
     /* the side: where cards live. A card let go on a line is put there. */
-    let naming = null, moved = false, drop_ = null; // drop_ ends what is being dragged, without a change
+    let moved = false, drop_ = null; // drop_ ends what is being dragged, without a change
     function side() {
       const row = (t, id, i, name, n) => `<button class="row" data-go="${t}:${id}" ${t === 'all' ? '' : `data-drop="${t}:${id}"`} aria-current="${S.place.t === t && (S.place.id || '') === id}">${i}<span dir="auto">${esc(name)}</span><b>${n}</b></button>`;
       const dot = (c, i) => `<i style="background:${c}">${ic(i)}</i>`, n = {};
       for (const c of C) n[c.r] = (n[c.r] || 0) + 1;
       const { scrollTop: y, scrollLeft: x } = $('#side');
       $('#side').innerHTML = `${row('all', '', dot('#fff', 'all'), 'Everything', C.length)}<h3>Rooms</h3>${rooms().map((r) => row('room', r.id, chip(r), r.name, n[r.id] || 0)).join('')}
-        <h3>Collections</h3>${COLS.map((k) => row('col', k.id, dot(k.c, 'stack'), k.t, C.filter((c) => inCol(c, k)).length)).join('')}
-        ${naming ? `<label class="row"><i style="background:#fff">${ic('stack')}</i><input id="cname" maxlength="28" dir="auto" placeholder="Its name" aria-label="Name of the collection"></label>` : `<button class="row" id="cnew" data-drop="new:"><i>${ic('plus')}</i><span>New collection</span></button>`}
+        <h3>Folders</h3>${COLS.map((k) => { const f = folder_(k.id); return row('col', k.id, f ? `<i class="fo">${D.foldIcon(f)}</i>` : dot(k.c, 'folder'), k.t, C.filter((c) => inCol(c, k)).length + (f ? f.sites.length + f.files.length : 0)); }).join('')}
+        <button class="row" id="cnew" data-drop="new:"><i>${ic('plus')}</i><span>New folder</span></button>
         <h3></h3>${GONE.length || S.place.t === 'gone' ? row('gone', '', `<i>${ic('bin')}</i>`, 'Removed', GONE.length) : `<span class="row" data-drop="gone:"><i>${ic('bin')}</i><span>Remove</span></span>`}`;
       $('#side').scrollTo(x, y);
-      const i = $('#cname');
-      if (!i) return;
-      i.focus();
-      const end = () => { if (!naming) return; const v = i.value.trim(); if (v) made(v); else { naming = null; side(); } };
-      i.onkeydown = (e) => { if (e.key === 'Enter') end(); else if (e.key === 'Escape') { e.stopPropagation(); naming = null; side(); } };
-      i.onblur = end;
     }
-    /* a new collection starts from the filters that are on, so it fills itself from then on */
-    function made(t) {
-      const { ids, F } = naming, k = { id: `k${Date.now().toString(36)}`, t, c: ['#b9a4f5', '#9fe0c0', '#ffc46b', '#f3a6b5', '#8fc4ff'][COLS.length % 5], F: ids.length ? [] : F, ids, not: [] };
-      naming = null; COLS.push(k); saveCols(); S.f = []; q.value = '';
-      go({ t: 'col', id: k.id });
-      say(k.F.length ? `${t} fills itself from now on` : ids.length ? `${t} has ${plural(ids.length, 'card')}` : 'Drag cards onto it');
+    const folder_ = (id) => D.folders().find((f) => f.id === id);
+    /* a folder is made in the bar's own window for it. One that starts from the filters that are on fills itself from then on */
+    function make(cs = [], F = []) {
+      const n = F.length ? hits().length : cs.length;
+      D.make({ what: cs.length ? [{ cards: cs.map((c) => c.id) }] : [], F, says: n ? plural(n, 'item') : undefined, peek: (F.length ? hits() : cs).slice(0, 3).map((c) => ({ c: c.cols?.[0] || c.c?.[0] || '#ffffff' })), after: async (id) => {
+        if (!S.all || !id) return;
+        await sync(); S.f = []; q.value = '';
+        if (col_(id)) { go({ t: 'col', id }); say(F.length ? `${col_(id).t} fills itself from now on` : cs.length ? `${col_(id).t} has ${plural(cs.length, 'card')}` : 'Drag cards onto it'); }
+      } });
     }
-    $('#side').onclick = (e) => { const b = e.target.closest('[data-go]'); if (e.target.closest('#cnew')) { naming = { F: [], ids: [] }; return side(); } if (b && !moved) { const [t, id] = b.dataset.go.split(':'); go({ t, id }); } };
+    /** What the folders have now: they are changed from the bar as well. */
+    let folds = '';
+    async function sync() {
+      if (!S.all) return;
+      const l = await ask('folderCols'), now = JSON.stringify([l, D.folders()]);
+      if (now === folds) return;
+      folds = now; COLS = l; if (S.place.t === 'col') kinOf = null;
+      if (S.all && !box.classList.contains('lifting')) draw();
+    }
+    /* the sites and files of the folder one stands in */
+    let kinOf = null;
+    function kin() {
+      const e = $('#kin'), f = kept() && folder_(S.place.id), on = f && f.sites.length + f.files.length > 0;
+      e.hidden = !on;
+      if (!on) return;
+      const gone = new Set((kinOf || []).filter((x) => x.gone).map((x) => x.id));
+      e.innerHTML = [...f.sites.map((x) => `<button class="ks" data-ks="${esc(x.url)}">${D.face(D.hostOf(x.url))}<span dir="auto">${esc(x.name)}</span></button>`), ...f.files.map((x) => `<button class="ks${gone.has(x.id) ? ' off' : ''}" data-kf="${x.id}" ${gone.has(x.id) ? 'disabled title="Moved or deleted"' : ''}>${ic('sheet')}<span dir="auto">${esc(D.plainName(x.name))}</span></button>`)].join('');
+      if (!kinOf && f.files.length) { kinOf = []; ask('folder', f.id).then((v) => { if (S.place.id === v?.id) { kinOf = v.items.map((i) => i.file).filter(Boolean); if (kinOf.some((x) => x.gone)) kin(); } }); }
+    }
+    $('#kin').onclick = (e) => { const { ks, kf } = e.target.closest('button')?.dataset || {}; if (ks) { D.close(); D.visit(ks); } else if (kf) ask('folderFile', S.place.id, kf); };
+    $('#side').onclick = (e) => { const b = e.target.closest('[data-go]'); if (e.target.closest('#cnew')) return moved ? undefined : make(); if (b && !moved) { const [t, id] = b.dataset.go.split(':'); go({ t, id }); } };
 
     /* the filter line: what can be picked, with how many cards each would leave */
     const BY = { new: 'Newest', day: 'By day', kind: 'By kind', site: 'By site', room: 'By room', colour: 'By colour' };
@@ -283,7 +305,7 @@ window.Notes = {
     function pull(k) { pulled = k; facets(); }
     function facets() {
       const line = $('#facets'), P = pool(), T = terms();
-      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('stack')}Make a collection</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
+      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('folder')}Make a folder</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
       const many = Object.create(null), on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v));
       for (const c of P) if (match(c, T, on.size ? '' : 'tag')) for (const t of c.tags) many[t] = (many[t] || 0) + 1;
       $('#often').innerHTML = [...on, ...Object.keys(many).filter((t) => !on.has(t)).sort((a, b) => many[b] - many[a] || a.localeCompare(b))].map((t) => `<button data-tag="${esc(t)}" aria-pressed="${on.has(t)}"><span dir="auto">#${esc(t)}</span>${on.has(t) ? ic('shut') : `<b>${many[t]}</b>`}</button>`).join('');
@@ -303,7 +325,7 @@ window.Notes = {
       const a = $(`[data-f="${pulled}"]`, line).getBoundingClientRect(), m = $('#main').getBoundingClientRect();
       d.style.top = `${a.bottom - m.top + 8}px`; d.style.left = `${Math.max(0, Math.min(a.left - m.left, m.width - d.offsetWidth))}px`; d.scrollTop = y;
     }
-    $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) { naming = { F: terms(), ids: [] }; side(); $('#cname')?.scrollIntoView({ block: 'nearest' }); } };
+    $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) make([], terms()); };
     const withTag = (v) => { const x = { f: 'tag', v }, i = S.f.findIndex((y) => same(x, y)); if (i < 0) S.f.push(x); else S.f.splice(i, 1); most = MORE; draw(); };
     $('#often').onclick = (e) => { const b = e.target.closest('[data-tag]'); if (b) withTag(b.dataset.tag); };
     $('#oftmore').onclick = () => { S.tags = !S.tags; facets(); };
@@ -328,7 +350,7 @@ window.Notes = {
       q.placeholder = S.f.length ? 'and…' : 'Search a word, a colour, a day';
       $('#look').hidden = !C.some((c) => L.days(c) > 14);
       const T = terms(), busy = T.length > 0, gone = S.place.t === 'gone', pins = busy || gone ? [] : pool().filter((c) => c.pin).sort(byTime);
-      shelf(pins);
+      shelf(pins); kin();
       const h = hits().filter((c) => !pins.includes(c)), shown = groups(h).flatMap(([, l]) => l).slice(0, most), show = new Set(shown.map((c) => c.id));
       for (const [id, e] of els) if (!show.has(id) && (e.classList.contains('off') || !(get(id) || GONE.some((c) => c.id === id)))) { e.remove(); els.delete(id); }
       for (const c of shown) if (!els.has(c.id)) { const e = paper(c); e.style.transform = stood.get(c.id) || ''; stood.delete(c.id); els.set(c.id, e); grid.append(e); }
@@ -343,7 +365,7 @@ window.Notes = {
       }
       blank.classList.toggle('off', busy || gone || !['new', 'day'].includes(S.by));
       const none = $('#none');
-      none.hidden = h.length + pins.length > 0 || (!busy && !gone && S.place.t === 'all');
+      none.hidden = h.length + pins.length > 0 || !$('#kin').hidden || (!busy && !gone && S.place.t === 'all');
       none.innerHTML = busy ? 'Nothing like that here<small>Take a filter off, or press Esc to see everything.</small>' : gone ? 'Nothing here<small>Cards you remove wait here for 30 days.</small>' : S.place.t === 'col' ? 'Nothing in here yet<small>Drag cards onto its name on the left.</small>' : 'Nothing here yet';
       $('#fine').textContent = gone && h.length ? 'Click a card to take it back. After 30 days they are gone for good.' : '';
       facets(); chosen(); place(h);
@@ -433,7 +455,7 @@ window.Notes = {
     /* ---------- the pointer ---------- */
     root.addEventListener('pointerdown', (e) => { const t = e.target; if (!t.closest('#find')) ways(false); if (pulled && !t.closest('#facets,#drop')) pull(''); if (!t.closest('#ren')) $('#ren').hidden = true; });
     page_.addEventListener('click', (e) => { if (moved || e.target.closest('button,textarea,input,label,.sheet,#find,#drop,.row')) return; if (S.pick.size) { S.pick.clear(); draw(); } });
-    /* a card is dragged up to keep it on top, or onto a room or collection to put it there. On empty ground a box chooses several. */
+    /* a card is dragged up to keep it on top, or onto a room or folder to put it there. In a folder one card is dragged onto another to change their order. On empty ground a box chooses several. */
     page_.addEventListener('pointerdown', (e) => {
       moved = false;
       if (e.button) return;
@@ -450,8 +472,8 @@ window.Notes = {
           for (const [id, c] of els) { if (c.classList.contains('off')) continue; const k = c.getBoundingClientRect(), on = before.has(id) || (k.left < r.r && k.right > r.l && k.top < r.b && k.bottom > r.t); c.classList.toggle('picked', on); if (on) S.pick.add(id); else S.pick.delete(id); }
         }, () => { b.hidden = true; chosen(); setTimeout(() => { moved = false; }); });
       }
-      const c = get(el.dataset.id), pinned = el.matches('.mini');
-      let on = false, to = null;
+      const c = get(el.dataset.id), pinned = el.matches('.mini'), sorts = !pinned && kept();
+      let on = false, to = null, fo = null, by_ = null; // fo: a folder in the bar; by_: the card it goes before or behind
       listen((v) => {
         const dx = v.clientX - x, dy = v.clientY - y;
         if (!on) {
@@ -463,20 +485,27 @@ window.Notes = {
         el.style.translate = `${dx}px ${dy}px`; el.style.rotate = `${Math.max(-5, Math.min(5, dx / 50))}deg`;
         const r = $('#shelf').getBoundingClientRect(), t = root.elementsFromPoint(v.clientX, v.clientY).map((n) => n.closest?.('[data-drop],#shelf')).find(Boolean);
         to = t || (v.clientY < r.bottom && v.clientX > r.left ? $('#shelf') : null);
-        for (const n of $$('.over')) n.classList.remove('over');
+        for (const n of $$('.over,.ahead,.behind')) n.classList.remove('over', 'ahead', 'behind');
+        fo = D.over(v.clientX, v.clientY); if (fo) to = null;
+        const n_ = sorts && !to && !fo && root.elementsFromPoint(v.clientX, v.clientY).map((n) => n.closest?.('#grid .card')).find((n) => n && n !== el), b_ = n_ && n_.getBoundingClientRect();
+        by_ = n_ ? { id: n_.dataset.id, after: v.clientY > b_.top + b_.height / 2 } : null; if (n_) n_.classList.add(by_.after ? 'behind' : 'ahead');
         if (to && !(pinned && to.id === 'shelf')) to.classList.add('over');
         el.classList.toggle('small', !!to?.dataset.drop);
       }, (landed) => {
         if (!on) return;
+        const f_ = fo, by = by_; D.over(-1, -1); for (const n of $$('.ahead,.behind')) n.classList.remove('ahead', 'behind');
         if (!landed) to = null;
         box.classList.remove('lifting'); el.classList.remove('lift', 'small'); delete el.dataset.n; el.style.translate = el.style.rotate = '';
         const cs = S.pick.has(c.id) ? [...S.pick].map(get).filter(Boolean) : [c];
-        if (to?.id === 'shelf') { if (!pinned) for (const o of cs) { o.pin = 1; change(o, 'pin'); } } else if (to?.dataset.drop) {
+        if (landed && f_) { S.pick.clear(); putIn(f_, cs, S.place.t === 'col' && f_ !== S.place.id ? S.place.id : ''); if (S.place.t !== 'col') say(`Put in ${col_(f_).t}`); } else if (landed && by) {
+          const l = hits().map((o) => o.id), mine = cs.map((o) => o.id), rest = l.filter((i) => !mine.includes(i)); rest.splice(rest.indexOf(by.id) + (by.after ? 1 : 0), 0, ...l.filter((i) => mine.includes(i)));
+          if (!mine.includes(by.id)) { col_(S.place.id).order = rest.map((i) => `n:${i}`); ask('folderSort', S.place.id, { refs: rest.map((i) => `n:${i}`) }); }
+        } else if (to?.id === 'shelf') { if (!pinned) for (const o of cs) { o.pin = 1; change(o, 'pin'); } } else if (to?.dataset.drop) {
           const [t, id] = to.dataset.drop.split(':');
           S.pick.clear();
           if (t === 'room') { for (const o of cs) { o.r = id; change(o, 'r'); } say(`Moved to ${rooms().find((r) => r.id === id).name}`); }
-          if (t === 'col') { const k = col_(id); for (const o of cs) { k.not = k.not.filter((v) => v !== o.id); if (!k.ids.includes(o.id)) k.ids.push(o.id); } saveCols(); say(`Put in ${k.t}`); }
-          if (t === 'new') naming = { F: [], ids: cs.map((o) => o.id) };
+          if (t === 'col') { putIn(id, cs); say(`Put in ${col_(id).t}`); }
+          if (t === 'new') make(cs);
           if (t === 'gone') letGo(...cs);
         } else if (pinned && landed) { c.pin = 0; change(c, 'pin'); }
         draw(); setTimeout(() => { moved = false; });
@@ -612,10 +641,11 @@ window.Notes = {
         const all = (n) => { for (const c of C) if (c.tags.includes(tag)) { c.tags = [...new Set(c.tags.flatMap((v) => (v !== tag ? [v] : n ? [n] : [])))]; change(c, 'tags'); } for (const k of COLS) k.F = k.F.flatMap((f) => (f.f !== 'tag' || f.v !== tag ? [f] : n ? [{ ...f, v: n }] : [])); saveCols(); S.f = S.f.filter((f) => f.f !== 'tag' || f.v !== tag); };
         return D.menu([{ who: `<span dir="auto">#${esc(tag)}</span>` }, ['pen', 'Rename', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Remove from all cards', () => { const back = wayBack(tag), n = C.filter((c) => c.tags.includes(tag)).length; all(); draw(); say(`\u2068#${tag}\u2069 removed from ${n} card${n === 1 ? '' : 's'}`, 'Undo', back); }]], x, y);
       }
-      if (kl) { const k = col_(kl.dataset.go.slice(4)); return D.menu([{ who: `<span dir="auto">${esc(k.t)}</span>` }, ['pen', 'Rename', () => rename(x, y, k.t, (n) => { k.t = n; saveCols(); })], ['shut', 'Remove, keep its cards', () => { COLS = COLS.filter((o) => o !== k); saveCols(); draw(); }]], x, y); }
+      if (kl) return D.folderMenu(kl.dataset.go.slice(4), x, y);
+      if (t.closest('#kin [data-ks]')) return D.siteMenu(t.closest('[data-ks]').dataset.ks, S.place.id, x, y);
       const c = el && get(el.dataset.id), k = S.all && S.place.t === 'col' && col_(S.place.id);
       if (!c) return;
-      D.menu([{ who: `<span dir="auto">${esc(nameOf(c))}</span>` }, web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], k && ['shut', `Remove from ${k.t}`, () => { k.ids = k.ids.filter((o) => o !== c.id); k.not.push(c.id); saveCols(); draw(); }]], x, y);
+      D.menu([{ who: `<span dir="auto">${esc(nameOf(c))}</span>` }, { fold: { cards: [c.id] }, has: (f) => col_(f.id) && inCol(c, col_(f.id)), out: { cards: [c.id] } }, '-', web(c) && ['tag', 'Details and tags', () => openCard(c, el)], ['copy', 'Copy', () => copy(c)], '-', k && ['shut', `Remove from ${k.t}`, () => ask('folderOut', k.id, { cards: [c.id] })]], x, y);
     });
 
     /* ---------- keys, and pictures that are pasted or dropped ---------- */
@@ -664,11 +694,12 @@ window.Notes = {
       L.unlearn(); clearTimeout(seen.t); seen.t = setTimeout(() => { if (S.all && !box.classList.contains('lifting')) draw(); }, 60);
     }
 
-    column(true);
+    const at_ = D.at; D.at = null;
+    if (at_) { COLS = await ask('folderCols'); everything(); if (col_(at_.folder)) go({ t: 'col', id: at_.folder }); if (get(at_.card)) openCard(get(at_.card)); } else column(true);
     return {
       get all() { return S.all; }, seen,
       /** The bar was drawn anew: it may have moved, or the page is another one. */
-      news() { if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck.fan') && !$('#cq')?.value) seat(); this.at = k; },
+      news() { sync(); if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck.fan') && !$('#cq')?.value) seat(); this.at = k; },
       span: () => { const r = (S.all ? win : col).getBoundingClientRect(), p = S.all ? 0 : 30; return [r.left + p, r.top, r.right - p, r.bottom]; }, // where it stands; the column has 30 px of nothing at its sides
       off() { drop_?.(); whole(); removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
     };

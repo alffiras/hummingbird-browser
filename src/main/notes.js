@@ -229,8 +229,9 @@ class Notes {
     this.save();
   }
 
+  filters(l) { return (Array.isArray(l) ? l : []).slice(0, 30).map((f) => ({ f: text(f.f, 10), v: text(f.v, 200), ...(f.w ? { w: text(f.w, 40) } : {}), ...(f.not ? { not: 1 } : {}) })); }
   cols(l) {
-    this.data.cols = (Array.isArray(l) ? l : []).slice(0, 200).map((k) => ({ id: text(k.id, 40), t: text(k.t, 28), c: hex(k.c) || '#b9a4f5', F: (k.F || []).slice(0, 30).map((f) => ({ f: text(f.f, 10), v: text(f.v, 200), ...(f.w ? { w: text(f.w, 40) } : {}), ...(f.not ? { not: 1 } : {}) })), ids: (k.ids || []).map(String), not: (k.not || []).map(String) }));
+    this.data.cols = (Array.isArray(l) ? l : []).slice(0, 200).map((k) => ({ id: text(k.id, 40), t: text(k.t, 28), c: hex(k.c) || '#b9a4f5', F: this.filters(k.F), ids: (k.ids || []).map(String), not: (k.not || []).map(String) }));
     this.folders?.agree(); this.save();
   }
 

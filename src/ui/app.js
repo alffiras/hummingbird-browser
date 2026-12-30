@@ -23,6 +23,7 @@ let mini = false, tool = null, room = null, adding = false, err = '', sel = '', 
 let staying = false, copied = ''; // the clip settings are open; the clip that was just copied
 let quick = false; // the clip tool came from its shortcut: only the page waits for a box, Clips stays shut
 let pulling = ''; // the clip whose picture is being dragged out
+let inFold = '', foldBack = false, leaves = false; // the folder whose window is open; whether it was opened from the rooms window; whether it goes once the pointer has left it
 let ed = null, sure = false, mixing = false, q = '', cur = 0, palette = null, palettePage = 0;
 
 /* ---------- names, colours and icons ---------- */
@@ -58,6 +59,15 @@ const tintOf = (x) => icons[x.icon]?.tint || RC[[...hostOf(x.url)].reduce((a, c)
 const letter = (x) => { const h = hostOf(x.url); return esc([...(x.name || (h.startsWith('xn--') && x.title) || h || '?')][0].toUpperCase()); }; // an address in Arabic letters travels as xn--, so its title tells more
 const pic = (x) => (icons[x.icon] ? `<img class="${icons[x.icon].kind || ''}" src="${icons[x.icon].png}" alt="" draggable="false">` : '');
 const face = (x) => { const c = tintOf(x); return icons[x.icon] ? `<i class="pict">${pic(x)}</i>` : `<i style="background:${c};color:${ink(c)}">${letter(x)}</i>`; };
+/* a folder: what is in it peeks out in its colours */
+const folder_ = (id) => S.folders.find((f) => f.id === id), foldIcon = (f) => Fold.small(f, [...f.sites.slice(0, 2).map(tintOf), ...f.p, ...f.files.map(() => '#ffffff')]);
+const countOf = (f) => f.sites.length + f.n + f.files.length, foldSays = (f) => [[f.sites.length, 'site'], [f.n, 'note'], [f.files.length, 'file']].filter((x) => x[0]).map((x) => plural(...x)).join(', ') || 'Nothing in it yet';
+/** The sites and folders of the bar ('pins') or of a room in the order they stand in (Browser.mixed has the same). */
+function among(where) {
+  const out = [...((where === 'pins' ? S.pins : S.rooms.find((o) => o.id === where)?.sites) || [])], l = S.folders.filter((f) => f.in === where).sort((a, b) => a.at - b.at);
+  l.forEach((f, i) => out.splice(Math.min(Math.floor(f.at) + i, out.length), 0, f));
+  return out;
+}
 const face2 = (x) => (icons[x.icon] ? `<i class="pin pict">${pic(x)}</i>` : face(x).replace('<i ', '<i class="pin" '));
 const sheet = (x) => { const c = tintOf(x); return `<span class="sheet ${live(x).load ? 'busy' : ''}" style="--tn:${c};--tk:${ink(c)}">${pic(x) || `<b>${letter(x)}</b>`}</span>`; };
 /* a page out of sight that can be heard */
@@ -140,7 +150,7 @@ async function drawIcon(key, all) {
 
 /* ---------- drawing the bar ---------- */
 /* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
-const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['down', 'show', 'url', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
+const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['down', 'show', 'url', 'folder', 'ref', 'em', 'fc', 'ffile', 'fnote', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
 function match(old, now) {
   const known = new Map([...old.childNodes].map((n) => [mark(n), n]));
   let at = old.firstChild;
@@ -170,7 +180,7 @@ function put(el, html, fresh) {
 const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools' } : room ? room_() : null);
 const state = () => (sel ? 'sel' : tool && !quick ? 'drill' : mini ? 'mini' : S.mode);
 const slot = `<span class="pslot">${ic('pin')}</span>`;
-const pinBtn = (x, w) => `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}"${x.phone ? ' aria-description="Opens as a phone"' : ''}>${face2(x)}${x.phone ? '<u class="ph"></u>' : ''}</button>`;
+const pinBtn = (x, w) => (x.sites ? `<button class="t ${room === 'folder' && inFold === x.id ? 'open' : ''}" data-src="${w}" data-folder="${x.id}" aria-label="${esc(x.name)}" aria-description="Folder, ${foldSays(x)}"><i class="pin fo">${foldIcon(x)}</i></button>` : `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}"${x.phone ? ' aria-description="Opens as a phone"' : ''}>${face2(x)}${x.phone ? '<u class="ph"></u>' : ''}</button>`);
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span dir="auto">${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
 const isNow = (p) => S.open && p.id === last()?.id, isShown = (p) => S.open && [room_(), ...room_().behind].some((v) => v.panes.includes(p.id));
 const has = (t) => (t === 'note' ? !!S.noted?.[hostOf(page()?.url)] : t === 'clip' ? S.clips.length > 0 : false);
@@ -256,7 +266,7 @@ function drawBar() {
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
   put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to Notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
-    : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${S.pins.length ? '' : 'none'}" role="group" aria-label="Pinned sites">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
+    : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${among('pins').length ? '' : 'none'}" role="group" aria-label="Pinned sites">${among('pins').map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
   track.scrollLeft = keep[0]; track.scrollTop = keep[1];
   drawPanel(st);
   drawCover();
@@ -284,9 +294,9 @@ const pageRow = (p) => `<div class="pg"><button class="mi" data-show="${p.id}" a
 /* while a page window shows, the strip in it has the open pages; the bar lists them only when there is none */
 const menu = () => `<button class="sr" data-run="go">${ic('go')}Search or go to${keyFor('seek', S.keys) ? `<kbd>${esc(keyFor('seek', S.keys))}</kbd>` : ''}</button>
   ${roomGrid()}
-  <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${S.pins.map((x) => pinBtn(x, 'pins')).join('')}${slot}${S.pins.length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
+  <div class="sh"><span>Pinned in every room</span></div><div class="pins pz">${among('pins').map((x) => pinBtn(x, 'pins')).join('')}${slot}${among('pins').length ? '' : '<p class="nopin">Drag a site here, or right-click it and choose Pin.</p>'}</div>
   ${S.open || !pages().length ? '' : `<div class="sh"><span>Open in ${esc(apart(room_().name))}</span></div><div class="ops">${pages().map(pageRow).join('')}<button class="mi" data-run="pages">${ic('pages')}See all pages</button></div>`}
-  <div class="sh"><span>Saved in ${esc(apart(room_().name))}</span></div><div class="pins">${room_().sites.map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
+  <div class="sh"><span>Saved in ${esc(apart(room_().name))}</span></div><div class="pins" data-list="${room_().id}">${among(room_().id).map((x) => pinBtn(x, room_().id)).join('')}<button class="t" data-addsite="1" aria-label="Add a site or folder to ${esc(room_().name)}"><span class="pin plus">${ic('plus')}</span></button></div>
   ${S.tools.length ? '<div class="lab">Pinned tools</div>' : ''}<div class="pt">${S.tools.map((t) => `<button class="mi" data-run="${t}" ${t === 'read' || t === 'night' ? `aria-pressed="${isOn(t)}"` : ''}>${toolIcon(t)}<span>${ALL[t]}</span>${t === 'clip' && S.clips.length ? `<span class="n hot">${S.clips.length}</span>` : ''}</button>`).join('')}</div>`;
 
 /* ---------- downloads: the newest first, under the day they came ---------- */
@@ -410,9 +420,14 @@ function goItems() {
   /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
   const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
   const past = t ? found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: plainly(x.url.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), i: face(x), been: true }; }) : [];
+  /* folders by their name, and of what is in them three things at most, when their own words say so */
+  const dirs = t ? lately().filter((f) => m(f.name) || fold('folder').startsWith(low)).slice(0, 3).map((f) => ({ k: 'folder', v: f.id, a: f.name, b: `Folder, ${foldSays(f)}`, i: `<i class="fo">${foldIcon(f)}</i>` })) : [];
+  const within_ = !t ? [] : [...S.folders.flatMap((f) => f.sites.filter((x) => m(x.name) || m(hostOf(x.url))).map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: `Site in ${apart(f.name)}`, i: face(x) }))),
+    ...S.folders.flatMap((f) => f.files.filter((x) => m(plainName(x.name))).map((x) => ({ k: 'ffile', v: `${f.id} ${x.id}`, a: plainName(x.name), b: `File in ${apart(f.name)}`, i: `<i>${ic('sheet')}</i>` }))),
+    ...(found.q === t ? found.inside || [] : []).map((x) => { const web = x.url && !['note', 'todo', 'quote', 'colour'].includes(x.k), f = folder_(x.folder); return f && { k: 'fnote', v: `${f.id} ${x.id}${web ? ' web' : ''}`, a: x.name, b: `${web ? 'Page' : 'Note'} in ${apart(f.name)}`, i: `<i>${ic(web ? 'sheet' : 'note')}</i>` }; }).filter(Boolean)].filter((x) => !x.url || ![...S.pins, ...room_().sites].some((o) => same(o, x))).slice(0, 3);
   const rooms = S.rooms.filter((o) => o.id !== S.cur).map((o) => ({ k: 'enter', v: o.id, a: o.name, b: `Room, ${plural(o.pages.length, 'page')} open`, i: `<i>${chip(o)}</i>` }));
   const tools = t ? Object.entries(TOOLS).map(([k, l]) => ({ k: 'run', v: k, a: l, b: 'Tool', i: `<i>${toolIcon(k)}</i>` })) : [];
-  const seen = new Set(), all = [...open, ...saved, ...rooms, ...tools, ...past].filter((x) => { const k = x.url ? tidy(x.url).replace(/^https?:\/\/(www\.)?/i, '') : x.k + x.v; if (seen.has(k) || (t && !m(x.a) && !m(x.b) && !past.includes(x))) return false; seen.add(k); return true; });
+  const seen = new Set(), all = [...open, ...saved, ...dirs, ...within_, ...rooms, ...tools, ...past].filter((x) => { const k = x.url ? tidy(x.url).replace(/^https?:\/\/(www\.)?/i, '') : x.k + x.v; if (seen.has(k) || (t && !m(x.a) && !m(x.b) && !past.includes(x) && !dirs.includes(x) && !within_.includes(x))) return false; seen.add(k); return true; });
   if (!t) return all.slice(0, 7);
   const like = m, hosts = new Set(all.filter((x) => x.url && (x.k === 'show' || front(x.url))).map((x) => hostOf(x.url)));
   const sites = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!like(x.name) && !like(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
@@ -445,7 +460,7 @@ function turn(d) {
 /* Before anything is typed the sites saved in this room stand there as well: two lines of them, and the rest once asked for. */
 let allSites = false;
 function siteList() {
-  const L = room_().sites, n = Math.max(3, Math.floor((Math.min(deck.length ? +bar.style.getPropertyValue('--cols') * 200 + 24 : 500, app.clientWidth - 24) - 28) / 76)), cut = !allSites && L.length > 2 * n;
+  const L = among(S.cur), n = Math.max(3, Math.floor((Math.min(deck.length ? +bar.style.getPropertyValue('--cols') * 200 + 24 : 500, app.clientWidth - 24) - 28) / 76)), cut = !allSites && L.length > 2 * n;
   return L.length ? `<div class="apps own ${lies ? 'still' : ''}" style="--n:${n}" role="group" aria-label="Saved in ${esc(room_().name)}">${(cut ? L.slice(0, 2 * n - 1) : L).map((x, i) => siteBtn(x, i, S.cur)).join('')}${cut ? `<button class="app" data-allsites="1"><i class="tool">${ic('chev')}</i><span>All ${L.length}</span></button>` : ''}</div>` : '';
 }
 const goList = () => { const own = q.trim() ? '' : siteList(); if (!q.trim() && decked().length) return own + deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length || own ? own + it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
@@ -475,8 +490,8 @@ function seek(text = '', outside = false) {
 
 /* ---------- the pop-out of a room ---------- */
 let popped = '', poppedAs = '', held = null; // held: the place and size the rooms window opened with
-const siteBtn = (x, i, w) => `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span dir="auto">${esc(x.name)}</span></button>`;
-const inside = (o) => { const N = Math.max(3, Math.min(4, o.sites.length + 1)); return `${roomGrid()}<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><div class="apps" style="--n:${N}">${o.sites.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${o.sites.length}" data-add="1"><i class="add">${ic('plus')}</i><span>Add site</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
+const siteBtn = (x, i, w, more = '') => (x.sites ? `<button class="app" style="--i:${i}" data-src="${w}" data-folder="${x.id}" aria-description="Folder, ${foldSays(x)}"><i class="fo">${foldIcon(x)}</i><span dir="auto">${esc(x.name)}</span></button>` : `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span dir="auto">${esc(x.name)}</span>${more}</button>`);
+const inside = (o) => { const L = among(o.id), N = Math.max(3, Math.min(4, L.length + 1)); return `${roomGrid()}<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><div class="apps" data-list="${o.id}" style="--n:${N}">${L.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${L.length}" data-add="1" aria-label="Add a site or folder"><i class="add">${ic('plus')}</i><span>Add</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
 /* the width and height that fit every room, so the rooms stay where they are while going from one to another
    and while one more page is opened */
 function largest() {
@@ -487,28 +502,34 @@ function largest() {
   m.remove();
   return [Math.max(...l.map((v) => v[0])), Math.max(...l.map((v) => v[1]))];
 }
+let foldAt = null; // where the window of a folder began: it grows down from there
 function drawPop(keepForm = true) {
+  const f = room === 'folder' && folder_(inFold);
+  if ((room === 'folder' && !f) || (room === 'make' && !folds?.making)) room = null; // it was deleted
   const o = theRoom();
   if (!o || mini || sel || tool) { pop.className = ''; put(pop, ''); popped = poppedAs = ''; held = been = null; clearTimeout(parting); parting = 0; if (tip.classList.contains('on')) tipAt(); return; }
-  const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = room + S.cur + adding, y0 = popped === k ? pop.scrollTop : 0;
+  const p = page(), here = p && !o.sites.some((x) => same(x, p)), k = (f ? inFold : '') + room + S.cur + adding, y0 = popped === k ? pop.scrollTop : 0;
   if (popped === k && adding && keepForm) return;
   pop.style.cssText = `${rv(o)};--rn:${Math.min(4, S.rooms.length + 1)}`;
-  pop.setAttribute('aria-label', o.name);
-  put(pop, room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
-    : adding ? `<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" dir="auto" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" dir="auto" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>` : inside(o), popped.endsWith('true') || adding);
-  const a = S.mode === 'menu' ? $('[data-addsite]', panel) : $(`[data-pop="${room === 'more' ? 'more' : 'room'}"]`, track);
+  pop.setAttribute('aria-label', f ? f.name : room === 'make' ? 'A folder' : o.name);
+  put(pop, f ? folds.html(f, foldBack && o.name) : room === 'make' ? folds.make() : room === 'more' ? `<header><b>More pinned tools</b></header><div class="apps" style="--n:3">${$$('.tl>[hidden][data-t]', track).map((x) => x.dataset.t).map((t, i) => `<button class="app" style="--i:${i}" data-t="${t}"><i class="tool">${toolIcon(t)}</i><span>${ALL[t]}</span></button>`).join('')}</div>`
+    : adding ? `<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><form id="addsite">${here ? `<button type="button" class="b hot" data-savehere="1">Save the page you are on</button><p>Or save any other site:</p>` : ''}<input id="sname" dir="auto" placeholder="Name, such as Uni mail" aria-label="Site name" maxlength="28" autocomplete="off"><input id="surl" dir="auto" placeholder="Address, such as uni.edu" aria-label="Site address" autocomplete="off" spellcheck="false">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="btns" style="margin:0"><button class="b hot">Save to room</button><button type="button" class="b" data-cancel="1">Cancel</button></div></form>` : inside(o), popped.endsWith('true') || adding || (!!f && popped !== k));
+  const a = (f && [...$$(`[data-folder="${f.id}"]`, S.mode === 'menu' ? panel : track)].find((e) => e.offsetParent)) || (S.mode === 'menu' ? $('[data-addsite]', panel) : $(`[data-pop="${room === 'more' ? 'more' : 'room'}"]`, track));
   if (!a) { room = null; pop.className = ''; return; }
   const b = a.getBoundingClientRect(), n0 = inn.getBoundingClientRect(), W = app.clientWidth, H = app.clientHeight;
-  if (poppedAs !== room) pop.className = 'on fresh'; // it arrives once; after that only its contents change
+  if (poppedAs !== room) pop.className = `on fresh${f ? ' folder' : room === 'make' ? ' make' : ''}`; // it arrives once; after that only its contents change
   poppedAs = room;
   const all = room === 'room' && !adding && (held || largest()), up = bar.dataset.o === 'h' && bar.dataset.side === 'bottom';
   if (all) { pop.style.minWidth = `${all[0]}px`; if (up) pop.style.minHeight = `${Math.min(all[1], R.y - 24)}px`; }
   if (bar.dataset.o === 'h') pop.style.maxHeight = `${(up ? R.y : H - R.y - R.h) - 24}px`; // beside the bar, however much is open, and never over its icons
+  if (f) folds.drawn(f);
   const w = pop.offsetWidth, h = pop.offsetHeight, cx = R.x + b.left - n0.left + b.width / 2, cy = R.y + b.top - n0.top + b.height / 2;
   let x, y;
   if (bar.dataset.o === 'h') { x = cx - w / 2; y = R.y - h - 12; if (y < 12) y = R.y + R.h + 12; } else { x = R.x + R.w + 16; if (x + w > W - 12) x = R.x - w - 16; y = Math.min(cy - h / 2, H - (all ? all[1] : h) - 12); }
   if (held) { x = held[2]; if (!up) y = held[3]; }
+  if (f && foldAt?.k === k && bar.dataset.o !== 'h') y = foldAt.y;
   x = clamp(x, 12, W - w - 12); y = clamp(y, 12, H - h - 12);
+  foldAt = f ? { k, y: foldAt?.k === k ? foldAt.y : y } : null;
   if (all) held = [all[0], all[1], x, y];
   pop.style.left = `${x}px`; pop.style.top = `${y}px`; pop.scrollTop = y0;
   pop.style.setProperty('--ox', `${clamp(cx - x, 0, w)}px`); pop.style.setProperty('--oy', `${clamp(cy - y, 0, h)}px`);
@@ -521,7 +542,8 @@ function drawPop(keepForm = true) {
 const LEAVE = 450;
 let been = null, parting = 0; // been: what the window covered when the pointer was last in it; it can shrink under a still pointer
 function watch(x, y) {
-  if (room !== 'room' || S.mode === 'menu') return;
+  if (room === 'folder' && !leaves) { if (within(pop.getBoundingClientRect(), x, y, 12)) been = pop.getBoundingClientRect(); return; } // a folder stays beside the page, until something in it was opened
+  if ((room !== 'room' && room !== 'folder') || S.mode === 'menu') return;
   const r = pop.getBoundingClientRect(), icon = $('[data-pop=room]', track)?.getBoundingClientRect();
   if (within(r, x, y, 12)) been = r;
   else if (!been) return;
@@ -530,7 +552,7 @@ function watch(x, y) {
 }
 function part() {
   parting = 0;
-  if (room !== 'room') return;
+  if (room !== 'room' && room !== 'folder') return;
   if (adding || busy || drag || linkDrag || ctxOn()) { parting = setTimeout(part, LEAVE); return; } // in the middle of something that began in it
   const mine = document.hasFocus();
   dismiss();
@@ -660,11 +682,12 @@ function tipAt() {
   tip.style.left = `${clamp(x, 12, W - w - 12)}px`; tip.style.top = `${clamp(y, 8, app.clientHeight - h - 8)}px`;
 }
 /* News goes by itself after `ms`, wherever the pointer went meanwhile. A name (0) stays until the pointer leaves what it names. */
-function say(t, ms = 1900, cx, cy) { clearTimeout(tt); named = !ms; tip.dir = ms ? '' : 'auto'; tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
+function say(t, ms = 1900, cx, cy) { clearTimeout(tt); named = !ms; tip.dir = ms ? '' : 'auto'; tip.classList.remove('bright'); tip.textContent = t; tipX = cx; tipY = cy ?? null; tipAt(); tip.classList.add('on'); if (ms) tt = setTimeout(() => tip.classList.remove('on'), ms); }
 /* the name of a button, just above it */
-function nameTip(b) {
+function nameTip(b, t = b.getAttribute('aria-label')) {
   const c = b.getBoundingClientRect();
-  say(b.getAttribute('aria-label'), 0);
+  say(t, 0);
+  if (carried || linkDrag || pulling) tip.classList.add('bright'); // over the window it is carried in
   tip.style.left = `${clamp(c.left + c.width / 2 - tip.offsetWidth / 2, 12, app.clientWidth - tip.offsetWidth - 12)}px`;
   tip.style.top = `${c.top > 60 ? c.top - tip.offsetHeight - 6 : c.bottom + 6}px`;
 }
@@ -810,12 +833,12 @@ bar.addEventListener('pointerenter', () => { if (spin) spin.left = false; });
 bar.addEventListener('pointerleave', () => { if (!spin) return; spin.left = true; if (spin.done) { spinOff(); drawBar(); } });
 
 /* ---------- doing things ---------- */
-function shutAll() { mover?.end(); notesOff(); room = null; adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
+function shutAll() { mover?.end(); notesOff(); room = null; leaves = false; folds?.shut(); adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
 function dismiss() { if (notes || room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 /* Whatever took the keyboard is done with it: the page has it again, or the next letters would be lost and the numbers would open tools. */
 function giveBack() { if (S.open && document.hasFocus() && !(room || tool || notes || noting || desk || drawing || mover || drag || sel || ctxOn() || $('.card input:focus'))) ask('giveBack'); } // nor while a name and password are written, when the bar goes back to its circle by itself
 /* from the rooms window under the pointer, a page or site opens behind it and the window stays */
-const fromRoom = () => room === 'room' && !!been;
+const fromRoom = () => { const on = (room === 'room' || room === 'folder') && !!been; if (on) leaves = true; return on; };
 function show(id, stay) { if (!stay) shutAll(); hush(); used(); ask('show', id); drawBar(); }
 function visit(url, stay, been) { if (!stay) shutAll(); hush(); used(); ask('visit', url, been); drawBar(); }
 function enter(id) { hush(); used(); shutAll(); S.mode = 'rail'; ask('set', 'mode', 'rail'); ask('enter', id); drawBar(); }
@@ -827,7 +850,90 @@ function pickRoom(id) {
   if (id !== S.cur || unseen()) { S.cur = id; ask('enter', id, false); }
   drawBar();
 }
-function openPop(k, add) { hush(); used(); const off = room === k && adding === !!add; shutAll(); room = off ? null : k; adding = !off && !!add; err = ''; if (mini) { mini = false; home = true; } if (room) ask('focusBar'); drawBar(); }
+function openPop(k, add) { hush(); used(); const off = room === k && adding === !!add; shutAll(); been = null; room = off ? null : k; adding = !off && !!add; err = ''; if (mini) { mini = false; home = true; } if (room) ask('focusBar'); drawBar(); }
+/* ---------- folders: their window, and the one where they are made (folders/), loaded when they are first used ---------- */
+let folds = null, foldAsk = 0;
+async function readyFolds() {
+  if (folds) return;
+  await Promise.all(['folders/folders.css', 'folders/folders.js'].map(load));
+  folds ||= window.Folders({
+    ask, esc, ic, pop, carry, sized, plainName, siteBtn, hush, spend, faces: forNotes.faces, small: foldIcon, says: foldSays, folder: () => folder_(inFold), count: () => S.folders.length, draw: () => drawBar(), shut: dismiss,
+    guess: async (t) => { await load('notes/look.js'); return window.NoteLook(forNotes).guess(t); }, copy: (t) => copy(t, 'Link'),
+    page: (id) => { if (!fromRoom()) dismiss(); ask('noteVisit', id); }, note: (f, id) => notesAt(f, id),
+    lift: (on) => { if (on) carried = true; else setTimeout(() => { carried = false; }, 60); bar.classList.toggle('lent', on); bar.classList.toggle('nz', on); late = true; },
+    inPop: (x, y) => within(pop.getBoundingClientRect(), x, y, 4), over: overFold, loose: (f) => { loose = f; },
+  });
+}
+/** The window of a folder beside the bar. What is on the screen stays there. `back`: it was opened from the rooms window. */
+async function openFolder(id, back = false) {
+  const me = ++foldAsk;
+  hush(); used();
+  if (room === 'folder' && inFold === id && !back) return dismiss();
+  await readyFolds(); await folds.look(id);
+  if (me !== foldAsk || !folder_(id)) return;
+  shutAll(); room = 'folder'; inFold = id; foldBack = back; popped = ''; been = null;
+  if (mini) { mini = false; home = true; }
+  ask('focusBar'); drawBar(); feel();
+}
+/** Something changed: what is in the open folder is asked for again. */
+let foldIn = 0;
+const foldSoon = () => { foldIn ||= setTimeout(() => { foldIn = 0; if (room === 'folder') folds.look(inFold); }, 60); };
+/** Where a folder is made, or `f` is changed. `o.what` goes into it at once. */
+async function openMake(f, o = {}) {
+  const me = ++foldAsk, over = !!notes?.all, from = room === 'folder' && inFold, back = foldBack, was = room;
+  hush(); used();
+  await readyFolds();
+  if (over) folds.shut(); else shutAll(); // from the large window of Notes it is made over it
+  await folds.begin(f, { in: S.cur, ...o, done: (id) => { room = null; if (over) { drawBar(); o.after?.(id); } else if (o.after) o.after(id); else if (from) openFolder(from, back); else if (was === 'room' && S.mode !== 'menu') openPop('room'); else { dismiss(); drawBar(); giveBack(); } } });
+  if (me !== foldAsk) return;
+  room = 'make'; adding = false; been = null;
+  if (mini) { mini = false; home = true; }
+  ask('focusBar'); drawNow(); // it can follow a drag, whose button is only just let go
+  $('#fname', pop)?.focus({ preventScroll: true }); if (f) $('#fname', pop)?.select();
+}
+/** The pictures of what a new folder will have in it. */
+const peeks = (l) => l.map((x) => ({ c: tintOf(x), img: icons[x.icon]?.kind === 'solid' ? icons[x.icon].png : '' }));
+/** Something carried is over a folder, in the bar, in the window of the room or beside a list that is dragged from: it is lit, and this is which. */
+let lit = null;
+function overFold(x, y, not, m = 0) {
+  const b = [pinsNow(), pop.matches('.on:not(.lent)') && pop, S.mode === 'menu' && $('[data-list]', panel), $('#dock')].filter(Boolean).flatMap((e) => $$('[data-folder]', e)).find((e) => e.dataset.folder !== not && within(e.getBoundingClientRect(), x, y, m)) || null;
+  if (b !== lit) { lit?.classList.remove('into'); lit = b; b?.classList.add('into'); }
+  if (b) nameTip(b, `Put it in ${apart(folder_(b.dataset.folder)?.name || 'the folder')}`);
+  return b?.dataset.folder || null;
+}
+/** Something carried rests on the room's button: its window opens, with the folders in it. */
+let roomWait = 0;
+function atRoom(x, y) {
+  const b = $('[data-pop=room]', track);
+  if (!b?.offsetParent || room === 'room' || !within(b.getBoundingClientRect(), x, y, 0)) { clearTimeout(roomWait); roomWait = 0; return; }
+  roomWait ||= setTimeout(() => { roomWait = 0; room = 'room'; adding = false; been = null; drawNow(); pop.classList.remove('lent'); pop.dataset.new = 1; }, 450);
+}
+/** The window stands solid as long as the pointer is in it, and makes way for the page once it has left. */
+function lend(x, y) {
+  if (!pop.classList.contains('on') || pop.classList.contains('lent')) return;
+  const r = pop.getBoundingClientRect(), b = $('[data-pop=room]', track)?.getBoundingClientRect() || r;
+  if (within(r, x, y, 8)) return void delete pop.dataset.new;
+  if (!pop.dataset.new || !within({ left: Math.min(r.left, b.left), right: Math.max(r.right, b.right), top: Math.min(r.top, b.top), bottom: Math.max(r.bottom, b.bottom) }, x, y, 20)) { delete pop.dataset.new; pop.classList.add('lent'); }
+}
+/** What the thing carried would do at a place among saved sites: go into the folder there, make a folder with the site there, or stand between two. */
+function spotIn(it, x, y) {
+  const box = [pop.matches('.on:not(.lent)') && $('[data-list]', pop), S.mode === 'menu' && $('[data-list]', panel)].find((b) => b && within(b.getBoundingClientRect(), x, y, 12));
+  if (!box) return null;
+  const where = box.dataset.list, own = !!folder_(where), secret = S.rooms.find((o) => o.id === where)?.secret, T = $$('[data-url],[data-folder]', box);
+  if (it.f && (own || secret)) return null;
+  if (!T.length) return { where, at: 0 };
+  const far = (e) => { const r = e.getBoundingClientRect(); return Math.abs(x - r.left - r.width / 2) + 3 * Math.max(0, Math.abs(y - r.top - r.height / 2) - r.height / 2); }, el = T.reduce((a, e) => (far(e) < far(a) ? e : a)), r = el.getBoundingClientRect(), d = (x - r.left - r.width / 2) / r.width, i = T.indexOf(el);
+  if (it.f ? el.dataset.folder === it.f.id : it.where === where && el.dataset.url === it.x.url) return { none: true };
+  if (Math.abs(d) < 0.27 && within(r, x, y, 0) && !it.f) { if (el.dataset.folder) return { into: el.dataset.folder, el }; if (!own && !secret && !same({ url: el.dataset.url }, it.x)) return { make: el.dataset.url, where, at: i, el }; }
+  return { where, at: i + (d > 0 ? 1 : 0), el, side: d > 0 ? 'after' : 'before' };
+}
+/** Puts a page or site into a folder: a saved one moves there. */
+const putIn = (id, it) => (folder_(it.where) ? ask('folderMove', it.where, id, { site: it.x }) : ask('folderPut', id, it.id ? { page: it.id } : it.where ? { site: it.x, from: it.where } : { url: it.x.url, name: nameOf(it.x) }));
+/** The button at the end of the saved sites. */
+function addMenu(b) {
+  const r = b.getBoundingClientRect(), after = () => { room = null; openPop('room'); };
+  openCtx(bare([['newp', 'Site', () => openPop('room', true)], ['folder', 'Folder', () => openMake(null, { after: S.mode === 'menu' ? null : after })]]), r.left + r.width / 2, r.top + r.height / 2);
+}
 function editRoom(o) { hush(); used(); shutAll(); ed = o ? { ...o } : { id: '', name: '', icon: 'star', color: RC[(S.rooms.length * 3 + 4) % 9], sites: [] }; sure = mixing = false; tool = 'room'; drawn = ''; drawBar(); }
 function use(t) {
   hush(); used(); room = null; sel = '';
@@ -869,7 +975,7 @@ function act(k) {
   if (k === 'reopen') return ask('reopen');
   if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); if (room_().panes.every((id) => S.live[id]?.err)) return say(BARE); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
-  if (k === 'esc') { if (heldId) return closeRing(false); if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (tool === 'go') return unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
+  if (k === 'esc') { if (heldId) return closeRing(false); if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (room === 'make' && notes) { room = null; folds.shut(); return drawBar(); } if (tool === 'go') return unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
@@ -881,8 +987,9 @@ track.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || carried) return;
   const d = b.dataset;
-  keyed = e.detail ? '' : d.pop ? `[data-pop=${d.pop}]` : d.t ? `[data-t=${d.t}]` : '';
+  keyed = e.detail ? '' : d.pop ? `[data-pop=${d.pop}]` : d.t ? `[data-t=${d.t}]` : d.folder ? `[data-folder="${d.folder}"]` : '';
   if (d.pop) { openPop(d.pop); return void (keyed && room && ($('.now', pop) || $('button', pop))?.focus({ preventScroll: true })); }
+  if (d.folder) return void openFolder(d.folder).then(() => { if (keyed && room) ($('.app,.it,textarea', pop))?.focus({ preventScroll: true }); });
   if (d.url) return visit(d.url);
   if (d.t) return use(d.t);
   const t = sel, p = page();
@@ -935,18 +1042,22 @@ pop.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || carried) return;
   const d = b.dataset;
+  if ((room === 'folder' || room === 'make') && folds.click(b, e)) return;
   if (d.t) use(d.t);
+  else if (d.back) { room = null; openPop('room'); }
+  else if (d.folder) openFolder(d.folder, true);
   else if (d.url) visit(d.url, fromRoom());
   else if (d.enter) pickRoom(d.enter);
   else if (d.newroom) editRoom();
   else if (d.show) show(+d.show, fromRoom());
   else if (d.close) ask('close', +d.close);
-  else if (d.add) { adding = true; err = ''; drawBar(); }
+  else if (d.add) addMenu(b);
   else if (d.cancel) dismiss();
   else if (d.savehere) { ask('keep', S.cur, asSite(page())); saved(); }
 });
 function saved() { shutAll(); err = ''; drawBar(); say(`Saved to ${apart(room_().name)}`); }
 pop.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'addsite') return;
   e.preventDefault();
   const nm = $('#sname').value.trim(), raw = $('#surl').value.trim();
   if (await ask('saveTyped', S.cur, nm, raw)) return saved();
@@ -963,7 +1074,10 @@ panel.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.enter) enter(d.enter);
   else if (d.newroom) editRoom();
-  else if (d.addsite) openPop('room', true);
+  else if (d.addsite) addMenu(b);
+  else if (d.folder) openFolder(d.folder);
+  else if (d.ffile) { shutAll(); hush(); ask('folderFile', ...d.ffile.split(' ')); drawBar(); }
+  else if (d.fnote) { const [f, id, web] = d.fnote.split(' '); if (web) { shutAll(); hush(); ask('noteVisit', id); drawBar(); } else notesAt(f, id); }
   else if (d.visit) visit(d.visit, false, !!d.been);
   else if (d.plain !== undefined) { shutAll(); hush(); ask('search', d.plain); drawBar(); }
   else if (d.web !== undefined) { shutAll(); hush(); ask('go', d.web); drawBar(); }
@@ -1093,10 +1207,10 @@ function openRing() {
   hush(); used(); hit = null; lent = !mini;
   if (lent) { shutAll(); mini = true; drawNow(); }
   ringOn = true; place();
-  const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), more = Math.max(0, HALF * (big() - 1)), Q = around(cx, cy, S.pins.length, 100 + more, 68, 72), P = column(cx, cy, L.length, S.pins.length ? Q.far + 78 : 100 + more);
-  spots = [...P.map((o, i) => ({ ...o, p: L[i], n: brief(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: S.pins[i], n: S.pins[i].name }))];
+  const [cx, cy] = mid = [R.x + R.w / 2, R.y + R.h / 2], L = pages(), more = Math.max(0, HALF * (big() - 1)), T = among('pins'), Q = around(cx, cy, T.length, 100 + more, 68, 72), P = column(cx, cy, L.length, T.length ? Q.far + 78 : 100 + more);
+  spots = [...P.map((o, i) => ({ ...o, p: L[i], n: brief(L[i]) })), ...Q.out.map((o, i) => ({ ...o, s: T[i], n: T[i].name }))];
   ring.style.cssText = `--cx:${cx}px;--cy:${cy}px`;
-  ring.innerHTML = `${S.pins.length ? `<u style="left:${cx}px;top:${cy}px;width:${Q.far * 2 + 84}px;height:${Q.far * 2 + 84}px"></u>` : ''}${spots.map((o, i) => `<span class="${o.p ? `page ${o.way < 0 ? 'left' : ''} ${isShown(o.p) ? 'now' : ''}` : 'site'}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? face(o.p) : face2(o.s)}<em dir="auto">${esc(o.n)}</em>${o.p && heard(o.p) ? SND : ''}</span>`).join('')}<b hidden></b>`;
+  ring.innerHTML = `${T.length ? `<u style="left:${cx}px;top:${cy}px;width:${Q.far * 2 + 84}px;height:${Q.far * 2 + 84}px"></u>` : ''}${spots.map((o, i) => `<span class="${o.p ? `page ${o.way < 0 ? 'left' : ''} ${isShown(o.p) ? 'now' : ''}` : 'site'}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${o.p ? face(o.p) : o.s.sites ? `<i class="pin fo">${foldIcon(o.s)}</i>` : face2(o.s)}<em dir="auto">${esc(o.n)}</em>${o.p && heard(o.p) ? SND : ''}</span>`).join('')}<b hidden></b>`;
   ring.className = 'on';
   $$('.page', ring).forEach((e, i) => { const o = spots[i], w = e.offsetWidth; o.l = o.way < 0 ? o.x + 21 - w : o.x - 21; o.r_ = o.l + w; });
 }
@@ -1157,7 +1271,7 @@ function aim(x, y) {
   const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
   b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
 }
-function closeRing(pick) { const o = pick && hit; ringOn = false; flicked = null; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o) visit(o.s.url); }
+function closeRing(pick) { const o = pick && hit; ringOn = false; flicked = null; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o?.s.sites) openFolder(o.s.id); else if (o) visit(o.s.url); }
 
 track.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-pop=room]');
@@ -1275,17 +1389,18 @@ puck.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.shiftKey) {
 function itemOf(b) {
   const d = b.dataset, p = d.show && pages().find((x) => x.id === +d.show);
   if (p) return { id: p.id, x: asSite(p), p };
+  if (d.folder) { const f = folder_(d.folder); return f && { f, x: f, where: f.in }; }
   if (!d.url) return null;
-  const list = d.src === 'pins' ? S.pins : S.rooms.find((o) => o.id === d.src)?.sites, x = list?.find((o) => o.url === d.url);
+  const list = d.src === 'pins' ? S.pins : (S.rooms.find((o) => o.id === d.src) || folder_(d.src))?.sites, x = list?.find((o) => o.url === d.url);
   return { x: x || { url: d.url, name: d.name || '', icon: '' }, where: x && d.src };
 }
 /* a press anywhere else puts the pop-out away */
-addEventListener('pointerdown', (e) => { if (room && !pop.contains(e.target) && !ctx.contains(e.target) && !e.target.closest('[data-pop],[data-addsite]')) { room = null; adding = false; err = ''; late = true; } }, true);
+addEventListener('pointerdown', (e) => { if (room && !pop.contains(e.target) && !ctx.contains(e.target) && !cards.contains(e.target) && !e.target.closest('[data-pop],[data-addsite],[data-folder]')) { room = null; folds?.shut(); adding = false; err = ''; late = true; } }, true);
 const pinsNow = () => $$('.pz', bar).find((e) => e.offsetParent); // the strip or the one in the menu, whichever is showing
 const within = (r, x, y, m) => x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m;
 for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown', (e) => {
-  const b = e.target.closest('[data-show],[data-url]');
-  if (!b || e.button || tool === 'go') return;
+  const b = e.target.closest('[data-show],[data-url],[data-folder]');
+  if (!b || e.button || tool === 'go' || e.target.closest('[data-off]')) return;
   const it = itemOf(b);
   if (!it) return;
   const t = take(it, e.clientX, e.clientY);
@@ -1296,14 +1411,28 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
 function take(it, sx, sy, strip = false) {
   carried = false;
   const { x } = it, label = apart(nameOf(it.p || x));
-  let on = false, back = false, z = null, at = 0, zone = null, into_;
-  const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = small ? face(x) : thumb(it.p); };
+  let on = false, back = false, z = null, at = 0, zone = null, into_, to_ = null, line = null;
+  const lineAt = (el, side) => { if (line !== el || !el?.classList.contains(side)) { line?.classList.remove('before', 'after'); line = el || null; if (el) el.classList.add(side); } };
+  const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = it.f ? `<i class="fo">${foldIcon(it.f)}</i>` : small ? face(x) : thumb(it.p); };
   const mv = (m, free) => {
     if (m.buttons === 0) return end(); // let go where nobody told the bar
     if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 12) return;
     const X_ = m.clientX, Y = m.clientY;
-    if (!on) { on = carried = true; hush(); dress(); carry.style.display = 'block'; if (mini) { back = true; mini = false; } bar.classList.add('lent'); pop.classList.add('lent'); zone = pinsNow(); place(); }
+    if (!on) { on = carried = true; hush(); dress(); carry.style.display = 'block'; if (mini) { back = true; mini = false; } bar.classList.add('lent'); zone = pinsNow(); if (!within(pop.getBoundingClientRect(), sx, sy, 0)) pop.classList.add('lent'); place(); }
     carry.style.left = `${X_}px`; carry.style.top = `${Y}px`;
+    atRoom(X_, Y); lend(X_, Y);
+    /* among saved sites and on folders */
+    const had = to_, on_ = !it.f && overFold(X_, Y, folder_(it.where)?.id, -9), l = on_ ? { into: on_ } : spotIn(it, X_, Y);
+    to_ = l;
+    lineAt(l?.side && l.el, l?.side); if (had?.el !== l?.el || had?.make !== l?.make) { had?.el?.classList.remove('onto'); if (l?.make) l.el.classList.add('onto'); }
+    if (l) {
+      if (z === 'pin') zone.classList.remove('hot');
+      noteBtn()?.classList.remove('want');
+      z = 'fold'; drop.style.display = 'none'; dress(true); carry.style.scale = l.into || l.make ? 0.6 : 0.85;
+      if (l.make) nameTip(l.el, 'Make a folder with both'); else if (!l.into) hush();
+      return;
+    }
+    if (z === 'fold') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (zone && within(zone.getBoundingClientRect(), X_, Y, 12)) {
       const way = getComputedStyle(zone).flexDirection, h = way.startsWith('row'), back_ = way.endsWith('reverse'), els = $$('.t', zone), sl = $('.pslot', zone);
       at = els.findIndex((t) => { const c = t.getBoundingClientRect(); return back_ !== (h ? X_ < c.left + c.width / 2 : Y < c.top + c.height / 2); });
@@ -1314,12 +1443,13 @@ function take(it, sx, sy, strip = false) {
       say(it.where || isPinned(x) ? 'Move it here' : 'Pin it here', 0, c.left + c.width / 2, c.top);
       return;
     }
+    if (it.f) { if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; } z = null; return; } // a folder is put in the bar or in a room
     const nb = noteBtn(), N = nb?.getBoundingClientRect(), into = !!N && within(N, X_, Y, 6);
     nb?.classList.toggle('want', into);
     if (into) { if (z === 'pin') zone.classList.remove('hot'); z = 'note'; drop.style.display = 'none'; dress(true); carry.style.scale = 0.72; say('Add it to Notes', 0, N.left + N.width / 2, N.top); return; }
     if (z === 'note') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (z === 'pin') { zone.classList.remove('hot'); hush(); carry.style.scale = ''; dress(); }
-    if (within(bar.getBoundingClientRect(), X_, Y, 0)) { z = null; drop.style.display = 'none'; return; }
+    if (within(bar.getBoundingClientRect(), X_, Y, 0) || (pop.matches('.on:not(.lent)') && within(pop.getBoundingClientRect(), X_, Y, 8))) { z = null; drop.style.display = 'none'; return; }
     const a = area(), f = (X_ - a.x) / a.w, one = a.none || !beside().some((p) => p.id !== it.id);
     if (free && (free.win !== undefined || !free.on || one)) { // pulled out of the strip and off its window: another window's strip takes it in, any other place gives it a window, and nothing is drawn for either
       z = free.win !== undefined ? 'join' : free.on ? null : 'own'; into_ = free.win; drop.style.display = 'none';
@@ -1334,15 +1464,24 @@ function take(it, sx, sy, strip = false) {
   const end = () => {
     for (const [k, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', end], ['keydown', key]]) removeEventListener(k, f, true);
     carry.style.display = drop.style.display = 'none'; carry.style.scale = '';
-    bar.classList.remove('lent'); pop.classList.remove('lent'); zone?.classList.remove('hot'); noteBtn()?.classList.remove('want');
+    bar.classList.remove('lent'); pop.classList.remove('lent'); zone?.classList.remove('hot'); noteBtn()?.classList.remove('want'); lineAt(); to_?.el?.classList.remove('onto'); atRoom(-1, -1); overFold(-1, -1);
     if (on) { hush(); track.drawn_ = panel.drawn_ = null; if (back) mini = true; late = true; }
     setTimeout(() => { carried = false; }, 60);
     if (strip) { lifted = null; drawBar(); goHome(1200); }
   };
-  const up = () => { const Z = on ? z : null; end(); if (Z === null) return; if (Z === 'pin') return pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteLink', x.url, nameOf(x)), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
+  const up = () => { const Z = on ? z : null, l = to_; end(); if (Z === null) return; if (Z === 'fold') return landIn(it, l); if (Z === 'pin') return it.f ? (ask('folderKeep', it.f.id, 'pins', at), say(it.f.in === 'pins' ? 'Moved' : 'Pinned in every room')) : pin(x, at, it.where !== 'pins' && it.where); if (Z === 'note') return keepNote(it.id ? ask('notePage', it.id) : ask('noteLink', x.url, nameOf(x)), 'That page could not be kept'); shutAll(); if (Z === 'own') return ask('pull', it.id); if (Z === 'join') return ask('join', it.id, into_); ask('put', it.id || x.url, Z); };
   const key = (k) => { if (k.key === 'Escape' && on) { k.stopPropagation(); end(); spend(); } };
   if (!strip) { addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', end, true); addEventListener('keydown', key, true); }
   return { mv, up, end };
+}
+/** It was let go on a folder, on another site, or between two. */
+function landIn(it, l) {
+  if (l.none) return;
+  if (l.into) return putIn(l.into, it);
+  if (l.make) { const x = S.rooms.find((o) => o.id === l.where)?.sites.find((o) => o.url === l.make); return x && openMake(null, { what: [{ site: x, from: l.where }, { site: it.x, ...(it.where && { from: it.where }) }], in: l.where, at: l.at, peek: peeks([x, it.x]), says: '2 items', after: () => { room = null; if (S.mode === 'menu') drawBar(); else openPop('room'); } }); }
+  if (it.f) return ask('folderKeep', it.f.id, l.where, l.at);
+  if (it.id && folder_(l.where)) return ask('folderPut', l.where, { page: it.id });
+  ask('keep', l.where, it.x, l.at, it.where !== l.where && it.where);
 }
 for (const box of [track, panel]) box.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('.tl [data-t],.pt [data-run]');
@@ -1381,6 +1520,10 @@ let linkDrag = null, linkTo = null;
 function linkOver(x, y) {
   const z = pinsNow(), a = area(), f = (x - a.x) / a.w, inPage = !a.none && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
   const n = noteBtn(), N = n?.getBoundingClientRect();
+  atRoom(x, y);
+  const into = overFold(x, y);
+  if (into) { linkTo = { into }; bar.classList.remove('lent'); z?.classList.remove('hot'); n?.classList.remove('want'); drop.style.display = 'none'; return; }
+  if (named) untip();
   linkTo = N && within(N, x, y, 14) ? 'note' : linkDrag && !linkDrag.url ? null : z && within(z.getBoundingClientRect(), x, y, 12) ? 'pin' : within(bar.getBoundingClientRect(), x, y, 6) ? 'open' : inPage && f < 0.14 ? 0 : inPage && f > 0.86 ? 1 : null;
   bar.classList.toggle('lent', linkTo === 'pin');
   z?.classList.toggle('hot', linkTo === 'pin'); n?.classList.toggle('want', linkTo === 'note');
@@ -1388,13 +1531,14 @@ function linkOver(x, y) {
   drop.style.display = side ? 'grid' : 'none';
   if (side) { Object.assign(drop.style, { top: `${a.y + 10}px`, height: `${a.h - 20}px`, left: `${a.x + 10 + (linkTo ? a.w / 2 : 0)}px`, width: `${a.w / 2 - 20}px` }); drop.firstElementChild.textContent = `Open the link on ${linkTo ? 'the right' : 'the left'}`; }
 }
-function linkOff() { if (!linkDrag) return; linkDrag = null; bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); drop.style.display = 'none'; }
+function linkOff() { if (!linkDrag) return; linkDrag = null; overFold(-1, -1); atRoom(-1, -1); unname(); bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); drop.style.display = 'none'; }
 function linkEnd(x, y, taken) {
   const d = linkDrag;
   if (!d) return;
   linkOver(x, y);
   const to = linkTo;
   linkOff();
+  if (to?.into) return ask('folderPut', to.into, d.image ? { picture: d.image, id: d.id } : { url: d.url, name: d.name });
   if (to === 'note') return d.image ? keepNote(ask('notePicture', d.id, d.image), 'That picture could not be kept') : keepNote(ask('noteLink', d.url, d.name), 'That link could not be kept');
   if (to === null || (taken && typeof to === 'number')) return;
   if (to === 'pin') pin({ url: d.url, name: d.name }); else if (to === 'open') { ask('quiet', d.url); say('Opened in a new page'); } else ask('put', d.url, to);
@@ -1402,6 +1546,19 @@ function linkEnd(x, y, taken) {
 /* a link dragged in from another program */
 const linkIn = (e) => !linkDrag && !pulling && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
 const fileIn = (e) => !linkDrag && !pulling && e.dataTransfer?.types.includes('Files'); // a program's icon from the desktop: another browser to move in from
+/* Files from the PC, and clips and downloads dragged out of their lists, go into the folder they are let go on. */
+const lugged = (e) => (fileIn(e) || pulling ? overFold(e.clientX, e.clientY) : null);
+const lugOff = () => { overFold(-1, -1); atRoom(-1, -1); unname(); };
+app.addEventListener('dragover', (e) => { if (!fileIn(e) && !pulling) return; atRoom(e.clientX, e.clientY); if (!lugged(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }, true);
+app.addEventListener('dragleave', (e) => { if (!e.relatedTarget) lugOff(); });
+app.addEventListener('drop', (e) => {
+  const id = lugged(e), pull = pulling;
+  lugOff();
+  if (!id) return;
+  e.preventDefault(); e.stopPropagation();
+  const l = pull ? [pull.startsWith('down ') ? { down: pull.slice(5) } : { clip: pull }] : [...e.dataTransfer.files].map((f) => ({ path: window.bar.pathOf(f) })).filter((x) => x.path).reverse();
+  if (l.length) ask('folderPut', id, l);
+}, true);
 bar.addEventListener('dragover', (e) => { if (fileIn(e)) return e.preventDefault(); if (!linkIn(e)) return; e.preventDefault(); linkOver(e.clientX, e.clientY); });
 const linkGone = () => { bar.classList.remove('lent'); pinsNow()?.classList.remove('hot'); noteBtn()?.classList.remove('want'); };
 bar.addEventListener('dragleave', (e) => { if (!linkDrag && !bar.contains(e.relatedTarget)) linkGone(); });
@@ -1426,8 +1583,13 @@ const deepest = () => { let e = document.activeElement; while (e?.shadowRoot?.ac
 function leaveCtx() { const e = ctxOf; closeCtx(); if (e?.isConnected && e.offsetParent) e.focus({ preventScroll: true }); else giveBack(); }
 /* What can be done with any site or page: four round buttons, always the same ones at the same place, and below them the rooms it can be saved in. */
 const unpin = (x) => { const o = S.pins.find((y) => same(y, x)); ask('drop', 'pins', o.url); say(`${apart(o.name)} is unpinned`); };
-const siteRows = (x, note, phone) => [{ row: [['link', 'Copy link', () => copy(x.url, 'Link')], ['note', 'Notes', note, 'Add to Notes'], isPinned(x) ? ['unpin', 'Unpin', () => unpin(x), 'Unpin from the bar'] : ['pin', 'Pin', () => pin(x), 'Pin to the bar'], phone || ['phone', 'Phone', () => ask('phoneSite', x.url), 'Open as phone']] },
-  { to: S.rooms, x: { ...x, ...(room_().secret && { icon: '' }) } }];
+const siteRows = (x, note, phone, what = { url: x.url, name: x.name }) => [{ row: [['link', 'Copy link', () => copy(x.url, 'Link')], ['note', 'Notes', note, 'Add to Notes'], isPinned(x) ? ['unpin', 'Unpin', () => unpin(x), 'Unpin from the bar'] : ['pin', 'Pin', () => pin(x), 'Pin to the bar'], phone || ['phone', 'Phone', () => ask('phoneSite', x.url), 'Open as phone']] },
+  { to: S.rooms, x: { ...x, ...(room_().secret && { icon: '' }) } }, { fold: what, has: (f) => f.sites.some((o) => same(o, x)) || f.urls.includes(tidy(x.url)), out: { url: x.url } }];
+/* Every menu has the folder used last, and behind the arrow all of them. A tick says that it is in there, and pressing it takes it out. */
+const lately = () => [...S.folders].sort((a, b) => b.used - a.used);
+const inOut = (a, f) => () => (a.has?.(f) ? ask('folderOut', f.id, a.out) : ask('folderPut', f.id, a.fold));
+const newIn = (a) => openMake(null, { what: a.fold, says: '1 item', peek: a.out?.url ? peeks([{ url: a.out.url, icon: forNotes.iconOf(hostOf(a.out.url)) }]) : [{}] });
+const foldList = (a) => [{ who: `<span>Put in a folder${room_().secret ? '<small>It stays there when you leave this room</small>' : ''}</span>` }, ...lately().map((f) => ['', f.name, inOut(a, f), { on: !!a.has?.(f), pic: `<i class="fo">${foldIcon(f)}</i>` }]), '-', ['plus', 'New folder', () => newIn(a)]];
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
 /* the question before something is gone for good, in the menu's own place */
 const askFirst = (items) => { const t = performance.now(); swap(bare(items)); spare = t; };
@@ -1448,8 +1610,8 @@ const moreOf = (p) => [['neww', 'Open in a new window', () => ask('apart', p.id)
 const noteOf = (p) => () => keepNote(ask('notePage', p.id), 'That page could not be added'), noteRow = (p) => ['note', 'Add to Notes', noteOf(p)], noteLink = (x) => () => keepNote(ask('noteLink', x.url, x.name), 'That link could not be added');
 /* Every menu has the same order, so that a thing is always found at the same place: the name of what was clicked, its round buttons, the rooms, what opens it,
    what only this one has, and last what takes something away. A picture has its own buttons, and a way to the menu of the page it is on. */
-const pageTop = (p, phone = ['phone', 'Phone', () => ask('phone', p.id), 'Open as phone']) => [{ who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...siteRows(asSite(p), noteOf(p), phone)];
-const pictureRows = (d) => [{ who: '<span>Picture</span>' }, { row: [['copy', 'Copy', () => { ask('picture', 'copy', d.image, d.at, d.phone?.id); say('Picture copied'); }, 'Copy picture', !!d.covered], ['note', 'Notes', () => keepNote(ask('notePicture', d.phone?.id || page().id, d.image), 'That picture could not be added'), 'Add to Notes'], ['clip', 'Clips', () => ask('clipPicture', d.image, d.phone?.id).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept'))), 'Keep in Clips'], ['down', 'Download', () => ask('picture', 'save', d.image, d.at, d.phone?.id)]] }];
+const pageTop = (p, phone = ['phone', 'Phone', () => ask('phone', p.id), 'Open as phone']) => [{ who: `${sheet(p)}<span dir="auto">${esc(nameOf(p))}</span>` }, ...siteRows(asSite(p), noteOf(p), phone, { page: p.id })];
+const pictureRows = (d) => [{ who: '<span>Picture</span>' }, { row: [['copy', 'Copy', () => { ask('picture', 'copy', d.image, d.at, d.phone?.id); say('Picture copied'); }, 'Copy picture', !!d.covered], ['note', 'Notes', () => keepNote(ask('notePicture', d.phone?.id || page().id, d.image), 'That picture could not be added'), 'Add to Notes'], ['clip', 'Clips', () => ask('clipPicture', d.image, d.phone?.id).then((c) => (c ? snap(c, c.box) : say('That picture could not be kept'))), 'Keep in Clips'], ['down', 'Download', () => ask('picture', 'save', d.image, d.at, d.phone?.id)]] }, { fold: { picture: d.image, id: d.phone?.id || page()?.id } }];
 const pictured = (d, rest) => [...pictureRows(d), '-', ['sheet', 'This page', () => swap(rest({ ...d, image: '' })), { more: true }]];
 const CTX = {
   /* on a page that is open as a phone */
@@ -1462,11 +1624,16 @@ const CTX = {
   field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', { row: [['cut', 'Cut', () => does('cut'), 'Cut', !d.can.canCut], ['copy', 'Copy', () => does('copy'), 'Copy', !d.can.canCopy], ['paste', 'Paste', () => does('paste')], ['whole', 'Select all', () => does('selectAll')]] }]),
   open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ['reload', 'Reload', () => ask('phoneReload', p.id)], ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')], pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close other pages', () => ask('closeOthers', id)]]; },
   /* a saved site, or one that search found */
-  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(nameOf(x))}</span>` }, ...siteRows(x, noteLink(x)), '-', where && ['phone', 'Always open as phone', null, { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }]],
+  saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(nameOf(x))}</span>` }, ...siteRows(x, noteLink(x), null, { site: { url: x.url, name: x.name, icon: x.icon } }), '-', where && ['phone', 'Always open as phone', null, { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }], '-', folder_(where) && ['shut', `Remove from ${folder_(where).name}`, () => ask('folderOut', where, { url: x.url })]],
   room: (o, sure_) => [{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
     : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => askFirst(CTX.room(o, true))]])],
+  folder: (f) => [{ who: `<i class="fo">${foldIcon(f)}</i><span dir="auto">${esc(f.name)}</span>` },
+    { row: [['newp', 'Open all', () => { dismiss(); ask('folderOpen', f.id); }, 'Open all its sites', !f.sites.length], ['pen', 'Edit', () => openMake(f, { peek: peeks(f.sites.slice(0, 3)).concat(f.p.map((c) => ({ c }))), says: plural(countOf(f), 'item') }), 'Name, sticker and colour'], ['plus', 'Add files', () => ask('folderPick', f.id)], f.in === 'pins' ? ['unpin', 'Unpin', () => ask('folderKeep', f.id, (room_().secret ? S.rooms.find((o) => !o.secret) : room_()).id), 'Unpin from the bar'] : ['pin', 'Pin', () => { ask('folderKeep', f.id, 'pins'); say('Pinned in every room'); }, 'Pin to the bar']] },
+    { to: S.rooms.filter((o) => !o.secret), f, x: {} }, '-', ['bin', 'Delete folder', () => ask('folderDel', f.id)]],
+  /* a file in Downloads */
+  down: (d) => [{ who: `<span dir="auto">${esc(plainName(d.name))}</span>` }, { fold: { down: d.id } }],
   tool: (t) => [{ who: `<span>${ALL[t]}</span>` }, ['unpin', 'Unpin', () => { setTools(S.tools.filter((x) => x !== t)); say(`${ALL[t]} is now under All tools`); }], ['tools', 'All tools', () => swap(CTX.tools()), { more: true }]],
-  clip: (id) => [{ who: '<span>Clip</span>' }, ['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
+  clip: (id) => [{ who: '<span>Clip</span>' }, { fold: { clip: id } }, '-', ['pen', 'Draw, write or blur', () => ask('clipThumb', id).then((thumb) => draw(id, thumb))], ['note', 'Add to Notes', () => clipNote(id)], ['down', 'Save to Downloads', () => ask('saveClip', id)]],
 };
 /* Reporting stands as a small button beside the name in every menu, so that what was right-clicked says which part it is about; among the tools it is one of the last three. */
 const bare = (l) => Object.assign(l, { bare: true });
@@ -1477,7 +1644,7 @@ function partAt(x, y) {
   if (at('#notes')) { const tree = $('#notes').shadowRoot, all = !!notes?.all; return own(all ? 'Notes, everything' : 'Notes', [tree.querySelector(all ? '#win' : '#col')], tree); }
   if (at('#kept')) return own('Notes', [$('#kept').shadowRoot.lastElementChild], $('#kept').shadowRoot);
   const near = (part) => own(part, [bar, pop, look, $('#tell'), $('#snap')].filter(Boolean)), t = at('[data-t],[data-run]')?.dataset;
-  if (at('#pop')) return near(room === 'more' ? 'More pinned tools' : 'Rooms');
+  if (at('#pop')) return near(room === 'folder' ? 'A folder' : room === 'make' ? 'Making a folder' : room === 'more' ? 'More pinned tools' : 'Rooms');
   if (at('#look')) return near('Picture of a page');
   if (at('#snap,#snapnote,#snapshut')) return near('A new clip');
   if (at('#tell')) return near('The button beside the circle');
@@ -1486,6 +1653,7 @@ function partAt(x, y) {
   if (at('[data-pop=room],.rooms')) return near('Rooms');
   if (at('[data-pop=more]')) return near('More pinned tools');
   if (tool && !quick && at('#bar')) return near(ALL[tool]);
+  if (at('[data-folder]')) return near('Folders');
   if (at('[data-url]')) return near(at('[data-src=pins]') ? 'Pinned sites' : 'Saved sites');
   if (at('.ops')) return near('Open pages');
   if (el && el !== app && at('#app')) return near('The bar');
@@ -1521,10 +1689,11 @@ function openCtx(items, x, y, calm) {
   items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
   ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}${a === told ? `<button class="rp" tabindex="-1" data-a="${act_(() => report(aimed_))}" role="menuitem" aria-label="Report a bug or idea">${ic('report')}</button>` : ''}</div>`
     : a.row ? `<div class="rw">${a.row.map(([i, t, f, long = t, off]) => `<button role="menuitem" tabindex="-1" data-a="${act_(f)}" aria-label="${long}" title="${long}" ${off ? 'disabled' : ''}>${ic(i)}<span>${t}</span></button>`).join('')}</div>`
-    : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = o.sites.find((y) => same(y, a.x)), does = `${has ? 'Remove from' : 'Save to'} ${esc(o.name)}`; return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (has) return ask('takeOut', o.id, has.url); ask('keep', o.id, a.x); say(`Saved to ${apart(o.name)}`); })}" aria-label="${does}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
+    : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = a.f ? a.f.in === o.id : o.sites.find((y) => same(y, a.x)), does = `${has ? 'Remove from' : 'Save to'} ${esc(o.name)}`; return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (a.f) return ask('folderKeep', a.f.id, has ? '' : o.id); if (has) return ask('takeOut', o.id, has.url); ask('keep', o.id, a.x); say(`Saved to ${apart(o.name)}`); })}" aria-label="${does}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
+    : a.fold ? (([f]) => (f ? `<div class="to fd"><span>Folder</span><button class="mi" tabindex="-1" role="menuitemcheckbox" aria-checked="${!!a.has?.(f)}" data-a="${act_(inOut(a, f))}" title="${a.has?.(f) ? 'Remove from' : 'Put in'} ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i><span dir="auto">${esc(f.name)}</span>${a.has?.(f) ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button><button class="pb" tabindex="-1" role="menuitem" data-a="${act_(() => swap(foldList(a)))}" aria-label="All folders" title="All folders">${ic('chev')}</button></div>` : `<div class="to fd"><span>Folder</span><button class="mi" tabindex="-1" role="menuitem" data-a="${act_(() => newIn(a))}">${ic('plus')}<span>New folder</span></button></div>`))(lately())
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
     : a[3]?.flip ? `<div class="tr"><button class="mi fw" tabindex="-1" data-row="${a[3].id}" data-flip="${act_(a[3].flip.set)}" role="menuitemcheckbox" aria-checked="${a[3].flip.on}">${ic(a[0])}<span>${esc(a[1])}</span><u class="fl"><i></i></u></button></div>`
-    : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${ic(a[0])}<span>${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : a[3]?.more ? ic('chev').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
+    : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${a[3]?.pic || ic(a[0])}<span dir="auto">${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : a[3]?.more ? ic('chev').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
   ctx.className = calm ? 'on still' : 'on';
   const w = ctx.offsetWidth, h = ctx.offsetHeight, W = app.clientWidth, H = app.clientHeight, b = bar.getBoundingClientRect(), slim = !bar.classList.contains('wide') && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom && S.dock.e;
   /* beside the thin bar, never across its icons */
@@ -1550,6 +1719,9 @@ app.addEventListener('contextmenu', (e) => {
   const id = +(get('show') || t.closest('.tile,.pg')?.querySelector('[data-show]')?.dataset.show || 0);
   if (id && pages().some((p) => p.id === id)) return ask('filmIn', id).then((is) => { if (pages().some((p) => p.id === id)) at(CTX.open(id, is)); });
   if (get('pull')) return at(CTX.clip(get('pull')));
+  if (get('ref')) return at(folds.menu(get('ref')) || []);
+  if (get('folder')) return folder_(get('folder')) && at(CTX.folder(folder_(get('folder'))));
+  if (get('down')) { const d = downs.find((o) => o.id === get('down')); return d?.is === 'done' && !d.gone && at(CTX.down(d)); }
   const m = t.closest('[data-url]');
   if (m) { const i = itemOf(m); return at(CTX.saved(i.x, i.where)); }
   if (get('enter')) return at(CTX.room(S.rooms.find((o) => o.id === get('enter'))));
@@ -1566,7 +1738,7 @@ let spare = -1e4; // when the question in the menu came up: the second click of 
 ctx.addEventListener('click', (e) => { const s = e.target.closest('[data-flip]'); if (s) { const on = s.ariaChecked !== 'true'; s.ariaChecked = on; return acts[+s.dataset.flip](on); } // the menu stays, so that the switch is seen
   const b = e.target.closest('[data-a]'); if (!b || performance.now() - spare < 500) return; const f = acts[+b.dataset.a]; closeCtx(); f(); setTimeout(giveBack, 0); });
 ctx.addEventListener('keydown', (e) => {
-  const B = [...$$('button:not(.rp):enabled', ctx), ...$$('.rp', ctx)], i = B.indexOf(document.activeElement), k = e.key, line = B[i]?.closest('.rw,.to');
+  const B = [...$$('button:not(.rp):enabled', ctx), ...$$('.rp', ctx)], i = B.indexOf(document.activeElement), k = e.key, line = B[i]?.closest('.rw,.to:not(.fd)');
   e.stopPropagation();
   const j = k === 'ArrowDown' || k === 'ArrowRight' ? i + 1 : k === 'ArrowUp' || k === 'ArrowLeft' ? (i < 0 ? 0 : i) - 1 : k === 'Home' ? 0 : k === 'End' ? -1 : null;
   const past = (n, d) => { while (line && B[n] && line.contains(B[n])) n += d; return n; }; // up and down leave a row of buttons, left and right go along it
@@ -1853,11 +2025,22 @@ async function copyClip(id) {
 app.addEventListener('dragstart', (e) => {
   e.preventDefault();
   const { pull: id, lug } = e.target.closest?.('[data-pull],[data-lug]')?.dataset || {};
-  if (lug && !pulling) { pulling = `down ${lug}`; busy = false; hush(); drawCover(); return void ask('pullDown', lug).catch(() => {}).then(() => { pulling = ''; late = false; drawBar(); }); }
+  if (lug && !pulling) { pulling = `down ${lug}`; busy = false; hush(); drawCover(); docked(true); return void ask('pullDown', lug).catch(() => {}).then(() => { docked(false); pulling = ''; late = false; drawBar(); }); }
   if (!id || pulling) return;
   pulling = id; busy = false; clearTimeout(snapped?.wait); hush(); drawCover(); // the pointer must reach what lies under the bar
-  ask('pullClip', id).catch(() => {}).then(() => { pulling = ''; late = false; if (snapped?.id === id) snapped.rest(2500); drawBar(); });
+  docked(true);
+  ask('pullClip', id).catch(() => {}).then(() => { docked(false); pulling = ''; late = false; if (snapped?.id === id) snapped.rest(2500); drawBar(); });
 });
+/* While a clip or a download is dragged out of its list, the list hides the pinned folders: they stand beside it, those of the bar first. */
+function docked(on) {
+  $('#dock')?.remove();
+  if (!on || !S.folders.length) return;
+  const l = [...among('pins').filter((x) => x.sites), ...lately().filter((f) => f.in !== 'pins')].slice(0, 6), e = document.createElement('div'), b = bar.getBoundingClientRect();
+  e.id = 'dock'; e.innerHTML = l.map((x, i) => siteBtn(x, i, '')).join('');
+  app.append(e);
+  const right = b.right + 14 + e.offsetWidth < app.clientWidth;
+  e.style.left = `${right ? b.right + 14 : b.left - 14 - e.offsetWidth}px`; e.style.top = `${clamp(b.top + (b.height - e.offsetHeight) / 2, 12, app.clientHeight - e.offsetHeight - 12)}px`;
+}
 async function draw(id, thumb_, from) {
   if (drawing || desk || mover) return;
   drawing = { id };
@@ -1884,6 +2067,8 @@ const noteBtn = () => [$('[data-t=note]', track), $('[data-run=note]', panel)].f
 const forNotes = {
   app, ask, ic, esc, chip, hostOf, menu: openCtx, sure: askFirst, faces: {},
   rooms: () => S.rooms, page, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
+  folders: () => S.folders, foldIcon: (f) => foldIcon(f), plainName: (n) => plainName(n), over: (x, y) => overFold(x, y), visit: (url) => visit(url), make: (o) => openMake(null, o),
+  folderMenu: (id, x, y) => folder_(id) && openCtx(CTX.folder(folder_(id)), x, y), siteMenu: (url, id, x, y) => { const s = folder_(id)?.sites.find((o) => o.url === url); if (s) openCtx(CTX.saved(s, id), x, y); },
   face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
   iconOf: (h) => [...pages(), ...S.pins, ...S.rooms.flatMap((r) => r.sites)].find((x) => hostOf(x.url) === h && x.icon)?.icon || '',
   icon: () => (noteBtn() || (puck.offsetParent ? puck : bar)).getBoundingClientRect(), // what they come out of
@@ -1892,6 +2077,8 @@ const forNotes = {
   kept: (c) => window.Notes.kept(forNotes, c), close: (back) => { notesOff(back); drawBar(); }, changed: () => drawBar(), done: () => { if (!notes) { ask('notesShut'); giveBack(); } },
 };
 async function readyNotes() { if (!window.Notes) await Promise.all(['notes/look.js', 'notes/notes.js'].map(load)); forNotes.dir ??= await ask('noteDir'); }
+/** The large window of Notes on one folder, and on a card in it. */
+async function notesAt(folder, card) { if (notes) notesOff(); shutAll(); forNotes.at = { folder, card }; await notesOn(); }
 async function notesOn() {
   if (notes) return forNotes.close(true);
   if (noting || desk || drawing) return;
@@ -2003,7 +2190,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) { sel = ''; float = null; } desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) { sel = ''; float = null; } desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); if (room === 'folder') foldSoon(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
@@ -2027,7 +2214,7 @@ const NEWS = {
   'page-down': (right) => { if (tool === 'go') sought = performance.now(); linkOff(); shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (room === 'folder' || room === 'make' ? !within(pop.getBoundingClientRect(), ...near_, 0) : adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
   'update-at': (at) => desk?.coming?.(at),
