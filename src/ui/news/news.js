@@ -49,7 +49,7 @@ window.News = class {
     await Bird.ready(this.D.S.tint);
     this.place(); this.on = true; this.box.classList.add('on'); this.had = this.D.S.open;
     this.bird.jump(...this.D.home()); this.last = performance.now(); requestAnimationFrame((t) => this.frame(t));
-    this.D.opened(); const back = this.D.intro ? this.steps.findIndex((x) => x.id === this.D.to) : -1; if (back > 0) this.auto = false; /* from “Try it” on a film of the intro: at that film again, and the person has the lead */ this.go(back > 0 ? back : this.D.what.again ? this.last_ : 0); this.grow(); if (!this.tall) this.big.focus({ preventScroll: true });
+    this.D.opened(); const at = this.D.intro ? this.steps.findIndex((x) => x.id === this.D.to) : -1, back = at > 0 && this.D.on ? at + 1 : at; if (back > 0) this.auto = false; /* from “Try it” on a film of the intro: at the next film when it was done, else at the same one; the person has the lead */ this.go(back > 0 ? back : this.D.what.again ? this.last_ : 0); this.grow(); if (!this.tall) this.big.focus({ preventScroll: true });
   }
   close() {
     if (!this.on || this.leaving) return;
@@ -114,7 +114,7 @@ window.News = class {
     const G = this.guide, T = [this.talk.parentNode, this.cells[0].parentNode];
     G.inert = !tall; for (const e of T) e.inert = tall;
     if (!tall) { this.film?.stop(); this.big.focus({ preventScroll: true }); return; }
-    this.auto = false; this.D.told(); const i = Math.max(0, this.parts.findIndex((x) => x.scene && x.scene === this.D.to)); this.roll.scrollTop = i ? this.cards[i].offsetTop - 28 : 0; this.mark(i); // back from “Try it”: at its card again
+    this.auto = false; this.D.told(); const at = this.D.to && !this.D.intro ? this.parts.findIndex((x) => x.scene === this.D.to) : -1, i = at < 0 ? 0 : Math.min(this.parts.length - 1, at + (this.D.on ? 1 : 0)); this.D.to = ''; this.roll.scrollTop = i ? this.cards[i].offsetTop - 28 : 0; this.mark(i); // back from “Try it”: at the next card when it was done, else at its own
     this.roll.focus({ preventScroll: true });
     if (this.pictured) return;
     this.pictured = true; this.parts.forEach((x, i) => { if (x.scene) setTimeout(() => { if (this.on && !this.leaving) this.still(i); }, 60 * i); }); this.watch(700); // one after another, so that the window grows smoothly

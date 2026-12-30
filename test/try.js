@@ -30,21 +30,21 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
   // from the films of the intro: afterwards it is at the same film again, and waits for the person
   const trial = () => bar.evaluate(() => { const b = document.querySelector('#nw .go .try'); return b.hidden || b.closest('[inert]') ? '' : b.textContent; }), film = () => bar.evaluate(() => document.querySelector('#nw .line button[aria-current]')?.textContent);
   ok('the hello has nothing to try', await trial() === '', await trial());
-  for (const [k, name] of [['flick', 'Right-click'], ['scroll', 'Circle'], ['phone', 'Phone'], ['video', 'Video'], ['plus', 'New page'], ['files', 'Downloads'], ['hide', 'Blur'], ['tags', 'Notes']].filter(([k]) => KINDS.includes(k))) {
+  const FILMS = [['flick', 'Right-click'], ['scroll', 'Circle'], ['phone', 'Phone'], ['video', 'Video'], ['plus', 'New page'], ['files', 'Downloads'], ['hide', 'Blur'], ['tags', 'Notes']]; for (const [n, [k, name]] of FILMS.entries()) { if (!KINDS.includes(k)) continue;
     await bar.click(`#nw .line button:has-text("${name}")`); await wait(500); ok(`intro, ${name}: it can be tried`, await trial() === 'Try it', await trial());
     if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}.png`, omitBackground: true });
     await bar.click('#nw .go .try'); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); await DO[k](); ok('  done', await over(k === 'tags' ? 25000 : 8000), await says()); await back();
-    ok('  back at the same film, ticked', await film() === name && await trial() === 'Try again', [await film(), await trial()]); ok('  nothing of it stays', await stays() === 0);
+    const next = FILMS[n + 1]?.[1], tall = () => bar.evaluate(() => document.querySelector('#nw').matches('.tall') && document.querySelector('#nw .roll').scrollTop < 5); ok(next ? '  on to the next film' : '  after the last one, the details from their top', next ? await film() === next : await tall(), [await film(), next]); ok('  nothing of it stays', await stays() === 0);
     if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}-back.png`, omitBackground: true });
   }
-  await bar.click('#nw .line button:last-child'); await wait(900); ok('the guide has the button on its cards only', await trial() === '', await trial());
+  if (!(await bar.$('#nw.tall'))) await bar.click('#nw .line button:last-child'); await wait(900); ok('the guide has the button on its cards only', await trial() === '', await trial());
   const can = await bar.$$eval('#nw .guide [data-try]', (l) => l.map((e) => e.dataset.try).join()); ok('every new thing can be tried', can === 'flick,scroll,phone,video,plus,files,hide,tags', can);
   await app.evaluate(({ clipboard }) => clipboard.writeText('mine'));
   for (const k of KINDS) { // with nothing open
     await begin(k); await DO[k](); ok(`${k}: done, with nothing open`, await over(k === 'tags' ? 25000 : 8000), await says());
     if (process.env.PICS) { await wait(400); await bar.screenshot({ path: `${process.env.PICS}/try-${k}.png`, omitBackground: true }); }
-    await back(); const at = await bar.evaluate((q) => { const b = document.querySelector(`#nw .guide [data-try=${q}]`), r = b.getBoundingClientRect(), w = document.querySelector('#nw .roll').getBoundingClientRect(); return { did: b.textContent, seen: r.top > w.top && r.bottom < w.bottom, tall: document.querySelector('#nw').matches('.tall') }; }, k);
-    ok('  back at its card, which is ticked', at.did === 'Try again' && at.seen && at.tall, at); const s = await stays(); ok('  nothing of it stays, and no window', s === 0 && !(await main(({ B }) => B.shows || B.S.rooms.some((r) => r.pages.length))), s);
+    await back(); const at = await bar.evaluate((q) => { const b = document.querySelector(`#nw .guide [data-try=${q}]`), L = [...document.querySelectorAll('#nw section')], c = L[L.indexOf(b.closest('section')) + 1], w = document.querySelector('#nw .roll').getBoundingClientRect(), y = c.getBoundingClientRect().top - w.top; return { did: b.textContent, y: Math.round(y), tall: document.querySelector('#nw').matches('.tall') }; }, k);
+    ok('  on to the next card, its own is ticked', at.did === 'Try again' && Math.abs(at.y - 28) < 6 && at.tall, at); const s = await stays(); ok('  nothing of it stays, and no window', s === 0 && !(await main(({ B }) => B.shows || B.S.rooms.some((r) => r.pages.length))), s);
   }
   ok('what was copied before is still there', await app.evaluate(({ clipboard }) => clipboard.readText()) === 'mine');
 

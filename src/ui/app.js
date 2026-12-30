@@ -1608,7 +1608,7 @@ async function openSettings() {
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
 /** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. As '1.11' it is the guide of that version. */
-async function openNews(again, to, intro) {
+async function openNews(again, to, intro, on) {
   if (desk) return;
   if (coach) await tryOff();
   desk = { news() {} };
@@ -1619,7 +1619,7 @@ async function openNews(again, to, intro) {
   else if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window[what.fixed ? 'Fixed' : 'News']({
     menu: deskMenu, menuOn: ctxOn,
-    what, get S() { return S; }, home: puckAt, ic, to, intro, tried, canTry: (id) => TRIES.includes(id),
+    what, get S() { return S; }, home: puckAt, ic, to, intro, on, tried, canTry: (id) => TRIES.includes(id),
     opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
     /** `act` is what a button in it asked for. */
     closed: async (act) => {
@@ -1633,20 +1633,21 @@ async function openNews(again, to, intro) {
 const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags'], tried = new Set();
 let coach = null, saving = 0, wasMini = false; // saving: something is on its way to Notes
 async function tryIt(kind, intro) {
+  let did = false;
   if (coach) await tryOff();
   await Promise.all(['news/coach.css', 'news/coach.js'].map(load));
   wasMini = mini; if (kind === 'scroll') setMini(true); if (kind === 'hide' && mini) setMini(false);
   if (!await ask('practice', kind)) { say('That can’t be tried just now'); return openNews(true, kind, intro); }
   if (desk || coach) return void ask('practiceEnd');
   coach = new window.Coach({
-    app, X, near: () => near_, sees: () => ask('practiceSees'), tried: () => tried.add(kind),
+    app, X, near: () => near_, sees: () => ask('practiceSees'), tried: () => { tried.add(kind); did = true; },
     state: () => {
       const kept = document.getElementById('kept')?.shadowRoot, box = (r) => r?.width && { x: r.left, y: r.top, w: r.width, h: r.height };
       if (snapped) clearTimeout(snapped.wait); // it stays as long as it takes
       return { busy, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
     },
     clip: () => { if (tool !== 'clip' && !busy) { shutAll(); tool = 'clip'; drawBar(); } },
-    leave: async (back) => { await tryOff(); if (back) openNews(true, kind, intro); else giveBack(); },
+    leave: async (back) => { await tryOff(); if (back) openNews(true, kind, intro, did); else giveBack(); }, // done: on to the next one
   }, kind);
   probe(...near_);
 }

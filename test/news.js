@@ -142,10 +142,13 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   ok('closed before it was seen, it comes at the next start', await main((f, [n]) => { const B = { S: {}, save() {} }, N = f.news.constructor; new N(B, '1.10.0', n); const x = new N(B, n, n); return x.waiting && x.opens && x.get().items.length; }, ['1.11.0']) === told_[0]);
   const small = await main((f) => { const x = new f.news.constructor({ S: { keys: {}, told: '1.11.1' }, save() {} }, '1.11.1', '1.11.3'), w = x.get(); return [x.waiting, x.opens, w.again, w.version, w.items.length, w.more.filter((m) => m.in).map((m) => m.in).join()]; });
   ok('something small behind the button only, in the whole guide, with its version', small.join() === ['true', 'false', 'true', '1.11.3', told_[0], '1.11.3,1.11.2'].join(), small);
-  const big = JSON.stringify([true, true, all.items.length, all.habits.length + all.more.length]), were = ['1.10.0', '1.11.4', '1.11.5-test.5', '1.12.0-test.4'], is = [];
+  const big = await main((f, n) => { const x = new f.news.constructor({ S: { keys: {} }, save() {} }, '1.11.4', '1.12.0').get(); return JSON.stringify([true, true, n, x.habits.length + x.more.length]); }, all.items.length), were = ['1.10.0', '1.11.4', '1.11.5-test.5', '1.12.0-test.4'], is = [];
   for (const v of were) is.push(await pick(v, '1.12.0', { told: v, shown: v }));
   ok('everyone is told all of 1.12 and nothing older, also who tried it early', is.every((x) => x === big), [big, is]);
-  ok('who saw it in its last test is not told again', await pick(newest, '1.12.0', { told: newest, shown: newest }) === none);
+  ok('who saw it in its last test is not told again', await pick('1.12.0-test.6', '1.12.0', { told: '1.12.0-test.6', shown: '1.12.0-test.6' }) === none);
+  const small_ = (was) => main((f, w) => { const x = new f.news.constructor({ S: { keys: {}, told: w, shown: w }, save() {} }, w, '1.12.1'), g = x.get(); return [x.opens, x.fixed, g.items?.length || 0, (g.fixed || []).length].join(); }, was);
+  const calls = await main((f) => { const x = new f.news.constructor({ S: { keys: {}, told: '1.12.0', shown: '1.12.0' }, save() {} }, '1.12.0', '1.12.1'), a = x.get(), b = x.get(true); return [a.version, b.version, b.more.filter((m) => m.fixed).length, b.more.filter((m) => m.in).length].join(); }); ok('1.12.1 is called 1.12 everywhere, and what it fixed stands with the rest', calls === '1.12,1.12,1,0', calls);
+  ok('1.12.1: who knows 1.12 sees only what was fixed', await small_('1.12.0') === 'true,true,0,2', await small_('1.12.0')); ok('  who comes from 1.11 sees all of 1.12', await small_('1.11.4') === `true,false,${all.items.length},0`, await small_('1.11.4'));
   ok('someone new is told of nothing', await pick('', '1.11.0') === none);
   ok('the version for everyone tells all of it, and opens by itself', await pick('1.10.3', '1.11.0') === full, [full, await pick('1.10.3', '1.11.0')]);
   ok('so does the first test version with it', await pick('1.11.0-test.7', '1.11.0', { told: '1.11.0-test.7' }) === full, await pick('1.11.0-test.7', '1.11.0', { told: '1.11.0-test.7' }));

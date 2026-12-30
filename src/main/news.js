@@ -10,7 +10,7 @@
    {hold} and {last} the keys of {seek} that stay down and the one pressed again. What names a shortcut the person took away is left out, or `bare` stands there;
    `one` is for a {seek} of a single key. `act` is a button on the card (openNews in src/ui/app.js). */
 const { app } = require('electron');
-const { newer } = require('./version');
+const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
@@ -146,6 +146,10 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
+  { in: '1.12.1', lines: [
+    'Pages in one strong colour no longer flash at night',
+    'After “Try it”, you go on to the next new thing',
+  ] },
   { in: W, lines: [
     'When a page hangs, you can wait or close it',
     'A site’s questions also show over full-screen video',
@@ -193,6 +197,9 @@ const MORE = [
   ] },
 ];
 
+/** A version as people read it: 1.12 for 1.12.0, and for a small one that goes by the same name. */
+const said = (v) => named(v.replace(/-test\.\d+$/, '')).replace(/\.0$/, '');
+
 class News {
   /** `was` is the version that ran here last, empty on a new PC: someone new has seen nothing yet, so nothing is new. */
   constructor(B, was, now = app.getVersion()) {
@@ -214,16 +221,16 @@ class News {
       it belongs to, and what came after that one stands first, each with its version (`in`). Who skipped a big version is told the newest; the one before has its
       own guide (`big`, as '1.11'), which a card at the end opens. */
   get(again, big) {
-    if (!again && this.fixed) { const l = this.since(this.from, FIXES); return { version: this.now.replace(/-test\.\d+$/, ''), fresh: l.flatMap((x) => x.fresh || []), fixed: l.flatMap((x) => x.lines) }; }
+    if (!again && this.fixed) { const l = this.since(this.from, FIXES); return { version: said(this.now), fresh: l.flatMap((x) => x.fresh || []), fixed: l.flatMap((x) => x.lines) }; }
     again = !!again || (this.waiting && !this.since(this.from, NEWS).length); const part = (v) => v.split('.').slice(0, 2).join('.');
-    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now) && (!big || part(x.in) === big)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = part(newest(had.filter((x) => NEWS.includes(x)))), old = !big && part(newest(NEWS.filter((x) => !newer(x.in, this.now) && part(x.in) !== last))), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
+    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now) && (!big || part(x.in) === big)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = part(newest(had.filter((x) => NEWS.includes(x)))), old = !big && part(newest(NEWS.filter((x) => !newer(x.in, this.now) && part(x.in) !== last))), label = (x) => (newer(x.in, `${last}.0`) && said(x.in) !== last ? said(x.in) : ''); // a small one may go by the name of the big one
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
     const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), start = `${last}.0-test.0`, from = again || newer(start, this.from) ? start : this.from, pick = (l) => this.since(from, l).filter((x) => !big || part(x.in) === big);
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
-    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: newer(x.in, `${last}.0`) ? said(x.in) : '', ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
+    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: label(x), ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: big || said(again ? top : this.now), again, old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: newer(x.in, `${last}.0`) ? said(x.in) : '', icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))),
+      version: big || said(again ? top : this.now), again, old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: label(x), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))).reduce((l, x) => { const same = x.fixed && l.find((y) => y.fixed && y.in === x.in); if (same) same.fixed = [...same.fixed, ...x.fixed]; else l.push(x); return l; }, []), // one card for all that was fixed under one name
       habits: pick(HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
