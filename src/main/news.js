@@ -104,6 +104,7 @@ const FIXES = [
     'No gap under a large page if the taskbar is hidden',
     'Dots around the circle turn black on white',
     'Add to Notes works for pages in the back',
+    'The back button takes the corner of the screen',
   ] },
 ];
 const MORE = [
