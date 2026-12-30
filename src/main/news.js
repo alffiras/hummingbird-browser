@@ -82,7 +82,7 @@ const HABITS = [
   { in: V, was: 'A page could move to another room', now: 'Right-click it to save its site in that room. The page does not move' },
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
-const W = '1.11.5-test.2', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test.1 to 4; who comes from one of those is told all that came after BEFORE
+const W = '1.11.5-test.3', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test.1 to 4; who comes from one of those is told all that came after BEFORE
 const FIXES = [
   { in: W, fresh: [
     'Open a site as a phone on top of your pages',
@@ -136,6 +136,7 @@ const MORE = [
   { in: W, icon: 'small', name: 'Hold a page', lines: [
     ['Hold a page’s name at the top', 'Round icons open around it. Slide to one and let go'],
     ['Small window', 'The film leaves its page and stays above everything, also while you use another app'],
+    ['In the small window', 'Volume beside Mute. Drag it anywhere, and pull a corner to resize it'],
     ['Back to the page', 'Hold the name again, or press the button in the small window'],
     ['Mute', 'There while the page plays sound. A crossed speaker shows that you muted it'],
     ['Copy link and Add to Notes', 'For any page in the row, without opening it'],
