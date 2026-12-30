@@ -70,15 +70,17 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
     done(source ? { video: source } : null);
   });
 
-  ses.on('will-download', (e, item, wc) => {
-    if (wc && glancing.has(wc)) return e.preventDefault();
+  ses.on('will-download', (e, item, wc) => { if (wc && glancing.has(wc)) e.preventDefault(); else take(item, wc); });
+  B.films?.takes.set(ses, take);
+  /** Gives a download its place and follows it to its end. `item` is the engine's own, or a film that comes in pieces (films.js). */
+  function take(item, wc) {
     const room = B.find(wc && idOf(B, wc))?.r || B.room(), id = wc && !wc.getURL() && idOf(B, wc); // a page that opened only to start this download
     const gone = (n) => { if (!B.find(n)) return; B.close(n); room.closed.pop(); };
     if (id) setImmediate(() => gone(id));
     else if (wc?.getURL() === 'about:blank' && B.find(idOf(B, wc))) { const n = idOf(B, wc); wc.executeJavaScript('!document.title && !document.body?.childNodes.length').then((bare) => bare && gone(n), () => {}); } // or a site opened an empty page first
     let dir = B.folderFor(room);
     try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = app.getPath('downloads'); } // a drive that is not there today
-    let file = freeName(dir, item.getFilename() || 'download'), name = path.basename(file);
+    let file = freeName(dir, (B.films ? B.films.nameOf(item) : item.getFilename()) || 'download'), name = path.basename(file);
     if (B.S.ask) item.setSaveDialogOptions({ title: 'Save', defaultPath: file }); else item.setSavePath(file); // it shows on the circle from here on
     B.loads.add(item); B.loaded = null; B.emit('loads');
     const d = B.downs.add(item, { site: hostOf(wc?.getURL()) || hostOf(item.getURL()), secret });
@@ -99,7 +101,7 @@ function setRules(B, { ask, toast, bar, ses = session.defaultSession, secret = f
       if (state === 'completed') { B.loaded = { at: Date.now(), tell }; tell(); } else if (state !== 'cancelled') toast(`${name} didn't finish downloading`);
       B.emit('loads');
     });
-  });
+  }
 
   return () => { for (const k of Object.keys(allowed)) delete allowed[k]; };
 }

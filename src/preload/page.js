@@ -5,6 +5,7 @@ const { ipcRenderer, webFrame } = require('electron');
 
 if (self === top) { start(); look(); } // frames inside a page have nothing to tell
 films();
+pointed();
 
 /* At night the engine darkens whatever is light and leaves drawings alone. Over a film that turned the lines for the sound and the
    time black beside their white icons, so what lies on a film keeps its own colours: the player is said to be dark already. */
@@ -30,6 +31,28 @@ function films() {
     players.set(film, player); player.setAttribute('data-film-player', '');
   };
   for (const e of ['loadedmetadata', 'playing', 'resize']) addEventListener(e, find, true);
+}
+
+/* A right-click on a film tells the browser which one it is, also when the player's own buttons or an empty sheet lie over it. Many players put a menu
+   of their own there; on a film the browser's comes instead, as only that one can save it. */
+function pointed() {
+  const locked = new WeakSet();
+  addEventListener('encrypted', (e) => locked.add(e.target), true);
+  const all = (root, l = []) => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'video') l.push(e); if (e.shadowRoot) all(e.shadowRoot, l); } return l; };
+  const large = (r) => r.width >= 60 && r.height >= 60, area = (r) => r.width * r.height, up = (e) => e.assignedSlot || e.parentElement || e.getRootNode().host;
+  /** Does what was clicked belong to this film's player: the farthest element around it that is hardly larger? */
+  const inside = (film, l) => { const most = area(film.getBoundingClientRect()) * 1.6; for (let e = film, n = 0; e && e !== document.body && n < 14; e = up(e), n++) { if (area(e.getBoundingClientRect()) > most) return false; if (l.includes(e)) return true; } return false; };
+  addEventListener('contextmenu', (e) => {
+    if (!e.isTrusted) return;
+    const l = e.composedPath(), over = (v) => { const r = v.getBoundingClientRect(); return large(r) && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    let film = l.find((n) => n.localName === 'video') || null;
+    if (!film && !/^(input|textarea|select)$/.test(l[0]?.localName) && !l[0]?.isContentEditable) film = all(document).filter((v) => over(v) && v.checkVisibility() && inside(v, l)).sort((a, b) => !b.paused - !a.paused || area(b.getBoundingClientRect()) - area(a.getBoundingClientRect()))[0] || null;
+    const src = film && (film.currentSrc || film.src || '');
+    if (!film || film.srcObject || (!src && !film.mediaKeys)) return ipcRenderer.send('page:film', null); // a call or a camera is no film
+    e.stopImmediatePropagation();
+    const more = [...film.querySelectorAll('source')].filter((s) => s.src && (!s.type || film.canPlayType(s.type))).map((s) => ({ src: s.src, name: ['size', 'res', 'label', 'title', 'data-res', 'data-quality'].map((k) => s.getAttribute(k)).find(Boolean) || '' }));
+    ipcRenderer.send('page:film', { src, more, long: film.duration === Infinity ? -1 : film.duration || 0, w: film.videoWidth, h: film.videoHeight, locked: !!film.mediaKeys || locked.has(film) });
+  }, true);
 }
 
 /* A site can be dark by itself, by a setting of its own, without telling the engine. Darkened once more at night it lost its grey buttons, and its

@@ -63,7 +63,7 @@ class Shield {
   /** Looks after everything opened in `ses`. */
   guard(ses, own = this.B.S.parts ||= {}) {
     ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '../preload/veil.js') });
-    this.watch(ses, own);
+    this.watch(ses, own); this.B.films?.watch(ses);
   }
 
   /* ---------- the lists ---------- */

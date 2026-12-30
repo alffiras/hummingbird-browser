@@ -16,7 +16,7 @@ const RUNS = /\.(exe|com|scr|pif|cpl|msi|msix|msixbundle|msp|mst|msu|appx|appxbu
 class Downloads {
   constructor(B, store, { send, say, unask }) {
     Object.assign(this, { B, store, send, say, unask });
-    this.items = new Map(); this.again_ = new Map(); this.gone = new Set(); this.next = Date.now(); this.timer = 0;
+    this.items = new Map(); this.films = new Map(); this.again_ = new Map(); this.gone = new Set(); this.next = Date.now(); this.timer = 0;
     this.list = store.data.list.filter((d) => d?.file && d.id);
     for (const d of this.list) if (d.is === 'going' || d.is === 'held') d.is = 'failed'; // the browser was closed meanwhile
     this.tidy();
@@ -31,11 +31,11 @@ class Downloads {
   add(item, { site, secret }) {
     const [url] = item.getURLChain(), old = this.get(this.again_.get(url)); // tried again: it keeps its line
     this.again_.delete(url);
-    const d = old || { id: ++this.next, url: isWeb(url) ? url : '', site, ...(secret && { secret }) };
+    const d = old || { id: ++this.next, url: isWeb(url) && !item.film ? url : '', site, ...(secret && { secret }) };
     if (!old) this.list.unshift(d);
     Object.assign(d, { at: Date.now(), name: '', file: '', size: 0, is: 'going' });
     if (secret) this.left = false;
-    this.items.set(d.id, item);
+    this.items.set(d.id, item); if (item.film) this.films.set(d.id, item);
     this.tell(d);
     return d;
   }
@@ -48,7 +48,7 @@ class Downloads {
       d.size = Math.max(item.getTotalBytes(), d.is === 'done' ? item.getReceivedBytes() : 0);
       if (/^(done|stopped)$/.test(d.is) || item.getState() === 'cancelled') this.items.delete(d.id);
     }
-    if (d.is === 'done') this.gone.delete(d.id);
+    if (d.is === 'done') { this.gone.delete(d.id); this.films.delete(d.id); }
     if (!this.items.has(d.id) && (!d.file || (d.secret && this.left))) this.list = this.list.filter((x) => x !== d);
     if (is) this.changed(); else this.news();
   }
@@ -71,7 +71,7 @@ class Downloads {
   picture() {
     return this.list.filter((d) => d.file).map((d) => {
       const item = d.is === 'going' || d.is === 'held' ? this.items.get(d.id) : null, got = item?.getReceivedBytes() || 0, speed = d.is === 'going' && item?.getCurrentBytesPerSecond() || 0;
-      return { id: d.id, at: d.at, name: d.name, site: d.site, size: d.size, is: d.is, ...(item && { got, left: speed && d.size > got ? Math.ceil((d.size - got) / speed) : 0 }), ...(this.gone.has(d.id) && { gone: true }), ...(RUNS.test(d.file) && { runs: true }), ...((PICTURES.test(d.file) || FILMS.test(d.file)) && { seen: true }), ...(!d.url && !this.items.has(d.id) && { once: true }) };
+      return { id: d.id, at: d.at, name: d.name, site: d.site, size: d.size, is: d.is, ...(item && { got, left: speed && d.size > got ? Math.ceil((d.size - got) / speed) : 0 }), ...(this.gone.has(d.id) && { gone: true }), ...(RUNS.test(d.file) && { runs: true }), ...((PICTURES.test(d.file) || FILMS.test(d.file)) && { seen: true }), ...(!d.url && !this.items.has(d.id) && !this.films.has(d.id) && { once: true }) };
     });
   }
   news() { if (!this.timer) this.timer = setTimeout(() => { this.timer = 0; this.send('downs', this.picture()); }, 250); }
@@ -102,6 +102,8 @@ class Downloads {
     if (d.is !== 'failed' && d.is !== 'stopped') return;
     const item = this.items.get(d.id);
     if (item?.getState() === 'interrupted') { this.tell(d, 'going'); this.unask(`down${d.id}`); this.B.loads.add(item); item.resume(); return this.B.emit('loads'); }
+    const film = this.films.get(d.id);
+    if (film) { this.again_.set(film.getURLChain()[0], d.id); film.again(); return; }
     if (!d.url) return;
     this.again_.set(d.url, d.id);
     (d.secret ? session.fromPartition('private') : session.defaultSession).downloadURL(d.url);
@@ -110,7 +112,7 @@ class Downloads {
   drop(d) {
     const item = this.items.get(d.id);
     if (item && d.is !== 'failed') return item.cancel();
-    this.list = this.list.filter((x) => x !== d); this.items.delete(d.id);
+    this.list = this.list.filter((x) => x !== d); this.items.delete(d.id); this.films.delete(d.id);
     if (item) { item.cancel(); this.unask(`down${d.id}`); }
     this.changed();
   }
