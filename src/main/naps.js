@@ -9,6 +9,8 @@ const { isWeb, hostOf } = require('./address');
 /* Parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
 const AWAY = 0.4; // the same page when the whole window is minimised or put away
 const OTHERS = 0.3;
+const LOT = 600; // MB. When the pages out of sight take more than this together, those left longest ago don't wait for their time
+const SOON = 20000; // but no page goes sooner than this
 const MANY = 100; // drawings of the bar and the strip
 const EXTRA = { bar: 8, gpu: 15 }; // MB that a process may keep from what is closed
 const DESK = { bar: 25, gpu: 70 }; // the same while the settings are open, which take 15 and 35 themselves
@@ -121,12 +123,29 @@ class Naps {
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
     const last = B.S.nap * 60000; // 0 is never
     if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.shows ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
+    if (last) this.lighten(away.slice(1), now);
     B.tidy();
   }
 
   /** How many losses of the graphics process the engine still remembers, and `n` more of them. */
   losses(now = Date.now()) { return Math.max(0, this.lost.n - Math.floor((now - this.lost.at) / FORGET)); }
   lose(n, now = Date.now()) { this.lost = { n: this.losses(now) + n, at: now }; }
+
+  /** Puts pages to sleep before their time while the pages out of sight are heavy: the one left longest ago first, and no more
+      than it takes. `away` are those pages, but for the one left last. */
+  lighten(away, now) {
+    const { B } = this, size = new Map(app.getAppMetrics().map((m) => [m.pid, Math.min(m.memory.workingSetSize, m.memory.privateBytes || Infinity) / 1024])), seen = new Set(), mb = new Map();
+    const pids = (r) => (r.wc.isDestroyed() ? [] : [...new Set(r.wc.mainFrame.framesInSubtree.map((f) => f.osProcessId))]);
+    for (const [id, r] of B.live) if (B.onScreen(id)) pids(r).forEach((p) => seen.add(p)); // these stay whatever sleeps
+    let sum = 0;
+    for (const [id, r] of away) { let own = 0; for (const p of pids(r)) if (!seen.has(p)) { seen.add(p); own += size.get(p) || 0; } mb.set(id, own); sum += own; }
+    for (const [id, r] of [...away].reverse()) {
+      if (sum <= LOT) return;
+      if (now - r.seen < SOON || this.keeps(B.find(id)?.p)) continue;
+      sum -= mb.get(id);
+      this.sleep(id).catch(() => {});
+    }
+  }
 
   /** What pages, the settings and notes drew leaves its mark on two processes that stay: the bar's keeps pieces of it, some
       20 MB, and the driver in the graphics process some 40 after the settings and 75 after YouTube. Neither gives it back. So
