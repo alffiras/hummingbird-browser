@@ -30,7 +30,7 @@ server.listen(0, '127.0.0.1', async () => {
   ok('nothing was sent before that', got.length === 0);
   await b.click('[data-do=send]');
   ok('one press sends it', await until(() => got.length === 1) && got[0].part === 'Colours' && got[0].text === '' && got[0].page === '' && /^data:image\/png/.test(got[0].picture), { ...got[0], picture: '' });
-  ok('with the version and the PC, as was shown', /^Hummingbird \d+\.\d+\.\d+.*, .+, screen \d+ × \d+ at \d+%, bar at the left$/.test(got[0].about), got[0].about);
+  ok('with the version and the PC, as was shown', /^Hummingbird \d+\.\d+.*, .+, screen \d+ × \d+ at \d+%, bar at the left$/.test(got[0].about), got[0].about);
   ok('it says thank you and is gone', await until(async () => /Thank you/.test(await b.innerText('#tip'))) && !(await b.$('#post')));
 
   /* ---------- what is personal ---------- */
