@@ -117,11 +117,11 @@ const FIXES = [
 const MORE = [
   { in: W, icon: 'phone', name: 'Open as phone', lines: [
     ['Right-click a page’s name or a saved site, Open as phone', 'The site opens in its phone version, in a small window above everything'],
-    ['Turn on the switch beside Open as phone', 'A click on that saved site then always opens the phone'],
+    ['Turn on the switch beside Open as phone', 'A click on that saved site then always opens the phone. A small phone at its icon says so'],
     ['Point at it', 'Hold the line on top to move it. Close, normal page and back stand beside it'],
     ['Go near a corner', 'An arc shows there. Pull it to resize the phone'],
     ['Hold a row such as stories and push it', 'It moves as with a finger'],
-    ['Drag it to the side of the screen', 'It hides behind a small tab. Click the tab and it is back'],
+    ['Drag it to the side of the screen', 'It hides behind a small tab, which you can move. Click the tab and it is back beside it'],
   ] },
   { in: W, icon: 'pages', name: 'Scroll on the circle', lines: [
     ['Rest the pointer on the closed circle and scroll up', 'The page you were on before minimizing comes back'],

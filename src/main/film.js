@@ -34,8 +34,8 @@ const leave = async (find, key) => {
     const stream = own ? null : v.captureStream(); // refused for a film from elsewhere that says nothing about who may have it
     w = own ? await documentPictureInPicture.requestWindow({ width: 480, height: 270 }) : open('about:blank', '_blank', 'popup');
     if (!w) return false;
-    const css = new w.CSSStyleSheet(); // a pixel larger than the window: its own size is never quite the shape of the film, and a black line showed at a side
-    css.replaceSync('html,body{margin:0;height:100%;overflow:hidden;background:#000}video{all:initial!important;position:fixed!important;inset:-1px!important;width:calc(100% + 2px)!important;height:calc(100% + 2px)!important;object-fit:contain!important;background:#000!important}video::-webkit-media-controls{display:none!important}');
+    const css = new w.CSSStyleSheet(); // a pixel larger than the window: its own size is never quite the shape of the film, and a black line showed at a side. The filter changes nothing, but keeps the corners round: without one Windows shows a film as a square surface of its own (see veil.js)
+    css.replaceSync('html,body{margin:0;height:100%;overflow:hidden;background:#000}video{all:initial!important;position:fixed!important;inset:-1px!important;width:calc(100% + 2px)!important;height:calc(100% + 2px)!important;object-fit:contain!important;background:#000!important;filter:brightness(1)!important}video::-webkit-media-controls{display:none!important}');
     w.document.adoptedStyleSheets = [css];
     if (own) {
       stand = document.createElement('div');
