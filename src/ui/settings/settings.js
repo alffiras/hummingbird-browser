@@ -16,14 +16,7 @@ window.Settings = (() => {
   };
   const g = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${G[n]}</svg>`;
   const TABS = [['look', 'Look', 'Colour, size, night'], ['search', 'Search', 'Where it looks, and short words'], ['privacy', 'Privacy', 'What is stopped, kept and forgotten'], ['memory', 'Memory', 'What each page uses'], ['files', 'Downloads', 'Where files land'], ['keys', 'Keys', 'Your own shortcuts'], ['pc', 'This PC', 'Windows, updates, your setup']];
-  /* what can be found by typing: where it is, its name, and other words people use for it */
-  const FIND = [['look', 'Colour', 'color theme bird flower'], ['look', 'Size of the bar', 'circle big small'], ['look', 'When I stop using the bar', 'shrink hide fold'], ['look', 'Night mode', 'dark sunset theme'],
-    ['search', 'Search with', 'engine google duckduckgo brave'], ['search', 'Suggest while I type', 'suggestions'], ['search', 'Short words', 'shortcut site yt wiki maps'],
-    ['privacy', 'Keep my history', 'visited pages'], ['privacy', 'Forget now', 'delete clear erase history cache'], ['privacy', 'What sites may do', 'permissions camera microphone location notifications trackers allowed blocked'],
-    ['memory', 'Pages out of sight sleep after', 'ram nap awake mb'], ['memory', 'Every part', 'task manager process names'], ['files', 'Save to', 'downloads folder'], ['files', 'A folder for each room', 'downloads'], ['files', 'Ask me every time', 'downloads save as'],
-    ['keys', 'Shortcuts', 'keyboard hotkey keys screenshot clip'], ['keys', 'Search, in any app', 'global find open'], ['keys', 'Larger text', 'zoom size bigger in'], ['keys', 'Smaller text', 'zoom size out'], ['pc', 'Start with Windows', 'startup login'], ['pc', 'Default browser', 'main links from other apps'], ['pc', 'Text on every site', 'font zoom size'], ['pc', 'Version', 'update new what’s news release notes'], ['pc', 'My setup', 'backup export import save bring'],
-    ['pc', 'Another browser', 'move import bookmarks history chrome edge brave firefox opera switch']];
-  const ON = [[true, 'On'], [false, 'Off']];
+  const { FIND, PICK, ON } = Rows; // src/ui/rows.js: search finds them as well
   const HOW = 'Click a page to put it to sleep. Hold it to keep it awake always.', MOST = 40; // circles at once
   const NAMES = { google: 'Google', duck: 'DuckDuckGo', brave: 'Brave' };
   const KEYS = { seek: 'Search, in any app', find: 'Find on page', close: 'Close the page', reopen: 'Open the closed page again', clip: 'Clip a part of the page', bigger: 'Larger text', smaller: 'Smaller text' };
@@ -166,8 +159,8 @@ window.Settings = (() => {
       return {
         look: () => `<div class="flowers" data-row="Colour" role="radiogroup" aria-label="Colour">${Object.keys(TINTS).map((t) => `<button role="radio" data-tint="${t}" aria-checked="${S.tint === t}" aria-label="${TINTS[t].name}" title="${TINTS[t].name}">${petal(t)}</button>`).join('')}</div>
           ${line('Size of the bar', this.slider('size', 'Size of the bar'), 'Its circle, as big as it will be')}
-          ${line('When I stop using the bar', this.pick('rest', [['stay', 'It stays open'], ['circle', 'It shrinks']], 'When I stop using the bar'))}
-          ${line('Night mode', this.pick('nightBy', [['me', 'When I say'], ['sun', 'At sunset'], ['win', 'Like Windows']], 'Night mode'), this.nightNote(), 'dusk')}`,
+          ${line('When I stop using the bar', this.pick('rest', PICK.rest, 'When I stop using the bar'))}
+          ${line('Night mode', this.pick('nightBy', PICK.nightBy, 'Night mode'), this.nightNote(), 'dusk')}`,
         search: () => `${line('Search with', this.pick('engine', Object.entries(NAMES), 'Search with'))}
           ${line('Suggest while I type', this.pick('hints', ON, 'Suggest while I type'), this.sends(), 'sends')}
           <div class="ln top" data-row="Short words"><span>Short words<small>${full ? 'These are all that fit' : 'Type one, then what you want'}</small></span><div class="words">${this.adding ? `<form id="add"><input name="w" maxlength="12" placeholder="word" aria-label="Short word" autocomplete="off" spellcheck="false"><input name="site" placeholder="site.com" aria-label="Site" autocomplete="off" spellcheck="false"><button>Add</button></form>` : `${full ? '' : `<button class="plus" data-add="1" aria-label="Add a short word">${g('plus')}</button>`}${S.words.map((x) => `<span class="wd"><b>${esc(x.w)}</b>${esc(x.name)}<button data-unword="${esc(x.w)}" aria-label="Remove ${esc(x.name)}">${g('x')}</button></span>`).join('')}`}</div></div>`,
@@ -178,7 +171,7 @@ window.Settings = (() => {
         memory: () => `<div class="count"><b id="mb">${this.mem.total ?? '…'}</b><span>MB in use</span><button class="do" data-lines="1" aria-pressed="${!!this.lined}">${this.lined ? 'Only pages' : 'Every part'}</button></div>
           <div class="parts"><div><i></i><i></i><i></i></div>${['Pages', 'Graphics', 'The browser itself'].map((l) => `<span><u></u>${l}<b></b></span>`).join('')}</div>
           <div class="bubs">${this.mem.pages.length || this.lined ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
-          ${line('Pages out of sight sleep after', this.pick('nap', [[2, '2 min'], [5, '5 min'], [15, '15 min'], [0, 'Never']], 'Pages out of sight sleep after'), 'Those you left earlier go sooner')}`,
+          ${line('Pages out of sight sleep after', this.pick('nap', PICK.nap, 'Pages out of sight sleep after'), 'Those you left earlier go sooner')}`,
         files: () => `${S.byroom ? this.roomFolders() : this.path()}
           ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
           ${line('A folder for each room', this.pick('byroom', ON, 'A folder for each room'), S.byroom ? 'Click a room to choose its folder' : 'Now all rooms use the same one')}

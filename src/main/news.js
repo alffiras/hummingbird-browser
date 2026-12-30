@@ -13,7 +13,7 @@ const { app } = require('electron');
 const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
+const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is one release to people: who knows an earlier 1.12 is told all of it once more
 const NEWS = [
   { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
@@ -27,6 +27,16 @@ const NEWS = [
     ['Files', 'They stay where they are on your PC. The folder only remembers where'],
     ['The search', 'Click a folder there and it opens below your sites. What you type then is searched only in it'],
     ['Delete a folder', 'Its sites go back to the room. Its notes and files are kept'],
+  ] },
+  { id: 'answers', in: Y, name: 'Search', title: 'The search gives answers', text: 'Type a sum, an amount of money or a size, and the answer is there. Press Enter to copy it.', lines: [
+    ['Open the search with {seek}', 'Type 1+1, or 15% of 240'],
+    ['Money', '35$ shows it in your own money. “35$ to euro” asks for another one'],
+    ['Sizes, weights and more', '43cm to mm, 5 kg to lb, 30 c to f'],
+    ['A time somewhere else', '5 pm in London, or time in Tokyo'],
+    ['24/7 or 35mm', 'These are searched for. Write = at the end, 24/7=, to get the sum'],
+    ['Under “In your browser”', 'Your notes, downloads, clips, folders, rooms, tools and settings with that word. Click one, or go there with the arrow keys'],
+    ['Without a click or an arrow', 'Enter only opens a site or searches the web'],
+    ['Is it sent anywhere?', 'No. What has an answer is worked out on your PC'],
   ] },
   { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
@@ -144,6 +154,7 @@ const NEWS = [
   ] },
 ];
 const HABITS = [
+  { in: Y, was: 'Enter in the search could open a tool, a room or an old page', now: 'It opens a site by its name, or searches the web. Click the others, or go to them with the arrow keys' },
   { in: X, was: 'Notes had collections', now: 'They are folders now, with all that was in them. Their list in Notes is called Folders' },
   { in: X, was: '“Find on page” was in the menu on selected text', now: 'Press Ctrl + F while the text is selected. The menu has Translate and your folders now' },
   { in: X, was: '“Add site” in the rooms window', now: 'It says Add. Then choose Site or Folder' },

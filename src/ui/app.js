@@ -150,7 +150,7 @@ async function drawIcon(key, all) {
 
 /* ---------- drawing the bar ---------- */
 /* Only what differs is touched. Redrawing everything would load every icon again, and the whole bar would blink. */
-const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['down', 'show', 'url', 'folder', 'ref', 'em', 'fc', 'ffile', 'fnote', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
+const mark = (n) => { if (n.nodeType !== 1) return ''; for (const k of ['down', 'show', 'url', 'folder', 'ref', 'em', 'fc', 'ffile', 'fnote', 't', 'pop', 'enter', 'close', 'clip', 'unclip', 'copyclip', 'stay', 'run', 'copy', 'web', 'plain', 'answer', 'mnote', 'mfile', 'mclip', 'flip', 'pref', 'set']) if (k in n.dataset) return `${k} ${n.dataset.src || ''} ${n.dataset[k]}`; return ''; };
 function match(old, now) {
   const known = new Map([...old.childNodes].map((n) => [mark(n), n]));
   let at = old.firstChild;
@@ -385,19 +385,30 @@ async function freshThumb(id) {
 }
 
 /* ---------- search ---------- */
-const NONE = { q: '', past: [], sites: [], address: null };
+const NONE = { q: '', past: [], sites: [], address: null, mine: { notes: [], files: [], clips: [] } };
 let found = NONE, online = { q: '', sites: [], words: [] }, asking = 0, chosen = '';
 let aimed = false, tardy = null, spot_ = null, lay = null, went = false; // spot_ is where the pointer is, lay where it was at the last letter, and whether it went away from there; aimed: the pointer went to a result since the last letter; what was suggested since then waits until it leaves, or the results would move away under it
 const lateOnes = () => { if (tardy?.q === q.trim()) { online = tardy; listAgain(); } tardy = null; aimed = false; };
 const listAgain = () => { const l = $('#golist'); if (l) { put(l, goList()); place(); feel(); } };
+/* A sum, money, units, a time: worked out here while it is typed (answers.js). */
+let money = { usd: null, day: '', home: 'SAR', fresh: false }, fetching = null, ratesAt = -1e6, solved_ = { t: '' };
+const solve = (t) => { if (solved_.t !== t || solved_.m !== money || Date.now() - solved_.at > 6e4) solved_ = { t, m: money, at: Date.now(), a: answer(t, { rates: money.usd, home: money.home }) }; return solved_.a; };
+/* Today's rates are asked for when money is typed, and only then. What was typed is not told to anyone. */
+function getRates() {
+  if (money.fresh || fetching || Date.now() - ratesAt < 20000) return;
+  ratesAt = Date.now();
+  fetching = ask('rates', true).then((r) => { if (r) money = r; }, () => {}).finally(() => { fetching = null; if (tool === 'go') listAgain(); });
+}
 async function lookUp() {
   if (openShelf()) return listAgain();
-  const t = q.trim();
+  const t = q.trim(), sum = t ? solve(t) : null;
   clearTimeout(asking);
-  if (t) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { tardy = { q: t, ...r }; if (!aimed) lateOnes(); } }, 90);
+  if (sum?.kind === 'money') getRates();
+  if (t && !sum?.sure) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { tardy = { q: t, ...r }; if (!aimed) lateOnes(); } }, 90); // a question with an answer is not sent to the search
   const r = t ? await ask('lookUp', t) : NONE;
   if (t !== q.trim()) return;
   found = { ...r, q: t };
+  if (found.mine.notes.some((c) => c.small)) forNotes.dir ??= found.mine.dir;
   listAgain();
 }
 /* a site that is only being suggested borrows its icon until it is opened */
@@ -413,36 +424,79 @@ const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\
 const apart = (t) => (/[\u0590-\u08ff]/.test(t) ? `\u2068${t}\u2069` : t);
 /* the letters of an address as they are read, not as %D8%A7; anything but letters and digits stays as it is */
 const plainly = (u) => u.replace(/(?:%[89a-f][\da-f])+/gi, (m) => { try { const t = decodeURIComponent(m); return /^[\p{L}\p{M}\p{N}]+$/u.test(t) ? t : m; } catch { return m; } });
+const FIRST = 0, ICON = 1, LINE = 2, CARD = 3; // where something stands: over everything else, or in one of the three rows of what is in this browser
+/* What is typed, and what it finds. Enter only browses: it opens an address, a site by its own name or address, or searches the web. One exception, a question
+   that can hardly be anything but a sum, whose answer it copies. Notes, files, tools, settings, folders, rooms and old pages found by their title stand
+   below, and wait for an arrow or a click: who types "night" wants to look it up, not to darken every page. */
 function goItems() {
   if (openShelf()) return shelfItems();
-  const t = q.trim(), low = fold(t), m = (s) => fold(s).includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => fold(s).startsWith(low));
+  const t = q.trim(), low = fold(t), m = (s) => fold(s).includes(low), has_ = (...s) => Cards.finds(s.join(' '), t), front_ = (x) => { try { return front(x.url); } catch { return false; } };
   const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: `${face(p)}${heard(p) ? SND : ''}` }));
-  const saved = [...(t ? room_().sites : []), ...S.pins].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
+  const saved = [...(t ? room_().sites : []), ...S.pins].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x), own: true }));
+  const rooms = S.rooms.filter((o) => o.id !== S.cur).map((o) => ({ k: 'enter', v: o.id, a: o.name, b: `Room, ${plural(o.pages.length, 'page')} open`, i: `<i>${chip(o)}</i>`, g: ICON }));
+  const once = (l, seen = new Set()) => l.filter((x) => { const k = x.url ? tidy(x.url).replace(/^https?:\/\/(www\.)?/i, '') : `${x.k} ${x.v}`; return !seen.has(k) && seen.add(k); });
+  if (!t) return once([...open, ...saved, ...rooms]).slice(0, 7);
+
+  /* ---------- the web ---------- */
+  const web = (a, v = t) => ({ k: 'web', v, a, b: S.searcher, i: `<i>${ic('go')}</i>` }), look_ = web(`Search the web for “${apart(t)}”`), address = found.q === t && found.address;
   /* a site's front page often picks up a long tail of codes; it is offered by its plain name and address */
   const plain = (x) => { try { return (new URL(x.url).pathname === '/' && [...found.sites, ...online.sites].find((o) => hostOf(o.url) === hostOf(x.url))) || null; } catch { return null; } };
-  const past = t ? found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: plainly(x.url.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), i: face(x), been: true }; }) : [];
-  /* folders by their name, and of what is in them three things at most, when their own words say so */
-  const dirs = t ? lately().filter((f) => m(f.name) || fold('folder').startsWith(low)).slice(0, 3).map((f) => ({ k: 'folder', v: f.id, a: f.name, b: `Folder, ${foldSays(f)}`, i: `<i class="fo">${foldIcon(f)}</i>` })) : [];
-  const within_ = !t ? [] : [...S.folders.flatMap((f) => f.sites.filter((x) => m(x.name) || m(hostOf(x.url))).map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: `Site in ${apart(f.name)}`, i: face(x) }))),
-    ...S.folders.flatMap((f) => f.files.filter((x) => m(plainName(x.name))).map((x) => ({ k: 'ffile', v: `${f.id} ${x.id}`, a: plainName(x.name), b: `File in ${apart(f.name)}`, i: `<i>${ic('sheet')}</i>` }))),
-    ...(found.q === t ? found.inside || [] : []).map((x) => { const web = x.url && !['note', 'todo', 'quote', 'colour'].includes(x.k), f = folder_(x.folder); return f && { k: 'fnote', v: `${f.id} ${x.id}${web ? ' web' : ''}`, a: x.name, b: `${web ? 'Page' : 'Note'} in ${apart(f.name)}`, i: `<i>${ic(web ? 'sheet' : 'note')}</i>` }; }).filter(Boolean)].filter((x) => !x.url || ![...S.pins, ...room_().sites].some((o) => same(o, x))).slice(0, 3);
-  const rooms = S.rooms.filter((o) => o.id !== S.cur).map((o) => ({ k: 'enter', v: o.id, a: o.name, b: `Room, ${plural(o.pages.length, 'page')} open`, i: `<i>${chip(o)}</i>` }));
-  const tools = t ? Object.entries(TOOLS).map(([k, l]) => ({ k: 'run', v: k, a: l, b: 'Tool', i: `<i>${toolIcon(k)}</i>` })) : [];
-  const seen = new Set(), all = [...open, ...saved, ...dirs, ...within_, ...rooms, ...tools, ...past].filter((x) => { const k = x.url ? tidy(x.url).replace(/^https?:\/\/(www\.)?/i, '') : x.k + x.v; if (seen.has(k) || (t && !m(x.a) && !m(x.b) && !past.includes(x) && !dirs.includes(x) && !within_.includes(x))) return false; seen.add(k); return true; });
-  if (!t) return all.slice(0, 7);
-  const like = m, hosts = new Set(all.filter((x) => x.url && (x.k === 'show' || front(x.url))).map((x) => hostOf(x.url)));
-  const sites = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!like(x.name) && !like(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
-  const words = online.words.filter((w) => w.toLowerCase() !== t.toLowerCase() && (online.q === t || like(w))).map((w) => ({ k: 'plain', v: w, a: w, b: `Search ${S.searcher}`, i: `<i>${ic('go')}</i>` }));
+  const past = found.past.map((x) => { const o = plain(x); return o ? { ...guess({ ...o, icon: x.icon || o.icon }), exact: false, was: true, often: x.n > 2 } : { k: 'visit', v: x.url, url: x.url, a: x.title, b: plainly(x.url.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), i: face(x), been: true, was: front_(x), often: x.n > 2 }; });
+  const mine = once([...open.filter((x) => m(x.a) || has_(x.a, hostOf(x.url))), ...saved.filter((x) => m(x.a) || m(x.b)), ...past]);
+  const hosts = new Set(mine.filter((x) => x.k === 'show' || front_(x)).map((x) => hostOf(x.url)));
+  const known = [...found.sites, ...online.sites].filter((x) => { const h = hostOf(x.url); if (hosts.has(h) || (!m(x.name) && !m(h))) return false; hosts.add(h); return true; }).slice(0, 4).map(guess);
+  const words = online.words.filter((w) => w.toLowerCase() !== t.toLowerCase() && (online.q === t || m(w))).map((w) => ({ k: 'plain', v: w, a: w, b: `Search ${S.searcher}`, i: `<i>${ic('go')}</i>` }));
+  /* The site that is meant by name: a saved one by what it is called here, one that is open or was visited a few times by the beginning of its address, and any other, also a well-known one, only when its whole name stands there: one visit to papersizes.com must not take "paper" away. */
+  const named = (x) => {
+    const h = fold(x.b && x.k === 'visit' && !x.been ? x.b : hostOf(x.url)), own = saved.find((o) => hostOf(o.url) === hostOf(x.url) && front_(o));
+    if (x.own ? fold(x.a).startsWith(low) || h.startsWith(low) : own && fold(own.a).startsWith(low)) return true;
+    if (x.k === 'show') return h.startsWith(low);
+    const whole = (!x.been && fold(x.a) === low) || h === low || (h.split('.').length === 2 && h.split('.')[0] === low);
+    return x.was ? whole || (x.often && (h.startsWith(low) || (!x.been && fold(x.a).startsWith(low)))) : !!x.exact && whole;
+  };
+
+  /* ---------- what is in this browser ---------- */
+  const dirs = lately().filter((f) => has_(f.name) || (low.length > 2 && 'folder'.startsWith(low))).slice(0, 4).map((f) => ({ k: 'folder', v: f.id, a: f.name, b: `Folder, ${foldSays(f)}`, i: `<i class="fo">${foldIcon(f)}</i>`, g: ICON }));
+  const within_ = S.folders.flatMap((f) => f.sites.filter((x) => has_(x.name, hostOf(x.url))).map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: `Site in ${apart(f.name)}`, i: face(x), g: ICON })));
+  const tools = Object.entries(TOOLS).filter(([, l]) => has_(l)).map(([k, l]) => (k === 'night' ? { k: 'flip', v: k, a: l, b: S.night ? 'Tool, on' : 'Tool, off', end: `<span class="flip ${S.night ? 'on' : ''}" aria-hidden="true"></span>` } : { k: 'run', v: k, a: l, b: 'Tool' })).map((x) => ({ ...x, i: `<i>${ic(x.v === 'night' ? 'dim' : x.v)}</i>` }));
+  const prefs = low.length < 3 ? [] : Rows.FIND.map(([tab, name, more]) => [has_(name) ? 0 : has_(name, more) ? 1 : 9, tab, name]).filter(([n]) => n < 9).sort((a, b) => a[0] - b[0]).slice(0, 2).map(([, tab, name]) => { const key = Rows.HERE[name], now = String(S[key]); return { k: 'pref', v: `${tab}:${name}`, a: name === 'Night mode' ? 'When night mode comes on' : name, b: 'Setting', i: `<i>${ic('gear')}</i>`, more: key ? `<span class="pk" role="group" aria-label="${esc(name)}">${Rows.PICK[key].map(([v, l]) => `<button data-set="${key}:${v}" aria-pressed="${String(v) === now}">${l}</button>`).join('')}</span>` : '' }; });
+  const M = found.q === t ? found.mine : NONE.mine, ext = (n) => /\.([^.]{1,4})$/.exec(n)?.[1].toUpperCase() || '', bald = (n) => plainName(n).replace(/\.[^.]{1,5}$/, '') || n;
+  const notes_ = M.notes.map((c) => ({ k: 'mnote', v: `${c.id} ${c.folder}${c.web ? ' web' : ''}`, a: c.t || c.x || 'Note', card: { title: c.t, text: c.small && !c.t ? '' : c.t && !Cards.finds(c.x, t) ? '' : c.x, items: c.items, cols: c.k === 'colour' ? c.cols : null, src: c.small ? forNotes.dir + c.small : '', shape: c.w / c.h, foot: [c.web ? 'Page' : c.k === 'picture' || c.k === 'shot' ? 'Picture' : 'Note', c.name && `in ${apart(c.name)}`].filter(Boolean).join(' ') } }));
+  const infold = S.folders.flatMap((f) => f.files.filter((x) => has_(plainName(x.name))).map((x) => ({ k: 'ffile', v: `${f.id} ${x.id}`, a: plainName(x.name), card: { title: bald(x.name), ext: ext(x.name), foot: `File in ${apart(f.name)}` } })));
+  const files = [...M.files.map((d) => ({ k: 'mfile', v: d.id, a: plainName(d.name), card: { title: bald(d.name), ext: ext(d.name), src: d.seen ? downThumb(d.id) : '', file: 1, foot: 'Download' } })), ...infold].filter((x, i, l) => l.findIndex((y) => y.a === x.a) === i);
+  const clips = M.clips.map((c) => ({ k: 'mclip', v: c.id, a: c.t || 'Clip', card: { title: c.x ? '' : c.t, text: c.x, src: clipThumb(c), shape: c.shape, foot: 'Clip' } }));
+  /* one of each in turn, so that many notes don't hide the only file */
+  const cards = []; for (let i = 0; i < 6; i++) for (const l of [notes_, files, clips]) if (l[i]) cards.push({ ...l[i], g: CARD });
+
+  const sum = solve(t), said_ = sum && { k: 'answer', v: sum.copy, a: `${sum.v} ${sum.unit || ''}`.trim(), sum };
   /* a short word at the front says where to look */
   const [, w_, after = ''] = /^(\S+)(?:\s+([^]*))?$/.exec(t), sw = S.words.find((x) => x.w === w_.toLowerCase());
-  if (sw) return [{ k: 'web', v: t, a: after ? `${sw.name}: ${apart(after)}` : `Open ${sw.name}`, b: after ? 'Search there' : hostOf(sw.url), i: face({ name: sw.name, url: sw.url, icon: sw.icon }) }, { k: 'plain', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: `<i>${ic('go')}</i>` }, ...all.slice(0, 5)];
-  const typed = found.q === t && found.address ? { k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` } : { k: 'web', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: `<i>${ic('go')}</i>` };
-  if (found.q === t && found.address) return [typed, ...all.slice(0, 5), ...sites.slice(0, 2)];
-  const first = all.filter(starts), rest = all.filter((x) => !first.includes(x));
-  const sure_ = sites.filter((x) => x.exact), likely = sites.filter((x) => !x.exact);
-  /* what was used before and begins with these letters, then the search itself, then the likeliest sites and searches */
-  const top = [...sure_.slice(0, 1), ...first.slice(0, 3), typed, ...sure_.slice(1), ...likely.slice(0, 3)];
-  return [...top, ...words.slice(0, Math.max(2, 7 - top.length)), ...first.slice(3), ...rest].slice(0, 8);
+  const own = [...mine.filter((x) => x.own), ...within_], old = mine.filter((x) => !x.own);
+  const top = sum?.sure && !sum.wait ? [said_, look_]
+    : sw ? [{ k: 'web', v: t, a: after ? `${sw.name}: ${apart(after)}` : `Open ${sw.name}`, b: after ? 'Search there' : hostOf(sw.url), i: face({ name: sw.name, url: sw.url, icon: sw.icon }) }, { k: 'plain', v: t, a: look_.a, b: S.searcher, i: look_.i }]
+    : address ? [{ k: 'web', v: t, a: `Go to ${t}`, b: 'Open this address', i: `<i>${ic('enter')}</i>` }]
+    : [[...known.filter((x) => x.exact), ...mine].find(named), look_, said_].filter(Boolean);
+  const rest = once([...top.filter((x) => x.url), ...own.map((x) => ({ ...x, g: ICON })), ...dirs, ...rooms.filter((x) => has_(x.a) || (low.length > 2 && 'room'.startsWith(low))), ...old.map((x) => ({ ...x, g: LINE }))]).filter((x) => !top.includes(x));
+  const icons_ = rest.filter((x) => x.g === ICON).slice(0, 6), lines = [...tools.slice(0, 2), ...prefs.slice(0, tools.length ? 1 : 2), ...rest.filter((x) => x.g === LINE).slice(0, 3)].slice(0, 4).map((x) => ({ ...x, g: LINE })), many = icons_.length + lines.length + cards.length;
+  const more = sum?.sure || sw ? [] : [...known.filter((x) => !top.includes(x)).slice(0, 2), ...words].slice(0, many ? 3 : 6);
+  return [...top, ...more].map((x) => ({ ...x, g: FIRST })).concat(icons_, lines, cards.slice(0, lines.length > 2 ? 3 : 6));
+}
+/* the small pictures of downloads and clips, each asked for once */
+const downThumb = (id) => { if (!downThumbs.has(id)) { downThumbs.set(id, ''); ask('downThumb', id).then((s) => { if (s) { downThumbs.set(id, s); if (tool === 'go') listAgain(); } }); } return downThumbs.get(id); };
+const clipThumb = (c) => { const k = c.id + c.rev; if (!clipThumbs.has(k)) { clipThumbs.set(k, ''); ask('clipThumb', c.id).then((s) => { clipThumbs.set(k, s || ''); if (tool === 'go') listAgain(); }); } return clipThumbs.get(k); };
+/* ---------- what it looks like ---------- */
+const dayName = (d) => (d === new Date().toISOString().slice(0, 10) || money.fresh ? 'today’s rate' : `rate of ${new Date(`${d}T12:00`).toLocaleDateString('en', { day: 'numeric', month: 'long' })}`);
+function sumRow({ sum: s, v }, on) {
+  if (s.wait) return `<div class="an small" role="status"><b>${fetching ? 'Getting today’s rates' : 'Today’s rates can’t be reached'}</b><small>${esc(s.ask)}</small></div>`;
+  const ask_ = `${s.ask}${s.kind === 'money' ? `, ${dayName(money.day)}` : ''}`;
+  if (!s.sure) return `<button class="an small ${on ? 'sel' : ''}" data-answer="${esc(v)}"><b>${esc(s.v)}${s.unit ? ` ${esc(s.unit)}` : ''}</b><small>${esc(ask_.replace(/ =$/, ''))}${s.kind === 'sum' && !/=/.test(q) ? `. Write ${esc(q.trim())}= if you want the sum` : ''}</small></button>`;
+  return `<button class="an ${on ? 'sel' : ''}" data-answer="${esc(v)}" aria-label="${esc(`${ask_} ${s.v} ${s.unit || ''}`)}, copy it"><small>${esc(ask_)}</small><span><b>${esc(s.v)}${s.unit ? `<em>${esc(s.unit)}</em>` : ''}</b><kbd>Enter copies</kbd></span></button>${s.more.length ? `<div class="also">${s.more.map(([n, l]) => `<button data-answer="${esc(String(n).replace(/,/g, ''))}" aria-label="${esc(`${n} ${l}`)}, copy it"><b>${esc(n)}</b><small>${esc(l)}</small></button>`).join('')}</div>` : ''}${s.kind === 'money' && money.of === 'Exchange Rate API' ? '<button class="by" data-visit="https://www.exchangerate-api.com" data-url="https://www.exchangerate-api.com">Rates By Exchange Rate API</button>' : ''}`; // the second source asks for this link
+}
+function drawItems(it) {
+  const data = (x) => `data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}`, sel = (x) => (it[cur] === x ? 'sel' : '');
+  const line = (x) => { const b = `<button class="li ${x.more ? '' : sel(x)}" ${data(x)}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span>${x.end || ''}</button>`; return x.more ? `<div class="set ${sel(x)}">${b}${x.more}</div>` : b; };
+  const [top, icons_, lines, cards] = [FIRST, ICON, LINE, CARD].map((g) => it.filter((x) => (x.g || FIRST) === g));
+  return top.map((x) => (x.sum ? sumRow(x, sel(x)) : line(x))).join('') + (it.length > top.length ? `<div class="lab in">In your browser</div>${icons_.length ? `<div class="apps own" style="--n:6">${icons_.map((x) => `<button class="app ${sel(x)}" ${data(x)} aria-label="${esc(`${x.a}, ${x.b}`)}">${x.i}<span dir="auto">${esc(x.a)}</span></button>`).join('')}</div>` : ''}${lines.map(line).join('')}${Cards.three(cards.map((x) => Cards.card({ ...x.card, data: data(x), sel: it[cur] === x }, q)))}` : '');
 }
 /* Before anything is typed the open pages stand under the search bar, the one used last in front. Holding Ctrl and pressing S
    again goes through them, as Alt and Tab do through windows, and letting go of Ctrl opens the one it stopped at. */
@@ -466,7 +520,14 @@ function siteList() {
   if (shelf) shelf.x = at >= 0 && at < seen && Math.floor(at / n) === Math.ceil((seen + cut) / n) - 1 ? ((at % n) + 0.5) / n : -1; // where the open folder stands, when it is in the last line
   return L.length ? `<div class="apps own ${lies ? 'still' : ''}" style="--n:${n}" role="group" aria-label="Saved in ${esc(room_().name)}">${(cut ? L.slice(0, 2 * n - 1) : L).map((x, i) => siteBtn(x, i, S.cur)).join('')}${cut ? `<button class="app" data-allsites="1"><i class="tool">${ic('chev')}</i><span>All ${L.length}</span></button>` : ''}</div>` : '';
 }
-const goList = () => { if (openShelf()) return shelfList(); const own = q.trim() ? '' : siteList(); if (!q.trim() && decked().length) return own + deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length || own ? own + it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+function goList() {
+  if (openShelf()) return shelfList();
+  const typed = !!q.trim(), own = typed ? '' : siteList();
+  if (!typed && decked().length) return own + deckList(decked());
+  const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0;
+  cur = Math.max(0, was_); // what was chosen and is gone gives its place to the first one again, never to whatever moved there
+  return it.length || own ? own + (typed ? drawItems(it) : it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('')) : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>';
+}
 /* A folder opened in the search window: it stands lit in the line of saved sites, and right below it lies what is in it, sites as icons, notes and files as
    cards. Its name stands in the search field, and what is typed then is looked for in it alone. */
 let shelf = null; // { id, v: what the main process said is in it, x: where it stands in the line }
@@ -564,6 +625,8 @@ function seek(text = '', outside = false) {
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
   if (drawn.startsWith('go')) drawn = '';
   drawBar();
+  ratesAt = -1e6; // opened anew, today's rates are tried again
+  ask('rates').then((r) => { if (r) { money = r; if (tool === 'go' && q.trim()) listAgain(); } });
   for (const id of deck) freshThumb(id);
   if (text) lookUp();
 }
@@ -1149,6 +1212,13 @@ panel.addEventListener('click', (e) => {
   if (d.enter) enter(d.enter);
   else if (d.newroom) editRoom();
   else if (d.addsite) addMenu(b);
+  else if (d.answer !== undefined) { shutAll(); hush(); copy(d.answer); drawBar(); ask('leave'); coach?.saw('answer'); }
+  else if (d.flip) ask(d.flip);
+  else if (d.set) { const [k, v] = d.set.split(':'); S[k] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; if (d.set === 'rest:stay') mini = home = false; ask('pref', k, S[k]); listAgain(); }
+  else if (d.pref) { const i = d.pref.indexOf(':'); openSettings().then(() => desk?.show?.(d.pref.slice(0, i), d.pref.slice(i + 1))); }
+  else if (d.mnote) { const [id, f, web] = d.mnote.split(' '); if (web) { shutAll(); hush(); ask('noteVisit', id); drawBar(); } else notesAt(f, id); }
+  else if (d.mfile) { shutAll(); hush(); ask('openDown', d.mfile); drawBar(); }
+  else if (d.mclip) { const id = d.mclip; shutAll(); hush(); drawBar(); ask('copyClip', id).then((ok) => { say(ok ? 'The clip is copied. Paste it anywhere' : 'That could not be copied'); ask('leave'); }); }
   else if (d.folder) { if (tool === 'go') openWithin(d.folder); else openFolder(d.folder); }
   else if (d.unshelf) shutShelf();
   else if (b.getAttribute('aria-disabled') === 'true') return;
@@ -1195,7 +1265,7 @@ panel.addEventListener('input', (e) => {
   if (t.id === 'goin') { q = t.value; tardy = null; aimed = went = false; lay = spot_; cur = 0; chosen = ''; at_ = -1; turning = false; listAgain(); lookUp(); }
   if (t.id === 'findin') find();
 });
-panel.addEventListener('mousemove', (e) => { if (tool !== 'go') return; if (aimed && !e.target.closest('#golist')) lateOnes(); else if (went && e.target.closest('.li')) aimed = true; }, { passive: true });
+panel.addEventListener('mousemove', (e) => { if (tool !== 'go') return; if (aimed && !e.target.closest('#golist')) lateOnes(); else if (went && e.target.closest('.li,.sc,.an,#golist .app')) aimed = true; }, { passive: true });
 panel.addEventListener('mouseleave', () => { if (aimed) lateOnes(); });
 panel.addEventListener('keydown', async (e) => {
   if (e.target.id === 'rname' && e.key === 'Enter') $('[data-roomdone]', panel).click();
@@ -1209,7 +1279,14 @@ panel.addEventListener('keydown', async (e) => {
     return (at_ < 0 || Math.abs(d) === 1 || (to >= 0 && to < decked().length)) && turn(d);
   }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const it = goItems(), n = it.length || 1, to = it[(cur + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]; chosen = to ? to.k + to.v : ''; put($('#golist'), goList()); $('#golist .sel')?.scrollIntoView({ block: 'nearest' }); }
-  if (e.key === 'Enter') { if (q.trim() && found.q !== q.trim()) await lookUp(); $('#golist .sel')?.click(); }
+  if (e.key === 'Enter') {
+    const t = q.trim(), sum = t && solve(t);
+    if (t && found.q !== t && !(sum?.sure && !sum.wait)) await lookUp();
+    if (fetching && sum?.kind === 'money' && sum.sure) await Promise.race([fetching, new Promise((r) => setTimeout(r, 2500))]);
+    if (tool !== 'go' || q.trim() !== t) return; // closed or changed meanwhile
+    if (t) listAgain();
+    const at = $('#golist .sel'); (at?.classList.contains('set') ? $('button', at) : at)?.click();
+  }
 });
 /* mixing a colour: the pad is strength across and brightness down, and everything follows while the pointer moves */
 let shade = [0, 0, 0], keeping = 0, kept = {};
@@ -1892,7 +1969,7 @@ async function openNews(again, to, intro, on) {
   await desk.open();
 }
 /* “Try it” on one of its cards: the window makes way, a page to practise on opens (main/practice.js), and a hint beside the mouse says what to do (news/coach.js). */
-const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags', 'folders'], tried = new Set();
+const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags', 'folders', 'answers'], tried = new Set();
 let coach = null, saving = 0, wasMini = false; // saving: something is on its way to Notes
 async function tryIt(kind, intro) {
   let did = false;
@@ -1901,17 +1978,19 @@ async function tryIt(kind, intro) {
   wasMini = mini; if (kind === 'scroll') setMini(true); if (/^(hide|folders)$/.test(kind) && mini) setMini(false);
   if (!await ask('practice', kind)) { say('That can’t be tried just now'); return openNews(true, kind, intro); }
   if (desk || coach) return void ask('practiceEnd');
+  const seekKey = keyFor('seek', S.keys);
   coach = new window.Coach({
-    app, X, near: () => near_, sees: () => ask('practiceSees'), tried: () => { tried.add(kind); did = true; },
+    app, X, words: { seek: (seekKey || '').replace(/ /g, ' + ') }, near: () => near_, sees: () => ask('practiceSees'), tried: () => { tried.add(kind); did = true; },
     state: () => {
       const kept = document.getElementById('kept')?.shadowRoot, box = (r) => r?.width && { x: r.left, y: r.top, w: r.width, h: r.height };
       const mine = [pop, panel].flatMap((e) => $$('[data-url*="//practice.localhost"]', e)), site = (n) => box(mine.find((e) => e.offsetParent && e.dataset.url.endsWith(`/${n}`))?.getBoundingClientRect());
       if (snapped) clearTimeout(snapped.wait); // it stays as long as it takes
-      return { busy, one: site('one'), two: site('two'), carry: carry.style.display === 'block', pop: room && box(pop.getBoundingClientRect()), making: room === 'make', named: room === 'make' && $('#fname', pop)?.value.trim().length > 1, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
+      return { busy, sum: tool === 'go' && !!solve(q.trim())?.sure, one: site('one'), two: site('two'), carry: carry.style.display === 'block', pop: room && box(pop.getBoundingClientRect()), making: room === 'make', named: room === 'make' && $('#fname', pop)?.value.trim().length > 1, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
     },
     clip: () => { if (tool !== 'clip' && !busy) { shutAll(); tool = 'clip'; drawBar(); } },
     leave: async (back) => { await tryOff(); if (back) openNews(true, kind, intro, did); else giveBack(); }, // done: on to the next one
   }, kind);
+  if (kind === 'answers' && !seekKey) seek(); // nothing to press: it is open already
   probe(...near_);
 }
 async function tryOff() { coach?.end(); coach = null; if (drawing?.close) { drawing.close('leave'); for (let i = 0; i < 40 && drawing; i++) await new Promise((r) => setTimeout(r, 25)); } unsnap(); closeCtx(); if (mini !== wasMini) setMini(wasMini); else { shutAll(); drawBar(); } await ask('practiceEnd'); }

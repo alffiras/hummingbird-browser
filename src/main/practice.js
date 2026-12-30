@@ -17,7 +17,7 @@ const PAGES = {
 };
 const COLOURS = { red: ['#ff9688', '#f7605e', '#3c141d'], honey: ['#ffdc80', '#ffb744', '#42250d'], mint: ['#9ce3c3', '#4fbf98', '#102521'], blue: ['#93c6ff', '#5596f7', '#131c33'] };
 /** The pages of each try; the first one is shown. None: it needs no page. */
-const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'], folders: [] };
+const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'], folders: [], answers: [] };
 
 function html(name) {
   const [title, tint, word] = PAGES[name], [o, m, ink] = COLOURS[tint];

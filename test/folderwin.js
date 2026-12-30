@@ -101,10 +101,10 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
   await wait(200);
   await bar.keyboard.press('Escape'); await wait(150); await bar.keyboard.press('Escape'); await wait(250);
   await bar.evaluate(() => document.activeElement?.blur()); await bar.keyboard.press('/'); await bar.waitForSelector('#goin'); await bar.keyboard.type('trip'); await wait(400); await shot('search');
-  const first = await bar.evaluate(() => document.querySelector('.li[data-folder]')?.innerText || ''); ok('search finds the folder', /Trip to Japan\s+Folder, 3 sites, 3 notes, 1 file/.test(first), first);
-  await bar.fill('#goin', 'newest'); await until(() => bar.$('.li[data-fnote]')); ok('and a note in it', await bar.evaluate(() => /Note in .*Trip to Japan/.test(document.querySelector('.li[data-fnote]')?.innerText)));
-  await bar.fill('#goin', 'ticket'); await wait(300); ok('and a file', await bar.evaluate(() => /File in .*Trip to Japan/.test(document.querySelector('.li[data-ffile]')?.innerText)));
-  await bar.fill('#goin', 'trip'); await wait(300); await bar.click('.li[data-folder]'); await until(() => bar.$('.shelf')); ok('which opens in the search itself', await bar.evaluate(() => document.querySelector('#gofold')?.textContent.trim() === 'Trip to Japan' && !document.querySelector('#pop.folder.on')));
+  const first = await bar.evaluate(() => document.querySelector('#golist .app[data-folder]')?.ariaLabel || ''); ok('search finds the folder', /Trip to Japan, Folder, 3 sites, 3 notes, 1 file/.test(first), first);
+  await bar.fill('#goin', 'newest'); await until(() => bar.$('#golist [data-mnote]')); ok('and a note in it', await bar.evaluate(() => /Note in .*Trip to Japan/.test(document.querySelector('#golist [data-mnote]')?.innerText)));
+  await bar.fill('#goin', 'ticket'); await wait(300); ok('and a file', await bar.evaluate(() => /File in .*Trip to Japan/.test(document.querySelector('#golist [data-ffile]')?.innerText)));
+  await bar.fill('#goin', 'trip'); await wait(300); await bar.click('#golist .app[data-folder]'); await until(() => bar.$('.shelf')); ok('which opens in the search itself', await bar.evaluate(() => document.querySelector('#gofold')?.textContent.trim() === 'Trip to Japan' && !document.querySelector('#pop.folder.on')));
   await bar.keyboard.press('Escape'); await wait(150); await bar.keyboard.press('Escape'); await wait(250); await bar.click(`#track [data-folder="${japan}"]`); await wait(500);
 
   /* ---------- in Notes ---------- */

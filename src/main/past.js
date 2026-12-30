@@ -32,7 +32,7 @@ class Past {
       if (!words.every((w) => hay.includes(w))) return 0;
       return 1 + (host.startsWith(words[0]) ? 20 : 0) + Math.min(x.n, 20) + Math.max(0, 10 - (Date.now() - x.t) / 864e5) + (new URL(x.url).pathname === '/' ? 6 : 0);
     };
-    return this.list.map((x) => [score(x), x]).filter(([s]) => s).sort((a, b) => b[0] - a[0]).slice(0, n).map(([, x]) => ({ url: x.url, title: x.title || hostOf(x.url) }));
+    return this.list.map((x) => [score(x), x]).filter(([s]) => s).sort((a, b) => b[0] - a[0]).slice(0, n).map(([, x]) => ({ url: x.url, title: x.title || hostOf(x.url), n: x.n }));
   }
 
   /** Pages from elsewhere that are not known here, as many as there is room for. */

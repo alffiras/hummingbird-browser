@@ -70,6 +70,25 @@ window.NewsScenes = (() => {
       },
     },
 
+    answers: {
+      tint: 'mint', time: 13900,
+      html: (w) => `${win('house', ['house', 'lamp'], 'left:90px;top:8px;width:1000px;height:392px')}
+        <div class="find ans_" style="left:250px;top:26px"><div class="fi"><span><span class="typed"></span><u></u></span>${w.keys.seek ? `<em>${w.keys.seek.replace(/ /g, ' + ')}</em>` : ''}</div>
+          ${[['1 + 1 =', '2', '', []], ['35 USD, today’s rate', '131.25', 'SAR', [['32.76', 'Euro'], ['27.38', 'British pound'], ['128.54', 'UAE dirham']]], ['43 centimetres', '430', 'mm', [['0.43', 'Metres'], ['16.93', 'Inches'], ['1.41', 'Feet']]]].map(([a, v, n, l]) => `<div class="big_"><p>${a}<b>${v}<small>${n}</small></b><em>Enter copies</em></p>${l.length ? `<div>${l.map(([x, y]) => `<span>${x}<small>${y}</small></span>`).join('')}</div>` : ''}</div>`).join('')}
+          <div class="big_ look_"><div class="row lit"><i>${ic(I.go)}</i><span>Search the web for “chair”<small>Google</small></span><em>Enter</em></div><h6>In your browser</h6>
+            <div class="fc_" style="left:0;top:112px;height:104px"><b><mark>Chair</mark>s for the review</b>Oak, not steel</div><div class="fc_ file" style="left:211px;top:112px;height:72px"><i>PDF</i><b><mark>Chair</mark> plan</b></div><div class="fc_ pic_" style="left:422px;top:112px;height:150px">${svg(ART.lamp)}<b>Lamp and <mark>chair</mark></b></div></div></div>`,
+      async play(w) {
+        const find = w.$('.find'), typed = w.$('.typed'), [one, money, size, look] = w.$$('.big_'), out = [{ opacity: 1 }, { opacity: 0 }], come = [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], tall = (n, m) => w.do(find, [{ height: `${n}px` }, { height: `${m}px` }], 240, IN);
+        let on = null, h = 86;
+        const show = (e, m) => { w.do(e, come, 220, IN); tall(h, m); h = m; on = e; }, clear = async () => { w.do(on, out, 140); tall(h, 86); h = 86; typed.textContent = ''; await w.wait(260); };
+        w.say('Type a sum in the search'); await w.wait(300); await w.do(find, [{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(300); await w.type(typed, '1+1', 130); show(one, 212); await w.wait(1500);
+        await clear(); w.say('Type an amount: it shows your own money, at today’s rate'); await w.type(typed, '35$', 130); show(money, 294); w.best(); await w.wait(2300);
+        await clear(); w.say('Sizes and weights too'); await w.type(typed, '43cm to mm', 70); show(size, 294); await w.wait(1500);
+        w.say('Press Enter to copy the answer'); const k = w.add('keys', '<kbd>Enter</kbd>', 'left:488px;top:300px'); await w.press(k); await w.wait(500);
+        await clear(); w.say('For a word, Enter searches the web. Your own things stand below'); await w.type(typed, 'chair', 90); show(look, 358); await w.wait(2600);
+      },
+    },
+
     /* ---------- 1.12 ---------- */
     scroll: {
       tint: 'lavender', time: 10700,

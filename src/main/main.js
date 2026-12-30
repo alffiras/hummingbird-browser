@@ -13,6 +13,8 @@ const { Called } = require('./called');
 const unread = require('./unread');
 const { Notes } = require('./notes');
 const { Folders } = require('./folders');
+const { Mine } = require('./mine');
+const { Rates } = require('./rates');
 const { Suggest } = require('./suggest');
 const { setRules, setQuestions } = require('./rules');
 const { Settings } = require('./settings');
@@ -209,6 +211,7 @@ function start() {
   B.called = new Called({ sight: () => notes.sight, draw: (src) => notes.draw(src) });
   const downs = B.downs = new Downloads(B, downStore, { send, say: (t) => send('say', t), unask }), downDoes = downs.does(over.webContents);
   folders.downs = downs;
+  const things = new Mine(B, { notes, folders }), rates = new Rates(file('rates.json'));
   setRules(B, { ask, toast, bar: over.webContents });
   setQuestions(B, ask);
   /* Asking for every font takes the bar some 20 MB, so it is done once a week. */
@@ -414,7 +417,7 @@ function start() {
     palette: () => tools.palette(), pick: (c) => tools.pick(c),
     near: async (id, x, y) => { const o = toWindow(id, x, y), n = o && await tools.near(id, o.x, o.y); return n && { ...n, x: n.x + x - o.x, y: n.y + y - o.y }; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : B.peeks.see(id)) : B.naps.kept.get(id)?.thumb || ''; },
-    copy: (text) => { if (!isPractice(text)) clipboard.writeText(String(text)); },
+    copy: (text) => { if (!isPractice(text) && practice.on?.kind !== 'answers') clipboard.writeText(String(text)); },
     editStrip: (what) => { const W = B.window; if (!W.naming || !['cut', 'copy', 'paste', 'selectAll'].includes(what)) return; W.win.focus(); W.focusPage(); W.win.webContents[what](); }, // in the address at the top
     editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
     edit: (what, word, id) => { const w = wc(id); if (what === 'paste' && w) B.live.get(id || page().id).wrote = true; /* as good as typed */ if (id && B.phones.get(id)) { B.phones.get(id).win.focus(); B.phones.get(id).focusPage(); } else B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
@@ -422,7 +425,7 @@ function start() {
     trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),
     full: () => { const w = B.window.win; if (B.window.full) return unhide(); if (w && B.window.visible) B.window.toggleAll(); },
-    lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text), inside: folders.find(text) }),
+    lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text), inside: folders.find(text), mine: things.find(text) }), rates: (now) => rates.get(!!now),
     suggest: (text) => suggest.ask(String(text).trim()), siteIcon: (host) => suggest.icon(String(host)),
     clipThumb: (id) => S.clips.find((c) => c.id === id)?.thumb,
     resting: (how) => anew.resting(how), drawn: () => anew.back(),
@@ -445,7 +448,7 @@ function start() {
     if (Object.hasOwn(practice.does, name)) return practice.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'spotClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'spotClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'rates', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */
@@ -497,7 +500,7 @@ function start() {
   app.on('second-instance', (e, argv) => { const url = fromArgs(argv); if (url) B.open(url); else findBar(); });
   if (fromArgs(process.argv)) over.webContents.once('did-finish-load', () => B.open(fromArgs(process.argv)));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); notes.flush(); });
+  app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); rates.store.flush(); notes.flush(); });
 
   if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, folders, does, settings, tray, shield, update, moving, news, posts, icons, behind, practice }; // for the tests
 }
