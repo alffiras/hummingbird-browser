@@ -1,7 +1,7 @@
 'use strict';
 /* The small scenes of the news screen, one for each id in src/main/news.js. A scene has a colour, how long it takes, what stands
    there (`html`) and what happens (`play`). They are drawn on a sheet of 1180 by 470. In the guide they are its pictures.
-   `w` is the hand that plays them (news.js). w.best() marks the moment that says most: people who want no motion see that one. */
+   `w` is the hand that plays them (news.js). w.best() marks the moment that says most: the guide shows that one until it is pointed at. */
 window.NewsScenes = (() => {
   const ic = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`, tag = (l, c, k = '#fff') => `<i style="background:${c};color:${k}">${l}</i>`;
   const svg = (inside, c = 'art') => `<svg class="${c}" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inside}</svg>`;
