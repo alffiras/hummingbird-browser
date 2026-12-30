@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { ipcMain, nativeImage } = require('electron');
+const { brief } = require('./brief');
 
 const DIR = path.join(__dirname, '../sight'), D = 768;
 const KINDS = /\.(jpe?g|jfif|jpe|png|gif|webp|bmp|avif|heic|tiff?|svg)$/i, LONG = 64, ASKED = 400, PATIENCE = 5000;
@@ -15,6 +16,8 @@ const EMPTY = new Set(`image images img imgs imgres photo photos foto picture pi
   frame group rectangle design object layer the and for with from your our this that new old alt null undefined none nan www http https com net org html php aspx pexels unsplash pixabay freepik istock istockphoto shutterstock gettyimages adobestock stock stockphoto depositphotos alamy dreamstime pinterest pinimg
   normal standard mobile desktop retina lossy lossless progressive master base raw data src url uri link node number num code hash uuid guid key token sample placeholder img_ dsc dscf dscn pxl mvimg click tap zoom enlarge close open loading icon text`.split(/\s+/));
 const CAMERA = /^(img|dsc|dscf|dscn|pxl|mvimg|p|gopr|dji|sam|vid)[_-]?\d{3,}|^\d{8}[_-]\d{6}/i;
+/** Names from the list that are not to be shortened: the museum of the future, coffee with latte art. */
+const WHOLE = / of (?:the |pisa|china)|^christ |latte art/;
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
 
 const PERSON = /^(person|people|portrait|group of people|family|couple|crowd of people|child|baby$|baby sleeping|face|eyes?$)/, UNKIND = /\b(monkey|gorilla|chimpanzee|orangutan|baboon|lemur|(?<!guinea )pig|cow|hippo|rhino|whale|mouse|snake|toad|monster|zombie|alien|skeleton|skull|clown|scarecrow|mannequin|doll|witch|ghost|robot)\b/;
@@ -61,13 +64,15 @@ function says(name) {
 function fine(text) {
   let s = String(text || '').normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe0f]|\p{Extended_Pictographic}/gu, '').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim();
   if (/^(https?:|data:|blob:|www\.)/i.test(s)) return '';
+  s = s.replace(/^(?:free|premium|stock) (?:ai )?(?:photo|vector|psd|image|picture|illustration)s?\s*[|:–—-]\s*/i, '');
   /* What sites put before it by themselves: Pinterest "This may contain: ", Facebook and Instagram "Photo by … May be an image of " */
   s = s.replace(/^.*\bmay (?:contain|be)\b:?\s*/i, '').replace(/^(?:an? |the )?(?:close-?up |stock |generated |ai |black and white )?(?:image|photo|picture|photograph|graphic|screenshot|illustration)s? (?:of|showing|that shows|depicting)\s+/i, (m) => (/screenshot|illustration/i.test(m) ? m : '')).replace(/^(?:pin on |(?:image|photo|picture|generated image|alt|caption|pin|description)\s*[:–—-]\s*)/i, '').replace(/^text (?:that says|saying)\s*/i, '');
   while (KINDS.test(s)) { s = s.replace(KINDS, ''); if (!/\s/.test(s)) s = s.replace(/[-_+.]+/g, ' '); }
-  s = s.replace(/["“”„«»`]|(?<!\p{L})['‘’]|['‘’](?!\p{L})/gu, '').replace(/\s*[|]\s*/g, ' - ').replace(/(?<=\d):(?=\d)/g, '.').replace(/\s*:\s*/g, ', ').replace(/\s*[/\\]\s*/g, '-').replace(/[<>?*]+/g, ' ').replace(/#(?=\p{L})/gu, '').replace(/\s+/g, ' ').replace(/^[\s.,;!·•–—_-]+/, '');
+  s = s.replace(/["“”„«»`]|(?<!\p{L})['‘’]|['‘’](?!\p{L})/gu, '').replace(/\s*[|]\s*/g, ' - ').replace(/(?<=\d):(?=\d)/g, '.').replace(/\s*:\s*/g, ', ').replace(/\s+[/\\]\s+/g, ' - ').replace(/[/\\]/g, '-').replace(/\b(\w) - (?=\w)/g, '$1-').replace(/[<>?*]+/g, ' ').replace(/#(?=\p{L})/gu, '').replace(/\s+/g, ' ').replace(/^[\s.,;!·•–—_-]+/, '');
   const end = s.search(/[.!؟。]\s/); if (end >= 12) s = s.slice(0, end); // the first sentence is enough
+  s = brief(s.replace(/(?:^|,| and| or)\s*(?:indoor|outdoor)s?$/i, ''));
   if (s.length > LONG) { const cut = s.slice(0, LONG + 1), at = cut.lastIndexOf(' '); s = at > 24 ? cut.slice(0, at) : [...cut].slice(0, LONG).join('').replace(/[\ud800-\udbff]$/, ''); s = s.replace(/(?:[\s,;&+–—-]+(?:an?|the|of|with|on|and|in|at|for|to|from|by|is|are|or|as|its|his|her|their|that|which|under|over|into))+$/i, ''); }
-  s = s.replace(/^(?:an?|the) (?=[a-z])/i, '').replace(/[\s.,;:&·•–—_-]+$/, '').trim();
+  s = s.replace(/^(?:[Aa]n?|[Tt]he) (?=\p{Ll})/u, '').replace(/[\s.,;:&·•–—_-]+$/, '').trim();
   if (!s || RESERVED.test(s) || !says(s)) return '';
   return s[0].toUpperCase() + s.slice(1);
 }
@@ -134,7 +139,8 @@ class Called {
     const s = await said;
     if (s) return s;
     const seen = await Promise.race([this.look(file).catch(() => ''), new Promise((r) => setTimeout(r, PATIENCE, ''))]);
-    return seen && seen[0].toUpperCase() + seen.slice(1);
+    const short = WHOLE.test(seen) ? seen : brief(seen);
+    return short && short[0].toUpperCase() + short.slice(1);
   }
 }
 

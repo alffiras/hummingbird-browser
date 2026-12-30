@@ -6,7 +6,8 @@ const { says, fine } = require('../src/main/called');
 const NOTHING = ['5e7ff54e6abd2bd3376820850846640f.jpg', 'images (3).jfif', 'unnamed.png', 'GfKxQWXcAAbTzEp.jpg', '612345678_18012345678901234_7234567890123456789_n.jpg', 'photo-1518791841217-8f162f1e1131.avif', '71Xk3+pQYZL._AC_SL1500_.jpg', 'il_794xN.3456789012_abcd.jpg', 's-l1600.webp', 'maxresdefault.jpg', '550e8400-e29b-41d4-a716-446655440000.png', '1024x768.jpg', 'Untitled design (4).png', 'IMG_2041.jpg', 'hgfdsdfgh.jpg', 'photo_2026-12-30_10-10-29.jpg', 'Frame 427319.png'];
 const SAYS = ['yellow-chick.jpg', 'KitchenPlan.png', 'Zaha-Hadid-Heydar-Aliyev-Center-01.jpg', 'ChatGPT Image Dec 30, 2026, 10_10_29 AM.png', 'Screenshot 2026-12-30 101029.png', 'WhatsApp Image 2026-12-30 at 10.10.29.jpeg', 'كتكوت اصفر.jpg', '猫咪.png', 'Café.png', 'sofa3.jpg', 'riyadh2030.png', 'logo.svg', '%D9%82%D8%B7%D8%A9.jpg', '2023_Toyota_Supra.jpg', 'beautiful-yellow-chick-5e7ff54e6abd.jpg'];
 ok('names that say nothing are known', !NOTHING.some(says), NOTHING.filter(says)); ok('and those that say something', SAYS.every(says), SAYS.filter((n) => !says(n)));
-const WORDS = [['This may contain: a yellow stuffed animal with black eyes and an angry look on its face, standing in front of a green background', 'Yellow stuffed animal with black eyes and an angry look'], ['Photo by Sara on May 1, 2026. May be an image of dog and tree.', 'Dog and tree'], ['Image', ''], ['Product image 3', ''], ['https://a.example/x.jpg', ''], ['yellow-chick_01.jpg', 'Yellow chick 01'], ['CON', ''], ['Façade at 10:30 PM | ArchDaily', 'Façade at 10.30 PM - ArchDaily'], ['كتكوت أصفر غاضب', 'كتكوت أصفر غاضب'], ['sofa: "red" <new>?*\\/', 'Sofa, red new']];
+const WORDS = [['This may contain: a yellow stuffed animal with black eyes and an angry look on its face, standing in front of a green background', 'Yellow stuffed animal'], ['This may contain: many small figurines are arranged in rows', 'Small figurines'], ['This may contain: an orange cat figurine sitting on top of a wooden shelf', 'Orange cat figurine'], ['the interior of a modern living room with white furniture', 'Modern living room'], ['a cat is sitting in the middle of the street', 'Cat in street'], ['a cup of coffee on a wooden table', 'Cup of coffee'], ['a drawing of a cat with a hat', 'Cat drawing'], ['someone is holding up their phone', 'Phone'], ['a woman with long hair wearing a white shirt', 'Woman wearing shirt'], ['the back of a black t - shirt with a white design on it', 'Black t-shirt'], ['a view of the Eiffel Tower at night', 'Eiffel Tower'],
+  ['Zaha Hadid’s Heydar Aliyev Center in Baku', 'Zaha Hadid’s Heydar Aliyev Center in Baku'], ['The Lord of the Rings: The Two Towers', 'The Lord of the Rings, The Two Towers'], ['Apple iPhone 17 Pro Max 256GB - Deep Blue (Unlocked) with free shipping', 'Apple iPhone 17 Pro Max 256GB'], ['Red Nike Air Max 90 shoes on a wooden floor', 'Red Nike Air Max 90 shoes'], ['Photo by Sara on May 1, 2026. May be an image of dog and tree.', 'Dog and tree'], ['Image', ''], ['Product image 3', ''], ['https://a.example/x.jpg', ''], ['yellow-chick_01.jpg', 'Yellow chick 01'], ['CON', ''], ['Façade at 10:30 PM | ArchDaily', 'Façade at 10.30 PM - ArchDaily'], ['كتكوت أصفر غاضب على خلفية خضراء', 'كتكوت أصفر غاضب'], ['sofa: "red" <new>?*\\/', 'Sofa red new']];
 for (const [t, n] of WORDS) ok(`“${t.slice(0, 40)}”`, fine(t) === n, fine(t));
 
 const cup = fs.readFileSync(path.join(__dirname, 'spot/coffee.jpg')), her = fs.readFileSync(path.join(__dirname, 'spot/astronaut.jpg')), bird = fs.readFileSync(path.join(__dirname, '../src/ui/birds/red.png'));
@@ -38,16 +39,16 @@ const server = http.createServer((q, r) => {
   const got = async (go, ms = 9000) => { const { n } = await first(); await go(); const o = await until(async () => { const x = await first(); return x.n > n && x.is === 'done' && !x.naming && x; }, ms); return o?.name || JSON.stringify(await first()); };
   const is = async (what, go, name, bytes) => { const n = await got(go), at = path.join(dir, n); ok(what, (name instanceof RegExp ? name.test(n) : n === name) && fs.existsSync(at) && (!bytes || fs.readFileSync(at).equals(bytes)), [n, files()]); return n; };
 
-  await is('a picture that is picked has the page’s words', () => pick('a'), 'Person in an orange suit, smiling.jpg', her);
+  await is('a picture that is picked has the page’s words', () => pick('a'), 'Person in suit.jpg', her);
   await is('a good name stays', () => pick('good'), 'coffee-in-the-morning.jpg', cup);
-  await is('the words below it count as well', () => pick('fig'), 'Cup on my desk.jpg', cup);
+  await is('the words below it count as well', () => pick('fig'), 'Cup on desk.jpg', cup);
   await is('a camera’s number goes when the page knows better', () => pick('cam'), 'Morning cup.jpg', cup);
   await is('but one a site hands over stays', () => page.click('#cam2'), 'IMG_2042.jpg', cup);
   await is('only pictures get a name', () => page.click('#pdf'), `${H(6)}.pdf`);
-  await is('a site’s own button, for the same picture in another size', () => page.click('#other'), 'Person in an orange suit, smiling (1).jpg', her);
+  await is('a site’s own button, for the same picture in another size', () => page.click('#other'), 'Person in suit (1).jpg', her);
   await is('a site’s own button, for the picture beside it', () => page.click('#save'), 'Breakfast for one.jpg', cup);
   const frame = await until(() => page.frames().find((f) => f.url().endsWith('/frame'))), src = await frame.$eval('#in', (e) => e.src);
-  await is('a picture in a part of the page', () => main((f, s) => f.does.picture('save', s, {}, f.B.page().id), src), 'Cup in a frame.jpg', cup);
+  await is('a picture in a part of the page', () => main((f, s) => f.does.picture('save', s, {}, f.B.page().id), src), 'Cup in frame.jpg', cup);
   const n0 = (await first()).n; await Promise.all([pick('twin'), pick('twin2')]); await until(async () => (await first()).n === n0 + 2 && !(await main((f) => f.B.loads.size || f.B.naming)));
   ok('two with the same words both arrive', files().includes('Orange suit.jpg') && files().includes('Orange suit (1).jpg') && ['Orange suit.jpg', 'Orange suit (1).jpg'].every((n) => fs.readFileSync(path.join(dir, n)).equals(her)), files());
 
@@ -65,7 +66,7 @@ const server = http.createServer((q, r) => {
 
   /* ---------- asked where to ---------- */
   await main((f) => { f.B.S.ask = true; const { session } = process.mainModule.require('electron'); session.defaultSession.prependListener('will-download', (e, item) => { item.setSaveDialogOptions = (o) => { global.asked = o.defaultPath; item.setSavePath(`${o.defaultPath}.own.jpg`); }; }); });
-  const own = await got(() => pick('fig')); ok('when the place is asked for, the name is there already, and what the person types stays', /Cup on my desk \(1\)\.jpg$/.test(await main(() => global.asked)) && own === 'Cup on my desk (1).jpg.own.jpg', [own, files()]);
+  const own = await got(() => pick('fig')); ok('when the place is asked for, the name is there already, and what the person types stays', /Cup on desk \(1\)\.jpg$/.test(await main(() => global.asked)) && own === 'Cup on desk (1).jpg.own.jpg', [own, files()]);
   await main((f) => { f.B.S.ask = false; });
   ok('no errors', !L.errors.length, L.errors);
   await L.app.close(); server.close(); server.closeAllConnections(); done();
