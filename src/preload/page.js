@@ -287,8 +287,9 @@ function look() {
     pot = pot || new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }); pot.clearRect(0, 0, 1, 1); pot.fillStyle = c; pot.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = pot.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255];
   };
-  /** Is this element's own ground dark? null when one sees through it. */
-  const paper = (el) => { const [r, g, b, a] = rgb(getComputedStyle(el).backgroundColor); return a > 0.9 ? r * 0.3 + g * 0.59 + b * 0.11 < 70 : null; };
+  /** Is this element's own ground dark? null when one sees through it. One that ease() made dark for the night counts by the colour it had, which stands in its mark: taken for
+      a dark site the page was given back its own colours, was no dark site then, was darkened once more, and flashed without end. */
+  const paper = (el) => { const [r, g, b, a] = /^g[a-z]([\d.]+)-([\d.]+)-([\d.]+)-([\d.]+)$/.exec(el.getAttribute('data-night') || '')?.slice(1).map(Number) || rgb(getComputedStyle(el).backgroundColor); return a > 0.9 ? r * 0.3 + g * 0.59 + b * 0.11 < 70 : null; };
   const isDark = () => {
     const { documentElement: root, body } = document;
     if (!body || body.localName !== 'body') return false;
@@ -360,7 +361,9 @@ function look() {
       e.setAttribute('data-black-drawing', kind);
     }
   };
-  const tell = () => { const now = isDark(); if (now !== said) { said = now; ipcRenderer.send('page:dark', now); eased.off(now); } drawings().catch(() => {}); };
+  /* Whatever the reason, a page must never flash: one that changes its mind for the fourth time without a click stays as the site made it. */
+  let turns = 0;
+  const tell = () => { const now = isDark(); if (now !== said && (turns < 4 || !said)) { turns++; said = now; ipcRenderer.send('page:dark', now); eased.off(now); } drawings().catch(() => {}); };
   const again = (ms) => { clearTimeout(soon); soon = setTimeout(tell, ms); };
   addEventListener('DOMContentLoaded', () => {
     tell(); for (const ms of [300, 1000, 2500, 6000]) setTimeout(tell, ms); // many sites draw themselves only then
@@ -368,8 +371,8 @@ function look() {
   });
   addEventListener('load', tell);
   addEventListener('pageshow', (e) => { if (e.persisted) { ipcRenderer.send('page:dark', said); tell(); } }); // back to a page that was kept
-  addEventListener('click', () => again(600), true); // perhaps on the site's own switch
-  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { again(50); setTimeout(tell, 800); });
+  addEventListener('click', (e) => { if (e.isTrusted) turns = 0; again(600); }, true); // perhaps on the site's own switch
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { turns = 0; again(50); setTimeout(tell, 800); });
 }
 
 function start() {

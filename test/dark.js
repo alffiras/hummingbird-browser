@@ -9,6 +9,9 @@ const PAGES = {
   '/holds': '<body style="background:#fff">',
   '/pins': `<style>body{margin:0;background:#fff;color:#111;height:3000px}.pin{position:absolute;left:0;top:0;width:290px}.pin img{display:block;width:290px;height:300px;border-radius:16px}.pin a,.pin div div{display:block;height:20px;width:200px;padding:0 6px}</style>
 <div id=wall></div><script>const pic=${JSON.stringify(pic('<svg xmlns="http://www.w3.org/2000/svg" width="290" height="300"><rect width="290" height="300" fill="#e8d8c0"/></svg>'))};let n=0;function more(k){for(let i=0;i<k;i++,n++){const p=document.createElement('div');p.className='pin';p.innerHTML='<img src="'+pic+'"><div><a>Title '+n+'</a><div class=by>Maker '+n+'</div></div>';p.style.transform='translate('+(n%4)*310+'px,'+Math.floor(n/4)*225+'px)';p.style.zIndex=100-n;wall.append(p)}}function settle(){[...wall.children].forEach((p,i)=>{p.style.transform='translate('+(i%4)*310+'px,'+Math.floor(i/4)*370+'px)'})}more(8)</script>`,
+  '/coral': '<body style="margin:0;min-height:100vh;background:#f7605e;color:#3c141d"><h1>One</h1>', '/grey': '<body style="margin:0;background:#a9a9a9;color:#111"><h1>One</h1>', '/words': '<body style="margin:0;background:#c9b58a;color:#222"><p>One</p><p style="background:#111;color:#fff">Two</p>',
+  '/sheet': '<body style="margin:0;background:#fff;color:#111"><div style="background:#ff9f43;min-height:100vh"><h1>One</h1></div>', '/parts': `<body style="margin:0;background:#fff;color:#111">${'<section style="background:#8fbc8f;height:200px"><p>One</p></section>'.repeat(9)}`,
+  '/restless': '<body style="margin:0;background:#fff;color:#111"><h1>One</h1><script>setInterval(()=>{document.body.style.background=document.body.style.background.includes("17, 17")?"#fff":"#111"},400)</script>',
   '/big': `<body style="background:#fff;margin:0">${Array.from({ length: 12000 }, (_, i) => `<div style="background:${i % 3 ? '#fff' : '#ccc'};color:#111;height:20px"><b>row ${i}</b></div>`).join('')}`,
 };
 (async () => {
@@ -41,5 +44,13 @@ const PAGES = {
   await f.evaluate(() => { more(8); scrollTo(0, 500); }); await wait(900); await f.evaluate(() => settle()); ok('also those that came while scrolling', await until(async () => !(await kept()), 4000), [lay, await kept()]);
 
   f = await open(u('/big')); const t = await f.evaluate(async () => { let worst = 0, last = performance.now(); const end = last + 2500; while (performance.now() < end) { await new Promise((r) => setTimeout(r)); const n = performance.now(); worst = Math.max(worst, n - last); last = n; } return worst; }); ok('a page of 24 000 parts never stands still for long', t < 400, t); console.log('     longest wait', Math.round(t), 'ms'); ok('and its grey rows are dark', await dim(f, 'div', 400));
+  /* a page that stands on a strong or a middle colour as a whole: the ground made dark for the night is no dark site, so it must not go to and fro */
+  await app.evaluate(({ ipcMain }) => { global.said = []; ipcMain.on('page:dark', (e, is) => global.said.push([e.sender.getURL(), is])); });
+  for (const n of ['coral', 'grey', 'sheet', 'parts', 'words']) {
+    f = await open(u(`/${n}`)); await wait(1200); const seen = new Set(); await f.evaluate(() => { document.body.className = 'x'; document.body.click(); });
+    for (let i = 0; i < 14; i++) { seen.add((await dot(300, 300)).join()); await wait(90); }
+    ok(`a page on one colour is still at night: ${n}`, seen.size === 1 && y([...seen][0].split(',').map(Number)) < 95 && !(await main((_, n) => global.said.filter(([a, is]) => is && a.endsWith(n)).length, `/${n}`)), [[...seen], await main(() => global.said)]);
+  }
+  await app.evaluate(() => { global.said = []; }); f = await open(u('/restless')); await wait(5000); const n = await app.evaluate(() => global.said.length); ok('and one that never makes up its mind is let be', n > 1 && n < 7, n);
   ok('no errors', !errors.length, errors); done();
 })().catch((e) => { console.log('STOPPED', e.message); process.exit(1); });

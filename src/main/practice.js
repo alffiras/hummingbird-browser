@@ -23,7 +23,7 @@ function html(name) {
   const [title, tint, word] = PAGES[name], [o, m, ink] = COLOURS[tint];
   const body = name === 'film' ? '<video src="/film.webm" autoplay loop muted playsinline></video>' : name === 'people' || name === 'boat' ? `<img class="pic" src="/${name}.jpg" alt="${name === 'boat' ? 'A sailing boat on the sea' : 'Three people'}">`
     : word ? `<h1 class="n">${word}</h1>` : `<img class="b" src="/${tint}.png" alt="" draggable="false"><h1>Practice page</h1><p>Try things here. All of it is removed afterwards.</p>`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><link rel="icon" href="/red.png"><link rel="stylesheet" href="/page.css"></head><body style="--o:${o};--m:${m};--ink:${ink}"><svg class="sky" viewBox="0 0 1180 620" preserveAspectRatio="none" aria-hidden="true"><path d="M-40-60h1260v430c-120 120-300 60-470 96s-330 60-520-10C80 400-10 420-40 380z"/></svg><main>${body}</main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="only light"><link rel="icon" href="/red.png"><link rel="stylesheet" href="/page.css"></head><body style="--o:${o};--m:${m};--ink:${ink}"><svg class="sky" viewBox="0 0 1180 620" preserveAspectRatio="none" aria-hidden="true"><path d="M-40-60h1260v430c-120 120-300 60-470 96s-330 60-520-10C80 400-10 420-40 380z"/></svg><main>${body}</main></body></html>`;
 }
 function serve(q, r) {
   const { pathname } = new URL(q.url, 'http://x'), name = pathname.slice(1), type = TYPES[path.extname(name)];
