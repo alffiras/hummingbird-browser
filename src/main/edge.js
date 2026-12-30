@@ -11,10 +11,12 @@ function edge(win, tone) {
   return !!paint?.(win.getNativeWindowHandle(), parseInt(tone.slice(1), 16));
 }
 
-/** A piece of the screen as it looks, in the screen's own pixels (blue, green, red, nothing), or null where that can't be read. */
+let px = null; // always the same one: new ones each second pile up, 10 to 30 MB of them, before they are cleared away
+/** A piece of the screen as it looks, in the screen's own pixels (blue, green, red, nothing), or null where that can't be read. It holds until the next one. */
 function piece(x, y, w, h) {
-  const px = paint?.behind && Buffer.alloc(w * h * 4);
-  return px && paint.behind(px, x, y, w, h) ? px : null;
+  if (!paint?.behind) return null;
+  if (px?.length !== w * h * 4) px = Buffer.alloc(w * h * 4);
+  return paint.behind(px, x, y, w, h) ? px : null;
 }
 
 module.exports = { edge, piece };

@@ -28,6 +28,7 @@ class Behind {
       }
       return n > 8 ? sum / n : null;
     });
+    px.fill(0); // it is used again for the next look, and until then nothing of the screen stays in it
     const near = (i) => { for (let n = 0; n <= PARTS / 2; n++) for (const j of [i + n, i - n + PARTS]) if (parts[j % PARTS] !== null) return parts[j % PARTS]; return 0; };
     this.was = parts.map((_, i) => near(i) > LIGHT + (this.was[i] ? -SURE : SURE));
     return this.was.map(Number).join('');
