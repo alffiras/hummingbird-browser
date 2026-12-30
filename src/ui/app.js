@@ -1606,13 +1606,13 @@ async function openSettings() {
 }
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
-/** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
+/** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. As '1.11' it is the guide of that version. */
 async function openNews(again) {
   if (desk) return;
   desk = { news() {} };
   shutAll(); drawBar(); ask('focusBar');
   await Promise.all(['news/news.css', 'settings/bird.js', 'settings/cloth.js', 'news/scenes.js', 'news/news.js'].map(load));
-  const what = await ask('news', !!again);
+  const what = await ask('news', again || false);
   if (what.fixed) await load('news/fixed.js');
   else if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window[what.fixed ? 'Fixed' : 'News']({
@@ -1622,7 +1622,7 @@ async function openNews(again) {
     /** `act` is what a button in it asked for. */
     closed: async (act) => {
       const { after } = desk; deskMenuOff(); desk = null; app.classList.remove('flown'); ask('settled'); place();
-      if (after) after(); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
+      if (after) after(); else if (act === 'old') openNews(what.old); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
     },
   });
   await desk.open();

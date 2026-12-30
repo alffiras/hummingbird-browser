@@ -13,8 +13,58 @@ const { app } = require('electron');
 const { newer } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.9';
+const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const NEWS = [
+  { id: 'scroll', in: W, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel. Your open pages pass by, and the one you stop at opens.', lines: [
+    ['Scroll up', 'First the page you used last, then the others in the order of the row at the top'],
+    ['Scroll down', 'The pages before it. Past the first one, every page is minimised'],
+    ['The dots around the circle', 'One for each open page. The large dot is the one you are at'],
+  ] },
+  { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'On a page or a link: copy the link, save it in Notes, pin it, or open it in phone size. On a picture: copy it, keep it in Notes or Clips, or download it.', lines: [
+    ['Not sure which one?', 'Let go in the middle, and the menu opens'],
+    ['A quick right-click', 'The menu, now shorter and always in the same order'],
+    ['“Save to”', 'All your rooms in one line. A tick shows where the site is saved. Press that room to take it out'],
+    ['The speech bubble beside the name', 'Report a bug or an idea'],
+    ['On a site that needs the right button itself', 'Maps and games keep it. There the menu opens as before'],
+  ] },
+  { id: 'phone', in: W, name: 'Phone', title: 'Open a site as if on your phone', text: 'Right-click a page or a saved site and choose Phone. It opens in a small window that stays on top of everything.', lines: [
+    ['“Always open as phone”', 'Right-click a site in the bar or in a room. From then on it always opens this way, and a small phone at its icon says so'],
+    ['Point at the phone', 'Close, full page and back stand beside it'],
+    ['Go near a corner', 'An arc shows there. Pull it to make the phone larger or smaller'],
+    ['A row such as stories', 'Hold it and push it to the side, as with a finger'],
+    ['The small arrow at the side', 'Drag it up or down if it is in the way'],
+  ] },
+  { id: 'video', in: W, name: 'Video', title: 'Keep watching while you work', text: 'Hold the left button on the name of a page that plays a video, and slide to “Picture in picture”. It goes on in a small window on top.', lines: [
+    ['Hold the name of any page', 'Copy its link or save it in Notes, without opening it'],
+    ['Mute', 'There while the page plays sound. A crossed speaker by its name shows that you muted it'],
+    ['Its corners', 'Pull one to make the video larger or smaller'],
+    ['The line button', 'Hides the video at the side. It plays on behind a small arrow'],
+    ['Back to the page', 'The button beside the x, or hold the page’s name again'],
+  ] },
+  { id: 'plus', in: W, name: 'New page', title: 'Press +, or double-click a name', text: 'The + opens the search, with the sites you saved in this room. A double click on a page’s name lets you change its address.', lines: [
+    ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
+    ['Rest on a page’s name', 'Its address stands under the picture'],
+    ['A closed lock', 'The connection is private: nobody on the way can read along. It does not say that the site is honest'],
+    ['“Not secure”', 'Others on the way could read what you type there'],
+  ] },
+  { id: 'files', in: W, name: 'Downloads', title: 'All your downloads in one list', text: 'Right-click the circle and choose Downloads. Click a file to open it, or drag it into any app or folder.', lines: [
+    ['The pin beside “Downloads”', 'Keeps the list in the bar'],
+    ['While it downloads', 'See how far it is, pause it or cancel it'],
+    ['It didn’t finish?', 'Try it again from the list'],
+    ['A program', 'It is only shown in its folder, and never started from here'],
+    ['The x', 'Takes a file off the list, but never deletes it'],
+  ] },
+  { id: 'hide', in: W, name: 'Blur', title: 'Blur finds faces by itself', text: 'It is one of the tools for a clip. Point at a face, a person, a thing or a text, and a click hides it exactly.', lines: [
+    ['Scroll while you point', 'Up takes more: from a word to its line, from a face to the whole person. Down takes less'],
+    ['Click it again', 'It is no longer hidden'],
+    ['Names, numbers, dates and amounts', 'Each is found by itself inside a text, in English and Arabic'],
+    ['Your pictures', 'Everything is found on your own PC. No picture is sent anywhere'],
+  ] },
+  { id: 'tags', in: W, name: 'Notes', title: 'Notes understands what you save', text: 'Pictures, pages and texts get tags that say what they are about, in English and Arabic. Later one word finds them again.', lines: [
+    ['Add a tag, or take one off', 'Notes learns from it: something very much like it is tagged your way'],
+    ['Your older notes', 'They get better tags while Notes is open. Tags you added stay'],
+    ['Your notes', 'All of it happens on your own PC. Nothing is sent anywhere'],
+  ] },
   { id: 'circle', in: V, name: 'Circle', title: 'Click the circle once, or twice', text: 'One click opens the bar, and another closes it. A double click opens the wide bar, with your rooms, sites and tools.', lines: [
     ['Double click again', 'Back to the narrow one'],
     ['A line that fills up around the circle', 'Something is downloading. A tick means that the file is there'],
@@ -70,6 +120,8 @@ const NEWS = [
   ] },
 ];
 const HABITS = [
+  { in: W, was: 'The tools stood in every right-click menu', now: 'Right-click the circle or the bar for them' },
+  { in: W, was: '“Report a bug or idea” was the last line of a menu', now: 'It is the speech bubble at the top of the menu' },
   { in: V, was: 'Open pages were in the bar', now: 'They are at the top of the window' },
   { in: V, was: 'The x kept your pages', now: 'It closes them. Minimise keeps them' },
   { in: V, was: 'A shake closed the pages of one room', now: 'It closes them in every room' },
@@ -82,102 +134,25 @@ const HABITS = [
   { in: V, was: 'A page could move to another room', now: 'Right-click it to save its site in that room. The page does not move' },
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
-const W = '1.11.5-test.5', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test.1 to 4; who comes from one of those is told all that came after BEFORE
 const FIXES = [
-  { in: W, fresh: [
-    'Open a site as a phone on top of your pages',
-    'A switch opens a site as a phone every time',
-    'Scroll on the circle to switch pages',
-    'Hold a page’s name for quick round icons',
-    'Picture in picture: a film plays on top',
-    'Mute one page, a crossed speaker marks it',
-    'Short right-click menus, hold for four buttons',
-    'A + after your open pages opens the search',
-    'The search shows this room’s sites, and Ctrl + S',
-    'Double-click a page’s name to edit its address',
-    'Right-click a page’s name to copy its link',
-    'A lock tells if a page’s connection is private',
-    'A list of your downloads, among the tools',
-    'Blur finds faces, things and text in pictures',
-    'Notes gives far smarter tags by itself',
-  ], lines: [
-    'A frozen page lets you wait or close it',
-    'A site’s questions show over a full-screen film',
-    'YouTube keeps its own colours in night mode',
-    'No gap under a large page if the taskbar is hidden',
-    'Dots around the circle turn black on white',
-    'Add to Notes works for pages in the back',
-    'The back button takes the corner of the screen',
-    'No number of unread things before a page’s name',
-    'The bar becomes a circle without a delay',
+  { in: W, lines: [
+    'A page that hangs: wait for it, or close it',
+    'A site’s questions also show over a full-screen video',
+    'Page names no longer start with a number, such as (3)',
+    'The bar becomes the circle without a delay',
+    'The dots around the circle are easy to see on white',
+    'The back button also works in the very corner of the screen',
+    'No empty gap under a page when the taskbar is hidden',
     'Previews of wide pages are no longer empty',
-    'Black names of sites are white at night',
-    'Many more sites are easy to read at night',
+    'Add to Notes also works for pages behind the others',
+    'A saved site or a tag you removed can be brought back',
+    'Deleting cards for good asks first',
+    'Night mode: many more sites are easy to read',
+    'Night mode: YouTube keeps its own colours',
+    'Night mode: site names in black turn white',
   ] },
 ];
 const MORE = [
-  { in: W, icon: 'clip', name: 'Blur what you point at', lines: [
-    ['Point at a face, a thing or a text in a picture or a video', 'It lights up with its exact outline. A click blurs it, one more brings it back'],
-    ['Scroll', 'From a word to its line, from a face to the whole person, up to the whole picture'],
-    ['Blur all faces', 'One button for every face in the clip'],
-    ['Names, numbers, dates and amounts', 'Each is found by itself inside a text, in English and Arabic'],
-    ['It stays with you', 'Everything is found on your own PC. No picture is sent anywhere'],
-  ] },
-  { in: W, icon: 'note', name: 'Smarter tags in Notes', lines: [
-    ['Save a page, a picture, a clip or a note', 'It is read and looked at, and its tags say what it is about: the subject, names, places, the sort of thing'],
-    ['Arabic and English', 'Both are understood, and so are most other languages'],
-    ['Add a tag of your own, or take one off', 'Notes learns from it: something very much like it is tagged your way'],
-    ['Your older notes', 'They get the new tags while Notes is open. Tags you added stay'],
-    ['It stays with you', 'All of it happens on your own PC. Nothing is sent anywhere'],
-  ] },
-  { in: W, icon: 'phone', name: 'Open as phone', lines: [
-    ['Right-click a page’s name or a saved site, Phone', 'The site opens in its phone version, in a small window above everything'],
-    ['Turn on “Always open as phone”', 'A click on that saved site then always opens the phone. A small phone at its icon says so'],
-    ['Point at it', 'Hold the line on top to move it. Close, full page and back stand beside it'],
-    ['Go near a corner', 'An arc shows there. Pull it to resize the phone'],
-    ['Hold a row such as stories and push it', 'It moves as with a finger'],
-    ['Drag it to the side of the screen', 'It hides behind a small tab, which you can move. Click the tab and it is back beside it'],
-  ] },
-  { in: W, icon: 'pages', name: 'Scroll on the circle', lines: [
-    ['Rest the pointer on the closed circle and scroll up', 'The page you were on before minimizing comes back'],
-    ['Keep scrolling', 'The next pages, with the dots in the order of the bar above the pages. It opens when you stop'],
-    ['Scroll down', 'The pages before it. After the first one, everything is minimized'],
-  ] },
-  { in: W, icon: 'small', name: 'Hold a page', lines: [
-    ['Hold a page’s name at the top', 'Round icons open around it. Slide to one and let go'],
-    ['Picture in picture', 'The film leaves its page and stays above everything, also while you use another app'],
-    ['In the small window', 'Volume beside Mute. Drag it anywhere, and pull a corner to resize it'],
-    ['Hide it with the line button', 'It plays on behind a small tab, which you can move'],
-    ['Back to the page', 'Hold the name again, or press the button in the small window'],
-    ['Mute', 'There while the page plays sound. A crossed speaker shows that you muted it'],
-    ['Copy link and Add to Notes', 'For any page in the row, without opening it'],
-  ] },
-  { in: W, icon: 'tools', name: 'Right-click', lines: [
-    ['Hold the right button', 'Four buttons open around the mouse. Move a little towards one and let go'],
-    ['The same four buttons', 'Copy link, Notes, Pin and Phone stand at the top for every page, site and link'],
-    ['Save to', 'All your rooms in one line. A tick shows where the site is saved. Press that room to take it out'],
-    ['On a picture', 'Copy it, keep it in Notes or Clips, or download it. “This page” leads to the menu of the page'],
-    ['Right-click the bar', 'All the tools are there, with Settings, Report and Quit below them'],
-  ] },
-  { in: W, icon: 'go', name: 'Search', lines: [
-    ['The + after your open pages', 'Opens the search. Press it again to close it'],
-    ['Before you type', 'The sites saved in this room stand there. Click one to open it'],
-    ['While you type', 'It finds the sites of this room, the pinned ones and pages you visited before'],
-  ] },
-  { in: W, icon: 'link', name: 'Address', lines: [
-    ['Rest on a page’s name at the top', 'Its address stands under the name. The button beside it still copies it'],
-    ['Double-click the name', 'Change the address and press Enter. Esc leaves it as it was'],
-    ['A closed lock', 'The connection is private: nobody on the way can read along. It does not say that the site is honest'],
-    ['“Not secure”', 'Others on the way could read what you type. Such a page also has an open lock beside its name'],
-  ] },
-  { in: W, icon: 'down', name: 'Downloads', lines: [
-    ['Right-click the bar, Downloads', 'Every file you downloaded in the last 30 days. Pin it to keep it in the bar'],
-    ['Click a file', 'It opens. A program is only shown in its folder'],
-    ['Drag a file', 'Drop it into any app or folder'],
-    ['While it downloads', 'See how far it is, pause it or cancel it'],
-    ['It didn’t finish', 'Try it again from the list'],
-    ['The x', 'Takes a file off the list, but never deletes it'],
-  ] },
   { in: '1.11.4', icon: 'gift', name: 'What’s new', lines: [
     ['After every update', 'This guide keeps everything from 1.11. What came later stands first, with its version'],
   ] },
@@ -225,19 +200,20 @@ class News {
   get opens() { return this.waiting && this.B.S.shown !== this.now && this.since(this.from, [...NEWS, ...FIXES]).length > 0; }
 
   /** What to show: all that came since the last time. After something small, or when asked for from the settings, it is the whole guide of the big version
-      it belongs to, and what came after that one stands first, each with its version (`in`). */
-  get(again) {
+      it belongs to, and what came after that one stands first, each with its version (`in`). Who skipped a big version is told the newest; the one before has its
+      own guide (`big`, as '1.11'), which a card at the end opens. */
+  get(again, big) {
     if (!again && this.fixed) { const l = this.since(this.from, FIXES); return { version: this.now.replace(/-test\.\d+$/, ''), fresh: l.flatMap((x) => x.fresh || []), fixed: l.flatMap((x) => x.lines) }; }
-    again = !!again || (this.waiting && !this.since(this.from, NEWS).length);
-    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = newest(had.filter((x) => NEWS.includes(x))).split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
+    again = !!again || (this.waiting && !this.since(this.from, NEWS).length); const part = (v) => v.split('.').slice(0, 2).join('.');
+    const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now) && (!big || part(x.in) === big)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = part(newest(had.filter((x) => NEWS.includes(x)))), old = !big && part(newest(NEWS.filter((x) => !newer(x.in, this.now) && part(x.in) !== last))), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
-    const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), from = again ? `${last}.0-test.0` : this.from;
+    const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), start = `${last}.0-test.0`, from = again || newer(start, this.from) ? start : this.from, pick = (l) => this.since(from, l).filter((x) => !big || part(x.in) === big);
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
     const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: newer(x.in, `${last}.0`) ? said(x.in) : '', ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: this.since(from, [...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: said(x.in), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))),
-      habits: this.since(from, HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
+      version: big || said(again ? top : this.now), again, old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: newer(x.in, `${last}.0`) ? said(x.in) : '', icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))),
+      habits: pick(HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
 
@@ -246,7 +222,7 @@ class News {
   told() { this.waiting = false; if (this.B.S.told !== this.now) { this.B.S.told = this.now; this.B.save(); } }
   /** The newest version that has something to tell. */
   static get last() { return [...NEWS, ...HABITS, ...FIXES, ...MORE].reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'); }
-  get does() { return { news: (again) => this.get(!!again), newsShown: () => { this.shown(); this.B.changed(); }, newsTold: () => { this.told(); this.B.changed(); } }; }
+  get does() { return { news: (again) => this.get(!!again, typeof again === 'string' ? again : ''), newsShown: () => { this.shown(); this.B.changed(); }, newsTold: () => { this.told(); this.B.changed(); } }; }
 }
 
 module.exports = { News };
