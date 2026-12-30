@@ -117,7 +117,7 @@ Section
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\icon-${VERSION}.ico"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${SAID}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${KEY}" "Publisher" "Firas"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

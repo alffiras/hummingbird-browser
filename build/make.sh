@@ -8,6 +8,7 @@ sh build/edge/make.sh "$PWD/build/bin"
 sh build/cover/make.sh "$PWD/build/bin"
 sh build/setup/make.sh
 VERSION=$(node -p "require('./package.json').version")
+SAID=$(node -p "require('./src/main/version').said(require('./package.json').version)") # what people read
 rm -rf dist
 npx electron-builder --win dir --x64 --publish never
 if command -v makensis >/dev/null; then MAKE=makensis; else
@@ -16,5 +17,5 @@ if command -v makensis >/dev/null; then MAKE=makensis; else
   chmod +x "$MAKE"
   export NSISDIR="$NSIS"
 fi
-"$MAKE" -V2 -DVERSION="$VERSION" -DNUMBERS="${VERSION%%-*}" -DFROM="$PWD/dist/win-unpacked" -DBYTES="$(find dist/win-unpacked -type f -exec cat {} + | wc -c | tr -d " ")" -DOUT="$PWD/dist/Hummingbird-Browser-Setup-$VERSION.exe" build/installer.nsi
+"$MAKE" -V2 -DVERSION="$VERSION" -DSAID="$SAID" -DNUMBERS="${VERSION%%-*}" -DFROM="$PWD/dist/win-unpacked" -DBYTES="$(find dist/win-unpacked -type f -exec cat {} + | wc -c | tr -d " ")" -DOUT="$PWD/dist/Hummingbird-Browser-Setup-$VERSION.exe" build/installer.nsi
 ls -la dist

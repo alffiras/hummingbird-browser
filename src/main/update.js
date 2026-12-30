@@ -53,20 +53,20 @@ class Update {
     const to = path.join(this.dir, file.name), stop = new AbortController();
     let quiet, had = 0, said_ = 0;
     const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(), this.patience); }; // a connection that broke off, or a PC that slept, can stay silent for ever
-    this.busy = true; this.tell({ is: 'coming', version, part: 0 }); alive();
+    this.busy = true; this.tell({ is: 'coming', version: said(version), part: 0 }); alive();
     try {
       const got = await get(file.browser_download_url, undefined, stop.signal), all = file.size || +got.headers.get('content-length') || 0;
       if (!got.ok) throw new Error(`${got.status}`);
       fs.mkdirSync(this.dir, { recursive: true });
-      const hash = crypto.createHash('sha256'), seen = (n) => { alive(); had += n; const part = all ? Math.min(1, had / all) : 0; if (Math.floor(part * 100) > said_) { said_ = Math.floor(part * 100); this.tell({ is: 'coming', version, part }); } };
+      const hash = crypto.createHash('sha256'), seen = (n) => { alive(); had += n; const part = all ? Math.min(1, had / all) : 0; if (Math.floor(part * 100) > said_) { said_ = Math.floor(part * 100); this.tell({ is: 'coming', version: said(version), part }); } };
       await pipeline(Readable.fromWeb(got.body), async function* (parts) { for await (const p of parts) { seen(p.length); hash.update(p); yield p; } }, fs.createWriteStream(to), { signal: stop.signal });
       if (hash.digest('hex') !== sum) throw new Error('cut short or changed on the way');
       this.ready = { version, file: to }; this.tries = 0;
-      this.tell({ is: 'ready', version });
+      this.tell({ is: 'ready', version: said(version) });
       this.whenSeen(() => { if (this.ready?.version === version) { this.told = true; this.B.changed(); } });
     } catch {
       fs.rmSync(to, { force: true });
-      this.tell({ is: 'failed', version });
+      this.tell({ is: 'failed', version: said(version) });
       if (++this.tries < 3) setTimeout(() => this.look(), 5 * 60000).unref(); // then it waits for its usual time
     } finally { clearTimeout(quiet); this.busy = false; }
   }

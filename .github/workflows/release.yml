@@ -91,4 +91,4 @@ jobs:
           git add package.json package-lock.json
           git diff --cached --quiet || git commit -m "Version $version: newest engine"
           git push
-          gh release create "v$version" "dist/Hummingbird-Browser-Setup-$version.exe" --target "$(git rev-parse HEAD)" --title "Hummingbird Browser $version" --notes "The browser installs this by itself."
+          gh release create "v$version" "dist/Hummingbird-Browser-Setup-$version.exe" --target "$(git rev-parse HEAD)" --title "Hummingbird Browser $(node -p "require('./src/main/version').said('$version')")" --notes "The browser installs this by itself."
