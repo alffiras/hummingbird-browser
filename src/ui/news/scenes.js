@@ -40,7 +40,36 @@ window.NewsScenes = (() => {
   const CROWD = `<path fill="#cfe3ea" d="M0 0h620v236H0z"/><path fill="#b5d2dc" d="M0 150h620v86H0z"/><path fill="#fff" opacity=".55" d="M40 26h120v84H40zM460 26h120v84H460z"/>${person(130, 84, '#e8b48f', '#3a2a22', '#2f6b4f')}${person(490, 88, '#c98d63', '#1c1614', '#5a48a8')}${person(310, 76, '#f0c3a0', '#7a3f22', '#e5a02d', true)}`;
   const IN = 'cubic-bezier(.16,1,.3,1)', POP = 'cubic-bezier(.3,1.5,.5,1)', OUT = 'cubic-bezier(.7,0,.84,0)';
 
+  /* ---------- for the film of the folders ---------- */
+  const SITES = [['Flights', 'F', '#2f7fc0'], ['Hotels', 'H', '#e5484d'], ['Recipes', 'R', '#2f9e6b'], ['Mail', 'M', '#ec5fa0'], ['Maps', 'G', '#f7c62f', '#161616'], ['Music', 'P', '#8e6bf2'], ['News', 'N', '#14213f']];
+  const letter = ([, l, c, k = '#fff']) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34"><rect width="34" height="34" rx="10" fill="${c}"/><text x="17" y="23.500" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="18" fill="${k}">${l}</text></svg>`)}`;
+  const site = (s, more = '') => `<span data-s="${s[0]}" ${more}><i style="background:${s[2]};color:${s[3] || '#fff'}">${s[1]}</i>${s[0]}</span>`;
+  const TRIP = { name: 'Trip to Japan', c: 'yellow', e: '🏯' }, PAPERS = [{ c: '#d9ecfb', img: letter(SITES[0]) }, { c: '#ffe1dd', img: letter(SITES[1]) }];
+
   return {
+    /* ---------- 1.13 ---------- */
+    folders: {
+      tint: 'lavender', time: 14600,
+      html: () => `<div class="rw" style="left:330px;top:34px"><b>${room('home', '#0e0f10')}Home</b><div>${SITES.map((s) => site(s)).join('')}<span><i class="add_">${ic(I.plus)}</i>Add</span></div></div>
+        <div class="mw" style="left:170px;top:34px"><div class="pv_">${window.Fold.big({ name: ' ', c: 'yellow', e: ' ' }, PAPERS, '2 items')}</div><div><p><span></span><u></u></p><div class="em_">${['✈️', '🏯', '🧳', '🗾'].map((e) => `<i data-e="${e}">${e}</i>`).join('')}<i class="add_">${ic(I.plus)}</i></div><div class="co_">${Object.entries(window.Fold.COL).map(([n, [c]]) => `<i class="${n === 'yellow' ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div><em>Create folder</em></div></div>
+        <div class="fw" style="left:290px;top:22px"><header>${window.Fold.small(TRIP, ['#d9ecfb', '#ffe1dd'])}<span>Trip to Japan<small>2 sites, 3 notes, 1 file</small></span><em>Open all</em></header><div class="fs_">${SITES.slice(0, 2).map((s) => site(s)).join('')}</div>
+          <div class="fc_ pic_" data-c="a" style="left:18px;top:206px;height:146px">${svg(ART.hill)}<b>Night walks</b></div><div class="fc_" data-c="b" style="left:212px;top:206px;height:146px"><b>To pack</b><label>Passport</label><label>Umbrella</label></div><div class="fc_ file" data-c="c" style="left:406px;top:206px;height:68px"><i>PDF</i><b>Tickets</b></div><div class="fc_" data-c="d" style="left:406px;top:284px;height:68px"><b>Ask about the train</b></div></div>`,
+      async play(w) {
+        const rw = w.$('.rw'), mw = w.$('.mw'), fw = w.$('.fw'), S = (n) => rw.querySelector(`[data-s=${n}]`), icon = S('Hotels').firstChild, onto = S('Flights'), out = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], come = [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], drag = 'cubic-bezier(.45,0,.2,1)';
+        const paint = (f) => { mw.firstChild.innerHTML = window.Fold.big({ name: ' ', c: 'yellow', e: ' ', ...f }, PAPERS, '2 items'); }, name = mw.querySelector('p span'), car = mw.querySelector('p u'), emo = [...mw.querySelectorAll('.em_ [data-e]')], castle = emo[1], make = mw.querySelector('em');
+        /* one saved site on another */
+        w.mouse(760, 370); w.do(rw, come, 260, IN); w.say('Drop one saved site on another', 'left'); await w.wait(700); const from = w.mid(icon), to = w.mid(onto.firstChild); await w.to(...from, 640); await w.wait(200); await w.press1();
+        icon.style.zIndex = 3; w.do(icon, [{ transform: 'none' }, { transform: `translate(${to[0] - from[0]}px,${to[1] - from[1] + 8}px) scale(.62)` }], 760, drag); await w.to(to[0], to[1] + 8, 760, drag); onto.classList.add('onto_'); await w.wait(750); w.up(); await w.wait(120);
+        /* its name, and a sticker */
+        w.do(rw, out, 180); w.do(mw, come, 300, IN); w.say('Type a name, and emojis that fit show up'); w.to(520, 380, 500); await w.wait(500); await w.type(name, TRIP.name, 60); paint({ name: TRIP.name }); emo.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], 300, POP, i * 80)); await w.wait(900);
+        w.say('Choose one: it becomes a sticker', 'left'); await w.to(...w.mid(castle), 620); castle.classList.add('lit'); await w.wait(180); await w.click(); paint(TRIP); const st = mw.querySelector('.foldbig image:last-of-type'); st.style.transformBox = 'fill-box'; st.style.transformOrigin = '50% 50%'; w.do(st, [{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1 }], 300, POP); await w.wait(1100);
+        car.style.opacity = 0; await w.to(...w.mid(make), 520); await w.wait(150); await w.click();
+        /* what it holds */
+        w.do(mw, out, 180); w.do(fw, come, 320, IN); [...fw.querySelectorAll('.fs_ span,.fc_')].forEach((e, i) => w.do(e, [{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], 320, IN, 120 + i * 60)); w.say('Sites, notes and files, all in one place'); w.to(1010, 330, 700); w.best(); await w.wait(2300);
+        w.say('Drag them into the order you like', 'left'); const a = fw.querySelector('[data-c=a]'), b = fw.querySelector('[data-c=b]'); await w.to(...w.mid(b), 700); await w.press1(); b.style.zIndex = 3; w.do(b, [{ transform: 'none' }, { transform: 'translate(-90px,-14px) rotate(-2deg)', offset: 0.5 }, { transform: 'translate(-194px,0)' }], 800, drag); w.do(a, [{ transform: 'none' }, { transform: 'translate(194px,0)' }], 320, IN, 420); const [x, y] = w.mid(a); await w.to(x, y, 800, drag); w.up(); await w.wait(1300);
+      },
+    },
+
     /* ---------- 1.12 ---------- */
     scroll: {
       tint: 'lavender', time: 10700,
@@ -245,7 +274,7 @@ window.NewsScenes = (() => {
             <div class="menu four" style="left:800px;top:196px"><span>${ic(I.copy)}Copy</span><span data-m="note">${ic(I.note)}Notes</span><span>${ic(I.clip)}Clips</span><span>${ic(I.down)}Download</span></div>
             <div class="kept" style="left:138px;top:196px"><div><i>${small('house')}</i><b>Picture saved in Home</b></div><p>${['house', 'ocean', 'summer', 'ship'].map((t) => `<span class="tg" data-tg="${t}">#${t}${ic(I.shut)}</span>`).join('')}<span class="tg new_">Add a tag</span></p></div>
             <div class="col_"><div class="fi">Search notes<em>See all</em></div><i>${small('house')}</i><i>${small('soup')}</i></div></div>
-          <div class="nb"><div class="side_">${place(I.pages, 'Everything', 'lit')}<small>Rooms</small>${place(RI.home[1], 'Home')}${place(RI.cap[1], 'University')}<small>Collections</small>${place(I.plus, 'New')}</div>
+          <div class="nb"><div class="side_">${place(I.pages, 'Everything', 'lit')}<small>Rooms</small>${place(RI.home[1], 'Home')}${place(RI.cap[1], 'University')}<small>Folders</small>${place(I.plus, 'New')}</div>
             <div class="seekbar"><span class="fs"></span><span class="hintt">Search a word, a colour, a day</span>${ic(I.shut)}</div>
             <div class="fcs">${['Kind', 'Site', 'Tag', 'Colour', 'Day'].map(facet).join('')}</div>
             <div class="tags_">${[['ocean', 3], ['food', 2], ['sky', 2], ['drawing', 2], ['house', 1], ['night', 1], ['summer', 1], ['market', 1], ['sail', 1], ['window', 1], ['hills', 1]].map(([t, n]) => `<span data-v="${t}">#${t}<em>${n}</em></span>`).join('')}<span class="every">All 57 tags</span></div>

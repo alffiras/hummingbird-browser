@@ -884,7 +884,7 @@ async function openMake(f, o = {}) {
   hush(); used();
   await readyFolds();
   if (over) folds.shut(); else shutAll(); // from the large window of Notes it is made over it
-  await folds.begin(f, { in: S.cur, ...o, done: (id) => { room = null; if (over) { drawBar(); o.after?.(id); } else if (o.after) o.after(id); else if (from) openFolder(from, back); else if (was === 'room' && S.mode !== 'menu') openPop('room'); else { dismiss(); drawBar(); giveBack(); } } });
+  await folds.begin(f, { in: S.cur, ...o, done: (id) => { coach?.saw('folder'); room = null; if (over) { drawBar(); o.after?.(id); } else if (o.after) o.after(id); else if (from) openFolder(from, back); else if (was === 'room' && S.mode !== 'menu') openPop('room'); else { dismiss(); drawBar(); giveBack(); } } });
   if (me !== foldAsk) return;
   room = 'make'; adding = false; been = null;
   if (mini) { mini = false; home = true; }
@@ -1802,21 +1802,22 @@ async function openNews(again, to, intro, on) {
   await desk.open();
 }
 /* “Try it” on one of its cards: the window makes way, a page to practise on opens (main/practice.js), and a hint beside the mouse says what to do (news/coach.js). */
-const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags'], tried = new Set();
+const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags', 'folders'], tried = new Set();
 let coach = null, saving = 0, wasMini = false; // saving: something is on its way to Notes
 async function tryIt(kind, intro) {
   let did = false;
   if (coach) await tryOff();
   await Promise.all(['news/coach.css', 'news/coach.js'].map(load));
-  wasMini = mini; if (kind === 'scroll') setMini(true); if (kind === 'hide' && mini) setMini(false);
+  wasMini = mini; if (kind === 'scroll') setMini(true); if (/^(hide|folders)$/.test(kind) && mini) setMini(false);
   if (!await ask('practice', kind)) { say('That can’t be tried just now'); return openNews(true, kind, intro); }
   if (desk || coach) return void ask('practiceEnd');
   coach = new window.Coach({
     app, X, near: () => near_, sees: () => ask('practiceSees'), tried: () => { tried.add(kind); did = true; },
     state: () => {
       const kept = document.getElementById('kept')?.shadowRoot, box = (r) => r?.width && { x: r.left, y: r.top, w: r.width, h: r.height };
+      const mine = [pop, panel].flatMap((e) => $$('[data-url*="//practice.localhost"]', e)), site = (n) => box(mine.find((e) => e.offsetParent && e.dataset.url.endsWith(`/${n}`))?.getBoundingClientRect());
       if (snapped) clearTimeout(snapped.wait); // it stays as long as it takes
-      return { busy, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
+      return { busy, one: site('one'), two: site('two'), carry: carry.style.display === 'block', pop: room && box(pop.getBoundingClientRect()), making: room === 'make', named: room === 'make' && $('#fname', pop)?.value.trim().length > 1, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
     },
     clip: () => { if (tool !== 'clip' && !busy) { shutAll(); tool = 'clip'; drawBar(); } },
     leave: async (back) => { await tryOff(); if (back) openNews(true, kind, intro, did); else giveBack(); }, // done: on to the next one

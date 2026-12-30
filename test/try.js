@@ -1,4 +1,5 @@
 // “Try it” on the cards of What's new: each is done with the real mouse, from the button to the tick; nothing of it stays, and what was open before is there again.
+process.env.HUMMINGBIRD_AS ||= '1.12.2'; // the guide of 1.12, whatever the number of this version
 const fs = require('fs'), path = require('path'), http = require('http'), { execFileSync } = require('child_process'), { launch, fresh, ok, wait, until, done } = require('./kit');
 const x = (...a) => execFileSync('xdotool', a.map(String));
 const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(`<title>Mine ${q.url.slice(1)}</title><body style="background:#ace"><h1>Mine</h1>`); });

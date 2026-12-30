@@ -46,6 +46,12 @@ window.Coach = class {
       { say: 'Choose Notes', b: 'left', at: () => q('#ctx [aria-label="Add to Notes"]'), by: () => q('#ctx'), ok: (s) => s.kept, off: (s) => !s.menu && !s.saving },
       { say: 'Wait: it finds the tags by itself', by: (s) => s.kept?.box, ok: (s) => s.kept?.tags, long: 12000, late: 'On a busy PC the tags come a little later' },
     ] },
+    folders: { end: 'Sites, notes and files can all go in', see: (s) => s.pop, steps: [
+      { say: 'Press this, the button of your room', b: 'left', at: () => q('#track [data-pop="room"]'), ok: (s) => s.one },
+      { say: 'Hold “One”, and drop it on “Two”', b: 'left', at: (s) => (s.carry ? s.two : s.one), by: (s) => s.pop, ok: (s) => s.making, off: (s) => !s.one && !s.two, why: 'Once more: press this first' },
+      { say: 'Type a name', at: () => q('#fname'), by: (s) => s.pop, ok: (s) => s.named, off: (s) => !s.making, why: 'Once more: press this first' },
+      { say: 'Choose a sticker, then press this', b: 'left', at: () => q('#pop .mk .of>.b'), by: (s) => s.pop, ok: (s) => s.saw.folder, off: (s) => !s.making && !s.saw.folder, why: 'Once more: press this first' },
+    ] },
   }))(this);
   static MS = '<svg class="ms" viewBox="0 0 28 42" aria-hidden="true"><path class="l" d="M13 3.200A10.800 10.800 0 0 0 3.200 14v4.500H13z"/><path class="r" d="M15 3.200A10.800 10.800 0 0 1 24.800 14v4.500H15z"/><rect x="3" y="3" width="22" height="36" rx="11"/><path class="w" d="M14 10v6"/></svg>';
   static WAY = '<svg class="way" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';

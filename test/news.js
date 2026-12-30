@@ -1,6 +1,7 @@
 // What is new after an update: the screen opens by itself once, goes through the big things, and ends in a guide with everything. The settings open the guide again.
+process.env.HUMMINGBIRD_AS = '1.12.2'; // the guide of 1.12, with its eight films, whatever the number of this version
 const fs = require('fs'), path = require('path'), http = require('http');
-const { launch, fresh, ok, until, wait, done } = require('./kit'), { version } = require('../package.json');
+const { launch, fresh, ok, until, wait, done } = require('./kit'), version = '1.12.2';
 const from = (o) => { const d = fresh(); fs.writeFileSync(path.join(d, 'browser.json'), JSON.stringify(o)); return d; };
 const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<title>Page</title><h1>Page</h1>'); }).listen(0, '127.0.0.1');
 

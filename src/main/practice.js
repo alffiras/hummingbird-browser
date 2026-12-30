@@ -17,7 +17,7 @@ const PAGES = {
 };
 const COLOURS = { red: ['#ff9688', '#f7605e', '#3c141d'], honey: ['#ffdc80', '#ffb744', '#42250d'], mint: ['#9ce3c3', '#4fbf98', '#102521'], blue: ['#93c6ff', '#5596f7', '#131c33'] };
 /** The pages of each try; the first one is shown. None: it needs no page. */
-const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'] };
+const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'], folders: [] };
 
 function html(name) {
   const [title, tint, word] = PAGES[name], [o, m, ink] = COLOURS[tint];
@@ -48,6 +48,14 @@ class Practice {
     if (this.on) this.end(true);
     const { B } = this, r = B.room(), W = B.window, on = this.on = { kind, room: r.id, page: B.page()?.id, shows: B.shows, dock: B.S.dock.d };
     let names = NEEDS[kind];
+    if (kind === 'folders') { // two saved sites of ours to make one with
+      const port = !r.secret && await this.port();
+      if (!port || this.on !== on) return false;
+      B.S.practising = B.S.folders.map((f) => f.id); // what is made from now on goes again
+      B.settle(r.id, [['one', 'One'], ['two', 'Two']].map(([n, name]) => ({ url: `http://${HOST}:${port}/${n}`, name })).concat(B.mixed(r.id)));
+      B.changed();
+      return true;
+    }
     if (kind === 'scroll' && B.pagesIn(r).length + r.behind.length > 1) { if (!B.shows) B.present(); names = []; } // the person's own pages are better
     if (!names.length) return true;
     const port = await this.port();
@@ -97,9 +105,14 @@ class Practice {
     for (const p of [...S.phones.filter(ours), ...S.rooms.flatMap((r) => r.pages.filter(ours))]) B.close(p.id);
     for (const r of S.rooms) { r.closed = r.closed.filter((x) => !ours(x)); r.sites = r.sites.filter((x) => !ours(x)); }
     S.pins = S.pins.filter((x) => !ours(x));
-    for (const f of S.folders) f.sites = f.sites.filter((x) => !ours(x));
+    const { cols } = this.notes.data, was = Array.isArray(S.practising) && S.practising;
+    for (const f of [...S.folders]) {
+      const had = f.sites.some(ours), k = cols.findIndex((c) => c.id === f.id);
+      f.sites = f.sites.filter((x) => !ours(x));
+      if (had && was && !was.includes(f.id) && !f.sites.length && !f.files.length && !cols[k]?.ids.length) { S.folders = S.folders.filter((x) => x !== f); if (k >= 0) cols.splice(k, 1); this.notes.store.save(); } // made while trying, with nothing of theirs in it
+    }
     for (const c of S.clips.filter(ours)) this.clips.drop(c.id);
-    void this.notes.data; this.notes.empty(ours);
+    this.notes.empty(ours);
     for (const k of Object.keys(S.hosts)) if (k.startsWith(HOST)) { delete S.icons[S.hosts[k]]; delete S.hosts[k]; }
     delete S.practising;
     B.changed();

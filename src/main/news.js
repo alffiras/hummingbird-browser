@@ -13,9 +13,20 @@ const { app } = require('electron');
 const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
+const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is one release to people: who knows an earlier 1.12 is told all of it once more
 const NEWS = [
+  { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
+    ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
+    ['Click a folder', 'Its sites, notes and files open beside the bar. “Open all” opens its sites'],
+    ['Put something in', 'Drag it onto the folder, or right-click it and choose Folder'],
+    ['Your order', 'Drag anything in the folder to where you want it. New notes and files come first'],
+    ['Drag the folder to the bar', 'It is pinned there, in every room'],
+    ['The x on something in it', 'Takes it out of the folder only. A note stays in Notes, a file stays on your PC'],
+    ['Files', 'They stay where they are on your PC. The folder only remembers where'],
+    ['The search', 'Type the name of a folder, or of something in it'],
+    ['Delete a folder', 'Its sites go back to the room. Its notes and files are kept'],
+  ] },
   { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
     ['On a picture', 'Copy it, keep it in Notes or Clips, or download it'],
@@ -132,6 +143,8 @@ const NEWS = [
   ] },
 ];
 const HABITS = [
+  { in: X, was: 'Notes had collections', now: 'They are folders now, with all that was in them. Their list in Notes is called Folders' },
+  { in: X, was: '“Add site” in the rooms window', now: 'It says Add. Then choose Site or Folder' },
   { in: W, was: 'The tools were in every right-click menu', now: 'Right-click the circle or the bar for them' },
   { in: W, was: '“Report a bug or idea” was the last line of a menu', now: 'It is the speech bubble at the top of the menu' },
   { in: V, was: 'Open pages were in the bar', now: 'They are at the top of the window' },
