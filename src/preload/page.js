@@ -12,16 +12,20 @@ pointed();
 function films() {
   const players = new WeakMap(), area = (r) => r.width * r.height;
   let told = false;
-  const dark = (el) => { const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [255, 255, 255]).map(Number); return a > 0.9 && Math.max(r, g, b) < 60; };
+  const ground = (el) => (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [255, 255, 255]).map(Number), dark = (el) => { const [r, g, b, a = 1] = ground(el); return a > 0.9 && Math.max(r, g, b) < 60; }, clear = (el) => ground(el)[3] < 0.1;
   const find = ({ target: film }) => {
     if (film.localName !== 'video') return;
     const f = film.getBoundingClientRect();
     if (f.width < 60 || f.height < 60) return;
     /* the player is the farthest element that is no larger than the film, or stands around it as its black edges; anything larger can have words beside the film */
-    let player = null;
+    let player = null, only = true;
+    /* On a wide screen the film stands in the middle, and what is around it can be see-through, as with YouTube, which lets the film's light shine there. That is
+       the player still, as long as it is larger to one side only and all else in it lies over it and not beside it. */
+    const lies = (e) => { const r = e.getBoundingClientRect(); return !r.width || !r.height || e.contains(film) || /^(absolute|fixed)$/.test(getComputedStyle(e).position); };
     for (let el = film.parentElement, n = 0; el && el !== document.body && n < 9; el = el.parentElement, n++) {
       const r = el.getBoundingClientRect();
-      if ((r.width <= f.width * 1.05 && r.height <= f.height * 1.05) || (area(r) <= area(f) * 4 && dark(el))) player = el;
+      only = only && (clear(el) || dark(el)) && [...el.childNodes].every((e) => (e.nodeType === 1 ? lies(e) : e.nodeType !== 3 || !e.data.trim()));
+      if ((only && area(r) <= area(f) * 4 && (r.width <= f.width * 1.05 || r.height <= f.height * 1.05)) || (r.width <= f.width * 1.05 && r.height <= f.height * 1.05) || (area(r) <= area(f) * 4 && dark(el))) player = el;
     }
     const was = players.get(film);
     if (was === player) return;
@@ -70,15 +74,17 @@ function look() {
   const isDark = () => {
     const { documentElement: root, body } = document;
     if (!body || body.localName !== 'body') return false;
-    const base = paper(root) ?? paper(body) ?? false, high = root.scrollHeight * 0.9, wide = innerWidth * 0.9;
+    const own = paper(root) ?? paper(body), base = own ?? false, high = root.scrollHeight * 0.9, wide = innerWidth * 0.9;
     let all = 0, dark = 0, under = base;
     for (let i = 0; i < 40; i++) {
       const stack = document.elementsFromPoint(innerWidth * (i % 8 + 0.5) / 8, innerHeight * (Math.floor(i / 8) + 0.5) / 5);
-      if (stack.some((e) => /^(img|video|canvas|iframe|object|embed)$/.test(e.localName))) continue; // a picture or a film says nothing about the page
-      const lies = stack.filter((e) => e !== root && e !== body && paper(e) !== null);
+      const lies = stack.filter((e) => e !== root && e !== body && paper(e) !== null), film = stack.some((e) => /^(img|video|canvas|iframe|object|embed)$/.test(e.localName));
+      if (film && !said) continue; // a picture or a film says nothing about the page
       if (!under) under = lies.some((e) => { const r = e.getBoundingClientRect(); return paper(e) && r.width >= wide && r.height >= high; });
+      if (film) continue;
       all++; if (lies.length ? paper(lies[0]) : base) dark++;
     }
+    if (said && all < 6) return under || own !== false; // a film that fills the window hides what was seen before
     return under && (all < 6 || dark / all >= (said ? 0.5 : 0.7));
   };
   /* The engine turns small black drawings white at night, but takes those wider than 100 px for photos: a site's name beside its sign stayed black on
