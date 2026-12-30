@@ -5,7 +5,7 @@
    HABITS what no longer works as it did: before, now. Only what someone would try in vain.
    MORE   cards without a film.
    FIXES  what was wrong and no longer is, each in one short sentence. They are said as they are: no intro, no "what's new".
-          `also`: the test version of the next round they joined, for who has an earlier test of it.
+          `fresh`: small new things that came with them. They stand on that page as well, and in the guide each has its card in MORE.
    A line is [what one does or sees, what comes of it]. Nothing is said twice in the guide. {seek}, {clip}, {reopen} become the person's own shortcuts,
    {hold} and {last} the keys of {seek} that stay down and the one pressed again. What names a shortcut the person took away is left out, or `bare` stands there;
    `one` is for a {seek} of a single key. `act` is a button on the card (openNews in src/ui/app.js). */
@@ -82,12 +82,16 @@ const HABITS = [
   { in: V, was: 'A page could move to another room', now: 'Right-click it to save its site in that room. The page does not move' },
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
+const W = '1.11.5-test.1', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test.1 to 4; who comes from one of those is told all that came after BEFORE
 const FIXES = [
-  { in: '1.11.5', also: '1.12.0-test.4', name: 'New and fixed', lines: [
+  { in: W, fresh: [
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
     'Double-click a page’s name to edit its address',
     'Right-click a page’s name to copy its link',
+    'A lock tells if a page’s connection is private',
+    'A list of your downloads, among the tools',
+  ], lines: [
     'A frozen page lets you wait or close it',
     'A site’s questions show over a full-screen film',
     'YouTube keeps its own colours in night mode',
@@ -96,12 +100,19 @@ const FIXES = [
   ] },
 ];
 const MORE = [
-  { in: '1.12.0-test.2', icon: 'link', name: 'Address', lines: [
+  { in: W, icon: 'go', name: 'Search', lines: [
+    ['The + after your open pages', 'Opens the search. Press it again to close it'],
+    ['Before you type', 'The sites saved in this room stand there. Click one to open it'],
+    ['While you type', 'It finds the sites of this room, the pinned ones and pages you visited before'],
+  ] },
+  { in: W, icon: 'link', name: 'Address', lines: [
     ['Rest on a page’s name at the top', 'Its address stands under the name. The button beside it still copies it'],
+    ['Double-click the name', 'Change the address and press Enter. Esc leaves it as it was'],
+    ['Right-click it, Copy link', 'The same, without waiting for the picture'],
     ['A closed lock', 'The connection is private: nobody on the way can read along. It does not say that the site is honest'],
     ['“Not secure”', 'Others on the way could read what you type. Such a page also has an open lock beside its name'],
   ] },
-  { in: '1.12.0-test.1', icon: 'down', name: 'Downloads', lines: [
+  { in: W, icon: 'down', name: 'Downloads', lines: [
     ['Right-click, Tools, Downloads', 'Every file you downloaded in the last 30 days. Pin it to keep it in the bar'],
     ['Click a file', 'It opens. A program is only shown in its folder'],
     ['Drag a file', 'Drop it into any app or folder'],
@@ -143,13 +154,13 @@ class News {
   constructor(B, was, now = app.getVersion()) {
     Object.assign(this, { B, now });
     /* someone who only knows an older big version, or a test of this one, is told all of it: `told` is where they stopped */
-    this.from = B.S.told || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
+    this.from = (B.S.told && newer(B.S.told, now) ? BEFORE : B.S.told) || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
     if (!this.waiting) this.told();
     else if (!B.S.told) { B.S.told = this.from; B.save(); } // the browser may close before it was seen, and then the version that ran here last says nothing any more
   }
 
-  since(v, list = [...NEWS, ...HABITS, ...FIXES, ...MORE]) { const came = (x) => (x.also && /-test\./.test(v) ? x.also : x.in); return list.filter((x) => newer(came(x), v) && !newer(x.in, this.now)); }
+  since(v, list = [...NEWS, ...HABITS, ...FIXES, ...MORE]) { return list.filter((x) => newer(x.in, v) && !newer(x.in, this.now)); }
   /** Nothing big came, but something was fixed. */
   get fixed() { return this.waiting && !this.since(this.from, NEWS).length && this.since(this.from, FIXES).length > 0; }
   /** It opens by itself: something big came or something was fixed, and it hasn't done so for this version. */
@@ -158,7 +169,7 @@ class News {
   /** What to show: all that came since the last time. After something small, or when asked for from the settings, it is the whole guide of the big version
       it belongs to, and what came after that one stands first, each with its version (`in`). */
   get(again) {
-    if (!again && this.fixed) return { version: /-test\./.test(this.now) ? this.since(this.from, FIXES)[0].in : this.now, fixed: this.since(this.from, FIXES).flatMap((x) => x.lines) };
+    if (!again && this.fixed) { const l = this.since(this.from, FIXES); return { version: this.now.replace(/-test\.\d+$/, ''), fresh: l.flatMap((x) => x.fresh || []), fixed: l.flatMap((x) => x.lines) }; }
     again = !!again || (this.waiting && !this.since(this.from, NEWS).length);
     const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = newest(had.filter((x) => NEWS.includes(x))).split('.').slice(0, 2).join('.'), said = (v) => v.replace(/-test\.\d+$/, '').replace(/\.0$/, '');
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
@@ -167,7 +178,7 @@ class News {
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
     const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: newer(x.in, `${last}.0`) ? said(x.in) : '', ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: this.since(from, [...FIXES, ...MORE]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: said(x.in), icon: 'tick', name: x.name || 'Fixed', fixed: x.lines } : card(x))),
+      version: said(again ? top : this.now), again, items: this.since(from, NEWS).map(card), more: this.since(from, [...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: said(x.in), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))),
       habits: this.since(from, HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
