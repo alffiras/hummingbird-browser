@@ -125,7 +125,7 @@ class Folders {
     this.changed();
     this.toast(back.length ? `${f.name} is deleted. ${back.length === 1 ? 'Its site is' : 'Its sites are'} in ${room.name}` : `${f.name} is deleted`, ['Undo', () => {
       if (this.get(id)) return;
-      room.sites = room.sites.filter((x) => !back.includes(x));
+      if (B.S.rooms.includes(room)) B.settle(room.id, B.mixed(room.id).filter((x) => !back.includes(x)));
       this.list.push(f); this.notes.data.cols.splice(Math.min(i, this.notes.data.cols.length), 0, k);
       B.place(id, !was[0] || was[0] === 'pins' || B.S.rooms.some((r) => r.id === was[0]) ? was[0] : this.home().id, was[1]);
       this.changed();
@@ -161,7 +161,7 @@ class Folders {
     if (!cards.length || !k) return null;
     const [ids, not, order] = [[...k.ids], [...k.not], [...f.order]], out = o.from && o.from !== f.id && this.get(o.from), wasOut = out && this.cardsOut(out, cards.map((c) => c.id));
     for (const c of [...cards].reverse()) { if (!k.ids.includes(c.id)) k.ids.push(c.id); k.not = k.not.filter((i) => i !== c.id); this.top(f, `n:${c.id}`); if (!o.cards) notes.look(c.id)?.then((n) => n && notes.send('note-seen', [n])); }
-    return () => { const l = this.col(f.id); if (l) { l.ids = ids; l.not = not; } f.order = order; wasOut?.(); if (!o.cards) for (const c of cards) if (!c.again) { const now = notes.get(c.id); if (now) now.gone = Date.now(); } };
+    return () => { const l = this.col(f.id); if (l) { l.ids = ids; l.not = not; } f.order = order; if (wasOut) wasOut(); if (!o.cards) for (const c of cards) if (!c.again) { const now = notes.get(c.id); if (now) now.gone = Date.now(); } };
   }
   /** Cards leave one folder. They stay in Notes, and where a filter would bring them back they are kept out. */
   cardsOut(f, ids) {
