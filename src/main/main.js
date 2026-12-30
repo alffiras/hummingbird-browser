@@ -18,6 +18,7 @@ const { MoveIn } = require('./movein');
 const { short } = require('./words');
 const { Shield } = require('./shield');
 const { News } = require('./news');
+const { Practice } = require('./practice');
 const { Behind } = require('./behind');
 const { Anew } = require('./anew');
 const { inUse, covered } = require('./edge');
@@ -28,7 +29,7 @@ const { said } = require('./version');
 const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
 const { moved, own } = require('./move');
-const { isWeb, hostOf, shortName, readable, toAddress, toRead } = require('./address');
+const { isWeb, isPractice, hostOf, shortName, readable, toAddress, toRead } = require('./address');
 const { engine, searchFor } = require('./engines');
 const { actionFor } = require('./keys');
 
@@ -195,6 +196,7 @@ function start() {
   const news = new News(B, S.version), behind = new Behind(), update = new Update(B, { toast, news, send });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
+  const practice = new Practice(B, { clips, notes, over, refit });
   icons.tidy();
   if (unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }
   B.naps.bar = over.webContents;
@@ -404,7 +406,7 @@ function start() {
     palette: () => tools.palette(), pick: (c) => tools.pick(c),
     near: async (id, x, y) => { const o = toWindow(id, x, y), n = o && await tools.near(id, o.x, o.y); return n && { ...n, x: n.x + x - o.x, y: n.y + y - o.y }; },
     thumb: async (id) => { const run = B.live.get(id); return run ? (B.onScreen(id) && !run.err ? run.snap() : B.peeks.see(id)) : B.naps.kept.get(id)?.thumb || ''; },
-    copy: (text) => clipboard.writeText(String(text)),
+    copy: (text) => { if (!isPractice(text)) clipboard.writeText(String(text)); },
     editStrip: (what) => { const W = B.window; if (!W.naming || !['cut', 'copy', 'paste', 'selectAll'].includes(what)) return; W.win.focus(); W.focusPage(); W.win.webContents[what](); }, // in the address at the top
     editHere: (what) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) over.webContents[what](); }, // in the bar's own boxes
     edit: (what, word, id) => { const w = wc(id); if (what === 'paste' && w) B.live.get(id || page().id).wrote = true; /* as good as typed */ if (id && B.phones.get(id)) { B.phones.get(id).win.focus(); B.phones.get(id).focusPage(); } else B.window.focusPage(); if (what === 'fix') w?.replaceMisspelling(String(word)); else if (['cut', 'copy', 'paste', 'selectAll'].includes(what)) w?.[what](); },
@@ -431,6 +433,7 @@ function start() {
     if (Object.hasOwn(downDoes, name)) return downDoes[name](...args);
     if (Object.hasOwn(posts.does, name)) return posts.does[name](...args);
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
+    if (Object.hasOwn(practice.does, name)) return practice.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
     return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'spotClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
@@ -486,7 +489,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons, behind }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons, behind, practice }; // for the tests
 }
 
 /** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */

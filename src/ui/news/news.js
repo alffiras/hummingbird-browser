@@ -6,7 +6,7 @@
 window.News = class {
   constructor(D, scenes = window.NewsScenes) {
     this.D = D; this.scenes = scenes; this.box = Object.assign(document.createElement('div'), { id: 'nw' });
-    this.end = new AbortController(); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.auto = !this.calm;
+    this.end = new AbortController(); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.auto = true;
     this.build(); document.body.append(this.box);
     this.big = this.box.querySelector('.big'); this.off = this.box.querySelector('.off');
     this.bird = new Bird.Live(this.box); this.bird.tint = D.S.tint; this.at = -1; this.done = 0; this.pointer = null;
@@ -14,22 +14,22 @@ window.News = class {
   }
   build() {
     const { D, box, scenes } = this, { what } = D;
-    const { items } = what, n = items.length, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = items.reduce((t, x) => t + scenes[x.id].time, 0);
-    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: this.calm || n === 1 ? 'Go through it at your own pace.' : `${many} big changes, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : 'a minute and a half'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...items, { id: 'guide', name: 'All details' }];
+    const { items, old } = what, shown = items.some((x) => x.intro) ? items.filter((x) => x.intro) : items, n = shown.length, rest = items.length > n, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = shown.reduce((t, x) => t + scenes[x.id].time, 0);
+    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} ${rest ? 'things to try' : 'big changes'}, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...shown, { id: 'guide', name: 'All details' }];
     this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1;
-    /* the cards of the guide, in its own order: first what no longer works as it did */
-    const lines = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
+    /* the cards of the guide: the new things first, each with at most three lines (the rest behind “More”), then what no longer works as it did */
+    const list = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`, lines = (l) => (l.length > 4 ? `${list(l.slice(0, 3))}<details><summary>More</summary>${list(l.slice(3))}</details>` : list(l));
     const more = (l) => l.map((x) => ({ name: x.name, in: x.in, html: `<h2>${D.ic(x.icon)}${x.name}${x.in ? `<em>New in ${x.in}</em>` : ''}</h2>${x.fixed ? `<ul>${x.fixed.map((t) => `<li>${t}</li>`).join('')}</ul>` : lines(x.lines)}` })), late = (x) => what.again && x.in; // what came after the big version stands first for who knows that one
-    this.parts = [...more(what.more.filter(late)), ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []),
-      ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div></div><h2>${x.title}<button class="see" aria-label="Play its film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z"/></svg>Play</button></h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
-      ...more(what.more.filter((x) => !late(x)))];
+    this.parts = [...more(what.more.filter(late)), 
+      ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div><button class="stay_" aria-label="Pause the film"></button></div><h2>${x.title}${D.canTry?.(x.id) ? `<button class="try ${D.tried.has(x.id) ? 'did' : ''}" data-try="${x.id}">${D.tried.has(x.id) ? `${D.ic('tick')}Try again` : 'Try it'}</button>` : ''}</h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
+      ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []), ...more(what.more.filter((x) => !late(x))), ...(old ? [{ name: `From ${old}`, html: `<h2>What came with ${old}</h2><p>That guide is still here, with all its films. To open these pages later: Settings, This PC.</p><button class="act" data-act="old">Open the guide of ${old}</button>` }] : [])];
     box.innerHTML = `<div class="dim"></div><div class="big" role="dialog" aria-modal="true" aria-label="What’s new" tabindex="-1"><button class="off" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
-      <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><button class="on1">Next</button></div></div>
+      <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><div><button class="hold" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M7.500 5.500h2.500v13H7.500zM14 5.500h2.500v13H14z"/><path class="p" d="M8.500 5.500v13l10-6.500z"/></svg></button><button class="try" hidden></button><button class="on1">Next</button></div></div></div>
       <nav class="line" aria-label="New things">${this.named.map((x, i) => `<button data-i="${i}"><i></i><span>${x.name}</span></button>`).join('')}</nav>
       <div class="guide" inert><aside><h1>All that is new in ${what.version}</h1><nav aria-label="Parts of the guide">${this.parts.map((x, i) => `<button data-part="${i}">${x.name}</button>`).join('')}</nav>${n ? '<button class="again">Play the intro</button>' : ''}<button class="end">Done</button></aside>
         <div class="roll" tabindex="0" role="region" aria-label="Everything new">${this.parts.map((x, i) => `<section data-n="${i}">${x.html}</section>`).join('')}</div></div></div>`;
     const $ = (q) => box.querySelector(q);
-    this.talk = $('.talk>div'); this.next = $('.on1'); this.also = $('.go .act'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
+    this.talk = $('.talk>div'); this.next = $('.on1'); this.stay = $('.hold'); this.also = $('.go .act'); this.trial = $('.go .try'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
   }
 
   /* ---------- where it is, and how it comes and goes ---------- */
@@ -49,7 +49,7 @@ window.News = class {
     await Bird.ready(this.D.S.tint);
     this.place(); this.on = true; this.box.classList.add('on'); this.had = this.D.S.open;
     this.bird.jump(...this.D.home()); this.last = performance.now(); requestAnimationFrame((t) => this.frame(t));
-    this.D.opened(); this.go(this.D.what.again ? this.last_ : 0); this.grow(); if (!this.tall) this.big.focus({ preventScroll: true });
+    this.D.opened(); const back = this.D.intro ? this.steps.findIndex((x) => x.id === this.D.to) : -1; if (back > 0) this.auto = false; /* from “Try it” on a film of the intro: at that film again, and the person has the lead */ this.go(back > 0 ? back : this.D.what.again ? this.last_ : 0); this.grow(); if (!this.tall) this.big.focus({ preventScroll: true });
   }
   close() {
     if (!this.on || this.leaving) return;
@@ -65,7 +65,7 @@ window.News = class {
     const guide = i === this.last_;
     if (this.tall !== guide) this.turn(guide);
     const step = this.steps[i], first = this.at < 0, was = this.hand, scene = this.scenes[step.id], S = this.D.S, tint = scene?.tint || S.tint, named = this.named.indexOf(step);
-    this.at = i; this.done = 0; was?.stop();
+    this.at = i; this.done = 0; this.held = false; was?.stop();
     const sky = document.createElement('div'), old = this.big.querySelectorAll('.sky'); sky.className = 'sky'; sky.innerHTML = News.sky(tint, guide); // sheets lying on each other, as in the icon
     this.off.before(sky);
     for (const c of 'omd') this.big.style.setProperty(`--${c}`, TINTS[tint][c]);
@@ -77,9 +77,10 @@ window.News = class {
     if (guide) return;
     const lay = document.createElement('div'); lay.className = 'lay'; lay.setAttribute('aria-hidden', 'true'); // the words under it say the same
     this.off.before(lay);
-    this.hand = new News.Hand(lay, { tint: S.tint, keys: this.D.what.keys, calm: this.calm });
-    this.talk.replaceChildren(Object.assign(document.createElement('h1'), { textContent: step.title }), Object.assign(document.createElement('p'), { textContent: step.text }));
+    this.hand = new News.Hand(lay, { tint: S.tint, keys: this.D.what.keys, calm: false });
+    this.pause(false); this.talk.replaceChildren(Object.assign(document.createElement('h1'), { textContent: step.title }), Object.assign(document.createElement('p'), { textContent: step.text }));
     this.also.hidden = !step.act; if (step.act) { this.also.textContent = step.act[1]; this.also.dataset.act = step.act[0]; }
+    this.trial.hidden = !this.D.canTry?.(step.id); if (!this.trial.hidden) { const did = this.D.tried.has(step.id); this.trial.dataset.try = step.id; this.trial.classList.toggle('did', did); this.trial.textContent = did ? 'Try again' : 'Try it'; }
     const h1 = this.talk.firstChild; if (h1.offsetHeight > 40) h1.style.fontSize = '24px'; // a long shortcut
     if (!first && !this.calm) this.talk.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 60, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
     this.cells.forEach((c, n) => { c.firstChild.style.width = n < named ? '100%' : '0'; if (n === named) c.setAttribute('aria-current', 'step'); else c.removeAttribute('aria-current'); });
@@ -89,16 +90,20 @@ window.News = class {
     if (!first && !this.calm) hand.lay.animate([{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 90, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
     try {
       for (;;) {
-        hand.lay.innerHTML = scene.html(hand); hand.start();
-        await hand.wait(this.calm ? 0 : 420);
+        this.played = false; hand.lay.innerHTML = scene.html(hand); hand.start();
+        await hand.wait(420);
         await scene.play(hand);
-        if (this.calm) return;
-        do await hand.wait(500); while (this.auto); // while it goes on by itself, a scene is played once
+        this.played = true;
+        do await hand.wait(500); while (this.goes); // while it goes on by itself, a scene is played once
         await hand.lay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished;
         hand.lay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
       }
     } catch (e) { if (e !== News.STOP) throw e; } // another step was chosen, or it is closed
   }
+  /** It goes on by itself, but waits while the person is in another app: the film is played again until they are back. */
+  get goes() { return this.auto && (document.hasFocus() || !this.met); }
+  /** The film stands still, and goes on where it was. */
+  pause(on) { this.held = on; this.stay.setAttribute('aria-pressed', on); this.stay.setAttribute('aria-label', on ? 'Play' : 'Pause'); this.stay.title = on ? 'Play' : 'Pause'; this.hand?.hold(on); this.stay.style.display = this.scenes[this.steps[this.at].id] ? '' : 'none'; }
   /** The person takes the lead: nothing goes on by itself any more. */
   lead(i) { this.auto = false; this.go(Math.max(0, Math.min(this.last_, i))); }
 
@@ -109,9 +114,10 @@ window.News = class {
     const G = this.guide, T = [this.talk.parentNode, this.cells[0].parentNode];
     G.inert = !tall; for (const e of T) e.inert = tall;
     if (!tall) { this.film?.stop(); this.big.focus({ preventScroll: true }); return; }
-    this.auto = false; this.D.told(); this.roll.scrollTop = 0; this.mark(0); this.roll.focus({ preventScroll: true });
+    this.auto = false; this.D.told(); const i = Math.max(0, this.parts.findIndex((x) => x.scene && x.scene === this.D.to)); this.roll.scrollTop = i ? this.cards[i].offsetTop - 28 : 0; this.mark(i); // back from “Try it”: at its card again
+    this.roll.focus({ preventScroll: true });
     if (this.pictured) return;
-    this.pictured = true; this.parts.forEach((x, i) => { if (x.scene) setTimeout(() => { if (this.on && !this.leaving) this.still(i); }, 60 * i); }); // one after another, so that the window grows smoothly
+    this.pictured = true; this.parts.forEach((x, i) => { if (x.scene) setTimeout(() => { if (this.on && !this.leaving) this.still(i); }, 60 * i); }); this.watch(700); // one after another, so that the window grows smoothly
     if (!this.calm) this.cards.slice(0, 2).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(36px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 180 + i * 70, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
   }
   /** The film of a card, standing still at the moment that says most. */
@@ -122,20 +128,39 @@ window.News = class {
     if (!card.querySelector('.sky')) lay.insertAdjacentHTML('beforebegin', `<div class="sky">${News.sky(scene.tint)}</div>`);
     lay.innerHTML = scene.html(h); h.start(); scene.play(h).catch(() => {});
   }
-  /** Plays it once, for who points at it or presses its button. */
+  /** The film of the card that is being read plays by itself, again and again, as long as the person is here. */
+  watch(ms = 260) {
+    clearTimeout(this.soon);
+    this.soon = setTimeout(() => {
+      if (!this.on || this.leaving || !this.tall) return;
+      const { scrollTop: t, clientHeight: h } = this.roll, seen = (e) => Math.min(t + h, e.offsetTop + 241) - Math.max(t, e.offsetTop); // how much of its film shows
+      const i = this.cards.map((e, n) => [this.parts[n].scene ? seen(e) : 0, n]).reduce((a, x) => (x[0] > a[0] + 40 ? x : a), [120, -1])[1];
+      if (i < 0) this.film?.stop(); else if (!this.quiet?.has(i)) this.play(i);
+    }, ms);
+  }
+  /** A click on a film lets it rest, or go on. */
+  rest(i) { this.quiet ||= new Set(); const f = this.film?.i === i && this.film; if (f) f.hold(!f.held); else { this.quiet.delete(i); this.play(i); } const b = this.cards[i].querySelector('.stay_'), on = !!f?.held; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Play the film' : 'Pause the film'); }
   async play(i) {
-    if (this.film?.i === i || this.calm) return;
+    if (this.film?.i === i) return;
     this.film?.stop();
     const card = this.cards[i], scene = this.scenes[this.parts[i].scene], lay = card.querySelector('.lay'), h = new News.Hand(lay, { tint: this.D.S.tint, keys: this.D.what.keys, calm: false }), { stop } = h;
-    const back = () => { if (this.film !== h) return; this.film = null; if (!this.leaving) this.still(i); };
+    const back = () => { if (this.film !== h) return; this.film = null; if (!this.leaving) this.still(i); }; card.querySelector('.stay_').classList.remove('on');
     h.i = i; h.stop = () => { stop.call(h); back(); }; this.film = h; card.querySelector('.film').classList.add('plays');
     lay.innerHTML = scene.html(h); h.start();
-    try { await h.wait(300); await scene.play(h); await h.wait(500); } catch (e) { if (e !== News.STOP) throw e; }
+    try {
+      for (;;) {
+        await h.wait(300); await scene.play(h); await h.wait(1400);
+        while (!document.hasFocus()) await h.wait(700); // in another app nobody sees it
+        await lay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished; h.check();
+        lay.innerHTML = scene.html(h); h.start(); lay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+      }
+    } catch (e) { if (e !== News.STOP) throw e; }
     back();
   }
   /** Which part is being read: its name is marked, and the bird sits beside it. */
   mark(i) { this.part = i; this.spots.forEach((e, n) => { if (n === i) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }); const e = this.spots[i], n = e.parentNode, y = e.offsetTop - n.offsetTop; n.scrollTop = Math.max(y + e.offsetHeight - n.clientHeight, Math.min(y, n.scrollTop)); } // on a low screen the names scroll too
   read() {
+    this.watch();
     if (this.sent != null) return;
     const { scrollTop: t, clientHeight: h, scrollHeight: all } = this.roll, i = t + h >= all - 2 && t > 0 ? this.cards.length - 1 : this.cards.findLastIndex((e) => e.offsetTop <= t + h * 0.35);
     if (i !== this.part) this.mark(Math.max(0, i));
@@ -158,12 +183,12 @@ window.News = class {
   }
   frame(t) {
     if (!this.on) return;
-    const dt = Math.min(0.034, (t - this.last) / 1000), step = this.steps[this.at]; this.last = t;
+    const real = Math.min(1000, t - this.last), dt = Math.min(0.034, real / 1000), step = this.steps[this.at]; this.last = t;
     if (!this.leaving) {
       this.met ||= document.hasFocus();
-      if (this.auto && (document.hasFocus() || !this.met)) { // it waits while the person is in another app
-        this.done += dt * 1000 / (this.scenes[step.id]?.time || step.time);
-        if (this.done >= 1) this.go(this.at + 1);
+      if (this.goes && !this.held) { // the real time and not a frame's, or on a slow computer it would stand still long after a film is over
+        this.done += real / (this.scenes[step.id]?.time || step.time);
+        if (this.done >= 1 && (this.played || !this.scenes[step.id])) this.go(this.at + 1);
       }
       if (this.named_ >= 0 && !this.tall) this.cells[this.named_].firstChild.style.width = `${this.filled() * 100}%`;
       this.perch();
@@ -186,23 +211,19 @@ window.News = class {
       e.stopPropagation(); // nothing here is for the bar
       const go = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
       if (e.key === 'Escape') { e.preventDefault(); this.close(); } else if (this.tall && e.key !== 'Tab') return; // the guide scrolls as any page
-      else if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) this.lead(this.at + 1); } else if (go) { e.preventDefault(); if (!e.repeat) this.lead(this.at + go); }
+      else if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat && this.hand) this.pause(!this.held); }
+      else if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) this.lead(this.at + 1); } else if (go) { e.preventDefault(); if (!e.repeat) this.lead(this.at + go); }
       else if (e.key === 'Tab') { const L = [...box.querySelectorAll('button,.roll')].filter((x) => !x.closest('[inert],.lay')), i = L.indexOf(document.activeElement); e.preventDefault(); L[(i + (e.shiftKey ? -1 : 1) + L.length) % L.length].focus(); }
     }, { signal, capture: true });
     addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });
     this.roll.addEventListener('scroll', () => this.read(), { passive: true });
     this.roll.addEventListener('wheel', () => { this.sent = null; }, { passive: true });
-    for (const f of box.querySelectorAll('.film')) { // resting on it is enough
-      const i = +f.parentNode.dataset.n; let soon;
-      f.addEventListener('pointerenter', () => { soon = setTimeout(() => this.play(i), 220); });
-      f.addEventListener('pointerleave', () => { clearTimeout(soon); if (this.film?.i === i) this.film.stop(); });
-    }
     box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.on && !this.leaving && e.target.closest('.big')) this.D.menu(e.clientX, e.clientY); });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) { if (!e.target.closest('.big')) this.close(); return; }
-      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.see')) this.play(+b.closest('section').dataset.n);
-      else if (b.matches('.again')) { this.auto = !this.calm; this.go(1); } else if (b.dataset.i) this.lead(this.steps.indexOf(this.named[b.dataset.i]));
+      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.stay_')) this.rest(+b.closest('section').dataset.n); else if (b.dataset.try) { this.does = `try:${b.dataset.try}${this.tall ? '' : ':intro'}`; this.close(); }
+      else if (b.matches('.again')) { this.auto = true; this.go(1); } else if (b.dataset.i) this.lead(this.steps.indexOf(this.named[b.dataset.i]));
     });
   }
 
@@ -216,16 +237,36 @@ window.News.STOP = Symbol('stop');
 
 /** Plays a scene: a pointer, small movements one after another, and all of it over at once when the scene is left. */
 window.News.Hand = class {
-  constructor(lay, more) { Object.assign(this, { lay, over: false, run: [] }, more); }
+  constructor(lay, more) { Object.assign(this, { lay, over: false, run: [], waits: new Set() }, more); }
   $(q) { return this.lay.querySelector(q); }
   $$(q) { return [...this.lay.querySelectorAll(q)]; }
   /** The middle of something in the scene, on its own sheet, whatever the size it is shown at. */
   mid(e) { const r = e.getBoundingClientRect(), l = this.lay.getBoundingClientRect(), z = l.width / 1180; return [(r.x + r.width / 2 - l.x) / z, (r.y + r.height / 2 - l.y) / z]; }
-  start() { this.run = []; this.shown = false; }
-  stop() { this.over = true; for (const a of this.run) a.pause(); }
+  start() { this.run = []; this.shown = false; this.sub = null; }
+  stop() { if (this.held) this.hold(false); this.over = true; for (const a of this.run) a.pause(); }
   check() { if (this.over || this.shown) throw window.News.STOP; }
   best() { if (this.calm) { this.shown = true; throw window.News.STOP; } }
-  async wait(ms) { this.check(); if (!this.calm) await new Promise((r) => { setTimeout(r, ms); }); this.check(); }
+  async wait(ms) {
+    this.check();
+    if (!this.calm) await new Promise((r) => { const t = { left: ms, go: () => { t.at = performance.now(); t.id = setTimeout(() => { this.waits.delete(t); r(); }, t.left); }, rest: () => { clearTimeout(t.id); t.left -= performance.now() - t.at; } }; this.waits.add(t); if (!this.held) t.go(); });
+    this.check();
+  }
+  /** All of it stands still, or goes on where it was. */
+  hold(on) {
+    if (!!this.held === on) return;
+    this.held = on;
+    if (on) { this.slept = this.lay.getAnimations({ subtree: true }).filter((a) => a.playState === 'running'); for (const a of this.slept) a.pause(); } else for (const a of this.slept) a.play();
+    for (const t of this.waits) if (on) t.rest(); else t.go();
+  }
+  /** What the hand does now, in words under the film, with the button of the mouse it takes: left, right, up or down (the wheel). `same`: the button stays down. */
+  say(text, b = '', same = false) {
+    this.check();
+    const was = this.sub?.firstChild; this.sub ||= this.add('sub', '', ''); this.sub.classList.toggle('down', same);
+    this.sub.innerHTML = `<span data-b="${b}"><svg class="ms" viewBox="0 0 ${/up|down/.test(b) ? 48 : 28} 42" aria-hidden="true"><path class="l" d="M13 3.200A10.800 10.800 0 0 0 3.200 14v4.500H13z"/><path class="r" d="M15 3.200A10.800 10.800 0 0 1 24.800 14v4.500H15z"/><rect x="3" y="3" width="22" height="36" rx="11"/><path class="w" d="M14 10v6"/><path class="a u" d="M38 30V13M31.500 19l6.500-6.500 6.500 6.500"/><path class="a v" d="M38 12v17M31.500 23l6.500 6.500 6.500-6.500"/></svg>${text}</span>`;
+    if (!was || was.textContent !== text) this.do(this.sub.firstChild, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 200, 'cubic-bezier(.16,1,.3,1)');
+  }
+  /** The wheel turns one step. */
+  spin() { const ring = this.add('hit', '', `left:${this.x}px;top:${this.y}px`); this.do(ring, [{ opacity: 0.8, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(1.3)' }], 420); }
   do(e, frames, duration, easing = 'ease-out', delay = 0) {
     this.check();
     const a = e.animate(frames, { duration: this.calm ? 0 : duration, delay: this.calm ? 0 : delay, easing, fill: 'both' }); this.run.push(a);
@@ -241,9 +282,10 @@ window.News.Hand = class {
     const way = this.way(x, y, easing.includes('.3,1')); this.x = x; this.y = y;
     return this.do(this.cur, way.map(([l, t]) => ({ transform: `translate(${l}px,${t}px)` })), ms, easing);
   }
-  press1() { return this.do(this.cur.firstChild, [{ transform: 'none' }, { transform: 'scale(.84)' }], 110); }
-  up() { this.do(this.cur.firstChild, [{ transform: 'scale(.84)' }, { transform: 'none' }], 120); }
-  async click() { const ring = this.add('hit', '', `left:${this.x}px;top:${this.y}px`); await this.press1(); this.do(ring, [{ opacity: 0.9, transform: 'scale(.3)' }, { opacity: 0, transform: 'scale(1.15)' }], 380); this.up(); }
+  press1() { this.sub?.classList.add('down'); return this.do(this.cur.firstChild, [{ transform: 'none' }, { transform: 'scale(.84)' }], 110); }
+  up() { this.sub?.classList.remove('down'); this.do(this.cur.firstChild, [{ transform: 'scale(.84)' }, { transform: 'none' }], 120); }
+  /** `b`: it is this button now, whatever stands in the words. */
+  async click(b) { if (b && this.sub) this.sub.firstChild.dataset.b = b; const ring = this.add('hit', '', `left:${this.x}px;top:${this.y}px`); await this.press1(); this.do(ring, [{ opacity: 0.9, transform: 'scale(.3)' }, { opacity: 0, transform: 'scale(1.15)' }], 380); this.up(); }
   shake(ms) { const { x, y } = this; this.do(this.cur, [0, -46, 44, -46, 42, -30, 0].map((d) => ({ transform: `translate(${x + d}px,${y}px)` })), ms, 'ease-in-out'); }
   /** The keys of a shortcut go down one after another and come up again; then they make way. */
   async press(keys, slow) {

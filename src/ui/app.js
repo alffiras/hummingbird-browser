@@ -784,7 +784,7 @@ function spinTo() {
   me.wait = setTimeout(spinDone, 1500); // should it never come
   spinNews();
 }
-function spinDone() { if (!spin?.set) return; clearTimeout(spin.wait); spin.done = true; if (spin.left) spinOff(); drawBar(); }
+function spinDone() { if (!spin?.set) return; clearTimeout(spin.wait); spin.done = true; coach?.saw('spin'); if (spin.left) spinOff(); drawBar(); }
 /** News of the pages: the chosen one is there, or it is gone. */
 function spinNews() {
   if (!spin) return;
@@ -1142,7 +1142,7 @@ function openFlick(d) {
   ring.className = 'on flick'; place();
 }
 const flickTo = (way) => { if (!flicked) return; const on = way >= 0 && !flicked[way][4]; ring.classList.toggle('to', on); $$('.fk', ring).forEach((e, i) => e.classList.toggle('hit', on && i === way)); };
-function flickEnd(pick) { if (!flicked) return; const i = $$('.fk', ring).findIndex((e) => e.matches('.hit')), f = pick && flicked[i]?.[2]; closeRing(false); if (f) f(); }
+function flickEnd(pick) { if (!flicked) return; const i = $$('.fk', ring).findIndex((e) => e.matches('.hit')), f = pick && flicked[i]?.[2]; closeRing(false); if (f) { coach?.saw('flick'); f(); } }
 function aim(x, y) {
   const [cx, cy] = mid;
   let best = null, d = 46;
@@ -1583,6 +1583,7 @@ const worn = (on) => { $('link[href="settings/settings.css"]').disabled = !on; }
 /* What lies over the bar has no menu of its own: there is nothing in it that a click does not do. */
 const deskMenu = () => {}, deskMenuOff = () => { closeCtx(); app.style.zIndex = ''; };
 async function openSettings() {
+  if (coach) await tryOff();
   if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
   shutAll(); drawBar(); ask('focusBar');
@@ -1606,32 +1607,55 @@ async function openSettings() {
 }
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
-/** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. */
-async function openNews(again) {
+/** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. As '1.11' it is the guide of that version. */
+async function openNews(again, to, intro) {
   if (desk) return;
+  if (coach) await tryOff();
   desk = { news() {} };
   shutAll(); drawBar(); ask('focusBar');
   await Promise.all(['news/news.css', 'settings/bird.js', 'settings/cloth.js', 'news/scenes.js', 'news/news.js'].map(load));
-  const what = await ask('news', !!again);
+  const what = await ask('news', again || false);
   if (what.fixed) await load('news/fixed.js');
   else if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window[what.fixed ? 'Fixed' : 'News']({
     menu: deskMenu, menuOn: ctxOn,
-    what, get S() { return S; }, home: puckAt, ic,
+    what, get S() { return S; }, home: puckAt, ic, to, intro, tried, canTry: (id) => TRIES.includes(id),
     opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
     /** `act` is what a button in it asked for. */
     closed: async (act) => {
       const { after } = desk; deskMenuOff(); desk = null; app.classList.remove('flown'); ask('settled'); place();
-      if (after) after(); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
+      if (after) after(); else if (act?.startsWith('try:')) tryIt(...act.slice(4).split(':')); else if (act === 'old') openNews(what.old); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
     },
   });
   await desk.open();
 }
+/* “Try it” on one of its cards: the window makes way, a page to practise on opens (main/practice.js), and a hint beside the mouse says what to do (news/coach.js). */
+const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags'], tried = new Set();
+let coach = null, saving = 0, wasMini = false; // saving: something is on its way to Notes
+async function tryIt(kind, intro) {
+  if (coach) await tryOff();
+  await Promise.all(['news/coach.css', 'news/coach.js'].map(load));
+  wasMini = mini; if (kind === 'scroll') setMini(true); if (kind === 'hide' && mini) setMini(false);
+  if (!await ask('practice', kind)) { say('That can’t be tried just now'); return openNews(true, kind, intro); }
+  if (desk || coach) return void ask('practiceEnd');
+  coach = new window.Coach({
+    app, X, near: () => near_, sees: () => ask('practiceSees'), tried: () => tried.add(kind),
+    state: () => {
+      const kept = document.getElementById('kept')?.shadowRoot, box = (r) => r?.width && { x: r.left, y: r.top, w: r.width, h: r.height };
+      if (snapped) clearTimeout(snapped.wait); // it stays as long as it takes
+      return { busy, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
+    },
+    clip: () => { if (tool !== 'clip' && !busy) { shutAll(); tool = 'clip'; drawBar(); } },
+    leave: async (back) => { await tryOff(); if (back) openNews(true, kind, intro); else giveBack(); },
+  }, kind);
+  probe(...near_);
+}
+async function tryOff() { coach?.end(); coach = null; if (drawing?.close) { drawing.close('leave'); for (let i = 0; i < 40 && drawing; i++) await new Promise((r) => setTimeout(r, 25)); } unsnap(); closeCtx(); if (mini !== wasMini) setMini(wasMini); else { shutAll(); drawBar(); } await ask('practiceEnd'); }
 /* It opens by itself once: at a start that the person made, or else when they come to the bar. Never over something that is open, and never under a pressed button. */
 let soon = 0;
 function introduce(ms) {
   clearTimeout(soon);
-  if (S?.opens) soon = setTimeout(() => { if (S.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
+  if (S?.opens) soon = setTimeout(() => { if (S.opens && !(S.open || S.full || S.mode === 'menu' || room || tool || notes || noting || desk || coach || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || ctxOn() || cards.childElementCount)) openNews(); }, ms);
 }
 bar.addEventListener('pointerenter', () => introduce(450));
 bar.addEventListener('pointerleave', () => clearTimeout(soon));
@@ -1879,7 +1903,9 @@ async function notesOn() {
 function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('giveBack'); }
 /* something was sent to Notes from outside them: it shows a moment beside the icon, where it can be given tags */
 async function keepNote(card_, fail) {
+  saving++;
   const [c] = await Promise.all([card_.catch(() => null), readyNotes()]);
+  setTimeout(() => { saving--; }, 600); // its card shows by then
   if (!c) return say(fail);
   forNotes.bump();
   if (notes) { notesOff(); drawBar(); }
@@ -1921,7 +1947,7 @@ addEventListener('keydown', (e) => { const c = (desk || drawing) && e.target.clo
    While the settings are on their way it doesn't, or the second half of a double click would land in the page ---------- */
 let solid = false, pressed_ = { t: -1e4, x: 0, y: 0 }, near_ = [0, 0]; // near_: where the pointer is; pressed_: the last press. What was under it may have made way, and the second press of a double click would land in the program behind
 function probe(x, y) {
-  near_ = [x, y];
+  near_ = [x, y]; coach?.moved(x, y);
   if (lifted) return;
   watch(x, y);
   spot_ = [x, y]; lay ||= spot_; if (Math.hypot(x - lay[0], y - lay[1]) > 3) went = true;
@@ -1962,7 +1988,7 @@ let lifted = null, sought = -1e4; // sought: when a press outside put the search
 function fromStrip(what, id, x, y, more) {
   const p = pages().find((o) => o.id === id), at = { clientX: x, clientY: y };
   if (what === 'leave') return lookOff(more ? 0 : 220);
-  if (what === 'hover') return p && !room && !tool && !sel && !ctxOn() && !ringOn && lookAt(id, { left: x, top: y }, true, more);
+  if (what === 'hover') return p && !coach && !room && !tool && !sel && !ctxOn() && !ringOn && lookAt(id, { left: x, top: y }, true, more);
   if (what === 'hold') return p && openPage(p, x, y, more);
   if (what === 'over' || what === 'pick' || what === 'unhold') { if (!heldId) return; if (what !== 'unhold') aim(x, y); if (what !== 'over') closeRing(what === 'pick'); return; }
   if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id, more), x, y); }
@@ -2015,7 +2041,7 @@ const NEWS = {
 };
 /* While nothing is open and nobody uses it, the bar may get a new process (main/anew.js). This is where it is and how it stands, which the new one takes over. */
 function stance() {
-  if (solid || busy || late || room || tool || notes || noting || desk || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || spin || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
+  if (solid || busy || late || room || tool || notes || noting || desk || coach || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || spin || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
   const l = [bar, ...$$('i', dots), ...$$('#tell.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width), m = 44, x = Math.min(...l.map((r) => r.left)) - m, y = Math.min(...l.map((r) => r.top)) - m; // m: its shadow
   return { mini, home, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
 }

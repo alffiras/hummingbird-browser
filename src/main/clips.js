@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, nativeImage } = require('electron');
+const { isPractice } = require('./address');
 const { freeName } = require('./rules');
 const { Paste } = require('./paste');
 const { pieces } = require('./pieces');
@@ -56,7 +57,7 @@ class Clips {
     B.S.clips.push(c);
     while (B.S.clips.length > 200) this.drop(B.S.clips[0].id);
     B.changed();
-    const ready = await this.paste.put(name, this.file(name));
+    const ready = !isPractice(at.p.url) && await this.paste.put(name, this.file(name)); // while someone tries it out, what they copied before stays
     return { id: name, thumb: c.thumb, ready };
   }
 
