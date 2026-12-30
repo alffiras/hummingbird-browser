@@ -54,6 +54,7 @@ class Notes {
       data.cards = sound(data.cards); for (const c of data.cards) if (c.a !== EYE) { delete c.v; delete c.a; } data.cols = (Array.isArray(data.cols) ? data.cols : []).filter((k) => k?.id).map((k) => ({ F: [], ids: [], not: [], ...k })); data.draft = text(data.draft, LONGEST);
       if (data.cards.length && !this.store.damaged) try { fs.copyFileSync(file, last); } catch {}
       this.empty((c) => c.gone && Date.now() - c.gone > WAIT);
+      this.folders?.agree();
     }
     clearTimeout(this.rest);
     if (!this.inUse) this.rest = setTimeout(() => this.leave(), 60000);
@@ -65,8 +66,10 @@ class Notes {
     const n = {};
     for (const c of this.data.cards) if (c.site && !c.gone) n[c.site] = (n[c.site] || 0) + 1;
     this.store.save();
-    if (JSON.stringify(n) !== JSON.stringify(this.B.S.noted)) { this.B.S.noted = n; this.B.changed(); }
+    const other = this.folders?.count();
+    if (JSON.stringify(n) !== JSON.stringify(this.B.S.noted)) { this.B.S.noted = n; this.B.changed(); } else if (other) this.B.changed();
   }
+  shown(c) { return face(c); }
   get(id) { return this.data.cards.find((c) => c.id === id); }
   file(name) { return path.join(this.dir, path.basename(name)); }
 
@@ -228,7 +231,7 @@ class Notes {
 
   cols(l) {
     this.data.cols = (Array.isArray(l) ? l : []).slice(0, 200).map((k) => ({ id: text(k.id, 40), t: text(k.t, 28), c: hex(k.c) || '#b9a4f5', F: (k.F || []).slice(0, 30).map((f) => ({ f: text(f.f, 10), v: text(f.v, 200), ...(f.w ? { w: text(f.w, 40) } : {}), ...(f.not ? { not: 1 } : {}) })), ids: (k.ids || []).map(String), not: (k.not || []).map(String) }));
-    this.save();
+    this.folders?.agree(); this.save();
   }
 
   /** Cards that are gone for good, with their pictures. */

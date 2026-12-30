@@ -81,7 +81,7 @@ class Icons {
 
   /** Icons kept by older versions had their corners filled and were often the smallest one. The saved sites get theirs again, a few at a time. */
   async renew() {
-    const { S } = this.B, urls = new Map([...S.pins, ...S.rooms.filter((r) => !r.secret).flatMap((r) => r.sites)].map((x) => [hostOf(x.url), x.url]));
+    const { S } = this.B, urls = new Map([...S.pins, ...S.rooms.filter((r) => !r.secret).flatMap((r) => r.sites), ...this.B.inFolders()].map((x) => [hostOf(x.url), x.url]));
     for (const [host, url] of [...urls].filter(([h]) => S.icons[S.hosts[h]]?.v !== 2).slice(0, 60)) { if (S.icons[S.hosts[host]]?.v !== 2) await this.fromSite(url).catch(() => {}); await new Promise((r) => setTimeout(r, 250)); }
   }
 
@@ -95,9 +95,9 @@ class Icons {
 
   /** Forget icons nothing uses any more. */
   tidy() {
-    const { S } = this.B, open = [...S.pins, ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words, ...this.B.past.list].map((x) => hostOf(x.url));
+    const { S } = this.B, open = [...S.pins, ...this.B.inFolders(), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words, ...this.B.past.list].map((x) => hostOf(x.url));
     const hosts = Object.entries(S.hosts).filter(([h]) => S.history !== 0 || open.includes(h)).slice(-400); // without a history, a site's picture must not tell that it was visited
-    const used = new Set([...hosts.map(([, k]) => k), ...S.pins.map((x) => x.icon), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages].map((x) => x.icon))]);
+    const used = new Set([...hosts.map(([, k]) => k), ...[...S.pins, ...this.B.inFolders()].map((x) => x.icon), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages].map((x) => x.icon))]);
     S.hosts = Object.fromEntries(hosts);
     for (const k of Object.keys(S.icons)) if (!used.has(k)) delete S.icons[k];
   }

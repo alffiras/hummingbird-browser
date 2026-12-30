@@ -123,7 +123,7 @@ class MoveIn {
     for (const [id, urls] of did.sites) { const r = S.rooms.find((x) => x.id === id); if (r) r.sites = r.sites.filter((x) => !urls.has(x.url)); }
     for (const id of did.rooms) { const r = S.rooms.find((x) => x.id === id); if (r && !r.pages.length && !r.sites.length) B.deleteRoom(id); }
     this.settings.lose((x) => did.pages.get(x.url) === x.t);
-    const used = new Set([...B.past.list, ...S.pins, ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words].map((x) => hostOf(x.url)));
+    const used = new Set([...B.past.list, ...S.pins, ...B.inFolders(), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words].map((x) => hostOf(x.url)));
     for (const h of did.hosts) if (!used.has(h)) delete S.hosts[h];
     this.icons.tidy();
     B.changed();

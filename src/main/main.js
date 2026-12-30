@@ -12,6 +12,7 @@ const { Downloads } = require('./downloads');
 const { Called } = require('./called');
 const unread = require('./unread');
 const { Notes } = require('./notes');
+const { Folders } = require('./folders');
 const { Suggest } = require('./suggest');
 const { setRules, setQuestions } = require('./rules');
 const { Settings } = require('./settings');
@@ -140,7 +141,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, uncounted: undefined, tell: update.told ? { is: 'update', version: update.ready.name || said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
+      ...S, folders: folders.picture(), icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, uncounted: undefined, tell: update.told ? { is: 'update', version: update.ready.name || said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], loads: B.loading(), login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -199,11 +200,14 @@ function start() {
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   const practice = new Practice(B, { clips, notes, over, refit });
   icons.tidy();
+  const folders = notes.folders = new Folders(B, { notes, clips, toast: (...a) => toast(...a), ask: (o) => settings.choose('showOpenDialog', o) });
   if (unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }
+  folders.agree(); // what was in Collections is a folder from the first start on
   B.naps.bar = over.webContents;
   const anew = B.naps.anew = new Anew(over, { send, load: draw });
   B.called = new Called({ sight: () => notes.sight, draw: (src) => notes.draw(src) });
   const downs = B.downs = new Downloads(B, downStore, { send, say: (t) => send('say', t), unask }), downDoes = downs.does(over.webContents);
+  folders.downs = downs;
   setRules(B, { ask, toast, bar: over.webContents });
   setQuestions(B, ask);
   /* Asking for every font takes the bar some 20 MB, so it is done once a week. */
@@ -416,7 +420,7 @@ function start() {
     trust: () => { const p = page(); if (p) { shield.trust(p.url, B.secret(p.id)); B.reload(); } },
     print: () => wc()?.print({}, () => {}),
     full: () => { const w = B.window.win; if (B.window.full) return unhide(); if (w && B.window.visible) B.window.toggleAll(); },
-    lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text) }),
+    lookUp: (text) => ({ past: past.match(String(text)).map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), address: toAddress(text), sites: suggest.quick(text), inside: folders.find(text) }),
     suggest: (text) => suggest.ask(String(text).trim()), siteIcon: (host) => suggest.icon(String(host)),
     clipThumb: (id) => S.clips.find((c) => c.id === id)?.thumb,
     resting: (how) => anew.resting(how), drawn: () => anew.back(),
@@ -431,6 +435,7 @@ function start() {
     if (e.sender !== over.webContents) throw new Error('Not allowed');
     if (Object.hasOwn(settings.does, name)) return settings.does[name](...args);
     if (Object.hasOwn(moving.does, name)) return moving.does[name](...args);
+    if (Object.hasOwn(folders.does, name)) return folders.does[name](...args);
     if (Object.hasOwn(notes.does, name)) return notes.does[name](...args);
     if (Object.hasOwn(downDoes, name)) return downDoes[name](...args);
     if (Object.hasOwn(posts.does, name)) return posts.does[name](...args);
@@ -467,6 +472,7 @@ function start() {
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Bring the bar here', click: findBar }, { type: 'separator' }, { label: 'Quit', click: () => does.quit() }]));
   tray.on('click', findBar);
   const settings = new Settings(B, { over, tools, tray, picture: PICTURE, update, suggest, icons, shield, search });
+  settings.folders_ = folders;
   let seeking = false; // search is open
   /* The bar's process ended by itself: short of memory, a fault, or the Task Manager. A new one draws the bar, or it would be gone for
      good. What was open in it is lost, so nothing may go on waiting for that, and least of all may its window keep the pointer. */
@@ -491,7 +497,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => { B.quitting = true; B.film.end(); settings.trim(); store.flush(); pastStore.flush(); downStore.flush(); notes.flush(); });
 
-  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, does, settings, tray, shield, update, moving, news, posts, icons, behind, practice }; // for the tests
+  if (!app.isPackaged) global.hummingbird = { B, over, tools, clips, notes, folders, does, settings, tray, shield, update, moving, news, posts, icons, behind, practice }; // for the tests
 }
 
 /** Runs in the bar's own page, which reads more kinds of pictures than the main process: the picture as a JPEG. */

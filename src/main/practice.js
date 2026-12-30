@@ -97,6 +97,7 @@ class Practice {
     for (const p of [...S.phones.filter(ours), ...S.rooms.flatMap((r) => r.pages.filter(ours))]) B.close(p.id);
     for (const r of S.rooms) { r.closed = r.closed.filter((x) => !ours(x)); r.sites = r.sites.filter((x) => !ours(x)); }
     S.pins = S.pins.filter((x) => !ours(x));
+    for (const f of S.folders) f.sites = f.sites.filter((x) => !ours(x));
     for (const c of S.clips.filter(ours)) this.clips.drop(c.id);
     void this.notes.data; this.notes.empty(ours);
     for (const k of Object.keys(S.hosts)) if (k.startsWith(HOST)) { delete S.icons[S.hosts[k]]; delete S.hosts[k]; }

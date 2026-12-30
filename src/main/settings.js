@@ -140,7 +140,7 @@ class Settings {
   lose(gone, all) {
     const { S, past } = this.B, out = past.drop(gone);
     if (!out.length && !all) return 0;
-    const used = new Set([...past.list, ...S.pins, ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words].map((x) => hostOf(x.url)));
+    const used = new Set([...past.list, ...S.pins, ...this.B.inFolders(), ...S.rooms.flatMap((r) => [...r.sites, ...r.pages]), ...S.words].map((x) => hostOf(x.url)));
     for (const h of all ? Object.keys(S.hosts) : new Set(out.map((x) => hostOf(x.url)))) if (!used.has(h)) delete S.hosts[h]; // a site's picture would tell it was visited
     this.icons.tidy();
     this.suggest.kept.clear();
@@ -258,7 +258,7 @@ class Settings {
   /* ---------- a setup to take to another PC ---------- */
   setup() {
     const { S } = this.B, site = ({ url, name, icon, phone }) => ({ url, name, ...(phone && { phone: true }), ...(S.icons[icon] && { icon: S.icons[icon] }) });
-    return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
+    return { hummingbird: 1, pins: S.pins.map(site), tools: S.tools, rooms: S.rooms.filter((r) => !r.secret).map(({ name, icon, color, clear, glass, sites }) => ({ name, icon, color, clear, glass, sites: sites.map(site) })), folders: S.folders.filter((f) => f.sites.length).map((f) => ({ name: f.name, c: f.c, e: f.e, in: f.in === 'pins' ? 'pins' : S.rooms.find((r) => r.id === f.in)?.name || '', sites: f.sites.map(site) })), zoom: S.zoom, settings: Object.fromEntries(Object.keys(PREFS).filter((k) => k !== 'folder').map((k) => [k, S[k]])) };
   }
 
   async save() {
@@ -289,6 +289,11 @@ class Settings {
       if (!o || typeof o.name !== 'string' || !o.name.trim()) continue;
       const r = S.rooms.find((x) => !x.secret && x.name.toLowerCase() === o.name.trim().toLowerCase()) || B.addRoom(o);
       bring(r.id, o.sites);
+    }
+    for (const o of list(file.folders).slice(0, 100)) { // the notes and files in a folder are not in the setup
+      if (!o || typeof o.name !== 'string' || !o.name.trim() || !list(o.sites).length) continue;
+      const id = S.folders.find((f) => f.name.toLowerCase() === o.name.trim().toLowerCase())?.id || await this.folders_.make({ name: o.name, c: o.c, e: o.e, in: o.in === 'pins' ? 'pins' : S.rooms.find((r) => !r.secret && r.name === o.in)?.id });
+      if (id) bring(id, o.sites);
     }
     if (Array.isArray(file.tools)) S.tools = [...new Set([...S.tools, ...file.tools.filter((t) => /^[a-z]{1,12}$/.test(t))])].slice(0, 12);
     for (const [h, z] of Object.entries(file.zoom || {})) if (Number.isFinite(z) && z >= 0.5 && z <= 3) S.zoom[h] ??= z;

@@ -20,7 +20,7 @@ const FRESH = {
     { id: 'home', name: 'Home', icon: 'home', color: '#ff8a3d', clear: true, sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
     { id: 'uni', name: 'University', icon: 'cap', color: '#f7c62f', sites: [], pages: [], panes: [], focus: 0, ratio: 50, closed: [] },
   ],
-  notes: {}, clips: [], clipStay: 24, picked: [], phones: [], phoneAt: null, filmAt: null, zoom: {}, allowed: {}, icons: {}, hosts: {},
+  notes: {}, folders: [], clips: [], clipStay: 24, picked: [], phones: [], phoneAt: null, filmAt: null, zoom: {}, allowed: {}, icons: {}, hosts: {},
   /* what the settings change; settings.js says what each may be */
   tint: 'red', size: 60, rest: 'stay', nightBy: 'me', engine: 'google', hints: true, words: WORDS, history: -1, nap: 5, folder: '', byroom: false, ask: false, keys: {}, text: 100, awake: {}, stopped: 0,
 };
@@ -204,7 +204,7 @@ class Browser extends EventEmitter {
 
   /** A saved site: go to the page it already has open in this room, or open it. `been`: a page from the history, where only the very same one will do. */
   visit(url, been = false) {
-    const r = this.room(), key = tidy(url), root = new URL(url).pathname === '/', phone = !been && [...this.S.pins, ...r.sites].some((x) => x.phone && tidy(x.url) === key);
+    const r = this.room(), key = tidy(url), root = new URL(url).pathname === '/', phone = !been && [...this.S.pins, ...r.sites, ...this.inFolders()].some((x) => x.phone && tidy(x.url) === key);
     if (phone && this.phones.has(url)) return this.phones.site(url);
     const p = r.pages.find((q) => (!been && q.from === key) || tidy(q.url) === key) || (root && !been && r.pages.find((q) => hostOf(q.url) === hostOf(url)));
     if (p && phone) { p.from = key; return this.phones.take(p.id); }
@@ -587,6 +587,7 @@ class Browser extends EventEmitter {
   deleteRoom(id) {
     const gone = this.S.rooms.find((r) => r.id === id);
     if (!gone || (!gone.secret && !this.S.rooms.some((r) => !r.secret && r !== gone))) return; // the private room can't be the only one
+    for (const f of this.mixed(id).filter((x) => x.id)) this.place(f.id, (this.S.rooms.find((r) => r.id === this.S.cur && r !== gone && !r.secret) || this.S.rooms.find((r) => !r.secret && r !== gone)).id); // a folder never goes with a room
     if (gone.secret) { this.S.noPrivate = true; this.forget(gone); } else this.emptyRoom(id);
     const here = this.S.cur === id;
     this.S.rooms = this.S.rooms.filter((r) => r.id !== id);
@@ -595,42 +596,74 @@ class Browser extends EventEmitter {
   }
 
   /* ---------- saved sites ---------- */
-  list(where) { return where === 'pins' ? this.S.pins : this.room(where).sites; }
+  list(where) { return where === 'pins' ? this.S.pins : (this.S.folders.find((f) => f.id === where) || this.room(where)).sites; }
+  /** Sites in folders (folders.js). */
+  inFolders() { return this.S.folders.flatMap((f) => f.sites); }
 
-  /** `from` is the list it is moved out of. */
+  /* Folders stand among the sites of the bar and of the rooms. A folder says in `at` how many sites are before it there, and behind the point which one it is of those that stand together. */
+  /** Sites and folders of one place, as they stand. */
+  mixed(where) {
+    if (!where) return this.S.folders.filter((f) => !f.in);
+    const out = [...this.list(where)], l = this.S.folders.filter((f) => f.in === where).sort((a, b) => a.at - b.at);
+    l.forEach((f, i) => out.splice(Math.min(Math.floor(f.at) + i, out.length), 0, f));
+    return out;
+  }
+  /** Writes that order back. */
+  settle(where, list) {
+    const sites = [];
+    list.forEach((x, i) => { if (!x.sites) sites.push(x); else { x.in = where; x.at = sites.length + (i + 1) / 10000; } });
+    if (where) this.list(where).splice(0, Infinity, ...sites);
+  }
+  /** A folder goes to that place, or to another one in the same list. */
+  place(id, where, at) {
+    const f = this.S.folders.find((o) => o.id === id);
+    if (!f) return;
+    const from = f.in, was = this.mixed(from), k = was.indexOf(f);
+    if (from !== where) { was.splice(k, 1); f.in = null; this.settle(from, was); }
+    const list = this.mixed(where), i = list.indexOf(f);
+    let to = Number.isInteger(at) && at >= 0 ? Math.min(at, list.length) : list.length;
+    if (i >= 0) { list.splice(i, 1); if (i < to) to--; }
+    list.splice(to, 0, f);
+    this.settle(where, list);
+    this.changed();
+  }
+
+  /** `from` is the list it is moved out of. `at` counts the folders there too. */
   keep(where, x, at, from) {
-    const url = String(x.url), list = this.list(where);
+    const url = String(x.url), list = this.mixed(where);
     if (!isWeb(url)) return;
-    const k = list.findIndex((o) => tidy(o.url) === tidy(url));
+    const k = list.findIndex((o) => o.url && tidy(o.url) === tidy(url));
     let i = Number.isInteger(at) ? at : list.length;
     const item = k >= 0 ? list.splice(k, 1)[0] : { url, name: clean(x.name, 40) || siteName(url), icon: x.icon || this.S.hosts[hostOf(url)] || '', ...(x.phone && { phone: true }) };
     if (k >= 0 && k < i) i--;
     if (k >= 0 && x.typed) item.name = clean(x.name, 40) || item.name; // a site saved once more by hand takes the name given now
     list.splice(i, 0, item);
+    this.settle(where, list);
     if (!item.icon) this.emit('icon-wanted', url);
-    if (from && this.list(from) !== list) this.drop(from, url);
+    if (from && this.list(from) !== this.list(where)) this.drop(from, url);
     this.changed();
   }
 
   /** Whether a click on this saved site always opens it as a phone, wherever it is saved. */
   alwaysPhone(url, on) {
-    for (const x of [...this.S.pins, ...this.S.rooms.flatMap((r) => r.sites)]) if (tidy(x.url) === tidy(url)) { if (on) x.phone = true; else delete x.phone; }
+    for (const x of [...this.S.pins, ...this.S.rooms.flatMap((r) => r.sites), ...this.inFolders()]) if (tidy(x.url) === tidy(url)) { if (on) x.phone = true; else delete x.phone; }
     this.changed();
   }
 
   drop(where, url) {
-    const list = this.list(where), k = list.findIndex((o) => o.url === url);
-    if (k >= 0) list.splice(k, 1);
+    const list = this.mixed(where), k = list.findIndex((o) => o.url === url);
+    if (k >= 0) { list.splice(k, 1); this.settle(where, list); }
     this.changed();
   }
 
   /** Out of a room by one press in a menu, with the way back: the same site, at the same place in the list. */
   takeOut(id, url) {
-    const r = this.S.rooms.find((o) => o.id === id), k = r ? r.sites.findIndex((o) => o.url === url) : -1;
+    const r = this.S.rooms.find((o) => o.id === id), was = r ? this.mixed(id) : [], k = was.findIndex((o) => o.url === url);
     if (k < 0) return null;
-    const [x] = r.sites.splice(k, 1);
+    const x = was[k];
+    this.settle(id, was.filter((o) => o !== x));
     this.changed();
-    return { name: r.name, undo: () => { if (!this.S.rooms.includes(r) || r.sites.some((o) => tidy(o.url) === tidy(url))) return; r.sites.splice(Math.min(k, r.sites.length), 0, x); this.changed(); } };
+    return { name: r.name, undo: () => { if (!this.S.rooms.includes(r) || r.sites.some((o) => tidy(o.url) === tidy(url))) return; const now = this.mixed(id); now.splice(Math.min(k, now.length), 0, x); this.settle(id, now); this.changed(); } };
   }
 
   /** An icon belongs to every page and saved site of its host that has none, or an older one. */
@@ -647,7 +680,7 @@ class Browser extends EventEmitter {
     S.icons[key] = icon;
     S.hosts[host] = key;
     this.emit('icon-new', key, icon);
-    for (const x of [...S.pins, ...S.rooms.flatMap((r) => r.sites)]) if (hostOf(x.url) === host && (!x.icon || x.icon === old || S.icons[x.icon]?.v !== 2)) x.icon = key;
+    for (const x of [...S.pins, ...S.rooms.flatMap((r) => r.sites), ...this.inFolders()]) if (hostOf(x.url) === host && (!x.icon || x.icon === old || S.icons[x.icon]?.v !== 2)) x.icon = key;
     for (const p of [...S.rooms.flatMap((r) => r.pages), ...S.phones.filter((p) => !p.secret)]) if (hostOf(p.url) === host && S.icons[p.icon]?.v !== 2) p.icon = key;
     this.changed();
   }

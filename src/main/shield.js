@@ -49,7 +49,7 @@ class Shield {
     this.shut = new Set(); // sites with the protection off in the private room, forgotten with it
     this.cover(B.S.fonts || []);
     this.met = new Set(); // sites the person has been on
-    for (const x of [...B.past.list, ...B.S.pins, ...B.S.rooms.flatMap((r) => [...r.sites, ...r.pages])]) this.met.add(siteOf(x.url));
+    for (const x of [...B.past.list, ...B.S.pins, ...B.inFolders(), ...B.S.rooms.flatMap((r) => [...r.sites, ...r.pages])]) this.met.add(siteOf(x.url));
     B.S.passed ||= {}; // sites that only passed the person on to another
     app.on('web-contents-created', (e, wc) => wc.on('did-navigate', (_, url) => { if (wc.session === session.defaultSession) this.met.add(siteOf(url)); }));
     this.sweep(session.defaultSession).catch(() => {});

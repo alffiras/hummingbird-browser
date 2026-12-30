@@ -38,7 +38,7 @@ function tidyUp(S, past, cards) {
   if (S.uncounted) return false;
   S.uncounted = true;
   const mend = (l, k) => { for (const x of Array.isArray(l) ? l : []) if (x && typeof x[k] === 'string' && x.url) x[k] = old(x[k], x.url); };
-  mend(S.pins, 'name'); mend(past, 'title'); mend(S.clips, 'title');
+  mend(S.pins, 'name'); for (const f of S.folders || []) mend(f.sites, 'name'); mend(past, 'title'); mend(S.clips, 'title');
   for (const r of S.rooms) { mend(r.sites, 'name'); mend(r.pages, 'title'); mend(r.closed, 'title'); }
   const from = cards.filter((c) => c.k !== 'note'); mend(from, 't'); mend(from, 'from');
   return true;

@@ -9,6 +9,21 @@ const PICTURES = /\.(jpe?g|png|gif|webp|bmp|avif|heic|tiff?)$/i, FILMS = /\.(mp4
 /* What Windows would run, install or let change it. Such a file is only shown in its folder: starting it stays the person's own step, outside the browser. */
 const RUNS = /\.(exe|com|scr|pif|cpl|msi|msix|msixbundle|msp|mst|msu|appx|appxbundle|appinstaller|application|appref-ms|bat|cmd|ps1|psm1|psd1|ps1xml|vbs?|vbe|jse?|wsf|wsh|wsc|sct|hta|chm|hlp|lnk|url|website|reg|inf|scf|msc|jar|jnlp|py|pyw|dll|sys|gadget|settingcontent-ms|library-ms|search-ms|searchconnector-ms|theme|themepack|diagcab|xll|iso|img|vhdx?)$/i;
 
+/** Whether a small picture of it can be shown. */
+const SEEN = (file) => PICTURES.test(file) || FILMS.test(file);
+async function thumbOf(file) {
+  if (!SEEN(file)) return '';
+  try {
+    const img = process.platform === 'win32' ? await nativeImage.createThumbnailFromPath(file, { width: 96, height: 96 }) : nativeImage.createFromPath(file).resize({ height: 96 });
+    return img.isEmpty() ? '' : img.toDataURL();
+  } catch { return ''; }
+}
+/** Opens a file in the app that belongs to it. */
+async function openFile(file, say) {
+  if (RUNS.test(file)) return shell.showItemInFolder(file);
+  if (await shell.openPath(file)) { say('No app here opens that kind of file'); shell.showItemInFolder(file); }
+}
+
 /** Every file that was downloaded, for the tool Downloads. The files are never touched: what leaves the list stays on the disk.
     Each has: id, at (when it began), name, file (where it is), url (where to fetch it again), site, size, is ('going', 'held', 'failed', 'stopped' or 'done').
     `items` has the engine's own part of those that are under way, or that broke off and can go on. Nothing of the private room is written down, and
@@ -85,7 +100,7 @@ class Downloads {
   picture() {
     return this.list.filter((d) => d.file).map((d) => {
       const item = d.is === 'going' || d.is === 'held' ? this.items.get(d.id) : null, got = item?.getReceivedBytes() || 0, speed = d.is === 'going' && item?.getCurrentBytesPerSecond() || 0;
-      return { id: d.id, at: d.at, name: d.name, site: d.site, size: d.size, is: d.is, ...(item && { got, left: speed && d.size > got ? Math.ceil((d.size - got) / speed) : 0 }), ...(this.gone.has(d.id) && { gone: true }), ...(RUNS.test(d.file) && { runs: true }), ...((PICTURES.test(d.file) || FILMS.test(d.file)) && { seen: true }), ...(!d.url && !this.items.has(d.id) && { once: true }) };
+      return { id: d.id, at: d.at, name: d.name, site: d.site, size: d.size, is: d.is, ...(item && { got, left: speed && d.size > got ? Math.ceil((d.size - got) / speed) : 0 }), ...(this.gone.has(d.id) && { gone: true }), ...(RUNS.test(d.file) && { runs: true }), ...(SEEN(d.file) && { seen: true }), ...(!d.url && !this.items.has(d.id) && { once: true }) };
     });
   }
   news() { if (!this.timer) this.timer = setTimeout(() => { this.timer = 0; this.send('downs', this.picture()); }, 250); }
@@ -103,8 +118,7 @@ class Downloads {
 
   async open(d) {
     if (d.is !== 'done' || !await this.there(d)) return;
-    if (RUNS.test(d.file)) return shell.showItemInFolder(d.file);
-    if (await shell.openPath(d.file)) { this.say('No app here opens that kind of file'); shell.showItemInFolder(d.file); }
+    return openFile(d.file, this.say);
   }
   hold(d) {
     const item = this.items.get(d.id);
@@ -138,11 +152,7 @@ class Downloads {
   /** A small picture of a picture or a film. */
   async small(d) {
     await this.naming.get(d.id);
-    if (d.is !== 'done' || !(PICTURES.test(d.file) || FILMS.test(d.file))) return '';
-    try {
-      const img = process.platform === 'win32' ? await nativeImage.createThumbnailFromPath(d.file, { width: 96, height: 96 }) : nativeImage.createFromPath(d.file).resize({ height: 96 });
-      return img.isEmpty() ? '' : img.toDataURL();
-    } catch { return ''; }
+    return d.is === 'done' ? thumbOf(d.file) : '';
   }
 
   does(wc) {
@@ -151,4 +161,4 @@ class Downloads {
   }
 }
 
-module.exports = { Downloads };
+module.exports = { Downloads, thumbOf, openFile, RUNS, SEEN };
