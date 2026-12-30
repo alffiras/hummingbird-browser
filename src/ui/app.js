@@ -61,7 +61,7 @@ const face = (x) => { const c = tintOf(x); return icons[x.icon] ? `<i class="pic
 const face2 = (x) => (icons[x.icon] ? `<i class="pin pict">${pic(x)}</i>` : face(x).replace('<i ', '<i class="pin" '));
 const sheet = (x) => { const c = tintOf(x); return `<span class="sheet ${live(x).load ? 'busy' : ''}" style="--tn:${c};--tk:${ink(c)}">${pic(x) || `<b>${letter(x)}</b>`}</span>`; };
 /* a page out of sight that can be heard */
-const heard = (p) => !!live(p).sound && !isShown(p), loud = (o) => o.pages.some(heard);
+const heard = (p) => !!live(p).sound && !p.mute && !isShown(p), loud = (o) => o.pages.some(heard);
 const SND = '<svg class="snd" viewBox="0 0 24 24" role="img" aria-label="Playing sound"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg>';
 const thumb = (p) => { const c = tintOf(p), t = thumbs.get(p.id); return `<div class="th" style="--tn:${c};--tk:${ink(c)}" aria-hidden="true">${t ? `<img src="${t}" alt="">` : `<span>${pic(p) || letter(p)}</span>`}${heard(p) ? SND : ''}</div>`; };
 
@@ -775,7 +775,7 @@ function act(k) {
   if (k === 'reopen') return ask('reopen');
   if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); if (room_().panes.every((id) => S.live[id]?.err)) return say(BARE); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
-  if (k === 'esc') { if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (tool === 'go') return unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
+  if (k === 'esc') { if (heldId) return closeRing(false); if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (tool === 'go') return unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
@@ -1016,6 +1016,25 @@ function openRooms(b) {
   ring.innerHTML = `${spots.map((o, i) => `<span class="${o.r.id === S.cur ? 'now' : ''}" style="left:${o.x}px;top:${o.y}px;--i:${i}">${chip(o.r)}${loud(o.r) ? SND : ''}</span>`).join('')}<b hidden></b>`;
   ring.className = 'on';
 }
+/* A page held in the strip above the window: what can be done with it, in this order. `film`: 'film' when there is one in it, 'small' while that is in the small window. */
+let heldId = 0;
+const forPage = (p, film) => [
+  (live(p).sound || p.mute) && [p.mute ? 'sound' : 'mute', p.mute ? 'Unmute' : 'Mute', () => ask('mute', p.id)],
+  ['link', 'Copy link', () => copy(p.url, 'Link')],
+  film && ['small', film === 'small' ? 'Back to the page' : 'Small window', async () => { if (!(await ask('film', p.id))) say('This film can’t leave its page'); }],
+  noteRow(p),
+].filter(Boolean);
+function openPage(p, x, y, film) {
+  hush(); used(); closeCtx(); shutAll(); drawNow();
+  const L = forPage(p, film), at = (way) => around(x, y, L.length, 104, 60, 70, way);
+  let P = at(Math.PI / 2); if (P.out.length < L.length) P = at(-Math.PI / 2); // at the foot of the screen they open upwards
+  if (P.out.length < L.length) return;
+  ringOn = true; hit = null; heldId = p.id; mid = [x, y]; rim = P.far + 36;
+  spots = P.out.map((o, i) => ({ ...o, n: L[i][1], does: L[i][2] }));
+  ring.style.cssText = `--cx:${x}px;--cy:${y}px`;
+  ring.innerHTML = `${spots.map((o, i) => `<span style="left:${o.x}px;top:${o.y}px;--i:${i}"><i class="rm act" data-act="${esc(L[i][1])}">${ic(L[i][0])}</i></span>`).join('')}<b hidden></b>`;
+  ring.className = 'on';
+}
 function aim(x, y) {
   const [cx, cy] = mid;
   let best = null, d = 46;
@@ -1024,13 +1043,13 @@ function aim(x, y) {
   hit = best;
   $$(':scope>span', ring).forEach((e, i) => e.classList.toggle('hit', spots[i] === hit));
   const b = $(':scope>b', ring);
-  b.hidden = !hit?.r; // a room's name shows when it is reached; pages and sites have theirs beside them
+  b.hidden = !(hit?.r || hit?.does); // the name of a room, or of an icon, shows when it is reached; pages and sites have theirs beside them
   if (b.hidden) return;
   b.textContent = hit.n.length > 44 ? `${hit.n.slice(0, 43)}…` : hit.n; // outside the ring, so it never covers another icon
   const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
   b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
 }
-function closeRing(pick) { const o = pick && hit; ringOn = false; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o) visit(o.s.url); }
+function closeRing(pick) { const o = pick && hit; ringOn = false; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o) visit(o.s.url); }
 
 track.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-pop=room]');
@@ -1821,7 +1840,9 @@ let lifted = null, sought = -1e4; // sought: when a press outside put the search
 function fromStrip(what, id, x, y, more) {
   const p = pages().find((o) => o.id === id), at = { clientX: x, clientY: y };
   if (what === 'leave') return lookOff(more ? 0 : 220);
-  if (what === 'hover') return p && !room && !tool && !sel && !ctxOn() && lookAt(id, { left: x, top: y }, true, more);
+  if (what === 'hover') return p && !room && !tool && !sel && !ctxOn() && !ringOn && lookAt(id, { left: x, top: y }, true, more);
+  if (what === 'hold') return p && openPage(p, x, y, more);
+  if (what === 'over' || what === 'pick' || what === 'unhold') { if (!heldId) return; if (what !== 'unhold') aim(x, y); if (what !== 'over') closeRing(what === 'pick'); return; }
   if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id), x, y); }
   if (what === 'lift' && p) { lifted?.end(); if (mini) { mini = false; home = true; } drawBar(); const it = lifted = take({ id, x: asSite(p), p }, -99, -99, true); freshThumb(id).then(() => { const t = $('.th', carry); if (lifted === it && t) t.outerHTML = thumb(p); }); }
   if (!lifted) return;
@@ -1833,7 +1854,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn))) { sel = ''; float = null; } desk?.news(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },

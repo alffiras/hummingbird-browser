@@ -297,15 +297,21 @@ function start() {
   }, 100);
   /* The pages in the strip: a press there puts away what the bar has open, and the bar's window, which lies over everything,
      draws their previews and menu and carries one that is dragged out. */
+  let holding = null; // a page whose icons are on their way
   ipcMain.on('shell:tab', (e, what, id, x, y, more) => {
     const W = mine(e);
     if (!W) return;
     if (what === 'land') { if (pull?.id === id) { pulled(); send('tab', what, id, 0, 0); } return; }
     if (what === 'down') { B.toFront(W.w); return send('page-down', !!more); }
-    if (what !== 'leave' && !B.room().pages.some((p) => p.id === id)) return;
+    if (what !== 'leave' && what !== 'unhold' && !B.room().pages.some((p) => p.id === id)) return;
     if (what === 'sort') { B.sort(id, x); return W.focusPage(); } // the press took the keyboard to the strip
     if (what === 'menu') over.focus();
     const at_ = inBar({ x: num(x), y: num(y) }, W);
+    if (what === 'hold') { // its icons show once it is known whether there is a film in it
+      const mine_ = holding = { id };
+      return B.film.of(id).then((is) => { if (holding !== mine_) return; holding = null; send('tab', what, id, at_.x, at_.y, is); });
+    }
+    if (what === 'pick' || what === 'unhold') { const early = holding; holding = null; if (early && what === 'pick') return B.show(id); if (what === 'pick') W.focusPage(); }
     if (!['lift', 'move', 'drop'].includes(what)) return send('tab', what, id, at_.x, at_.y, !!more);
     if (what === 'lift') { endPull(); pull = { W, id }; try { globalShortcut.register('Escape', endPull); } catch {} } // the keyboard may be anywhere
     if (pull?.id !== id) return;
@@ -333,7 +339,7 @@ function start() {
     go: (text) => { const [url, typed] = leads(text); B.open(url, { typed }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
-    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
+    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
     swap: () => B.swap(),
     sweep: () => { const s = B.sweep(); if (s) closed(s); },
     alone: () => { const p = page(); if (p) B.put(p.id, 2); },
@@ -392,7 +398,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */

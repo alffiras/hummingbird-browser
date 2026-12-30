@@ -168,6 +168,7 @@ class Naps {
     if (run.napping || wc.isDestroyed()) return 'It is already going to sleep';
     if (run.loading) return 'It is still loading';
     if (wc.isCurrentlyAudible()) return 'Something is playing in it';
+    if (this.B.film?.on?.id === this.B.idOf(wc)) return 'Its film is in the small window';
     if (this.shared(wc)) return 'It is being recorded or shared';
     if (!isWeb(url) || run.posted || run.kids > 0 || run.own.size || wc.isDevToolsOpened() || (wc.opener && !wc.opener.isDestroyed?.())) return 'It is in the middle of something';
     if (asked) return '';

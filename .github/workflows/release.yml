@@ -43,7 +43,7 @@ jobs:
       matrix:
         names:
           - t1 t2 t4 t5 t6 t7 t8 t9 bar tell report
-          - pages plus addr tmove play clip sharp colours news arrive keep downs where reportover setup
+          - pages plus addr hold tmove play clip sharp colours news arrive keep downs where reportover setup
           - rooms clipdrag windows snap notes
           - turn fits t3 browse tools keys between stuck dots
     steps:
