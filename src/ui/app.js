@@ -1126,6 +1126,23 @@ function openPage(p, x, y, film) {
   ring.innerHTML = `${spots.map((o, i) => `<span style="left:${o.x}px;top:${o.y}px;--i:${i}"><i class="rm act" data-act="${esc(L[i][1])}">${ic(L[i][0])}</i></span>`).join('')}<b hidden></b>`;
   ring.className = 'on';
 }
+/* The right button held on a page: the round buttons of its menu, up, right, down and left of the pointer, always at the same place. Which way it went comes
+   from the page (src/main/flick.js). Near the edge of the screen they all move in together; the way to go stays the same. */
+let flicked = null;
+function openFlick(d) {
+  if (ringOn || desk || drawing || drag || linkDrag || mover) return;
+  const p = d.phone || pages().find((o) => o.id === d.id);
+  if (!p) return;
+  hush(); used(); closeCtx(); shutOnly = false;
+  const site = { url: d.link, name: d.linkName, icon: '' }, of = (l) => l.find((a) => a.row).row, [a, b, c, e] = d.link ? of(siteRows(site, noteLink(site))) : d.image ? of(pictureRows(d)) : of(d.phone ? CTX.phone({ phone: d.phone }) : pageTop(p));
+  const L = d.image && !d.link ? [a, b, e, c] : [a, b, c, e], R_ = 80, x = clamp(d.x, R_ + 118, app.clientWidth - R_ - 118), y = clamp(d.y, R_ + 78, app.clientHeight - R_ - 78);
+  ringOn = true; hit = null; spots = []; flicked = L;
+  ring.style.cssText = `--cx:${x}px;--cy:${y}px`;
+  ring.innerHTML = L.map(([i, t, , , no], k) => `<span class="fk ${['up', 'rt', 'dn', 'lf'][k]} ${no ? 'no' : ''}" style="left:${x + [0, R_, 0, -R_][k]}px;top:${y + [-R_, 0, R_, 0][k]}px;--i:${k}"><i class="rm act" data-act="${esc(t)}">${ic(i)}</i><em>${esc(t)}</em></span>`).join('');
+  ring.className = 'on flick'; place();
+}
+const flickTo = (way) => { if (!flicked) return; const on = way >= 0 && !flicked[way][4]; ring.classList.toggle('to', on); $$('.fk', ring).forEach((e, i) => e.classList.toggle('hit', on && i === way)); };
+function flickEnd(pick) { if (!flicked) return; const i = $$('.fk', ring).findIndex((e) => e.matches('.hit')), f = pick && flicked[i]?.[2]; closeRing(false); if (f) f(); }
 function aim(x, y) {
   const [cx, cy] = mid;
   let best = null, d = 46;
@@ -1140,7 +1157,7 @@ function aim(x, y) {
   const w = b.offsetWidth / 2, h = b.offsetHeight / 2, a = Math.atan2(hit.y - cy, hit.x - cx), far = rim + 12;
   b.style.left = `${clamp(cx + Math.cos(a) * (far + w), w + 8, app.clientWidth - w - 8)}px`; b.style.top = `${clamp(cy + Math.sin(a) * (far + h) - h, 8, app.clientHeight - 2 * h - 8)}px`;
 }
-function closeRing(pick) { const o = pick && hit; ringOn = false; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o) visit(o.s.url); }
+function closeRing(pick) { const o = pick && hit; ringOn = false; flicked = null; heldId = 0; hit = null; spots = []; ring.className = ''; ring.innerHTML = ''; if (lent) { lent = mini = false; drawBar(); } place(); if (o?.p) show(o.p.id); else if (o?.r) { if (o.r.id !== S.cur || unseen()) enter(o.r.id); } else if (o?.does) o.does(); else if (o) visit(o.s.url); }
 
 track.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-pop=room]');
@@ -1966,6 +1983,7 @@ const NEWS = {
   'link-drag': (d) => { shutAll(); if (mini) { mini = false; home = true; } drawBar(); linkDrag = d; },
   'link-drop': linkEnd, 'link-off': linkOff,
   tab: fromStrip,
+  flick: (what, more) => { if (what === 'on') openFlick(more); else if (what === 'way') flickTo(more); else flickEnd(more); },
   key: act,
   /* Windows takes these keys before anything here sees them, so what else they mean is said here: new keys in the settings, saving a drawing */
   search: (outside) => { const c = keyFor('seek', S.keys); if (desk) desk.took?.(c); else if (drawing) { if (c === 'Ctrl S') drawing.close?.('save'); } else if (!mover && !drag) seek('', outside); },

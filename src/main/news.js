@@ -153,6 +153,7 @@ const MORE = [
     ['Copy link and Add to Notes', 'For any page in the row, without opening it'],
   ] },
   { in: W, icon: 'tools', name: 'Right-click', lines: [
+    ['Hold the right button', 'Four buttons open around the mouse. Move a little towards one and let go'],
     ['The same four buttons', 'Copy link, Notes, Pin and Phone stand at the top for every page, site and link'],
     ['Save to', 'All your rooms in one line. A tick shows where the site is saved. Press that room to take it out'],
     ['On a picture', 'Copy it, keep it in Notes or Clips, or download it. “This page” leads to the menu of the page'],

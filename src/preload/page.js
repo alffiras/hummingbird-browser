@@ -6,6 +6,61 @@ const { ipcRenderer, webFrame } = require('electron');
 const eased = ease();
 if (self === top) { start(); look(); } // frames inside a page have nothing to tell
 films();
+flick();
+
+/* The right button held still, or moved away while it is down: the browser opens its four buttons there (src/main/flick.js). A site that uses that button
+   itself keeps it: where it draws on a canvas, as maps and games do, where it takes the press or the pointer for itself, and where it has a menu of its own.
+   That last one is only sure once the button is up, so nothing is done before. */
+function flick() {
+  const HOLD = 260, FAR = 24, own = new WeakSet(), say = (what, more) => ipcRenderer.send('page:flick', what, more);
+  let on = null;
+  const off = () => { if (!on) return; clearTimeout(on.t); clearTimeout(on.last); if (on.shown) say('off'); on = null; };
+  const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+  const show = () => {
+    if (!on || on.shown || on.up) return;
+    clearTimeout(on.t);
+    const { x, y, sx, sy, path, by } = on, box = path[0];
+    if (document.pointerLockElement || document.getElementById('hummingbird-reader') || box?.isContentEditable || /^(input|textarea|select|embed|object|iframe)$/.test(box?.localName) || String(getSelection() || '').trim()) return void (on = null); // words that are marked, and boxes, have a menu of their own kind
+    if (document.elementsFromPoint(x, y).some((el) => el.localName === 'canvas' && area(el) > 40000)) return void (on = null);
+    if (path.some((el) => el.hasPointerCapture?.(by))) return void (on = null);
+    const a = path.find((n) => /^(a|area)$/i.test(n.localName) && n.href), img = box?.localName === 'img' ? box.currentSrc || box.src : '';
+    on.shown = true;
+    say('on', { x, y, sx, sy, main: self === top, url: a ? String(a.href.baseVal ?? a.href) : '', name: (a?.textContent || '').trim().slice(0, 60), image: img.length < 8e6 ? img : '' });
+  };
+  const end = () => { if (!on) return; if (on.shown) say('end'); on = null; };
+  addEventListener('pointerdown', (e) => {
+    off();
+    if (!e.isTrusted || e.pointerType !== 'mouse' || e.button !== 2 || e.buttons !== 2) return;
+    const path = e.composedPath(), me = on = { x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, by: e.pointerId, path, way: -1 };
+    if (own.has(path[0])) return void (on = null);
+    me.t = setTimeout(show, HOLD);
+    setTimeout(() => { if (e.defaultPrevented && on === me) off(); });
+  }, true);
+  addEventListener('mousedown', (e) => { const me = on; if (me && e.isTrusted) setTimeout(() => { if (on === me && (e.button !== 2 || e.defaultPrevented)) off(); }); }, true);
+  addEventListener('gotpointercapture', off, true);
+  const moved = (e) => {
+    if (!on || !e.isTrusted || on.up) return;
+    if (!(e.buttons & 2)) { // let go
+      if (!on.shown) return off();
+      on.up = true; if (on.asked) return end();
+      on.last = setTimeout(end, 90); return; // Windows asks for the menu now, and the site can answer that it has one
+    }
+    if (e.buttons !== 2) return off();
+    const dx = e.screenX - on.sx, dy = e.screenY - on.sy, far = Math.hypot(dx, dy);
+    if (!on.shown) { if (far < FAR) return; show(); if (!on) return; }
+    const way = far < FAR ? -1 : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
+    if (way !== on.way) say('way', on.way = way);
+  };
+  for (const k of ['pointermove', 'pointerup']) addEventListener(k, moved, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && on?.shown) off(); }, true);
+  for (const k of ['pointercancel', 'pagehide']) addEventListener(k, off, true);
+  addEventListener('blur', (e) => { if (e.target === self && !on?.up) off(); });
+  addEventListener('contextmenu', (e) => {
+    if (!e.isTrusted) return;
+    const me = on, el = e.composedPath()[0]; if (me) me.asked = true;
+    setTimeout(() => { if (e.defaultPrevented) { own.add(el); if (me && on === me) off(); } else if (me && on === me && me.up) { clearTimeout(me.last); end(); } });
+  }, true);
+}
 
 /* At night the engine darkens whatever is light and leaves drawings alone. Over a film that turned the lines for the sound and the
    time black beside their white icons, so what lies on a film keeps its own colours: the player is said to be dark already. */

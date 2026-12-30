@@ -23,6 +23,7 @@ const { Anew } = require('./anew');
 const { inUse, covered } = require('./edge');
 const { Update } = require('./update');
 const { Report } = require('./report');
+const { Flick } = require('./flick');
 const { said } = require('./version');
 const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
@@ -226,7 +227,7 @@ function start() {
   B.on('zoom', (id, step) => { const size = tools.zoom(step, id); if (size) B.emit('say', `Text size ${size}%`); });
   /** A film on the whole screen hides the bar, so it goes back into its page before the bar takes the keyboard. */
   const unhide = async () => { const W = B.window; const film = W.full; if (film) B.live.get(film)?.wc.executeJavaScript('document.exitFullscreen()').catch(() => {}); for (let i = 0; i < 40 && W.full; i++) await new Promise((r) => setTimeout(r, 25)); if (film && W.full === film) B.fullScreen(film, false); /* one that hangs doesn't answer */ await new Promise((r) => setTimeout(r, 25)); /* the bar knows it by then */ };
-  B.on('key', async (k) => { if (k === 'seek' || k === 'find') { if (B.window.full && k === 'find') await unhide(); /* search shows over it */ over.focus(); } send('key', k); });
+  B.on('key', async (k) => { if (k === 'esc' && flick.stop()) return; if (k === 'seek' || k === 'find') { if (B.window.full && k === 'find') await unhide(); /* search shows over it */ over.focus(); } send('key', k); });
 
   /* ---------- messages from web pages: every one is checked against the page it says it is from ---------- */
   const from = (e) => { const hit = [...B.live].find(([, r]) => r.wc === e.sender); return hit && e.senderFrame === e.sender.mainFrame ? { id: hit[0], run: hit[1] } : null; };
@@ -252,8 +253,22 @@ function start() {
     if (f && Array.isArray(list)) icons.fromPage(hostOf(e.sender.getURL()), list.slice(0, 20).filter((x) => typeof x?.href === 'string').map((x) => ({ href: x.href, size: num(x.size), touch: !!x.touch })), B.secret(f.id) ? hidden : undefined);
   });
   const phoned = (id) => { const p = B.find(id)?.p; return p?.phone ? { id, url: p.url, title: p.title, icon: p.icon } : undefined; };
+  const flick = new Flick({
+    tell: (what, more) => send('flick', what, more), menu: (id, d) => B.emit('menu', id, d),
+    look: async (id, d) => {
+      const at = placeOf(id), run = B.live.get(id);
+      if (!at || B.windowOf(id).full) return null;
+      B.focusPane(id);
+      const z = run.wc.getZoomFactor(), o = over.getBounds(), here_ = d?.main ? { x: at.x + num(d.x) * z, y: at.y + num(d.y) * z } : { x: num(d?.sx) - o.x, y: num(d?.sy) - o.y }, link = isWeb(d?.url) ? String(d.url) : '';
+      const near = typeof d?.image === 'string' && /^(https?|data|blob):/.test(d.image) ? d.image : '', image = link ? '' : near || (d?.main ? await notes.beneath(id, num(d.x) * z, num(d.y) * z) : '');
+      return { id, ...here_, link, linkName: String(d?.name || '').slice(0, 60), image, covered: !!image && !near, phone: phoned(id), at: { x: Math.round(here_.x - at.x), y: Math.round(here_.y - at.y) } };
+    },
+  });
+  ipcMain.on('page:flick', (e, what, more) => { const hit = [...B.live].find(([, r]) => r.wc === e.sender); if (hit) flick.hear(hit[0], what, more); });
+  B.on('page-right', (id, down) => flick.press(id, down));
+  B.on('page-gone', (id) => { if (flick.on?.id === id) flick.stop(); });
   B.on('menu', async (id, d) => {
-    if (!placeOf(id) || B.windowOf(id).full) return;
+    if (flick.takes(id, d) || !placeOf(id) || B.windowOf(id).full) return;
     B.focusPane(id);
     over.focus();
     const seen = d.mediaType === 'image' && d.hasImageContents ? d.srcURL : d.isEditable || d.selectionText.trim() ? '' : await notes.beneath(id, d.x, d.y), o = placeOf(id);
