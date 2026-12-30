@@ -57,7 +57,7 @@ jobs:
       - name: Tools for the tests
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy xvfb openbox picom xdotool ffmpeg imagemagick fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+          sudo apt-get install -qy xvfb openbox picom xdotool x11-utils ffmpeg imagemagick fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
       - name: Tests
         run: |
           node build/lists.js

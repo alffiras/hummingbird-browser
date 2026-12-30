@@ -94,6 +94,7 @@ const FIXES = [
     'Pick its resolution, or only the sound',
     'A + after your open pages opens the search',
     'The search shows the sites saved in this room',
+    'It also shows its shortcut, Ctrl + S',
     'Double-click a page’s name to edit its address',
     'Right-click a page’s name to copy its link',
     'A lock tells if a page’s connection is private',
@@ -107,6 +108,8 @@ const FIXES = [
     'Add to Notes works for pages in the back',
     'The back button takes the corner of the screen',
     'No number of unread things before a page’s name',
+    'The bar becomes a circle without a delay',
+    'Previews of wide pages are no longer empty',
   ] },
 ];
 const MORE = [
