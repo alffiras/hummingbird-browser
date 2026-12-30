@@ -98,7 +98,7 @@ window.NewsScenes = (() => {
         const small = (n) => svg(ART[n]), C = (id, x, y, h, tags, inside) => `<div class="cd" data-c="${id}" data-x="${x}" data-y="${y}" data-t="${tags}" style="height:${h}px">${inside}</div>`, pic = (n, h, t) => `<div style="height:${h}px">${small(n)}</div>${t ? `<div class="in"><b>${t}</b></div>` : ''}`;
         const facet = (n) => `<span class="fc" data-f="${n}">${n}${ic('<path d="m6 9.500 6 6 6-6"/>')}</span>`, place = (icon, n, c = '') => `<span class="${c}"><i>${ic(icon)}</i>${n}</span>`;
         return `<div class="scr">${rail(w, 44, 62)}${win('house', ['house'], 'left:480px;top:36px;width:610px;height:420px')}
-            <div class="menu" style="left:800px;top:196px"><span>${ic(I.copy)}Copy picture</span><span data-m="note">${ic(I.note)}Add to Notes</span><span>${ic(I.clip)}Keep in Clips</span><span>${ic(I.down)}Download</span></div>
+            <div class="menu four" style="left:800px;top:196px"><span>${ic(I.copy)}Copy</span><span data-m="note">${ic(I.note)}Notes</span><span>${ic(I.clip)}Clips</span><span>${ic(I.down)}Download</span></div>
             <div class="kept" style="left:138px;top:196px"><div><i>${small('house')}</i><b>Picture saved in Home</b></div><p>${['house', 'ocean', 'summer', 'ship'].map((t) => `<span class="tg" data-tg="${t}">#${t}${ic(I.shut)}</span>`).join('')}<span class="tg new_">Add a tag</span></p></div>
             <div class="col_"><div class="fi">Search notes<em>See all</em></div><i>${small('house')}</i><i>${small('soup')}</i></div></div>
           <div class="nb"><div class="side_">${place(I.pages, 'Everything', 'lit')}<small>Rooms</small>${place(RI.home[1], 'Home')}${place(RI.cap[1], 'University')}<small>Collections</small>${place(I.plus, 'New')}</div>

@@ -27,7 +27,7 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   await top.mouse.move(400, 400); await wait(600); ok('it goes when the pointer leaves', !(await on('#look')));
 
   // menu
-  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); ok('right-click has the menu of that page', await until(() => on('#ctx')) && /LMS.*Save to Home.*Close the others/.test(await bar.textContent('#ctx')), await bar.textContent('#ctx'));
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); ok('right-click has the menu of that page', await until(() => on('#ctx')) && /LMS.*Copy link.*Save to.*Close other pages/.test(await bar.textContent('#ctx')), await bar.textContent('#ctx'));
   await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await wait(250); ok('again closes it', !(await on('#ctx')));
 
   // saved to a room that is not the one in use
@@ -36,7 +36,12 @@ const { launch, fresh, ok, wait, until, sites, done, topOf, tabAt } = require('.
   ok('the menu has Duplicate and Save to', /Duplicate/.test(await bar.textContent('#ctx')) && /Save to/.test(await bar.textContent('#ctx .to')) && !/Move to|Make a copy/.test(await bar.innerHTML('#ctx')), await bar.textContent('#ctx'));
   await bar.click('#ctx .to [aria-label="Save to University"]'); await wait(300); let is_ = await rooms();
   ok('a room in it saves the site there', is_.uni.length === had.uni.length + 1 && /lms\./.test(is_.uni.at(-1)) && is_.home === had.home, is_); ok('and the page stays open where it is', is_.open === had.open, [had.open, is_.open]);
-  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await until(() => on('#ctx')); await wait(250); await bar.click('#ctx .to [aria-label="Already in University"]'); await wait(300); is_ = await rooms(); ok('a room that has it already gets it once', is_.uni.length === had.uni.length + 1, is_);
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await until(() => on('#ctx')); await wait(250); await bar.click('#ctx .to [aria-label="Remove from University"]'); await wait(300); is_ = await rooms(); ok('a room that has it already gives it up', is_.uni.length === had.uni.length, is_);
+  await bar.locator('#cards .card button', { hasText: 'Undo' }).click(); await wait(300); is_ = await rooms(); ok('and gets it back with Undo', is_.uni.length === had.uni.length + 1 && /lms\./.test(is_.uni.at(-1)), is_);
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await until(() => on('#ctx')); await wait(250); await bar.hover('#ctx .to .has'); await wait(100); ok('a room says its name under the pointer, over the menu', await bar.evaluate(() => { const t = document.querySelector('#tip'); return t.matches('.on') && t.textContent === 'Remove from University' && +getComputedStyle(t).zIndex > +getComputedStyle(document.querySelector('#ctx')).zIndex; }));
+  await bar.click('#ctx .to .has'); await wait(300);
+  const was = await main(({ B }) => { const p = B.room().pages[1]; return B.live.get(p.id).wc.executeJavaScript('window.old = 1').then(() => p.id); });
+  await top.mouse.click(...await tabAt(app, 1), { button: 'right' }); await until(() => on('#ctx')); await wait(250); await bar.click('#ctx .mi:has-text("Reload")'); ok('Reload loads that page anew', await until(() => main(({ B }, i) => B.live.get(i).wc.executeJavaScript('!window.old && document.readyState === "complete"').catch(() => false), was)));
 
   // order
   const [x0, y0] = await tabAt(app, 0), [x2] = await tabAt(app, 2);
