@@ -12,7 +12,7 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
   const go = async (tx, ty) => { top(); const n = 14, sx = px, sy = py; for (let i = 1; i <= n; i++) { x('mousemove', Math.round(sx + (tx - sx) * i / n), Math.round(sy + (ty - sy) * i / n)); await wait(12); } px = tx; py = ty; await wait(200); top(); };
   const says = () => bar.evaluate(() => document.querySelector('#coach .hint.on')?.innerText || ''), has = async (t, ms = 6000) => { top(); return until(async () => (await says()).includes(t), ms); };
   const mid = (s) => bar.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2 + screenX, r.y + r.height / 2 + screenY]; }, s), aim = async () => { await until(() => bar.evaluate(() => document.querySelector('#coach .aim').classList.contains('on'))); await wait(250); await go(...await mid('#coach .aim')); };
-  const begin = async (k) => { await bar.waitForSelector('#nw.on'); await bar.evaluate((q) => document.querySelector(`#nw [data-try=${q}]`).click(), k); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); };
+  const begin = async (k) => { await bar.waitForSelector('#nw.on'); await bar.evaluate((q) => document.querySelector(`#nw .guide [data-try=${q}]`).click(), k); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); };
   const over = (ms = 5000) => until(() => bar.evaluate(() => !!document.querySelector('#coach.done')), ms), back = async () => { await bar.evaluate(() => document.querySelector('#coach .back').click()); await bar.waitForSelector('#nw.on'); await wait(900); };
   const stays = () => main(({ B, notes, practice }) => { const { S } = B, o = (y) => /practice/.test(y?.url || ''); return [...S.rooms.flatMap((r) => [...r.pages, ...r.closed, ...r.sites]), ...S.phones, ...S.pins, ...S.clips, ...notes.data.cards, ...B.past.list].filter(o).length + Object.keys(S.hosts).filter((h) => /practice/.test(h)).length + (B.film.on ? 1 : 0) + (S.practising ? 1 : 0) + (practice.server ? 1 : 0); });
   const DO = {
@@ -22,17 +22,28 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
     async video() { await aim(); x('mousedown', 1); await has('Move to'); await aim(); x('mouseup', 1); },
     async plus() { await aim(); x('click', 1); await has('Esc'); x('key', 'Escape'); await has('Double'); await aim(); x('click', '--repeat', 2, '--delay', 60, 1); },
     async files() { await aim(); x('click', 3); await has('Choose'); await aim(); x('click', 1); },
-    async hide() { await go(400, 250); await wait(300); x('mousedown', 1); await go(1250, 720); x('mouseup', 1); await has('Press your'); await wait(500); await aim(); x('click', 1); await has('drop'); await wait(500); await aim(); x('click', 1); await has('face'); await until(() => bar.evaluate(() => !!document.querySelector('#draw .kit,#draw')), 3000); const [cx, cy] = await mid('#draw .board'); await wait(3500); await go(cx, cy - 30); x('click', 1); },
+    async hide() { if ((await says()).includes('Press Clip')) { await aim(); x('click', 1); await has('draw'); } await go(400, 250); await wait(300); x('mousedown', 1); await go(1250, 720); x('mouseup', 1); await has('Press your'); await wait(500); await aim(); x('click', 1); await has('Blur'); await wait(500); await aim(); x('click', 1); await has('face'); await until(() => bar.evaluate(() => !!document.querySelector('#draw .kit,#draw')), 3000); const [cx, cy] = await mid('#draw .board'); await wait(3500); await go(cx, cy - 30); x('click', 1); },
     async tags() { await go(700, 400); x('click', 3); await has('Choose'); await aim(); x('click', 1); },
   };
 
-  await bar.waitForSelector('#nw.on'); await wait(600); await bar.click('#nw .line button:last-child'); await wait(900);
-  const can = await bar.$$eval('#nw [data-try]', (l) => l.map((e) => e.dataset.try).join()); ok('every new thing can be tried', can === 'flick,scroll,phone,video,plus,files,hide,tags', can);
+  await bar.waitForSelector('#nw.on'); await wait(600);
+  // from the films of the intro: afterwards it is at the same film again, and waits for the person
+  const trial = () => bar.evaluate(() => { const b = document.querySelector('#nw .go .try'); return b.hidden || b.closest('[inert]') ? '' : b.textContent; }), film = () => bar.evaluate(() => document.querySelector('#nw .line button[aria-current]')?.textContent);
+  ok('the hello has nothing to try', await trial() === '', await trial());
+  for (const [k, name] of [['flick', 'Right-click'], ['scroll', 'Circle'], ['phone', 'Phone'], ['video', 'Video']].filter(([k]) => KINDS.includes(k))) {
+    await bar.click(`#nw .line button:has-text("${name}")`); await wait(500); ok(`intro, ${name}: it can be tried`, await trial() === 'Try it', await trial());
+    if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}.png`, omitBackground: true });
+    await bar.click('#nw .go .try'); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); await DO[k](); ok('  done', await over(), await says()); await back();
+    ok('  back at the same film, ticked', await film() === name && await trial() === 'Try again', [await film(), await trial()]); ok('  nothing of it stays', await stays() === 0);
+    if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}-back.png`, omitBackground: true });
+  }
+  await bar.click('#nw .line button:last-child'); await wait(900); ok('the guide has the button on its cards only', await trial() === '', await trial());
+  const can = await bar.$$eval('#nw .guide [data-try]', (l) => l.map((e) => e.dataset.try).join()); ok('every new thing can be tried', can === 'flick,scroll,phone,video,plus,files,hide,tags', can);
   await app.evaluate(({ clipboard }) => clipboard.writeText('mine'));
   for (const k of KINDS) { // with nothing open
     await begin(k); await DO[k](); ok(`${k}: done, with nothing open`, await over(k === 'tags' ? 12000 : 5000), await says());
     if (process.env.PICS) { await wait(400); await bar.screenshot({ path: `${process.env.PICS}/try-${k}.png`, omitBackground: true }); }
-    await back(); const at = await bar.evaluate((q) => { const b = document.querySelector(`#nw [data-try=${q}]`), r = b.getBoundingClientRect(), w = document.querySelector('#nw .roll').getBoundingClientRect(); return { did: b.textContent, seen: r.top > w.top && r.bottom < w.bottom, tall: document.querySelector('#nw').matches('.tall') }; }, k);
+    await back(); const at = await bar.evaluate((q) => { const b = document.querySelector(`#nw .guide [data-try=${q}]`), r = b.getBoundingClientRect(), w = document.querySelector('#nw .roll').getBoundingClientRect(); return { did: b.textContent, seen: r.top > w.top && r.bottom < w.bottom, tall: document.querySelector('#nw').matches('.tall') }; }, k);
     ok('  back at its card, which is ticked', at.did === 'Try again' && at.seen && at.tall, at); const s = await stays(); ok('  nothing of it stays, and no window', s === 0 && !(await main(({ B }) => B.shows || B.S.rooms.some((r) => r.pages.length))), s);
   }
   ok('what was copied before is still there', await app.evaluate(({ clipboard }) => clipboard.readText()) === 'mine');

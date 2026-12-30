@@ -15,7 +15,7 @@ const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const NEWS = [
-  { id: 'flick', in: W, intro: 1, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy a link, save it, pin it or open it as a phone, without a menu.', lines: [
+  { id: 'flick', in: W, intro: 1, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
     ['On a picture', 'Copy it, keep it in Notes or Clips, or download it'],
     ['A quick right-click', 'The menu, now shorter and always in the same order'],
@@ -28,7 +28,7 @@ const NEWS = [
     ['Scroll down', 'The page before it. Past the first one, every page is minimised'],
     ['The dots around the circle', 'Your open pages. The large dot is the one you are at'],
   ] },
-  { id: 'phone', in: W, intro: 1, name: 'Phone', title: 'Open a site as if on your phone', text: 'It opens in a small window that stays on top of everything.', lines: [
+  { id: 'phone', in: W, intro: 1, name: 'Phone', title: 'See a site as on a phone', text: 'It opens in a small window on your PC, on top of everything.', lines: [
     ['Right-click a page', 'Choose Phone'],
     ['“Always open as phone”', 'Right-click a site in the bar or in a room, and it always opens this way'],
     ['In the way?', 'Push it to the edge of the screen. A small arrow brings it back'],
@@ -47,8 +47,8 @@ const NEWS = [
   ] },
   { id: 'plus', in: W, name: 'New page', title: 'Press +, or double-click a name', text: 'The + opens a new page. A double click on a page’s name changes its address.', lines: [
     ['After the +', 'Type, or click a site you saved in this room'],
-    ['Rest on a page’s name', 'Its address stands under the picture'],
-    ['A closed lock', 'The connection is private. It does not say that the site is honest'],
+    ['Rest the mouse on a page’s name', 'A small picture shows, with the address under it'],
+    ['A closed lock beside the address', 'The connection is private. It does not say that the site is honest'],
     ['“Not secure”', 'Others on the way could read what you type there'],
     ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
   ] },
@@ -61,7 +61,7 @@ const NEWS = [
     ['The x', 'Takes a file off the list, but never deletes it'],
   ] },
   { id: 'hide', in: W, name: 'Blur', title: 'Blur finds faces by itself', text: 'Point at a face, a person, a thing or a text in a clip, and click to hide it.', lines: [
-    ['Where it is', 'Click the small picture of a clip, then press the drop'],
+    ['Press Clip in the bar, and draw a box', 'Then click its small picture, and the drop under it'],
     ['Scroll while you point', 'Up takes more, such as the whole person. Down takes less'],
     ['Your pictures', 'They never leave your PC'],
     ['Click it again', 'It is no longer hidden'],
@@ -129,7 +129,7 @@ const NEWS = [
   ] },
 ];
 const HABITS = [
-  { in: W, was: 'The tools stood in every right-click menu', now: 'Right-click the circle or the bar for them' },
+  { in: W, was: 'The tools were in every right-click menu', now: 'Right-click the circle or the bar for them' },
   { in: W, was: '“Report a bug or idea” was the last line of a menu', now: 'It is the speech bubble at the top of the menu' },
   { in: V, was: 'Open pages were in the bar', now: 'They are at the top of the window' },
   { in: V, was: 'The x kept your pages', now: 'It closes them. Minimise keeps them' },
@@ -145,8 +145,8 @@ const HABITS = [
 ];
 const FIXES = [
   { in: W, lines: [
-    'A page that hangs: wait for it, or close it',
-    'A site’s questions also show over a full-screen video',
+    'When a page hangs, you can wait or close it',
+    'A site’s questions also show over full-screen video',
     'Page names no longer start with a number, such as (3)',
     'The bar becomes the circle without a delay',
     'The dots around the circle are easy to see on white',
@@ -158,7 +158,7 @@ const FIXES = [
     'Deleting cards for good asks first',
     'Night mode: many more sites are easy to read',
     'Night mode: YouTube keeps its own colours',
-    'Night mode: site names in black turn white',
+    'Night mode: black site names are now white',
   ] },
 ];
 const MORE = [

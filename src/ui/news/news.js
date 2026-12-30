@@ -24,12 +24,12 @@ window.News = class {
       ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div><button class="stay_" aria-label="Pause the film"></button></div><h2>${x.title}${D.canTry?.(x.id) ? `<button class="try ${D.tried.has(x.id) ? 'did' : ''}" data-try="${x.id}">${D.tried.has(x.id) ? `${D.ic('tick')}Try again` : 'Try it'}</button>` : ''}</h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
       ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []), ...more(what.more.filter((x) => !late(x))), ...(old ? [{ name: `From ${old}`, html: `<h2>What came with ${old}</h2><p>That guide is still here, with all its films. To open these pages later: Settings, This PC.</p><button class="act" data-act="old">Open the guide of ${old}</button>` }] : [])];
     box.innerHTML = `<div class="dim"></div><div class="big" role="dialog" aria-modal="true" aria-label="What’s new" tabindex="-1"><button class="off" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
-      <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><div><button class="hold" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M7.500 5.500h2.500v13H7.500zM14 5.500h2.500v13H14z"/><path class="p" d="M8.500 5.500v13l10-6.500z"/></svg></button><button class="on1">Next</button></div></div></div>
+      <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><div><button class="hold" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M7.500 5.500h2.500v13H7.500zM14 5.500h2.500v13H14z"/><path class="p" d="M8.500 5.500v13l10-6.500z"/></svg></button><button class="try" hidden></button><button class="on1">Next</button></div></div></div>
       <nav class="line" aria-label="New things">${this.named.map((x, i) => `<button data-i="${i}"><i></i><span>${x.name}</span></button>`).join('')}</nav>
       <div class="guide" inert><aside><h1>All that is new in ${what.version}</h1><nav aria-label="Parts of the guide">${this.parts.map((x, i) => `<button data-part="${i}">${x.name}</button>`).join('')}</nav>${n ? '<button class="again">Play the intro</button>' : ''}<button class="end">Done</button></aside>
         <div class="roll" tabindex="0" role="region" aria-label="Everything new">${this.parts.map((x, i) => `<section data-n="${i}">${x.html}</section>`).join('')}</div></div></div>`;
     const $ = (q) => box.querySelector(q);
-    this.talk = $('.talk>div'); this.next = $('.on1'); this.stay = $('.hold'); this.also = $('.go .act'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
+    this.talk = $('.talk>div'); this.next = $('.on1'); this.stay = $('.hold'); this.also = $('.go .act'); this.trial = $('.go .try'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
   }
 
   /* ---------- where it is, and how it comes and goes ---------- */
@@ -49,7 +49,7 @@ window.News = class {
     await Bird.ready(this.D.S.tint);
     this.place(); this.on = true; this.box.classList.add('on'); this.had = this.D.S.open;
     this.bird.jump(...this.D.home()); this.last = performance.now(); requestAnimationFrame((t) => this.frame(t));
-    this.D.opened(); this.go(this.D.what.again ? this.last_ : 0); this.grow(); if (!this.tall) this.big.focus({ preventScroll: true });
+    this.D.opened(); const back = this.D.intro ? this.steps.findIndex((x) => x.id === this.D.to) : -1; if (back > 0) this.auto = false; /* from “Try it” on a film of the intro: at that film again, and the person has the lead */ this.go(back > 0 ? back : this.D.what.again ? this.last_ : 0); this.grow(); if (!this.tall) this.big.focus({ preventScroll: true });
   }
   close() {
     if (!this.on || this.leaving) return;
@@ -80,6 +80,7 @@ window.News = class {
     this.hand = new News.Hand(lay, { tint: S.tint, keys: this.D.what.keys, calm: false });
     this.pause(false); this.talk.replaceChildren(Object.assign(document.createElement('h1'), { textContent: step.title }), Object.assign(document.createElement('p'), { textContent: step.text }));
     this.also.hidden = !step.act; if (step.act) { this.also.textContent = step.act[1]; this.also.dataset.act = step.act[0]; }
+    this.trial.hidden = !this.D.canTry?.(step.id); if (!this.trial.hidden) { const did = this.D.tried.has(step.id); this.trial.dataset.try = step.id; this.trial.classList.toggle('did', did); this.trial.textContent = did ? 'Try again' : 'Try it'; }
     const h1 = this.talk.firstChild; if (h1.offsetHeight > 40) h1.style.fontSize = '24px'; // a long shortcut
     if (!first && !this.calm) this.talk.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 60, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
     this.cells.forEach((c, n) => { c.firstChild.style.width = n < named ? '100%' : '0'; if (n === named) c.setAttribute('aria-current', 'step'); else c.removeAttribute('aria-current'); });
@@ -221,7 +222,7 @@ window.News = class {
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) { if (!e.target.closest('.big')) this.close(); return; }
-      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.stay_')) this.rest(+b.closest('section').dataset.n); else if (b.dataset.try) { this.does = `try:${b.dataset.try}`; this.close(); }
+      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.stay_')) this.rest(+b.closest('section').dataset.n); else if (b.dataset.try) { this.does = `try:${b.dataset.try}${this.tall ? '' : ':intro'}`; this.close(); }
       else if (b.matches('.again')) { this.auto = true; this.go(1); } else if (b.dataset.i) this.lead(this.steps.indexOf(this.named[b.dataset.i]));
     });
   }

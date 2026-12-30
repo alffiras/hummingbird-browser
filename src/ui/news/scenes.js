@@ -74,12 +74,12 @@ window.NewsScenes = (() => {
     },
 
     phone: {
-      tint: 'pink', time: 14800,
+      tint: 'pink', time: 15700,
       html: () => `${win('lamp', ['house', 'lamp'], 'left:330px;top:22px;width:740px;height:370px')}${pageMenu('lamp', 600, 46)}
         <div class="ph" style="left:90px;top:44px"><s></s><div><header><i>L</i>Red lamp</header><p>${['#e5484d', '#ffd24a', '#2f6b4f', '#8fb0ea', '#ec5fa0'].map((c) => `<u style="background:${c}"></u>`).join('')}</p>${svg(ART.lamp)}<em></em><em style="width:58%"></em>${svg(ART.house)}</div></div><div class="edge_">${ic(I.fwd)}</div>`,
       async play(w) {
         const menu = w.$('.menu'), item = w.$('[data-m=phone]'), ph = w.$('.ph'), line = w.$('.ph s'), tab_ = w.$('.edge_'), out = [{ opacity: 1 }, { opacity: 0 }], drag = 'cubic-bezier(.45,0,.2,1)';
-        w.mouse(820, 330); w.say('Right-click a page, and choose Phone', 'right'); await w.wait(500); await w.to(596, 50, 700); await w.click(); await w.do(menu, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 200, IN); await w.wait(500); await w.to(...w.mid(item), 620); item.classList.add('lit'); await w.wait(350); await w.click('left'); w.do(menu, out, 120); const wn = w.$('.wn'), [, , , c, k] = PAGES.house; wn.style.setProperty('--c', c); wn.style.setProperty('--k', k); w.$('[data-tb=lamp]').style.display = 'none'; w.$('[data-tb=house]').classList.add('on'); w.$('[data-pg=lamp]').classList.remove('on'); w.$('[data-pg=house]').classList.add('on');
+        w.mouse(820, 330); w.say('Right-click a page or its name', 'right'); await w.wait(500); await w.to(596, 50, 700); await w.click(); await w.do(menu, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 200, IN); await w.wait(700); w.say('Choose Phone', 'left'); await w.wait(300); await w.to(...w.mid(item), 620); item.classList.add('lit'); await w.wait(700); await w.click('left'); w.do(menu, out, 120); const wn = w.$('.wn'), [, , , c, k] = PAGES.house; wn.style.setProperty('--c', c); wn.style.setProperty('--k', k); w.$('[data-tb=lamp]').style.display = 'none'; w.$('[data-tb=house]').classList.add('on'); w.$('[data-pg=lamp]').classList.remove('on'); w.$('[data-pg=house]').classList.add('on');
         await w.do(ph, [{ opacity: 0, transform: 'translate(560px,-40px) scale(.4)' }, { opacity: 1, transform: 'none' }], 460, IN); w.say('It stays on top, while you use other pages'); w.best(); await w.wait(1700);
         w.say('Hold the line above it to move it', 'left'); w.do(line, [{ opacity: 0 }, { opacity: 1 }], 200); await w.to(188, 32, 680); await w.press1(); line.classList.add('held_'); await w.wait(200);
         w.do(ph, [{ transform: 'none' }, { transform: 'translate(360px,10px)' }], 720, drag); await w.to(548, 42, 720, drag); await w.wait(500);

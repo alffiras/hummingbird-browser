@@ -1608,7 +1608,7 @@ async function openSettings() {
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
 /** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. As '1.11' it is the guide of that version. */
-async function openNews(again, to) {
+async function openNews(again, to, intro) {
   if (desk) return;
   if (coach) await tryOff();
   desk = { news() {} };
@@ -1619,12 +1619,12 @@ async function openNews(again, to) {
   else if (!what.items.length && !what.more.length) { desk = null; return; }
   desk = new window[what.fixed ? 'Fixed' : 'News']({
     menu: deskMenu, menuOn: ctxOn,
-    what, get S() { return S; }, home: puckAt, ic, to, tried, canTry: (id) => TRIES.includes(id),
+    what, get S() { return S; }, home: puckAt, ic, to, intro, tried, canTry: (id) => TRIES.includes(id),
     opened: () => { app.classList.add('flown'); ask('newsShown'); }, told: () => ask('newsTold'),
     /** `act` is what a button in it asked for. */
     closed: async (act) => {
       const { after } = desk; deskMenuOff(); desk = null; app.classList.remove('flown'); ask('settled'); place();
-      if (after) after(); else if (act?.startsWith('try:')) tryIt(act.slice(4)); else if (act === 'old') openNews(what.old); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
+      if (after) after(); else if (act?.startsWith('try:')) tryIt(...act.slice(4).split(':')); else if (act === 'old') openNews(what.old); else if (act === 'keys') { await openSettings(); desk?.show?.('keys'); } else if (act === 'move') { if (!moveIn(await others())) say('No other browser was found on this PC'); } else giveBack();
     },
   });
   await desk.open();
@@ -1632,11 +1632,11 @@ async function openNews(again, to) {
 /* “Try it” on one of its cards: the window makes way, a page to practise on opens (main/practice.js), and a hint beside the mouse says what to do (news/coach.js). */
 const TRIES = ['flick', 'scroll', 'phone', 'video', 'plus', 'files', 'hide', 'tags'], tried = new Set();
 let coach = null, saving = 0, wasMini = false; // saving: something is on its way to Notes
-async function tryIt(kind) {
+async function tryIt(kind, intro) {
   if (coach) await tryOff();
   await Promise.all(['news/coach.css', 'news/coach.js'].map(load));
-  wasMini = mini; if (kind === 'scroll') setMini(true);
-  if (!await ask('practice', kind)) { say('That can’t be tried just now'); return openNews(true, kind); }
+  wasMini = mini; if (kind === 'scroll') setMini(true); if (kind === 'hide' && mini) setMini(false);
+  if (!await ask('practice', kind)) { say('That can’t be tried just now'); return openNews(true, kind, intro); }
   if (desk || coach) return void ask('practiceEnd');
   coach = new window.Coach({
     app, X, near: () => near_, sees: () => ask('practiceSees'), tried: () => tried.add(kind),
@@ -1646,7 +1646,7 @@ async function tryIt(kind) {
       return { busy, flick: !!flicked, held: !!heldId, tool, menu: ctxOn(), circle: box(puck.getBoundingClientRect()), open: [bar, ctxOn() && ctx, snapped?.b].filter(Boolean).map((e) => box(e.getBoundingClientRect())).filter(Boolean), panel: tool && box(panel.getBoundingClientRect()), snap: !!snapped, opening: !!drawing, draw: drawing?.box && { marks: drawing.marks, tool: window.Draw.tool }, saving: !!saving, kept: kept && { box: box(kept.querySelector('#saved')?.getBoundingClientRect()), tags: !!kept.querySelector('.tags button') } };
     },
     clip: () => { if (tool !== 'clip' && !busy) { shutAll(); tool = 'clip'; drawBar(); } },
-    leave: async (back) => { await tryOff(); if (back) openNews(true, kind); else giveBack(); },
+    leave: async (back) => { await tryOff(); if (back) openNews(true, kind, intro); else giveBack(); },
   }, kind);
   probe(...near_);
 }

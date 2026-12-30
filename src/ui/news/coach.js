@@ -13,11 +13,11 @@ window.Coach = class {
       { say: 'Hold the right button here', b: 'right', on: true, away: 'Go to the page', ok: (s) => s.flick, again: (s) => s.menu && 'Hold it a little longer' },
       { say: 'Move up to “Copy link”, let go', b: 'right', down: true, at: () => q('#ring .fk.up .rm'), by: () => all('#ring .fk'), ok: (s) => s.saw.flick, off: (s) => !s.flick, why: 'Once more: hold, move up, let go' },
     ] },
-    scroll: { end: 'Turn it the other way to go back', steps: [
+    scroll: { end: 'Turn it the other way to go back', see: (s) => q('#look.on') || s.circle, steps: [
       { say: 'Go to the circle', at: (s) => s.circle, ok: (s) => s.onCircle },
-      { say: 'Turn the wheel', b: 'up', by: (s) => s.circle, ok: (s) => s.saw.spin, off: (s) => !s.onCircle },
+      { say: 'Turn the wheel up', b: 'up', by: (s) => q('#look.on') || s.circle, ok: (s) => s.saw.spin, off: (s) => !s.onCircle },
     ] },
-    phone: { end: 'It stays on top of everything you do', steps: [
+    phone: { end: 'Hold the line above it to move it', steps: [
       { say: 'Right-click here', b: 'right', on: true, away: 'Go to the page', ok: (s) => s.menu && q('#ctx [aria-label="Open as phone"]') },
       { say: 'Choose Phone', b: 'left', at: () => q('#ctx [aria-label="Open as phone"]'), by: () => q('#ctx'), ok: (s) => s.phone, off: (s) => !s.menu },
     ] },
@@ -27,23 +27,24 @@ window.Coach = class {
     ] },
     plus: { end: 'Here is the address, to change or copy', steps: [
       { say: 'Press the +', b: 'left', at: (s) => s.plus, ok: (s) => s.tool === 'go' },
-      { say: 'Type here to search. Now press Esc', by: (s) => s.panel, ok: (s) => s.tool !== 'go' },
+      { say: 'Here you search. Press Esc to close it', by: (s) => s.panel, ok: (s) => s.tool !== 'go' },
       { say: 'Double-click this name', b: 'left', at: (s) => s.name, ok: (s) => s.naming },
     ] },
-    files: { end: 'Everything you download is in here', see: (s) => s.panel, steps: [
+    files: { end: 'The files you download will be here', see: (s) => s.panel, steps: [
       { say: 'Right-click the circle', b: 'right', at: (s) => s.circle, ok: (s) => s.menu && q('#ctx [data-row="down"]') },
       { say: 'Choose Downloads', b: 'left', at: () => q('#ctx [data-row="down"]'), by: () => q('#ctx'), ok: (s) => s.tool === 'down', off: (s) => !s.menu },
     ] },
     hide: { end: 'It finds words and objects too', steps: [
+      { say: 'Press Clip', b: 'left', clip: true, at: () => q('#track [data-t="clip"]'), ok: (s) => s.tool === 'clip' || s.snap },
       { say: 'Hold, and draw a frame around the people', b: 'left', on: true, clip: true, ok: (s) => s.snap || s.draw },
       { say: 'Press your clip', b: 'left', at: () => q('#snap .pc'), by: () => all('#snap,#snapnote'), ok: (s) => s.draw, off: (s) => !s.snap && !s.opening },
-      { say: 'Press the drop', b: 'left', at: () => q('#draw [data-tool="blur"]'), ok: (s) => s.draw?.tool === 'blur', off: (s) => !s.draw },
-      { say: 'Point at a face, and click', b: 'left', ok: (s) => s.draw?.marks.some((m) => m.t === 'blur'), off: (s) => !s.draw },
+      { say: 'Press Blur, the drop below', b: 'left', at: () => q('#draw [data-tool="blur"]'), ok: (s) => s.draw?.tool === 'blur', off: (s) => !s.draw },
+      { say: 'Point at a face, and click', b: 'left', by: () => q('#draw .board'), ok: (s) => s.draw?.marks.some((m) => m.t === 'blur'), off: (s) => !s.draw },
     ] },
-    tags: { end: 'The tags came by themselves', see: (s) => s.kept?.box, steps: [
+    tags: { end: 'Later, a word such as “boat” finds it in Notes', see: (s) => s.kept?.box, steps: [
       { say: 'Right-click the boat', b: 'right', on: true, ok: (s) => s.menu && q('#ctx [aria-label="Add to Notes"]') },
       { say: 'Choose Notes', b: 'left', at: () => q('#ctx [aria-label="Add to Notes"]'), by: () => q('#ctx'), ok: (s) => s.kept, off: (s) => !s.menu && !s.saving },
-      { say: 'It finds the tags by itself', by: (s) => s.kept?.box, ok: (s) => s.kept?.tags },
+      { say: 'Wait: it finds the tags by itself', by: (s) => s.kept?.box, ok: (s) => s.kept?.tags },
     ] },
   }))(this);
   static MS = '<svg class="ms" viewBox="0 0 28 42" aria-hidden="true"><path class="l" d="M13 3.200A10.800 10.800 0 0 0 3.200 14v4.500H13z"/><path class="r" d="M15 3.200A10.800 10.800 0 0 1 24.800 14v4.500H15z"/><rect x="3" y="3" width="22" height="36" rx="11"/><path class="w" d="M14 10v6"/></svg>';
@@ -91,7 +92,7 @@ window.Coach = class {
     if (s.page) this.page = s.page;
     if (step) {
       if (s.gone && !s.phone && !s.draw) return this.D.leave(true); // they closed the page it is tried on
-      if (step.clip && !s.snap && !s.opening) this.D.clip();
+      if (step.clip && !s.snap && !s.opening && !(step.at && step.at(s))) this.D.clip(); // where Clip is not in the bar, or was put away before anything was framed
       if (step.ok(s)) this.go(this.i + 1); else if (step.off?.(s)) { if (!this.lost) this.lost = performance.now(); else if (performance.now() - this.lost > 260) { this.lost = 0; this.go(0, step.why); } } else { this.lost = 0; const w = step.again?.(s); if (w) this.tell(w, step.b); else if (step.away) { if (this.out()) this.tell(step.away); else if (this.said === step.away) this.tell(step.say, step.b); } }
     }
     this.place();

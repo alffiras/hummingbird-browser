@@ -16,13 +16,13 @@ const PAGES = {
   film: ['Practice film', 'blue'], people: ['Practice picture', 'mint'], boat: ['Sailing boat', 'blue'],
 };
 const COLOURS = { red: ['#ff9688', '#f7605e', '#3c141d'], honey: ['#ffdc80', '#ffb744', '#42250d'], mint: ['#9ce3c3', '#4fbf98', '#102521'], blue: ['#93c6ff', '#5596f7', '#131c33'] };
-/** The pages of each try; the last one is shown. None: it needs no page. */
-const NEEDS = { flick: ['page'], scroll: ['three', 'two', 'one'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'] };
+/** The pages of each try; the first one is shown. None: it needs no page. */
+const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'] };
 
 function html(name) {
   const [title, tint, word] = PAGES[name], [o, m, ink] = COLOURS[tint];
   const body = name === 'film' ? '<video src="/film.webm" autoplay loop muted playsinline></video>' : name === 'people' || name === 'boat' ? `<img class="pic" src="/${name}.jpg" alt="${name === 'boat' ? 'A sailing boat on the sea' : 'Three people'}">`
-    : word ? `<h1 class="n">${word}</h1>` : `<img class="b" src="/${tint}.png" alt="" draggable="false"><h1>Practice page</h1><p>Try things here. Nothing is kept.</p>`;
+    : word ? `<h1 class="n">${word}</h1>` : `<img class="b" src="/${tint}.png" alt="" draggable="false"><h1>Practice page</h1><p>Try things here. All of it is removed afterwards.</p>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><link rel="icon" href="/red.png"><link rel="stylesheet" href="/page.css"></head><body style="--o:${o};--m:${m};--ink:${ink}"><svg class="sky" viewBox="0 0 1180 620" preserveAspectRatio="none" aria-hidden="true"><path d="M-40-60h1260v430c-120 120-300 60-470 96s-330 60-520-10C80 400-10 420-40 380z"/></svg><main>${body}</main></body></html>`;
 }
 function serve(q, r) {
@@ -53,14 +53,13 @@ class Practice {
     const port = await this.port();
     if (!port || this.on !== on) return false;
     B.S.practising = true;
-    let last;
-    for (const n of names) { last = B.open(`http://${HOST}:${port}/${n}`, { quiet: n !== names.at(-1), title: PAGES[n][0] }); if (last) delete last.by; }
-    on.id = last?.id;
-    if (!last) return false;
+    const [first] = names.map((n, i) => { const p = B.open(`http://${HOST}:${port}/${n}`, { quiet: i > 0, title: PAGES[n][0] }); if (p) delete p.by; return p; });
+    on.id = first?.id;
+    if (!first) return false;
     /* the bar can only draw on the screen it is on */
     const win = B.window.win, d = win && screen.getDisplayMatching(win.getBounds());
     if (d && d.id !== B.display().id) { B.S.dock.d = d.id; this.refit(); }
-    for (let i = 0; i < 100 && B.live.get(last.id)?.loading !== false && this.on === on; i++) await new Promise((q) => setTimeout(q, 50));
+    for (let i = 0; i < 100 && B.live.get(first.id)?.loading !== false && this.on === on; i++) await new Promise((q) => setTimeout(q, 50));
     return this.on === on;
   }
 
