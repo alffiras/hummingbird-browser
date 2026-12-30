@@ -43,7 +43,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
 
   // links and typed addresses open in the window they came from
   await main(({ B }, i) => B.show(i), await id('LMS')); await main(({ does }, y) => { does.go(y); }, u('maps')); await is('what is typed opens in the window in front', 'LMS,[Other] | [University],Video');
-  await main(({ B }) => { const p = B.room().pages.find((q) => q.title === 'University'); B.live.get(p.id).input = Date.now(); B.live.get(p.id).wc.executeJavaScript('window.open("/two","_blank");0', true); }); await until(async () => (await now()).split(' | ').length === 2 && (await main(({ B }) => B.room().pages.length)) === 5);
+  await main(({ B }) => { const p = B.room().pages.find((q) => q.title === 'University'); B.live.get(p.id).input = Date.now(); B.live.get(p.id).wc.executeJavaScript('window.open("/two","_blank");0', true).catch(() => {}); }); await until(async () => (await now()).split(' | ').length === 2 && (await main(({ B }) => B.room().pages.length)) === 5);
   ok('a link opens in the window of its page', await main(({ B }) => { const l2 = B.room().pages, a = l2.find((p) => p.title === 'University'), z = l2.find((p) => /two/.test(p.url)); return z && a.w === z.w; }), await now()); await main(({ B }) => B.close(B.room().pages.find((p) => /two/.test(p.url)).id)); await wait(300);
 
   // two side by side, one of them taken out
@@ -65,7 +65,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String)).toString().trim(), sh
   await main(({ B }, i) => B.show(i), await id('LMS')); await is('two windows', '[LMS],Other | University,[Video]'); await wait(300);
   ok('its x says what it closes', /this window/.test(await (await stripOf('LMS')).getAttribute('.shut', 'title'))); await (await stripOf('LMS')).click('.shut'); await is('the x closes the pages of that window only', 'University,[Video]'); ok('and the window is gone', await until(async () => await wins() === 1));
   await wait(200); ok('without a word', !(await bar.textContent('#cards')), await bar.textContent('#cards'));
-  await main(({ B }) => { B.reopen(); B.reopen(); }); await main(({ B }, i) => B.apart(i), await id('LMS')); await main(({ B }, i) => B.join(i, B.window.w), await id('Other')); await main(({ B }, i) => B.show(i), await id('LMS')); await is('two windows again', 'Other,[LMS] | University,[Video]');
+  await main(({ B }) => { B.reopen(); B.reopen(); }); await main(({ B }, i) => B.apart(i), await id('LMS')); await main(({ B }, [i, to]) => B.join(i, B.find(to).p.w), [await id('Other'), await id('LMS')]); await main(({ B }, i) => B.show(i), await id('LMS')); await is('two windows again', 'Other,[LMS] | University,[Video]');
   await main(({ B }, i) => B.close(i), await id('Other')); await main(({ B }, i) => B.close(i), await id('LMS')); await is('the last page takes its window along', 'University,[Video]'); ok('nothing of it stays', await until(async () => await wins() === 1 && await main(({ B }) => B.room().pages.length === 2 && [...B.live.keys()].every((i) => B.find(i)) && B.windows.size === 1)), await main(({ B }) => [B.live.size, B.windows.size]));
   ok('one window: its x is for the room again', await until(async () => /in this room/.test(await tops()[0].getAttribute('.shut', 'title'))));
 
