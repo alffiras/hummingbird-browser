@@ -121,8 +121,10 @@ span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:vi
 .price{float:right;font-weight:650;margin-left:10px}
 .sheet{display:flex;flex-direction:column;cursor:text}
 .sheet textarea{width:100%;resize:none;min-height:112px;padding:18px 18px 6px;font-size:17px;line-height:1.5;outline:0;user-select:text;-webkit-user-select:text;field-sizing:content;max-height:300px}
-.sheet div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px 8px 18px;min-height:50px;font-size:14px;color:var(--soft);font-weight:500}
-.go{height:42px;padding:0 18px;border-radius:21px;background:var(--hot);color:var(--warm);font-weight:650;font-size:15px;flex:none}.go.calm{background:var(--lift);color:var(--ink)}.go:disabled{opacity:.5}
+.sheet .what{padding:0 18px 6px;font-size:14px;color:var(--soft);font-weight:500}.sheet .what:empty{display:none}
+.sheet .fds{display:flex;align-items:center;min-width:0}.sheet .fds[hidden]{display:none}.sheet .fds button{flex:none;width:38px;height:42px;display:grid;place-items:center;border-radius:13px}.sheet .fds button:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}.sheet .fds [aria-pressed=true]{background:color-mix(in srgb,var(--ink) 18%,transparent)!important}.sheet .fds svg.fold{width:31px;height:31px;overflow:visible}.sheet .nf .ic{box-sizing:border-box;width:29px;height:29px;padding:6px;border-radius:50%;border:1.5px dashed color-mix(in srgb,var(--ink) 50%,transparent)}
+.sheet div{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px 8px 9px;min-height:50px;font-size:14px;color:var(--soft);font-weight:500}
+.go{height:42px;padding:0 16px;margin-left:auto;border-radius:21px;background:var(--hot);color:var(--warm);font-weight:650;font-size:15px;flex:none}.go.calm{background:var(--lift);color:var(--ink)}.go:disabled{opacity:.5}
 /* several at once */
 #picked{position:absolute;left:50%;bottom:22px;translate:-50% 0;padding:0 8px 0 20px;height:56px;border-radius:28px;display:flex;align-items:center;gap:12px;font-weight:650;z-index:45}#picked button{height:40px;padding:0 16px 0 11px;border-radius:20px;background:var(--lift);display:flex;align-items:center;gap:7px;font-weight:600;font-size:15px}#picked .addt{height:40px;border-radius:20px;width:130px;font-size:15px}#picked .ic{width:18px;height:18px}
 #box{position:fixed;z-index:44;border-radius:10px;background:color-mix(in srgb,var(--hot) 14%,transparent);box-shadow:inset 0 0 0 2px var(--hot);pointer-events:none}

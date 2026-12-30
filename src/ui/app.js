@@ -360,7 +360,7 @@ function drawPanel(st, again) {
   const k = st === 'drill' ? tool + (staying ? ' stay' : '') : '';
   if (drawn === 'find' && k !== 'find') ask('findStop');
   if (!k) { put(panel, ''); drawn = ''; return; }
-  if (k === drawn && !again && /^(go|find|room|post)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) put(l, goList()); } if (tool === 'find' && foundOn && foundOn !== page()?.id) find(); return; } // someone may be typing here
+  if (k === drawn && !again && /^(go|find|room|post)/.test(tool)) { if (tool === 'go') { const l = $('#golist'); if (l) { put(l, goList()); drawField(); } } if (tool === 'find' && foundOn && foundOn !== page()?.id) find(); return; } // someone may be typing here
   const y = drawn === k ? panel.scrollTop : 0;
   panel.drawn_ = null;
   put(panel, PANEL[tool](), drawn !== k);
@@ -391,6 +391,7 @@ let aimed = false, tardy = null, spot_ = null, lay = null, went = false; // spot
 const lateOnes = () => { if (tardy?.q === q.trim()) { online = tardy; listAgain(); } tardy = null; aimed = false; };
 const listAgain = () => { const l = $('#golist'); if (l) { put(l, goList()); place(); feel(); } };
 async function lookUp() {
+  if (openShelf()) return listAgain();
   const t = q.trim();
   clearTimeout(asking);
   if (t) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { tardy = { q: t, ...r }; if (!aimed) lateOnes(); } }, 90);
@@ -413,6 +414,7 @@ const apart = (t) => (/[\u0590-\u08ff]/.test(t) ? `\u2068${t}\u2069` : t);
 /* the letters of an address as they are read, not as %D8%A7; anything but letters and digits stays as it is */
 const plainly = (u) => u.replace(/(?:%[89a-f][\da-f])+/gi, (m) => { try { const t = decodeURIComponent(m); return /^[\p{L}\p{M}\p{N}]+$/u.test(t) ? t : m; } catch { return m; } });
 function goItems() {
+  if (openShelf()) return shelfItems();
   const t = q.trim(), low = fold(t), m = (s) => fold(s).includes(low), starts = (x) => [x.a, hostOf(x.url || '')].some((s) => fold(s).startsWith(low));
   const open = pages().filter((p) => p.id !== page()?.id).map((p) => ({ k: 'show', v: p.id, url: p.url, a: nameOf(p), b: 'Open in this room', i: `${face(p)}${heard(p) ? SND : ''}` }));
   const saved = [...(t ? room_().sites : []), ...S.pins].map((x) => ({ k: 'visit', v: x.url, url: x.url, a: x.name, b: hostOf(x.url), i: face(x) }));
@@ -451,6 +453,7 @@ const deckList = (L) => `<div class="deck ${lies ? 'still' : ''}" role="group" a
 function turn(d) {
   const L = decked(), n = L.length;
   if (!n) return;
+  if (shelf) shutShelf(true);
   if (q) { q = $('#goin').value = ''; found = NONE; at_ = -1; }
   at_ = at_ < 0 ? (d > 0 ? begin % n : n - 1) : (at_ + d + n) % n;
   listAgain();
@@ -459,10 +462,88 @@ function turn(d) {
 /* Before anything is typed the sites saved in this room stand there as well: two lines of them, and the rest once asked for. */
 let allSites = false;
 function siteList() {
-  const L = among(S.cur), n = Math.max(3, Math.floor((Math.min(deck.length ? +bar.style.getPropertyValue('--cols') * 200 + 24 : 500, app.clientWidth - 24) - 28) / 76)), cut = !allSites && L.length > 2 * n;
+  const L = among(S.cur), at = shelf ? L.findIndex((x) => x.id === shelf.id) : -1, n = Math.max(3, Math.floor((Math.min(deck.length ? +bar.style.getPropertyValue('--cols') * 200 + 24 : 500, app.clientWidth - 24) - 28) / 76)), cut = !allSites && L.length > 2 * n, seen = cut ? 2 * n - 1 : L.length;
+  if (shelf) shelf.x = at >= 0 && at < seen && Math.floor(at / n) === Math.ceil((seen + cut) / n) - 1 ? ((at % n) + 0.5) / n : -1; // where the open folder stands, when it is in the last line
   return L.length ? `<div class="apps own ${lies ? 'still' : ''}" style="--n:${n}" role="group" aria-label="Saved in ${esc(room_().name)}">${(cut ? L.slice(0, 2 * n - 1) : L).map((x, i) => siteBtn(x, i, S.cur)).join('')}${cut ? `<button class="app" data-allsites="1"><i class="tool">${ic('chev')}</i><span>All ${L.length}</span></button>` : ''}</div>` : '';
 }
-const goList = () => { const own = q.trim() ? '' : siteList(); if (!q.trim() && decked().length) return own + deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length || own ? own + it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+const goList = () => { if (openShelf()) return shelfList(); const own = q.trim() ? '' : siteList(); if (!q.trim() && decked().length) return own + deckList(decked()); const it = goItems(), was_ = chosen ? it.findIndex((x) => x.k + x.v === chosen) : 0; cur = was_ >= 0 ? was_ : Math.max(0, Math.min(cur, it.length - 1)); return it.length || own ? own + it.map((x, i) => `<button class="li ${i === cur ? 'sel' : ''}" data-${x.k}="${esc(x.v)}" ${x.url ? `data-url="${esc(x.url)}" data-name="${esc(x.a)}"` : ''} ${x.been ? 'data-been="1"' : ''}>${x.i}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></button>`).join('') : '<p style="padding:10px 8px">Type a site, such as youtube.com, or anything to look up.</p>'; };
+/* A folder opened in the search window: it stands lit in the line of saved sites, and right below it lies what is in it, sites as icons, notes and files as
+   cards. Its name stands in the search field, and what is typed then is looked for in it alone. */
+let shelf = null; // { id, v: what the main process said is in it, x: where it stands in the line }
+const openShelf = () => (shelf && !folder_(shelf.id) && (shelf = null, drawField()), shelf); // the folder may be gone meanwhile
+async function openWithin(id) {
+  if (shelf?.id === id) return shutShelf();
+  const me = ++foldAsk, v = await ask('folder', id, 300);
+  if (me !== foldAsk || tool !== 'go' || !v || !folder_(id)) return;
+  Object.assign(forNotes.faces, v.faces);
+  shutShelf(true); shelf = { id, v, x: -1 };
+  drawField(); listAgain(); $('#golist').scrollTop = 0; $('#goin').focus({ preventScroll: true });
+}
+/** Back to the search as it opened. `still`: something else is drawn next. */
+function shutShelf(still) {
+  shelf = null; q = ''; found = NONE; cur = 0; chosen = ''; at_ = -1; tardy = null; aimed = false;
+  if ($('#goin')) $('#goin').value = '';
+  if (still) return drawField();
+  drawField(); listAgain(); $('#goin').focus({ preventScroll: true });
+}
+async function lookShelf() { const s = shelf, v = s && await ask('folder', s.id, 300); if (!v || s !== shelf || JSON.stringify(v) === JSON.stringify(s.v)) return; Object.assign(forNotes.faces, v.faces); s.v = v; listAgain(); }
+/** The name of the open folder at the front of the search field. */
+function drawField() {
+  const i = $('#goin'), f = shelf && folder_(shelf.id);
+  if (!i) return;
+  let c = $('#gofold');
+  if (!f) { c?.remove(); i.style.paddingLeft = ''; i.placeholder = 'Search, or type an address'; return; }
+  if (!c) { c = document.createElement('div'); c.id = 'gofold'; $('#golist').before(c); }
+  put(c, `<button data-unshelf="1" aria-label="Leave ${esc(f.name)}" title="Back"><i class="fo">${foldIcon(f)}</i><span dir="auto">${esc(f.name)}</span>${ic('shut')}</button>`);
+  i.placeholder = 'Search in this folder'; i.style.paddingLeft = `${c.firstChild.offsetWidth + 20}px`;
+}
+/** What of the open folder is shown: all of it, or what has the typed words, and then the web search as the last line. */
+function shelfItems() {
+  const { id, v } = shelf, f = folder_(id), t = q.trim(), has = (...s) => !t || Cards.finds(s.join(' '), t);
+  const sites = f.sites.filter((x) => has(x.name, hostOf(x.url))).map((x) => ({ k: 'visit', v: x.url, site: x }));
+  const rest = v.items.filter(({ card: c, file: x }) => (x ? has(plainName(x.name)) : has(c.t || '', c.x || '', (c.items || []).map((i) => i[0]).join(' '), c.site || '', c.by || '', (c.tags || []).join(' ')))).slice(0, t ? 30 : 60);
+  const cards = rest.map(({ card: c, file: x }) => (x ? { k: 'ffile', v: `${id} ${x.id}`, file: x } : { k: 'fnote', v: `${id} ${c.id}${c.url && !['note', 'todo', 'quote', 'colour'].includes(c.k) ? ' web' : ''}`, card: c }));
+  return [...sites, ...cards, ...(t ? [{ k: 'plain', v: t, a: `Search the web for “${apart(t)}”`, b: S.searcher, i: `<i>${ic('go')}</i>` }] : [])];
+}
+const keyOf = (x) => x.k + x.v, shelfThumbs = new Map(); // small pictures of files, as they come
+function shelfCard({ card: c, file: x }, data, sel, t) {
+  if (x) {
+    const n = plainName(x.name), dot = n.lastIndexOf('.'), ext = !x.dir && dot > 0 && n.length - dot < 6 ? n.slice(dot + 1).toUpperCase() : '', id = shelf.id;
+    if (x.seen && !x.gone && !shelfThumbs.has(x.id)) { shelfThumbs.set(x.id, ''); ask('folderThumb', id, x.id).then((s) => { if (s) { shelfThumbs.set(x.id, s); if (openShelf()) listAgain(); } }); }
+    return Cards.card({ data, title: ext ? n.slice(0, dot) : n, ext, src: x.gone ? '' : shelfThumbs.get(x.id), file: 1, foot: x.gone ? 'Moved or deleted' : x.dir ? 'Folder on this PC' : sized(x.size), sel, off: x.gone }, t);
+  }
+  const src = c.small ? shelf.v.dir + c.small : '', web = c.url && !['note', 'todo', 'quote', 'colour'].includes(c.k), more = t && !Cards.finds(c.t || '', t) && Cards.finds(c.x || '', t);
+  return Cards.card({ data, src, shape: c.w && c.h ? c.w / c.h : 0, cols: c.k === 'colour' ? c.cols : null, title: c.t || (web && c.k !== 'words' && !c.x ? c.site : ''), text: ['picture', 'shot'].includes(c.k) || (web && c.t && c.k !== 'words') ? (more ? c.x : '') : c.x,
+    items: t ? [...(c.items || [])].sort((a, b) => Cards.finds(b[0], t) - Cards.finds(a[0], t)) : c.items, foot: web ? c.site : c.by, label: c.t || c.x?.slice(0, 80) || c.items?.[0]?.[0] || { picture: 'Picture', shot: 'Screenshot', colour: 'Colours' }[c.k] || c.site || 'Note', sel }, t);
+}
+function shelfList() {
+  const f = folder_(shelf.id), t = q.trim(), own = t ? '' : siteList(), it = shelfItems(), sel = it.find((x) => keyOf(x) === chosen) || it[0], n = Math.max(3, Math.floor((Math.min(deck.length ? +bar.style.getPropertyValue('--cols') * 200 + 24 : 500, app.clientWidth - 24) - 44) / 76));
+  const at = (x) => `data-${x.k}="${esc(x.v)}" data-key="${esc(keyOf(x))}"`, sites = it.filter((x) => x.site), cards = it.filter((x) => x.card || x.file), web = it.find((x) => x.k === 'plain'), any = sites.length + cards.length;
+  return `${own}<div class="shelf${t || shelf.x < 0 ? ' flat' : ''}" style="--x:${shelf.x}">${t ? '' : `<p class="says">${countOf(f) ? foldSays(f) : 'Nothing in here yet. Drag sites, pictures or files onto it, or right-click anything and choose a folder.'}</p>`}
+${sites.length ? `<div class="apps own" style="--n:${n}" role="group" aria-label="Sites in ${esc(f.name)}">${sites.map((x) => `<button class="app ${x === sel ? 'sel' : ''}" ${at(x)} data-src="${f.id}" data-url="${esc(x.site.url)}">${face(x.site)}<span dir="auto">${esc(x.site.name)}</span></button>`).join('')}</div>` : ''}
+${Cards.three(cards.map((x) => shelfCard(x, `${at(x)}${x.file?.gone ? ' aria-disabled="true"' : ''}`, x === sel, t)))}${t && !any ? `<p class="says">Nothing like that in ${esc(apart(f.name))}</p>` : ''}</div>${web ? `<button class="li ${web === sel ? 'sel' : ''}" ${at(web)}>${web.i}<span><b>${esc(web.a)}</b><small>${esc(web.b)}</small></span></button>` : ''}`;
+}
+/** The keys in an open folder. The arrows go to what lies next in that direction; beside letters, left and right stay with the letters. */
+function shelfKey(e) {
+  if (e.key === 'Enter') return $('#golist [data-key].sel')?.click();
+  if (e.key === 'Backspace' && !e.target.value) { e.preventDefault(); return shutShelf(); }
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!d || (d[0] && q)) return;
+  e.preventDefault();
+  const all = $$('#golist [data-key]'), from = all.find((x) => x.classList.contains('sel'));
+  if (!from) return;
+  const a = from.getBoundingClientRect(), mid = (r) => [r.x + r.width / 2, r.y + r.height / 2], [ax, ay] = mid(a);
+  let best = null, least = Infinity;
+  for (const x of all) {
+    if (x === from) continue;
+    const r = x.getBoundingClientRect(), [bx, by] = mid(r), far = d[0] ? (d[0] > 0 ? r.left - a.right : a.left - r.right) : (d[1] > 0 ? r.top - a.bottom : a.top - r.bottom), over = d[0] ? Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) : Math.min(a.right, r.right) - Math.max(a.left, r.left);
+    if (far < -2 || (d[0] && over <= 0)) continue;
+    const m = far + (over > 0 ? 0 : 400) + Math.abs(d[0] ? by - ay : bx - ax) * 0.3;
+    if (m < least) { least = m; best = x; }
+  }
+  if (!best) return;
+  chosen = best.dataset.key; listAgain(); $('#golist .sel')?.scrollIntoView({ block: 'nearest' });
+}
 /* search was left without going anywhere: the keyboard goes back to the page or the app it came from */
 const unseek = () => {
   const film = S.full && document.hasFocus();
@@ -477,7 +558,7 @@ function seek(text = '', outside = false) {
   closeCtx();
   if (tool === 'go' && !text) { if (!decked().length) return unseek(); turning = true; turn(1); if (performance.now() - letAt < 80) landed(); return; } // the news that the keys were let go can come first
   if (drag) return;
-  mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] }; tardy = null; aimed = false;
+  mover?.end(); notesOff(); hush(); used(); sel = ''; room = null; picking = false; shelf = null; tool = 'go'; q = text; cur = 0; chosen = ''; found = NONE; online = { q: '', sites: [], words: [] }; tardy = null; aimed = false;
   const a = area(), now = page()?.id;
   deck = [...pages()].sort((x, y) => (y.id === now) - (x.id === now) || y.t - x.t).map((p) => p.id); at_ = -1; allSites = false; begin = now && !outside ? 1 : 0; turning = false; lies = {};
   float = { x: a.x + a.w / 2, y: a.y + Math.min(150, a.h * 0.16) };
@@ -489,7 +570,7 @@ function seek(text = '', outside = false) {
 
 /* ---------- the pop-out of a room ---------- */
 let popped = '', poppedAs = '', held = null; // held: the place and size the rooms window opened with
-const siteBtn = (x, i, w, more = '') => (x.sites ? `<button class="app" style="--i:${i}" data-src="${w}" data-folder="${x.id}" aria-description="Folder, ${foldSays(x)}"><i class="fo">${foldIcon(x)}</i><span dir="auto">${esc(x.name)}</span></button>` : `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span dir="auto">${esc(x.name)}</span>${more}</button>`);
+const siteBtn = (x, i, w, more = '') => (x.sites ? `<button class="app${shelf?.id === x.id ? ' lit' : ''}" style="--i:${i}" data-src="${w}" data-folder="${x.id}" aria-description="Folder, ${foldSays(x)}"><i class="fo">${foldIcon(x)}</i><span dir="auto">${esc(x.name)}</span></button>` : `<button class="app" style="--i:${i}" data-src="${w}" data-url="${esc(x.url)}">${face(x)}<span dir="auto">${esc(x.name)}</span>${more}</button>`);
 const inside = (o) => { const L = among(o.id), N = Math.max(3, Math.min(4, L.length + 1)); return `${roomGrid()}<header>${chip(o)}<b dir="auto">${esc(o.name)}</b></header><div class="apps" data-list="${o.id}" style="--n:${N}">${L.map((x, i) => siteBtn(x, i, o.id)).join('')}<button class="app" style="--i:${L.length}" data-add="1" aria-label="Add a site or folder"><i class="add">${ic('plus')}</i><span>Add</span></button></div>${o.pages.length ? `<div class="lab">Open in this room</div>${o.pages.map(pageRow).join('')}` : ''}`; };
 /* the width and height that fit every room, so the rooms stay where they are while going from one to another
    and while one more page is opened */
@@ -876,7 +957,7 @@ async function openFolder(id, back = false) {
 }
 /** Something changed: what is in the open folder is asked for again. */
 let foldIn = 0;
-const foldSoon = () => { foldIn ||= setTimeout(() => { foldIn = 0; if (room === 'folder') folds.look(inFold); }, 60); };
+const foldSoon = () => { foldIn ||= setTimeout(() => { foldIn = 0; if (room === 'folder') folds.look(inFold); if (shelf) lookShelf(); }, 60); };
 /** Where a folder is made, or `f` is changed. `o.what` goes into it at once. */
 async function openMake(f, o = {}) {
   const me = ++foldAsk, over = !!notes?.all, from = room === 'folder' && inFold, back = foldBack, was = room;
@@ -974,7 +1055,7 @@ function act(k) {
   if (k === 'reopen') return ask('reopen');
   if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); if (room_().panes.every((id) => S.live[id]?.err)) return say(BARE); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
   if (k === 'bigger' || k === 'smaller' || k === 'normal') return page() && step(k === 'normal' ? 0 : k === 'bigger' ? 0.1 : -0.1);
-  if (k === 'esc') { if (heldId) return closeRing(false); if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (room === 'make' && notes) { room = null; folds.shut(); return drawBar(); } if (tool === 'go') return unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
+  if (k === 'esc') { if (heldId) return closeRing(false); if (mover) return mover.end(true); if (ctxOn()) return leaveCtx(); if (room === 'make' && notes) { room = null; folds.shut(); return drawBar(); } if (tool === 'go') return openShelf() ? shutShelf() : unseek(); const b = keyed && (room || tool) && document.hasFocus() && $(keyed, track); keyed = ''; dismiss(); return b?.isConnected ? b.focus({ preventScroll: true }) : giveBack(); }
   if (['back', 'forward', 'reload', 'reload-hard', 'print', 'full'].includes(k)) return ask(k);
 }
 
@@ -1068,7 +1149,9 @@ panel.addEventListener('click', (e) => {
   if (d.enter) enter(d.enter);
   else if (d.newroom) editRoom();
   else if (d.addsite) addMenu(b);
-  else if (d.folder) openFolder(d.folder);
+  else if (d.folder) { if (tool === 'go') openWithin(d.folder); else openFolder(d.folder); }
+  else if (d.unshelf) shutShelf();
+  else if (b.getAttribute('aria-disabled') === 'true') return;
   else if (d.ffile) { shutAll(); hush(); ask('folderFile', ...d.ffile.split(' ')); drawBar(); }
   else if (d.fnote) { const [f, id, web] = d.fnote.split(' '); if (web) { shutAll(); hush(); ask('noteVisit', id); drawBar(); } else notesAt(f, id); }
   else if (d.visit) visit(d.visit, false, !!d.been);
@@ -1119,6 +1202,7 @@ panel.addEventListener('keydown', async (e) => {
   if (e.target.id === 'findin' && e.key === 'Enter') find(true, e.shiftKey); // Shift goes back
   if (tool !== 'go' || (e.target.id !== 'goin' && !/^Arrow/.test(e.key)) || e.isComposing) return;
   $('#goin').focus({ preventScroll: true });
+  if (openShelf()) return shelfKey(e);
   if (/^Arrow/.test(e.key) && $('.deck', panel)) {
     e.preventDefault();
     const c = +bar.style.getPropertyValue('--cols'), d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key], to = at_ + d;
@@ -1578,16 +1662,17 @@ function leaveCtx() { const e = ctxOf; closeCtx(); if (e?.isConnected && e.offse
 const unpin = (x) => { const o = S.pins.find((y) => same(y, x)); ask('drop', 'pins', o.url); say(`${apart(o.name)} is unpinned`); };
 const siteRows = (x, note, phone, what = { url: x.url, name: x.name }) => [{ row: [['link', 'Copy link', () => copy(x.url, 'Link')], ['note', 'Notes', note, 'Add to Notes'], isPinned(x) ? ['unpin', 'Unpin', () => unpin(x), 'Unpin from the bar'] : ['pin', 'Pin', () => pin(x), 'Pin to the bar'], phone || ['phone', 'Phone', () => ask('phoneSite', x.url), 'Open as phone']] },
   { to: S.rooms, x: { ...x, ...(room_().secret && { icon: '' }) } }, { fold: what, has: (f) => f.sites.some((o) => same(o, x)) || f.urls.includes(tidy(x.url)), out: { url: x.url } }];
-/* Every menu has the folder used last, and behind the arrow all of them. A tick says that it is in there, and pressing it takes it out. */
+/* Every menu has a line of folders. A tick says that it is in there, and pressing that one takes it out. */
 const lately = () => [...S.folders].sort((a, b) => b.used - a.used);
 const inOut = (a, f) => () => (a.has?.(f) ? ask('folderOut', f.id, a.out) : ask('folderPut', f.id, a.fold));
 const newIn = (a) => openMake(null, { what: a.fold, says: '1 item', peek: a.out?.url ? peeks([{ url: a.out.url, icon: forNotes.iconOf(hostOf(a.out.url)) }]) : [{}] });
 const foldList = (a) => [{ who: `<span>Put in a folder${room_().secret ? '<small>It stays there when you leave this room</small>' : ''}</span>` }, ...lately().map((f) => ['', f.name, inOut(a, f), { on: !!a.has?.(f), pic: `<i class="fo">${foldIcon(f)}</i>` }]), '-', ['plus', 'New folder', () => newIn(a)]];
 /* One line to choose a folder in: the three used last, a tick on one that has it already, and the + for the others or a new one. `a` is { fold, has, out }, as for a `fold` line; `act` keeps what a button does and gives its number. */
-const foldLine = (a, act) => {
-  const l = lately(), more = l.length > 3;
-  if (!l.length) return `<div class="to fd"><span>Save to</span><button class="mi" tabindex="-1" role="menuitem" data-a="${act(() => newIn(a))}">${ic('plus')}<span>New folder</span></button></div>`;
-  return `<div class="to in"><span>Save to</span><div>${l.slice(0, 3).map((f) => { const has = !!a.has?.(f); return `<button role="menuitemcheckbox" aria-checked="${has}" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act(inOut(a, f))}" aria-label="${has ? 'Remove from' : 'Put in'} ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i>${has ? ic('tick') : ''}</button>`; }).join('')}<button role="menuitem" tabindex="-1" class="nf" data-a="${act(() => (more ? swap(foldList(a)) : newIn(a)))}" aria-label="${more ? 'More folders' : 'New folder'}">${ic('plus')}</button></div></div>`;
+const foldLine = (a, act, name = 'Save to') => {
+  const l = lately(), more = l.length > 3, old = a.has && l.slice(3).find((f) => a.has(f)); // an older folder that has it takes the third place
+  if (old) l.splice(2, 0, old);
+  if (!l.length) return `<div class="to fd"><span>${name}</span><button class="mi" tabindex="-1" role="menuitem" data-a="${act(() => newIn(a))}">${ic('plus')}<span>New folder</span></button></div>`;
+  return `<div class="to in"><span>${name}</span><div>${l.slice(0, 3).map((f) => { const has = !!a.has?.(f); return `<button role="menuitemcheckbox" aria-checked="${has}" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act(inOut(a, f))}" aria-label="${has ? 'Remove from' : 'Put in'} ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i>${has ? ic('tick') : ''}</button>`; }).join('')}<button role="menuitem" tabindex="-1" class="nf" data-a="${act(() => (more ? swap(foldList(a)) : newIn(a)))}" aria-label="${more ? 'More folders' : 'New folder'}">${ic('plus')}</button></div></div>`;
 };
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
 /* the question before something is gone for good, in the menu's own place */
@@ -1694,7 +1779,7 @@ function openCtx(items, x, y, calm, foot) {
     : a.row ? `<div class="rw">${a.row.map(([i, t, f, long = t, off]) => `<button role="menuitem" tabindex="-1" data-a="${act_(f)}" aria-label="${long}" title="${long}" ${off ? 'disabled' : ''}>${ic(i)}<span>${t}</span></button>`).join('')}</div>`
     : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = a.f ? a.f.in === o.id : o.sites.find((y) => same(y, a.x)), does = `${has ? 'Remove from' : 'Save to'} ${esc(o.name)}`; return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (a.f) return ask('folderKeep', a.f.id, has ? '' : o.id); if (has) return ask('takeOut', o.id, has.url); ask('keep', o.id, a.x); say(`Saved to ${apart(o.name)}`); })}" aria-label="${does}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
     : a.into ? foldLine(a.into, act_)
-    : a.fold ? (([f]) => (f ? `<div class="to fd"><span>Folder</span><button class="mi" tabindex="-1" role="menuitemcheckbox" aria-checked="${!!a.has?.(f)}" data-a="${act_(inOut(a, f))}" title="${a.has?.(f) ? 'Remove from' : 'Put in'} ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i><span dir="auto">${esc(f.name)}</span>${a.has?.(f) ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button><button class="pb" tabindex="-1" role="menuitem" data-a="${act_(() => swap(foldList(a)))}" aria-label="All folders" title="All folders">${ic('chev')}</button></div>` : `<div class="to fd"><span>Folder</span><button class="mi" tabindex="-1" role="menuitem" data-a="${act_(() => newIn(a))}">${ic('plus')}<span>New folder</span></button></div>`))(lately())
+    : a.fold ? foldLine(a, act_, 'Folder')
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
     : a[3]?.flip ? `<div class="tr"><button class="mi fw" tabindex="-1" data-row="${a[3].id}" data-flip="${act_(a[3].flip.set)}" role="menuitemcheckbox" aria-checked="${a[3].flip.on}">${ic(a[0])}<span>${esc(a[1])}</span><u class="fl"><i></i></u></button></div>`
     : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${a[3]?.pic || ic(a[0])}<span dir="auto">${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : a[3]?.more ? ic('chev').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
@@ -2073,7 +2158,7 @@ const noteBtn = () => [$('[data-t=note]', track), $('[data-run=note]', panel)].f
 const forNotes = {
   app, ask, ic, esc, chip, hostOf, menu: openCtx, sure: askFirst, faces: {},
   rooms: () => S.rooms, page, tint: () => S.tint, same: (a, b) => !!a.url && !!b.url && same(a, b), pathOf: (f) => window.bar.pathOf(f),
-  folders: () => S.folders, foldIcon: (f) => foldIcon(f), plainName: (n) => plainName(n), over: (x, y) => overFold(x, y), visit: (url) => visit(url), make: (o) => openMake(null, o),
+  folders: () => S.folders, foldIcon: (f) => foldIcon(f), plainName: (n) => plainName(n), over: (x, y) => overFold(x, y), visit: (url) => visit(url), make: (o) => openMake(null, o), into: '', again: () => { if (!notes) notesOn(); }, // into: the folder that what is being written goes into
   folderMenu: (id, x, y) => folder_(id) && openCtx(CTX.folder(folder_(id)), x, y), siteMenu: (url, id, x, y) => { const s = folder_(id)?.sites.find((o) => o.url === url); if (s) openCtx(CTX.saved(s, id), x, y); },
   face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
   iconOf: (h) => [...pages(), ...S.pins, ...S.rooms.flatMap((r) => r.sites)].find((x) => hostOf(x.url) === h && x.icon)?.icon || '',
@@ -2196,7 +2281,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) closeCtx(); desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); if (room === 'folder') foldSoon(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) closeCtx(); desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); if (room === 'folder' || shelf) foldSoon(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },

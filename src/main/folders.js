@@ -223,13 +223,13 @@ class Folders {
 
   /* ---------- opening ---------- */
   /** What its window shows. */
-  async view(id) {
+  async view(id, most = SHOWN) {
     const f = this.get(id), k = f && this.col(id);
     if (!f) return null;
     if (k.F.some((x) => x.f === 'text')) await this.rules.learn(k.F).catch(() => {});
     f.used = Date.now();
     if (this.count()) this.B.changed(); else this.B.save();
-    const l = this.stream(f), some = l.slice(0, SHOWN), there = new Map(), gone = async (x) => there.set(x.id, await Promise.race([fs.promises.access(x.file).then(() => true, () => false), new Promise((r) => setTimeout(r, 600, true))]));
+    const l = this.stream(f), some = l.slice(0, Math.min(+most || SHOWN, 300)), there = new Map(), gone = async (x) => there.set(x.id, await Promise.race([fs.promises.access(x.file).then(() => true, () => false), new Promise((r) => setTimeout(r, 600, true))]));
     await Promise.all(some.filter((x) => x.file).map((x) => gone(x.file)));
     const faces = {}; for (const { card: c } of some) if (c?.site) faces[c.site] ??= this.B.S.hosts[c.site] || '';
     return { id, all: l.length, F: k.F, faces, dir: this.notes.does.noteDir(), items: some.map(({ ref, card, file: x }) => (card ? { ref, card: this.notes.shown(card) } : { ref, file: { id: x.id, name: x.name, size: x.size, dir: x.dir, gone: !there.get(x.id), seen: SEEN(x.file) } })) };
@@ -266,7 +266,7 @@ class Folders {
   get does() {
     return {
       folderCols: () => this.notes.data.cols.map((k) => ({ ...k, order: this.get(k.id)?.order || [] })),
-      folder: (id) => this.view(id), folderMake: (o) => this.make(o), folderEdit: (id, o) => this.edit(id, o), folderKeep: (id, where, at) => this.keep(id, where, at), folderDel: (id) => this.del(id),
+      folder: (id, most) => this.view(id, most), folderMake: (o) => this.make(o), folderEdit: (id, o) => this.edit(id, o), folderKeep: (id, where, at) => this.keep(id, where, at), folderDel: (id) => this.del(id),
       folderPut: (id, what, quiet) => this.put(id, what, quiet), folderOut: (id, what) => this.out(id, what), folderMove: (a, b, what) => this.move(a, b, what), folderSort: (id, o) => this.sort(id, o),
       folderFile: (id, n, show) => this.openFile(id, n, show), folderPick: (id) => this.pick(id), folderThumb: (id, n) => { const x = this.file(id, n); return x ? thumbOf(x.file) : ''; },
       emojiFits: (name) => this.fits(String(name)), emojiAll: (text) => every(String(text || '')),

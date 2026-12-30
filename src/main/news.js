@@ -19,12 +19,13 @@ const NEWS = [
   { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
     ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
     ['Click a folder', 'Its sites, notes and files open beside the bar.'],
-    ['Put something in', 'Drag it onto the folder, or right-click it and choose Folder'],
+    ['Put something in', 'Drag it onto the folder, or right-click it and click one of your folders'],
+    ['A note', 'Click a folder on the card while you write, then Keep'],
     ['Your order', 'Drag anything in the folder to where you want it. New notes and files come first'],
     ['Drag the folder to the bar', 'It is pinned there, in every room'],
     ['The x on something in it', 'Takes it out of the folder only. A note stays in Notes, a file stays on your PC'],
     ['Files', 'They stay where they are on your PC. The folder only remembers where'],
-    ['The search', 'Type the name of a folder, or of something in it'],
+    ['The search', 'Click a folder there and it opens below your sites. What you type then is searched only in it'],
     ['Delete a folder', 'Its sites go back to the room. Its notes and files are kept'],
   ] },
   { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [

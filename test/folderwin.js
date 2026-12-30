@@ -93,18 +93,19 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
 
   /* ---------- right-click, and search ---------- */
   await bar.click('[data-pop=room]'); await wait(400); await bar.click(tile('News'), { button: 'right' }); await wait(250);
-  ok('the folder used last is in the menu', await bar.evaluate(() => document.querySelector('#ctx .fd .mi')?.innerText.trim() === 'Trip to Japan'));
-  await bar.click('#ctx .fd .mi'); await wait(300); s = await look(); ok('one press puts it in, and it stays where it was too', s.F[0].sites.includes('News') && s.room.includes('News'), s);
-  await bar.click(tile('News'), { button: 'right' }); await wait(250); ok('then it has a tick', await bar.evaluate(() => document.querySelector('#ctx .fd .mi').ariaChecked === 'true'));
-  await bar.click('#ctx .fd .mi'); await wait(300); s = await look(); ok('another press takes it out', !s.F[0].sites.includes('News'));
-  await bar.click(tile('News'), { button: 'right' }); await wait(200); await bar.click('#ctx .fd .pb'); await wait(200);
-  ok('the arrow shows all of them by name, and New folder', await bar.evaluate(() => [...document.querySelectorAll('#ctx .mi')].map((b) => b.innerText.trim()).sort().join()) === 'New folder,Trip to Japan,Work');
+  const line = () => bar.evaluate(() => [...document.querySelectorAll('#ctx .in button')].map((b) => `${b.getAttribute('aria-label')}${b.ariaChecked === 'true' ? ' (tick)' : ''}`).join()), japan1 = '#ctx .in button[aria-label$="Trip to Japan"]';
+  ok('all folders stand in the menu, the one used last in front, and a + for a new one', await line() === 'Put in Trip to Japan,Put in Work,New folder', await line());
+  await bar.click(japan1); await wait(300); s = await look(); ok('one press puts it in, and it stays where it was too', s.F[0].sites.includes('News') && s.room.includes('News'), s);
+  await bar.click(tile('News'), { button: 'right' }); await wait(250); ok('then it has a tick', /Remove from Trip to Japan \(tick\)/.test(await line()), await line());
+  await bar.click(japan1); await wait(300); s = await look(); ok('another press takes it out', !s.F[0].sites.includes('News'));
+  await wait(200);
   await bar.keyboard.press('Escape'); await wait(150); await bar.keyboard.press('Escape'); await wait(250);
   await bar.evaluate(() => document.activeElement?.blur()); await bar.keyboard.press('/'); await bar.waitForSelector('#goin'); await bar.keyboard.type('trip'); await wait(400); await shot('search');
   const first = await bar.evaluate(() => document.querySelector('.li[data-folder]')?.innerText || ''); ok('search finds the folder', /Trip to Japan\s+Folder, 3 sites, 3 notes, 1 file/.test(first), first);
   await bar.fill('#goin', 'newest'); await until(() => bar.$('.li[data-fnote]')); ok('and a note in it', await bar.evaluate(() => /Note in .*Trip to Japan/.test(document.querySelector('.li[data-fnote]')?.innerText)));
   await bar.fill('#goin', 'ticket'); await wait(300); ok('and a file', await bar.evaluate(() => /File in .*Trip to Japan/.test(document.querySelector('.li[data-ffile]')?.innerText)));
-  await bar.fill('#goin', 'trip'); await wait(300); await bar.click('.li[data-folder]'); await wait(500); ok('which opens from there', await bar.evaluate(() => document.querySelector('#pop.folder .fh b')?.textContent === 'Trip to Japan'));
+  await bar.fill('#goin', 'trip'); await wait(300); await bar.click('.li[data-folder]'); await until(() => bar.$('.shelf')); ok('which opens in the search itself', await bar.evaluate(() => document.querySelector('#gofold')?.textContent.trim() === 'Trip to Japan' && !document.querySelector('#pop.folder.on')));
+  await bar.keyboard.press('Escape'); await wait(150); await bar.keyboard.press('Escape'); await wait(250); await bar.click(`#track [data-folder="${japan}"]`); await wait(500);
 
   /* ---------- in Notes ---------- */
   await bar.click('[data-seeall]'); await bar.waitForSelector('#notes'); await wait(700); await shot('notes');
