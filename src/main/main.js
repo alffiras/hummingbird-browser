@@ -309,17 +309,17 @@ function start() {
   }, 100);
   /* The pages in the strip: a press there puts away what the bar has open, and the bar's window, which lies over everything,
      draws their previews and menu and carries one that is dragged out. */
-  let holding = null; // a page whose icons are on their way
+  let holding = null; // a page whose icons or menu are on their way
   ipcMain.on('shell:tab', (e, what, id, x, y, more) => {
     const W = mine(e);
     if (!W) return;
     if (what === 'land') { if (pull?.id === id) { pulled(); send('tab', what, id, 0, 0); } return; }
-    if (what === 'down') { B.toFront(W.w); return send('page-down', !!more); }
+    if (what === 'down') { holding = null; B.toFront(W.w); return send('page-down', !!more); }
     if (what !== 'leave' && what !== 'unhold' && !B.room().pages.some((p) => p.id === id)) return;
     if (what === 'sort') { B.sort(id, x); return W.focusPage(); } // the press took the keyboard to the strip
     if (what === 'menu') over.focus();
     const at_ = inBar({ x: num(x), y: num(y) }, W);
-    if (what === 'hold') { // its icons show once it is known whether there is a film in it
+    if (what === 'hold' || what === 'menu') { // they show once it is known whether there is a film in it
       const mine_ = holding = { id };
       return B.film.of(id).then((is) => { if (holding !== mine_) return; holding = null; send('tab', what, id, at_.x, at_.y, is); });
     }
@@ -352,7 +352,7 @@ function start() {
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
     quiet: (url) => B.open(url, { quiet: true }),
     phone: (id) => B.phones.take(id), phoneSite: (url) => { if (isWeb(url)) B.phones.site(url); }, alwaysPhone: (url, on) => B.alwaysPhone(String(url), !!on), phoneBack: (id) => B.phones.back(id), phoneReload: (id) => B.reload(false, id), barAt: (r) => { barR = r; barAt(); },
-    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
+    show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), filmIn: (id) => B.film.of(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),
     /* the wheel on the circle */
     rise: (id) => B.rise(id), sink: () => B.sink(), inUse: () => (B.window.visible && inUse(B.window.win)) || (over.isFocused() && Math.abs(got - lost) < 400),
     swap: () => B.swap(),

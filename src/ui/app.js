@@ -1112,12 +1112,9 @@ function openRooms(b) {
 }
 /* A page held in the strip above the window: what can be done with it, in this order. `film`: 'film' when there is one in it, 'small' while that is in the small window. */
 let heldId = 0;
-const forPage = (p, film) => [
-  (live(p).sound || p.mute) && [p.mute ? 'sound' : 'mute', p.mute ? 'Unmute' : 'Mute', () => ask('mute', p.id)],
-  ['link', 'Copy link', () => copy(p.url, 'Link')],
-  film && ['small', film === 'small' ? 'Back to the page' : 'Small window', async () => { if (!(await ask('film', p.id))) say('This film can’t leave its page'); }],
-  noteRow(p),
-].filter(Boolean);
+const muteRow = (p) => (live(p).sound || p.mute) && [p.mute ? 'sound' : 'mute', p.mute ? 'Unmute' : 'Mute', () => ask('mute', p.id)];
+const smallRow = (p, film) => film && ['small', film === 'small' ? 'Back to the page' : 'Small window', async () => { if (!(await ask('film', p.id))) say('This film can’t leave its page'); }];
+const forPage = (p, film) => [muteRow(p), ['link', 'Copy link', () => copy(p.url, 'Link')], smallRow(p, film), noteRow(p)].filter(Boolean); // its right-click menu has them all too
 function openPage(p, x, y, film) {
   hush(); used(); closeCtx(); shutAll(); drawNow();
   const L = forPage(p, film), at = (way) => around(x, y, L.length, 104, 60, 70, way);
@@ -1442,7 +1439,7 @@ const CTX = {
     '-', REPORT, ['gear', 'Settings', openSettings], ['shut', 'Quit Hummingbird Browser', () => ask('quit')]],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}<small>${esc(hostOf(d.link))}</small></span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ['copy', 'Copy link', () => copy(d.link, 'Link')], linkRow(x), ...saveRows(x), ...pictureRows(d)]; },
   field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', d.can.canCut && ['clip', 'Cut', () => does('cut')], d.can.canCopy && ['copy', 'Copy', () => does('copy')], ['note', 'Paste', () => does('paste')], ['read', 'Select all', () => does('selectAll')]]),
-  open: (id) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [...pageRows(p), ['copy', 'Copy link', () => copy(p.url, 'Link')], noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
+  open: (id, film) => { const p = pages().find((x) => x.id === id), o = S.rooms.filter((r) => r.id !== S.cur), c = room_().closed.at(-1); return [...pageRows(p), ['copy', 'Copy link', () => copy(p.url, 'Link')], noteRow(p), ...saveRows(asSite(p)), o.length && { to: o, x: { ...asSite(p), ...(room_().secret && { icon: '' }) } }, '-', muteRow(p), smallRow(p, film), '-', pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close the others', () => ask('closeOthers', id)], c && ['reload', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')]]; },
   saved: (x, where) => [{ who: `${face(x)}<span dir="auto">${esc(x.name)}</span>` }, ['phone', 'Open as phone', () => ask('phoneSite', x.url), { id: 'phone', flip: { on: !!x.phone, title: 'Always open as phone', set: (on) => { ask('alwaysPhone', x.url, on); say(on ? `${apart(x.name)} now opens as a phone` : `${apart(x.name)} opens as a page again`); } } }], ['copy', 'Copy link', () => copy(x.url, 'Link')], linkRow(x), where === 'pins' ? ['unpin', 'Unpin', () => { ask('drop', 'pins', x.url); say(`${apart(x.name)} is unpinned`); }] : !isPinned(x) && ['pin', 'Pin to the bar', () => pin(x)], '-', where !== 'pins' && ['bin', `Remove from ${apart(room_().name)}`, () => { ask('drop', where, x.url); say(`${apart(x.name)} removed`); }]],
   room: (o, sure_) => (sure_ ? bare : (l) => l)([{ who: `${chip(o)}<span dir="auto">${esc(o.name)}</span>` }, ...(sure_ ? [['bin', 'Delete it and its pages', () => { ask('deleteRoom', o.id); say(`${apart(o.name)} deleted`); }], ['back', 'Keep it', () => {}]]
     : [['pen', 'Edit room', () => editRoom(o)], (o.secret || S.rooms.some((r) => !r.secret && r.id !== o.id)) && ['bin', 'Delete room', () => { const t = performance.now(); swap(CTX.room(o, true)); spare = t; }]])]),
@@ -1530,7 +1527,7 @@ app.addEventListener('contextmenu', (e) => {
   ask('focusBar');
   const at = (i) => openCtx(i, e.clientX || R.x + 30, e.clientY || R.y + 30), get = (k) => t.closest(`[data-${k}]`)?.dataset[k];
   const id = +(get('show') || t.closest('.tile,.pg')?.querySelector('[data-show]')?.dataset.show || 0);
-  if (id && pages().some((p) => p.id === id)) return at(CTX.open(id));
+  if (id && pages().some((p) => p.id === id)) return ask('filmIn', id).then((is) => { if (pages().some((p) => p.id === id)) at(CTX.open(id, is)); });
   if (get('pull')) return at(CTX.clip(get('pull')));
   const m = t.closest('[data-url]');
   if (m) { const i = itemOf(m); return at(i.where ? CTX.saved(i.x, i.where) : [{ who: `${face(i.x)}<span>${esc(nameOf(i.x))}</span>` }, linkRow(i.x), ...saveRows(i.x)]); }
@@ -1942,7 +1939,7 @@ function fromStrip(what, id, x, y, more) {
   if (what === 'hover') return p && !room && !tool && !sel && !ctxOn() && !ringOn && lookAt(id, { left: x, top: y }, true, more);
   if (what === 'hold') return p && openPage(p, x, y, more);
   if (what === 'over' || what === 'pick' || what === 'unhold') { if (!heldId) return; if (what !== 'unhold') aim(x, y); if (what !== 'over') closeRing(what === 'pick'); return; }
-  if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id), x, y); }
+  if (what === 'menu') { if (shutOnly) { shutOnly = false; return; } return p && openCtx(CTX.open(id, more), x, y); }
   if (what === 'lift' && p) { lifted?.end(); if (mini) { mini = false; home = true; } drawBar(); const it = lifted = take({ id, x: asSite(p), p }, -99, -99, true); freshThumb(id).then(() => { const t = $('.th', carry); if (lifted === it && t) t.outerHTML = thumb(p); }); }
   if (!lifted) return;
   if (what === 'land') return lifted.end();
