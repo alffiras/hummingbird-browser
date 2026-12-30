@@ -99,6 +99,7 @@ const FIXES = [
     'Right-click a page’s name to copy its link',
     'A lock tells if a page’s connection is private',
     'A list of your downloads, among the tools',
+    'Blur finds faces, things and text in pictures',
   ], lines: [
     'A frozen page lets you wait or close it',
     'A site’s questions show over a full-screen film',
@@ -115,6 +116,13 @@ const FIXES = [
   ] },
 ];
 const MORE = [
+  { in: W, icon: 'clip', name: 'Blur what you point at', lines: [
+    ['Point at a face, a thing or a text in a picture or a video', 'It lights up with its exact outline. A click blurs it, one more brings it back'],
+    ['Scroll', 'From a word to its line, from a face to the whole person, up to the whole picture'],
+    ['Blur all faces', 'One button for every face in the clip'],
+    ['Names, numbers, dates and amounts', 'Each is found by itself inside a text, in English and Arabic'],
+    ['It stays with you', 'Everything is found on your own PC. No picture is sent anywhere'],
+  ] },
   { in: W, icon: 'phone', name: 'Open as phone', lines: [
     ['Right-click a page’s name or a saved site, Open as phone', 'The site opens in its phone version, in a small window above everything'],
     ['Turn on the switch beside Open as phone', 'A click on that saved site then always opens the phone. A small phone at its icon says so'],

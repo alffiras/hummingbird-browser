@@ -1,6 +1,7 @@
 'use strict';
 /* Drawing on a clip: it comes out of the little picture at the circle and lies in the middle of the screen. Pen, arrow, box, text,
-   and a blur that knows what is in the picture: one click on a name, a text or a picture blurs all of it, and one more brings it back.
+   and a blur that knows what is in the picture: one click on a name, a text, a face, a thing or a picture blurs all of it, and one more brings it
+   back. What is inside pictures it is told by seen.js.
    Right above the tools stand the choices of the one in use; above the clip, the cross that leaves without keeping anything.
    Everything is kept as marks beside the untouched clip, so it can be changed again later. `D` is what it needs of the bar (app.js),
    `clip` is what the main process knows: src, words, pics, boxes, marks, and w and h, the clip's size in the page's own pixels. */
@@ -41,7 +42,7 @@ window.Draw = class Draw {
     this.bin.addEventListener('pointerdown', (e) => e.preventDefault()); this.bin.addEventListener('click', () => this.drop());
     this.board.addEventListener('pointerdown', (e) => this.down(e));
     this.board.addEventListener('pointermove', (e) => { if (!this.held) this.over(e); });
-    this.board.addEventListener('pointerleave', () => this.show(null));
+    this.board.addEventListener('pointerleave', () => { this.here = null; this.show(null); });
     let pressed = [0, 0]; // where the press began: a stroke that starts beside the clip and ends beside it closes nothing
     this.dim.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY]; });
     this.dim.addEventListener('click', (e) => { if (Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 5) return; const r = this.board.getBoundingClientRect(), m = 40; if (this.input) return this.typed(); if (e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + Draw.LOW) this.close(); }); // a slip just off the edge or beside the choices closes nothing
@@ -56,6 +57,7 @@ window.Draw = class Draw {
     this.groups = this.gather();
     this.D.app.append(this.box);
     addEventListener('keydown', this.keys, true); addEventListener('resize', this.fit_);
+    this.seen = new Seen(this.clip, this.k, (...a) => (this.closing ? null : this.D.spot?.(...a)) ?? null, () => { if (this.closing) return; if (Draw.tool === 'blur') { this.options(); if (!this.held && this.here) this.show(this.find(this.here)); } });
     this.fit(); this.pick(Draw.tool); this.box.focus({ preventScroll: true });
     this.fly(this.from, false);
     return true;
@@ -101,13 +103,13 @@ window.Draw = class Draw {
   async close(how) {
     if (this.closing) return;
     this.closing = true;
-    this.typed(); this.show(null);
+    this.typed(); this.show(null); this.seen.end();
     if (how === 'leave') this.marks = JSON.parse(this.was);
     removeEventListener('keydown', this.keys, true); removeEventListener('resize', this.fit_);
     const now = JSON.stringify(this.marks), same = now === this.was;
     this.sel = -1; this.paint();
-    const png = !same && this.marks.length ? this.picture() : '', L = this.marks.filter((m) => m.t === 'blur').flatMap((m) => m.r);
-    const hidden = this.clip.words.flatMap(({ r: [x, y, w, h] }, i) => (L.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) ? [this.head(i)] : [])); // touched at all counts, so no half-hidden word can be found by a search
+    const png = !same && this.marks.length ? this.picture() : '', L = this.marks.filter((m) => m.t === 'blur');
+    const hidden = this.clip.words.flatMap(({ r }, i) => (L.some((m) => Draw.touches(m, r)) ? [this.head(i)] : [])); // touched at all counts, so no half-hidden word can be found by a search
     const saved = this.D.save(same ? null : this.marks, png, hidden, how);
     await this.fly(['save', 'leave', 'sent'].includes(how) ? null : this.D.home(this.clip.w / this.clip.h, how), true); // a saved one is in its folder, so it doesn't go to the circle
     this.box.remove();
@@ -122,13 +124,14 @@ window.Draw = class Draw {
     if (d.kind) this.dial({ k: d.kind });
     if (d.do === 'tell') this.tells();
     if (d.do === 'same') this.all();
+    if (d.do === 'faces') this.change([...this.marks, ...this.shown_().map((f) => this.mark(f))]);
     if (d.do === 'undo') this.step(this.back, this.ahead);
     if (d.do === 'redo') this.step(this.ahead, this.back);
     if (['save', 'copy', 'note', 'leave'].includes(d.do)) this.close(d.do);
   }
   pick(t) {
     Draw.tool = t; this.sel = -1;
-    this.board.dataset.tool = t;
+    this.board.dataset.tool = t; if (t === 'blur') this.seen.start();
     this.word.textContent = t === 'blur' ? 'Click to blur. Scroll to take more or less, or draw a box over anything.' : '';
     this.show(null); this.refresh();
   }
@@ -138,8 +141,8 @@ window.Draw = class Draw {
     const sw = (f) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4" ${f ? 'fill="currentColor"' : ''}/></svg>`;
     let h = '';
     if (t === 'blur') {
-      const s = this.same();
-      h = `${two('kind', L.k, ['smooth', 'Smooth'], ['pixel', 'Pixels'], 'Kind of blur')}<label class="how"><span>Strength</span><input type="range" min="0" max="100" value="${L.v}" aria-label="Strength of the blur" style="--v:${L.v}%"></label>${s ? `<button class="same" data-do="same">${s.text.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</button>` : ''}`;
+      const s = this.same(), f = this.shown_().length;
+      h = `${two('kind', L.k, ['smooth', 'Smooth'], ['pixel', 'Pixels'], 'Kind of blur')}<label class="how"><span>Strength</span><input type="range" min="0" max="100" value="${L.v}" aria-label="Strength of the blur" style="--v:${L.v}%"></label>${s ? `<button class="same" data-do="same">${s.text.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</button>` : ''}${f ? `<button class="same" data-do="faces">Blur ${f === 1 ? 'the face' : `all ${f} faces`}</button>` : ''}`;
     }
     if (t === 'box') { const x = m?.t === 'box' && m !== this.fresh ? { shape: m.shape || 'rect', fill: !!m.fill } : L; h = `${Object.entries(Draw.SHAPES).map(([k, n]) => `<button data-shape="${k}" aria-label="${n}" title="${n}" aria-pressed="${k === x.shape}">${Draw.svg(k)}</button>`).join('')}<hr>${two('fill', x.fill ? 'on' : 'off', ['off', 'Line', sw(0)], ['on', 'Filled', sw(1)], 'Line or filled')}`; }
     if (t === 'text') { const on = this.input ? !this.text.bare : m?.t === 'text' ? !m.bare : L.edge; h = two('edge', on ? 'on' : 'off', ['on', 'Outline', '<b class="out">A</b>'], ['off', 'No outline', '<b>A</b>'], 'Outline around the text'); }
@@ -239,7 +242,7 @@ window.Draw = class Draw {
   inside([x, y]) { return [Math.max(0, Math.min(this.clip.w, x)), Math.max(0, Math.min(this.clip.h, y))]; }
   over(e) {
     const p = this.at(e);
-    if (Draw.tool === 'blur') return this.show(this.find(p));
+    if (Draw.tool === 'blur') { this.here = p; const hit = this.find(p); return this.seen.soon && (!hit || hit.image) ? undefined : this.show(hit); } // what is there comes in a moment; until then nothing flashes up
     const g = this.grab(p), i = g >= 0 && g === this.sel ? this.end(this.marks[g], p) : -1;
     this.board.classList.toggle('grab', g >= 0);
     this.board.style.cursor = i < 0 ? '' : this.marks[g].t === 'arrow' ? 'crosshair' : i % 2 ? 'nesw-resize' : 'nwse-resize';
@@ -273,7 +276,7 @@ window.Draw = class Draw {
       const p = this.last || p0;
       if (was) { this.marks = old; if (far) this.change(old.map((x) => (x === was ? mark : x))); else if (was.t === 'text') this.type(was); else this.refresh(); return; }
       if (t === 'text') return this.type(null, p0);
-      if (t === 'blur') { const hit = far ? this.cover(this.rect(this.inside(p0), this.inside(p))) : this.find(p0); if (hit) this.blur(hit); else if (!far) this.tell('Nothing to blur right there. Draw a box over it instead.'); return this.show(null); }
+      if (t === 'blur') { if (far) { const hit = this.cover(this.rect(this.inside(p0), this.inside(p))); if (hit) this.blur(hit); return this.show(null); } const go = () => { if (this.closing || Draw.tool !== 'blur') return; const hit = this.find(p0); if (hit) this.blur(hit); else this.tell('Nothing to blur right there. Draw a box over it instead.'); this.show(null); }; this.find(p0); const w = this.seen.settled(); return w ? w.then(go) : go(); }
       if (t === 'pen' && !far && (this.sel = this.grab(p0, true)) >= 0) { const m = old[this.sel]; this.fresh = null; Draw.colour = m.c; return m.t === 'text' ? this.type(m) : this.refresh(); } // a click on something drawn chooses it
       if (!mark || !(t === 'pen' || far)) return this.refresh();
       { if (t === 'pen') mark = { ...mark, p: this.thin(mark.p) }; this.change([...this.marks, mark]); this.sel = t === 'pen' ? -1 : this.marks.length - 1; this.fresh = mark; this.refresh(); }
@@ -408,21 +411,23 @@ window.Draw = class Draw {
   /** A word can lie in several pieces: over two lines, or in Arabic a number and the comma after it. Only the first has its text, the others follow it with `more`. */
   head(i) { while (this.clip.words[i]?.more) i--; return i; }
   whole(l) { const out = []; for (const i of l) { out.push(i); for (let n = i + 1; this.clip.words[n]?.more; n++) out.push(n); } return out; }
-  /** The words that say one thing with the word at `i`: an address, a number, or a name inside a longer text. That is usually the very thing to hide. */
-  thing(i) {
-    i = this.head(i);
-    const { words } = this.clip, w = words[i], bare = (t) => t.replace(/^[^\p{L}\p{N}@+]+|[^\p{L}\p{N}]+$/gu, '');
-    const text = (k) => Draw.latin(words[k].t), number = (t) => /^[$€£¥₹]?\+?[\d(][\d().,:/-]*\d\W*$/.test(t) && t.replace(/\D/g, '').length > 2, code = (t) => /@|^(https?:|www\.)/i.test(t) || (/\p{L}/u.test(t) && t.replace(/\D/g, '').length > 2), name = (t) => /^\p{Lu}[\p{L}'’-]+$/u.test(bare(t)) && !/^(Dear|Hi|Hello|Hey|The|This|From|To|By|For|With|And|At|In|On|My|Your|Our|If|When|Thanks|Regards)$/.test(bare(t));
-    const run = (is, stop) => { let a = i, b = i; const ok = (j, k) => words[k] && words[j].in[0] === words[k].in[0] && is(text(k)), next = (k) => { do k++; while (words[k]?.more); return k; }; while (ok(a, this.head(a - 1)) && !stop?.test(words[this.head(a - 1)].t)) a = this.head(a - 1); while (ok(b, next(b)) && !stop?.test(words[b].t)) b = next(b); return Array.from({ length: b - a + 1 }, (_, n) => a + n).filter((n) => !words[n].more); };
-    if (code(text(i))) return this.whole([i]);
-    if (number(text(i))) return this.whole(run((t) => /^\+?[\d(][\d().,:/-]*\W*$/.test(t)));
-    if (name(w.t)) { const l = run(name, /[.,;:!?)]$/), all = words.filter((x) => x.in[0] === w.in[0]); if (l.length > 1 && l.length < 5 && all.some((x) => /^\p{Ll}/u.test(x.t))) return this.whole(l); } // two or more capitals in a row, in a text that isn't all capitals
-    return null;
+  /** What is said in the words of each text (named.js), for every word of it: { l: the words, kind }. */
+  said() {
+    if (this.said_) return this.said_;
+    const { words } = this.clip, out = this.said_ = [];
+    for (let a = 0, b; a < words.length; a = b) {
+      const l = [];
+      for (b = a; b < words.length && (words[b].in[0] === words[a].in[0] || words[b].more); b++) if (!words[b].more) l.push(b);
+      for (const { from, to, kind } of Named.find(l.map((n) => Draw.latin(words[n].t)))) { const o = { l: this.whole(l.slice(from, to + 1)), kind }; for (const n of o.l) out[n] = o; }
+    }
+    return out;
   }
+  /** The words that say one thing with the word at `i`: an address, a number, or a name inside a longer text. That is usually the very thing to hide. */
+  thing(i) { return this.said()[this.head(i)]?.l; }
   /** Everything a click at this point could mean, from small to large, and which of them it most likely does. */
   steps(p) {
     const { words } = this.clip, at = (g, m) => g.rects.some((r) => Draw.has(r, p, m)), i = words.findIndex((w) => Draw.has(w.r, p, 2)), of = (l) => ({ rects: this.lines(l.map((n) => words[n].r)), words: l }), out = [];
-    const put = (g) => { const same = out.findIndex((o) => o.rects.length === g.rects.length && o.rects.every((r, n) => r.every((v, q) => Math.abs(v - g.rects[n][q]) < 4))); if (same >= 0) return same; out.push(g); return out.length - 1; };
+    const put = (g) => { const same = out.findIndex((o) => !o.o === !g.o && (!o.o || Math.abs(o.area / g.area - 1) < 0.1) && o.rects.length === g.rects.length && o.rects.every((r, n) => r.every((v, q) => Math.abs(v - g.rects[n][q]) < 4))); if (same >= 0) return same; out.push(g); return out.length - 1; };
     let first = -1;
     if (i >= 0) {
       put(of(this.whole([this.head(i)])));
@@ -433,40 +438,47 @@ window.Draw = class Draw {
       for (const g of text) { const n = put(g); if (first < 0) first = n; }
     }
     const pic = this.groups.find((g) => g.image && at(g, 0));
-    if (pic) {
-      const [x, y, w, h] = pic.rects[0], a = Math.min(w, h);
-      if (i < 0 && a > 110) for (const f of [0.22, 0.38, 0.62]) { const d = a * f; out.push({ rects: [[Math.max(x, Math.min(x + w - d, p[0] - d / 2)), Math.max(y, Math.min(y + h - d, p[1] - d / 2)), d, d]], pic: true, part: f }); } // a face, or what is held in a hand
-      const n = put(pic); if (first < 0) first = n;
+    if (i < 0) { // no word of the page: a line of text in the picture, a face, or whatever else is there
+      const S = this.seen, line = S.at(S.lines, p, 2), face = S.at(S.faces, p), now = this.hit_, things = S.things(p, this.z, this.up && now?.o ? now : null), main = (g) => { const n = put(g); if (first < 0) first = n; };
+      if (line) { const word = S.at(line.words, p), all = S.text(line); if (word) put(word); main(line); if (all.length > 1) put({ rects: all.map((l) => l.rects[0]), area: all.reduce((t, l) => t + l.area, 0) }); }
+      if (face) main(face);
+      for (const t of things) if (t.wide) put(t); else main(t);
+      if (pic && !things.length && Math.min(...pic.rects[0].slice(2)) > 110) { const [x, y, w, h] = pic.rects[0]; for (const f of [0.22, 0.38, 0.62]) { const d = Math.min(w, h) * f; out.push({ rects: [[Math.max(x, Math.min(x + w - d, p[0] - d / 2)), Math.max(y, Math.min(y + h - d, p[1] - d / 2)), d, d]], pic: true, part: f }); } } // while nothing is known of it, a piece around the pointer
     }
+    if (pic) { const n = put(pic); if (first < 0) first = n; }
     const near = this.boxes.filter((g) => at(g, 0)), room = this.clip.w * this.clip.h * 0.4;
     if (first < 0) { const g = near.find((o) => o.drawn && o.area < room) || this.look().find((o) => at(o, 3)); if (g) { put(g); first = 0; } }
     for (const g of near) put(g);
-    const list = i < 0 && !pic ? out.sort((a, b) => size(a) - size(b)) : out, main = out[first];
+    const main = out[first], list = i < 0 ? out.sort((a, b) => size(a) - size(b)) : out;
     if (!list.length || first < 0) return this.beside(p);
     return { list, first: list.indexOf(main) };
-    function size(g) { return g.rects.reduce((a, r) => a + r[2] * r[3], 0); }
+    function size(g) { return g.area ?? g.rects.reduce((a, r) => a + r[2] * r[3], 0); }
   }
   /** Just beside something is meant for it. */
   beside(p) {
     let best = null, d = 18 / this.z;
-    for (const g of [...this.groups, ...this.look()]) for (const [x, y, w, h] of g.rects) { const o = Math.hypot(Math.max(x - p[0], 0, p[0] - x - w), Math.max(y - p[1], 0, p[1] - y - h)); if (o < d) { d = o; best = g; } }
+    for (const g of [...this.groups, ...this.seen.lines, ...this.seen.faces, ...this.look()]) for (const [x, y, w, h] of g.rects) { const o = Math.hypot(Math.max(x - p[0], 0, p[0] - x - w), Math.max(y - p[1], 0, p[1] - y - h)); if (o < d) { d = o; best = g; } }
     return best && { list: [best], first: 0 };
   }
   /** What a click at this point would blur, or bring back. The wheel moves it up and down the steps, as long as the pointer stays on the same thing. */
   find(p) {
-    const on = this.marks.findLast((m) => m.t === 'blur' && m.r.some((r) => Draw.has(r, p)));
-    if (on) return { rects: on.r, back: on };
+    const on = this.marks.findLast((m) => m.t === 'blur' && (m.o ? Seen.inside(m.o, p) : m.r.some((r) => Draw.has(r, p))));
+    if (on) return { rects: on.r, o: on.o, back: on };
     const s = this.steps(p);
     if (!s) return null;
     const g = s.list[s.first], key = g.rects[0].map(Math.round).join();
     if (key !== this.over_) { this.over_ = key; this.up = 0; }
     this.up = Math.max(-s.first, Math.min(s.list.length - 1 - s.first, this.up));
-    return s.list[s.first + this.up];
+    return (this.hit_ = s.list[s.first + this.up]);
   }
   more(n, p) { const now = performance.now(); if (now - (this.turned || 0) < 70) return; this.turned = now; this.find(p); this.up += n; this.show(this.find(p)); }
 
   /* ---------- the same again, and what is private anywhere in the clip ---------- */
-  hidden(r) { return this.marks.some((m) => m.t === 'blur' && m.r.some((q) => Draw.has(q, [r[0] + r[2] / 2, r[1] + r[3] / 2]))); }
+  hidden(r) { const p = [r[0] + r[2] / 2, r[1] + r[3] / 2]; return this.marks.some((m) => m.t === 'blur' && (m.o ? Seen.inside(m.o, p) : m.r.some((q) => Draw.has(q, p)))); }
+  /** Whether a blur lies on any part of a box. */
+  static touches(m, [x, y, w, h]) { return m.r.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) && (!m.o || m.o.some((q) => q.some((p) => Draw.has([x, y, w, h], p, 3))) || [0, 0.25, 0.5, 0.75, 1].some((a) => [0.1, 0.5, 0.9].some((b) => Seen.inside(m.o, [x + a * w, y + b * h])))); }
+  /** The faces that still show. */
+  shown_() { return this.seen.plain.filter((f) => !this.hidden(f.rects[0])); }
   /** After a word or a name was blurred, the other places where it stands; otherwise the addresses and numbers that still show. */
   same() {
     const { words } = this.clip, all = words.flatMap((w, i) => (w.more ? [] : [i])), plain = (i, as) => (as ? words[i].t : words[i].t.toLowerCase()).replace(/^[^\p{L}\p{N}@+]+|[^\p{L}\p{N}]+$/gu, ''), out = [];
@@ -478,7 +490,7 @@ window.Draw = class Draw {
       if (out.length) return { list: out, text: `Blur “${l.map((i, n) => (n && n < l.length - 1 ? words[i].t : plain(i, true))).join(' ').slice(0, 22).trim()}” everywhere` };
     }
     const used = new Set();
-    words.forEach((w, i) => { if (used.has(i) || !/@|\d/.test(Draw.latin(w.t)) || this.whole([i]).every((n) => this.hidden(words[n].r))) return; const run = this.thing(i); if (!run) return; const t = Draw.latin(run.map((n) => words[n].t).join('')); run.forEach((n) => used.add(n)); if (/.@.+\./.test(t) || (/^\W*\d/.test(t) && t.replace(/\D/g, '').length > 6)) out.push(run); });
+    this.said().forEach(({ l, kind }, i) => { if (used.has(l) || this.whole([i]).every((n) => this.hidden(words[n].r))) return; used.add(l); const t = Draw.latin(l.map((n) => words[n].t).join('')); if (/^(address|iban|card|secret)$/.test(kind) || (/^(number|code)$/.test(kind) && /^\W*\d/.test(t) && t.replace(/\D/g, '').length > 6)) out.push(l); });
     return out.length ? { list: out, text: `Blur ${out.length === 1 ? 'the address or number' : `all ${out.length} addresses and numbers`}` } : null;
   }
   all() { const s = this.same(); if (s) this.change([...this.marks, ...s.list.map((l) => this.mark({ rects: this.lines(l.map((i) => this.clip.words[i].r)) }))]); }
@@ -486,9 +498,10 @@ window.Draw = class Draw {
   cover(r) {
     let [x, y, X, Y] = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
     const [a, b, A, B] = [x, y, X, Y], flat = r[3] < 10 / this.z;
-    for (const { r: [l, t, w, h] } of this.clip.words) {
+    const more = this.seen.lines.flatMap((q) => (q.words.length ? q.words : [q])).map((q) => ({ r: q.rects[0], seen: true }));
+    for (const { r: [l, t, w, h], seen } of [...this.clip.words, ...more]) {
       const ox = Math.min(A, l + w) - Math.max(a, l), oy = Math.min(B, t + h) - Math.max(b, t);
-      if (oy < (flat ? 0 : h * 0.4) || (ox < w * 0.35 && ox < 10)) continue; // a flat stroke across a line means its words
+      if (oy < (flat ? 0 : h * 0.4) || (ox < w * 0.35 && (seen || ox < 10))) continue; // a flat stroke across a line means its words
       x = Math.min(x, l); y = Math.min(y, t); X = Math.max(X, l + w); Y = Math.max(Y, t + h);
     }
     return X - x < 4 || Y - y < 4 ? null : { rects: [[x, y, X - x, Y - y]], free: true };
@@ -500,8 +513,8 @@ window.Draw = class Draw {
   }
   /** `w` are the words in it, to find the same ones elsewhere. */
   mark(hit) {
-    const grow = hit.free || hit.pic ? 0 : 2;
-    return { t: 'blur', r: hit.rects.map(([x, y, w, h]) => [x - grow, y - grow, w + 2 * grow, h + 2 * grow]), big: !!hit.pic, k: Draw.look.k, v: Draw.look.v, ...(hit.words && { w: hit.words }) };
+    const grow = hit.o ? 3 : hit.free || hit.pic ? 0 : 2;
+    return { t: 'blur', r: hit.rects.map(([x, y, w, h]) => [x - grow, y - grow, w + 2 * grow, h + 2 * grow]), big: !!hit.pic, k: Draw.look.k, v: Draw.look.v, ...(hit.o && { o: hit.o.map((q) => q.map((p) => p.map((v) => Math.round(v * 10) / 10))) }), ...(Array.isArray(hit.words) && typeof hit.words[0] === 'number' && { w: hit.words }) };
   }
   /** What the page could not tell, such as words inside a drawing or a clip from before this editor, is looked for in the picture itself:
       places with much contrast, joined sideways into lines of text or whole pictures. */
@@ -531,12 +544,12 @@ window.Draw = class Draw {
   }
   /** Lights up what would be blurred. */
   show(hit) {
-    const k = hit ? JSON.stringify(hit.rects) + !!hit.back : '';
+    const k = hit ? JSON.stringify([hit.rects, hit.o?.map((q) => q[0])]) + !!hit.back : '';
     if (k === this.shown) return;
     this.shown = k;
     this.board.classList.toggle('can', !!hit);
-    this.hit.className = `hit ${hit?.back ? 'back' : ''} ${hit?.free ? 'free' : ''}`;
-    this.hit.innerHTML = hit ? hit.rects.map(([x, y, w, h]) => `<i style="left:${x * this.z - 3}px;top:${y * this.z - 3}px;width:${w * this.z + 6}px;height:${h * this.z + 6}px"></i>`).join('') : '';
+    this.hit.className = `hit ${hit?.back ? 'back' : ''} ${hit?.free ? 'free' : ''} ${hit?.o ? 'ring' : ''}`;
+    this.hit.innerHTML = hit?.o ? `<svg><path d="${Seen.path(hit.o, this.z)}"/></svg>` : hit ? hit.rects.map(([x, y, w, h]) => `<i style="left:${x * this.z - 3}px;top:${y * this.z - 3}px;width:${w * this.z + 6}px;height:${h * this.z + 6}px"></i>`).join('') : '';
   }
   tell(t) { this.word.textContent = t; clearTimeout(this.quiet); this.quiet = setTimeout(() => { if (!this.closing) this.pick(Draw.tool); }, 2600); }
 
@@ -569,14 +582,17 @@ window.Draw = class Draw {
       const line = Math.min(...this.clip.words.filter(({ r }) => r[0] < x + w && r[0] + r[2] > x && r[1] < y + h && r[1] + r[3] > y).map((q) => q.r[3]), 1e9), much = 4 ** (((m.v ?? 50) - 50) / 50), pixel = m.k === 'pixel', usual = Math.max(m.big ? Math.min(W, H) / 6 : 0, line < 1e9 ? line * k * 0.6 : m.big ? 0 : Math.min(H * 0.6, 26 * k), 8 * k), cell = Math.max(usual * much, line < 1e9 ? line * k * 0.4 : 0, 4 * k), cols = Math.max(1, Math.round(W / cell / (m.big || pixel ? 1 : 2))), rows = Math.max(1, Math.round(H / cell));
       const read = new OffscreenCanvas(W, H), r = read.getContext('2d', { willReadFrequently: true });
       r.drawImage(img, X, Y, W, H, 0, 0, W, H);
-      const d = r.getImageData(0, 0, W, H).data, few = new OffscreenCanvas(cols, rows), f = few.getContext('2d'), to = f.createImageData(cols, rows), sum = new Float64Array(cols * rows * 4);
-      for (let j = 0, i = 0; j < H; j++) { const row = Math.min(rows - 1, j * rows / H | 0) * cols; for (let q = 0; q < W; q++, i += 4) { const o = (row + Math.min(cols - 1, q * cols / W | 0)) * 4; sum[o] += d[i]; sum[o + 1] += d[i + 1]; sum[o + 2] += d[i + 2]; sum[o + 3]++; } }
+      let own = null; // for an outline: how much of each pixel is inside it, a little beyond its edge
+      if (m.o) { own = new OffscreenCanvas(W, H); const q = own.getContext('2d', { willReadFrequently: true }), path = new Path2D(Seen.path(m.o)); q.setTransform(k, 0, 0, k, -X, -Y); q.lineJoin = 'round'; q.lineWidth = 6; q.fill(path, 'evenodd'); q.stroke(path); }
+      const inner = own?.getContext('2d').getImageData(0, 0, W, H).data, d = r.getImageData(0, 0, W, H).data, few = new OffscreenCanvas(cols, rows), f = few.getContext('2d'), to = f.createImageData(cols, rows), sum = new Float64Array(cols * rows * 4);
+      for (let j = 0, i = 0; j < H; j++) { const row = Math.min(rows - 1, j * rows / H | 0) * cols; for (let q = 0; q < W; q++, i += 4) { const o = (row + Math.min(cols - 1, q * cols / W | 0)) * 4; const n = inner ? inner[i + 3] / 255 + 1e-4 : 1; sum[o] += d[i] * n; sum[o + 1] += d[i + 1] * n; sum[o + 2] += d[i + 2] * n; sum[o + 3] += n; } } // what is beside an outline hardly counts
       for (let i = 0; i < sum.length; i += 4) { for (let q = 0; q < 3; q++) to.data[i + q] = Math.round(sum[i + q] / sum[i + 3] / 10) * 10; to.data[i + 3] = 255; }
       f.putImageData(to, 0, 0);
       const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
       g.imageSmoothingQuality = 'high'; g.imageSmoothingEnabled = !pixel;
-      g.beginPath(); g.roundRect(0, 0, W, H, Math.min(5 * k, W / 2, H / 2)); g.clip();
+      if (!own) { g.beginPath(); g.roundRect(0, 0, W, H, Math.min(5 * k, W / 2, H / 2)); g.clip(); }
       g.drawImage(few, 0, 0, W, H);
+      if (own) { g.globalCompositeOperation = 'destination-in'; g.drawImage(own, 0, 0); }
       return [{ c, x: X, y: Y }];
     });
     this.blurs.set(m, out);

@@ -6,6 +6,7 @@ const { freeName } = require('./rules');
 const { Paste } = require('./paste');
 const { pieces } = require('./pieces');
 const { shoot } = require('./shot');
+const { Spot } = require('./spot');
 
 const WORLD = 1207; // apart from the page's own scripts, like the reading view
 const STAY = [1, 5, 24]; // hours
@@ -24,11 +25,12 @@ class Clips {
     fs.mkdirSync(this.dir, { recursive: true });
     this.open = ''; // the one in the editor; it stays, whatever happens
     this.paste = new Paste(this.dir, (id) => { if (id !== this.open) this.drop(id, true); });
+    this.spot = new Spot((id) => this.file(id)); // finds what is inside its pictures, for the blur
     const { S } = B;
     if (!STAY.includes(S.clipStay)) S.clipStay = 24;
     this.tidy();
     setInterval(() => this.tidy(), 30000).unref();
-    app.on('will-quit', () => this.paste.end());
+    app.on('will-quit', () => { this.paste.end(); this.spot.end(); });
   }
 
   get(id) { return this.B.S.clips.find((c) => c.id === id); }
@@ -46,10 +48,10 @@ class Clips {
       Promise.race([run.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${pieces})(${JSON.stringify(box)})` }]).catch(() => null), new Promise((done) => setTimeout(done, 1500, null))]),
     ]);
     if (!img || img.isEmpty()) return null;
-    const { words = [], pics = [], boxes = [], x = 0, y = 0, W = 0 } = found || {}, name = `${Date.now()}`;
+    const { words = [], pics = [], boxes = [], frames = [], x = 0, y = 0, W = 0 } = found || {}, name = `${Date.now()}`;
     if (at.r.secret) for (const w of words) w.t = ''; // the private room keeps no text, and below neither the page nor its name
     fs.writeFileSync(this.file(name), img.toPNG());
-    fs.writeFileSync(this.file(name, '.json'), JSON.stringify({ w: box.w, h: box.h, words, pics, boxes, marks: [] }));
+    fs.writeFileSync(this.file(name, '.json'), JSON.stringify({ w: box.w, h: box.h, words, pics, boxes, frames, marks: [] }));
     const c = { id: name, at: Date.now(), url: at.r.secret ? '' : at.p.url, title: at.r.secret ? at.r.name : at.p.title, y: Math.max(0, Math.round(y + box.y - 80)), box: { x: Math.round(x + box.x), y: Math.round(y + box.y), w: Math.round(box.w), h: Math.round(box.h), W }, words: said(words), thumb: jpeg(img, 320) };
     B.S.clips.push(c);
     while (B.S.clips.length > 200) this.drop(B.S.clips[0].id);
@@ -125,12 +127,12 @@ class Clips {
     this.open = id;
     let more = {};
     try { more = JSON.parse(await fs.promises.readFile(this.file(id, '.json'), 'utf8')); } catch {} // a clip from before there was an editor
-    try { return { id, src: `data:image/png;base64,${(await fs.promises.readFile(this.file(id))).toString('base64')}`, words: [], pics: [], boxes: [], marks: [], ...more }; } catch { this.open = ''; return null; }
+    try { return { id, src: `data:image/png;base64,${(await fs.promises.readFile(this.file(id))).toString('base64')}`, words: [], pics: [], boxes: [], frames: [], marks: [], ...more }; } catch { this.open = ''; return null; }
   }
 
   /** Closes the editor. `marks` is what was drawn, `png` the picture with it (nothing when there are no marks), `hidden` the words that were blurred, `copy` whether to put it on the clipboard even if nothing changed. */
   async done(id, marks, png, hidden, copy) {
-    this.open = '';
+    this.open = ''; this.spot.end();
     const c = this.get(id);
     if (!c) return null;
     let ready = true;

@@ -7,6 +7,7 @@
 #draw .hit{position:absolute;inset:0;pointer-events:none;opacity:.36}
 #draw .hit i{position:absolute;border-radius:7px;background:#0a84ff} /* see-through as a whole, so the lines of a text are one shape */
 #draw .hit.free,#draw .hit.back{opacity:1}#draw .hit.free i{background:rgb(255 255 255/.28);box-shadow:0 0 0 2px #fff,0 0 0 3px rgb(0 0 0/.5);border-radius:4px}
+#draw .hit svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#draw .hit.ring{opacity:1}#draw .hit.ring path{fill:rgb(10 132 255/.36);fill-rule:evenodd;stroke:#fff;stroke-width:2;stroke-linejoin:round;filter:drop-shadow(0 0 1.5px rgb(0 0 0/.6))}#draw .hit.back path{fill:none} /* exactly around a face or a thing */
 #draw .hit.back i{background:none;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #161616}
 #draw .board textarea{position:absolute;margin:0;padding:0;border:0;outline:1.5px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px rgb(0 0 0/.12),0 0 0 6.5px rgb(0 0 0/.35);border-radius:2px;background:rgb(0 0 0/.12);resize:none;overflow:hidden;white-space:pre;user-select:text;-webkit-user-select:text;text-shadow:0 0 3px var(--edge),0 0 2px var(--edge);cursor:text}
 #draw .size{position:absolute;width:18px;height:18px;translate:-3px -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #161616,0 2px 6px rgb(0 0 0/.4);cursor:nwse-resize;touch-action:none}

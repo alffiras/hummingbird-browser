@@ -384,7 +384,7 @@ function start() {
     clip: (id, r) => { const o = toWindow(id, r.x, r.y); return o ? clips.take(id, { ...o, width: r.w, height: r.h }) : null; },
     clipPicture: async (src, id) => { const c = await clips.takePicture(src, id), o = c && placeOf(id || page()?.id); return c && { ...c, box: o && { x: o.x + c.box.x, y: o.y + c.box.y, w: c.box.width, h: c.box.height } }; },
     openClip: (id) => clips.visit(id, (p, y) => tools.scroll(p, y)), copyClip: (id) => clips.copy(id), dropClip: (id) => clips.drop(id), pullClip: (id) => clips.pull(id, over.webContents), clipStay: (hours) => clips.stay(hours),
-    editClip: (id) => clips.edit(id), clipDone: async (id, marks, png, hidden, how) => { const c = await clips.done(id, marks, png, hidden, how === 'copy'); if (c && how === 'save') does.saveClip(id); return c; },
+    editClip: (id) => clips.edit(id), spotClip: (id, what, ...a) => clips.spot.ask(id, what, ...a), clipDone: async (id, marks, png, hidden, how) => { const c = await clips.done(id, marks, png, hidden, how === 'copy'); if (c && how === 'save') does.saveClip(id); return c; },
     saveClip: (id) => { let to; try { to = clips.save(id); } catch { return toast('That clip could not be saved. Is the folder for downloads still there?'); } toast(`${path.basename(to)} is in ${path.basename(path.dirname(to))}`, ['Show it', () => shell.showItemInFolder(to)]); },
     palette: () => tools.palette(), pick: (c) => tools.pick(c),
     near: async (id, x, y) => { const o = toWindow(id, x, y), n = o && await tools.near(id, o.x, o.y); return n && { ...n, x: n.x + x - o.x, y: n.y + y - o.y }; },
@@ -418,7 +418,7 @@ function start() {
     if (Object.hasOwn(news.does, name)) return news.does[name](...args);
     if (!Object.hasOwn(does, name)) throw new Error('Not allowed');
     const out = await does[name](...args);
-    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
+    return ['ready', 'saveTyped', 'clip', 'clipPicture', 'copyClip', 'pullClip', 'editClip', 'spotClip', 'clipDone', 'palette', 'near', 'thumb', 'lookUp', 'suggest', 'siteIcon', 'clipThumb', 'read', 'zoom', 'updateNow', 'introduce', 'behind', 'film', 'inUse'].includes(name) ? out : undefined;
   });
 
   /* ---------- the icon near the clock, for when the bar is hard to find ---------- */

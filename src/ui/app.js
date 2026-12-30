@@ -1812,13 +1812,14 @@ async function draw(id, thumb_, from) {
   if (drawing || desk || mover) return;
   drawing = { id };
   unsnap(); shutAll(); hush(); drawBar(); ask('focusBar');
-  if (!window.Draw) await Promise.all(['draw.css', 'draw.js'].map(load));
+  if (!window.Draw) await Promise.all(['draw.css', 'named.js', 'seen.js', 'draw.js'].map(load));
   const c = await ask('editClip', id);
   let shape = 1.5;
   const e = c && new window.Draw({
     app,
     home: (v, how) => { shape = v; if (how === 'note') return forNotes.icon(); return snapAt(Math.max(0.5, Math.min(3, v))); },
     report: async (box, t) => { const p = await poster(); p.begin(t); await p.open(box); },
+    spot: (what, ...a) => ask('spotClip', id, what, ...a),
     save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
     closed(now, how) { drawing = null; bar.inert = false; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && !['save', 'leave', 'sent'].includes(how)) snap(now, null, shape); giveBack(); },
   }, c, from);

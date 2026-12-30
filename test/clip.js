@@ -1,6 +1,7 @@
 // Clips: ready to paste at once, gone when pasted or when their time is up, the little picture at the circle, and drawing on them.
 const fs = require('fs'), path = require('path');
 process.env.HUMMINGBIRD_CLIP = path.join(__dirname, 'fakeclip.sh');
+process.env.HUMMINGBIRD_SPOT = 'off'; // what the blur finds without its own eyes; those have test/spot.js
 const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
 const PAGE = `<style>body{margin:0;font:18px/1.5 sans-serif;background:#fff}.o{position:absolute}</style>
 <h1 class=o id=h style="left:40px;top:20px;margin:0">Order number</h1>

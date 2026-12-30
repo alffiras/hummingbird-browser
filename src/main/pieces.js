@@ -2,7 +2,7 @@
 /* What lies inside a clip, read from the page itself at the moment it is clipped: every word and picture with its place.
    The editor uses it to blur a name, a text or a picture in one click. Runs in the page, in a world of its own. */
 function pieces(box) { // `box` is in the page's own pixels, measured from the top left of what is on screen
-  const MOST = 4000, words = [], pics = [], boxes = [], owners = new Map(), t0 = performance.now();
+  const MOST = 4000, words = [], pics = [], boxes = [], frames = [], owners = new Map(), t0 = performance.now();
   const R = box.x + box.w, B = box.y + box.h, late = () => words.length >= MOST || performance.now() - t0 > 700;
   const cut = (r, dx, dy) => { const x = Math.max(box.x, r.left + dx), y = Math.max(box.y, r.top + dy), w = Math.min(R, r.right + dx) - x, h = Math.min(B, r.bottom + dy) - y; return w > 1 && h > 1 ? [x - box.x, y - box.y, w, h].map((v) => Math.round(v * 10) / 10) : null; };
   const inline = (e) => getComputedStyle(e).display.startsWith('inline');
@@ -46,7 +46,7 @@ function pieces(box) { // `box` is in the page's own pixels, measured from the t
       if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|HEAD)$/.test(e.tagName)) continue;
       const s = getComputedStyle(e);
       if (s.display === 'none') continue;
-      if (e.tagName === 'IFRAME') { let d = null; try { d = e.contentDocument; } catch {} if (d?.body) { const r = e.getBoundingClientRect(); if (cut(r, dx, dy)) walk(d, dx + r.left + e.clientLeft, dy + r.top + e.clientTop); } continue; }
+      if (e.tagName === 'IFRAME') { let d = null; try { d = e.contentDocument; } catch {} if (d?.body) { const r = e.getBoundingClientRect(); if (cut(r, dx, dy)) walk(d, dx + r.left + e.clientLeft, dy + r.top + e.clientTop); } else { const r = cut(e.getBoundingClientRect(), dx, dy); if (r) frames.push(r); } continue; } // another site's page can't be read, so it is looked at like a picture
       const r = e.getBoundingClientRect(), out = !cut(r, dx, dy);
       if (out && s.overflow !== 'visible' && s.display !== 'contents') continue; // nothing of it can stick out into the box
       if (!out) {
@@ -63,6 +63,6 @@ function pieces(box) { // `box` is in the page's own pixels, measured from the t
     }
   };
   walk(document, 0, 0);
-  return { words, pics, boxes, x: scrollX, y: scrollY, W: document.documentElement.clientWidth };
+  return { words, pics, boxes, frames, x: scrollX, y: scrollY, W: document.documentElement.clientWidth };
 }
 module.exports = { pieces };
