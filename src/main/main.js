@@ -240,6 +240,11 @@ function start() {
   });
   ipcMain.on('page:drag', (e, d) => { const f = from(e), url = isWeb(d?.url) ? String(d.url) : '', image = typeof d?.image === 'string' && /^(https?|data|blob):/.test(d.image) ? d.image : ''; if (f && (url || image)) send('link-drag', { url, name: String(d.name || '').slice(0, 60), image, id: f.id }); });
   ipcMain.on('page:drop', (e, taken) => { if (!from(e)) return; if (taken === 'lost') return send('link-off'); const c = screen.getCursorScreenPoint(), o = over.getBounds(); send('link-drop', c.x - o.x, c.y - o.y, !!taken); });
+  /* a drawing on the page from a place that lets no script look at it: at night the page has to know whether it is black (src/preload/page.js). Only what is small, and without the person's cookies. */
+  ipcMain.handle('page:picture', async (e, url) => {
+    if (!from(e) || !isWeb(url)) return null;
+    try { const r = await e.sender.session.fetch(url, { credentials: 'omit', cache: 'force-cache', signal: AbortSignal.timeout(8000) }), type = r.headers.get('content-type') || ''; if (!r.ok || !/^image\/[\w.+-]+/.test(type) || +r.headers.get('content-length') > 4e5) return null; const b = Buffer.from(await r.arrayBuffer()); return b.length > 4e5 ? null : `data:${type.split(';')[0]};base64,${b.toString('base64')}`; } catch { return null; }
+  });
   ipcMain.on('page:dark', (e, is) => { const f = from(e); if (f) tools.dark(f.run, is === true); });
   ipcMain.on('page:scroll', (e, v) => { const f = from(e); if (f) { f.run.scroll = Math.max(0, Math.min(100, num(v))); send('scroll', f.id, f.run.scroll); } });
   ipcMain.on('page:icons', (e, list) => {

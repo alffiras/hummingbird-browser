@@ -111,6 +111,7 @@ const FIXES = [
     'The bar becomes a circle without a delay',
     'Previews of wide pages are no longer empty',
     'Black names of sites are white at night',
+    'Many more sites are easy to read at night',
   ] },
 ];
 const MORE = [
