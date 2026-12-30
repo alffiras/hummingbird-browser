@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 const { app, nativeImage, net, session } = require('electron');
 const { Store } = require('./store');
 const { isWeb, hostOf, siteName, shortName, tidy } = require('./address');
+const unread = require('./unread');
 const { ARTICLE, colours } = require('./tools');
 const { about, beneath, told, chosen, spot, fetched } = require('./about');
 const { Sight } = require('./sight');
@@ -307,7 +308,7 @@ class Notes {
       const late = new Promise((r) => setTimeout(r, 3000)), img = this.B.onScreen(id) ? await Promise.race([shoot(run.wc).catch(() => null), late]) : nativeImage.createFromDataURL(await Promise.race([this.B.peeks.see(id).catch(() => ''), late]) || 'data:,');
       if (img && !img.isEmpty()) pic = await this.picture(img.toPNG());
     }
-    return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title || title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: this.worth(a, url) }, (c) => tidy(c.url) === tidy(url));
+    return this.put({ k: a.kind || 'page', ...pic, t: shortName(a.title && unread.bare(a.title) !== title ? a.title : title, url) || siteName(url), url, x: a.text, by: a.by, min: a.min, price: a.price, tags: this.worth(a, url) }, (c) => tidy(c.url) === tidy(url));
   }
   /** What a page says about itself. One that is too busy to answer says nothing. */
   async told(wc, text) { return (await Promise.race([this.run(wc, `${ARTICLE};(${about})(${text})`), new Promise((r) => setTimeout(r, 4000))])) || {}; }
@@ -342,7 +343,7 @@ class Notes {
       const g = await glance(c.url, { secret, ask: (wc) => this.told(wc, !secret) });
       if (g && hostOf(g.url) === hostOf(c.url)) { a = { ...a, ...g.said, tags: [...(a.tags || []), ...(g.said?.tags || [])] }; pic = await this.first(a.images, get) || (g.img && await this.picture(g.img.toPNG())); }
     }
-    Object.assign(c, pic || {}, a.kind && PAGES.includes(c.k) ? { k: a.kind } : {}, a.title ? { t: shortName(a.title, c.url).slice(0, 200) } : {}, a.text ? { x: a.text } : {}, ...['by', 'min', 'price'].map((k) => (a[k] ? { [k]: text(a[k], k === 'by' ? 200 : 24) } : {})));
+    Object.assign(c, pic || {}, a.kind && PAGES.includes(c.k) ? { k: a.kind } : {}, a.title ? { t: shortName(unread.old(a.title, c.url), c.url).slice(0, 200) } : {}, a.text ? { x: a.text } : {}, ...['by', 'min', 'price'].map((k) => (a[k] ? { [k]: text(a[k], k === 'by' ? 200 : 24) } : {})));
     if (pic) delete c.v;
     this.tag(c, this.worth(a, c.url)); this.tag(c, this.tagsFor(c));
     this.save();

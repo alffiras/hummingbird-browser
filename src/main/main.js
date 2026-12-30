@@ -10,6 +10,7 @@ const { Tools } = require('./tools');
 const { Clips } = require('./clips');
 const { Downloads } = require('./downloads');
 const { Films } = require('./films');
+const unread = require('./unread');
 const { Notes } = require('./notes');
 const { Suggest } = require('./suggest');
 const { setRules, setQuestions } = require('./rules');
@@ -131,7 +132,7 @@ function start() {
     for (const [id, r] of B.live) if (!r.wc.isDestroyed()) live[id] = { load: r.loading, sound: !!r.sound, err: !!r.err, read: !!r.reading, back: r.wc.navigationHistory.canGoBack(), fwd: r.wc.navigationHistory.canGoForward(), scroll: r.scroll };
     const see = B.window.visible;
     return {
-      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
+      ...S, icons: undefined, notes: undefined, hosts: undefined, allowed: undefined, trusted: undefined, swept: undefined, passed: undefined, parts: undefined, fonts: undefined, stopped: undefined, version: undefined, told: undefined, shown: undefined, uncounted: undefined, tell: update.told ? { is: 'update', version: said(update.ready.version) } : news.waiting && !news.fixed ? { is: 'news', version: said(app.getVersion()) } : null, opens: !update.told && news.opens, win: undefined, phones: undefined, phoneAt: undefined, floats: [...B.phones.all.values()].filter((f) => f.visible).map((f) => f.id), welcome: undefined, words: S.words.map((x) => ({ ...x, icon: S.hosts[hostOf(x.url)] || '' })), clips: S.clips.map(({ thumb, words, box, ...c }) => ({ ...c, shape: box?.w / box?.h || 1.6 })), names: Object.fromEntries([...B.room().pages].map((p) => [p.id, shortName(p.title, p.url)])), ways: Object.fromEntries([...B.room().pages].map((p) => [p.id, { ...toRead(p.url), way: B.way(p) }])), zoom: B.room().secret ? Math.round((B.live.get(B.page()?.id)?.text || 1) * 100) / 100 : B.zoomOf(B.page()?.url), live, open: see, full: (see && !!B.window.full) || [...B.phones.all.values()].some((f) => f.full),
       rects: see ? B.window.rects().map((r) => inBar(r)) : [], loads: B.loading(), login: app.getLoginItemSettings().openAtLogin, searcher: engine(S.engine).name,
     };
   }
@@ -189,6 +190,7 @@ function start() {
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
   icons.tidy();
+  if (unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }
   B.naps.bar = over.webContents;
   const anew = B.naps.anew = new Anew(over, { send, load: draw });
   const downs = B.downs = new Downloads(B, downStore, { send, say: (t) => send('say', t), unask }), downDoes = downs.does(over.webContents);

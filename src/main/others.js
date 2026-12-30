@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { isWeb, hostOf, siteName, tidy } = require('./address');
+const unread = require('./unread');
 
 /* name, where its profiles are, its program, and whether it is built on Firefox; the others are built on Chromium. Browsers that are
    not here are found through Windows' own list of browsers and by the way one of these two keeps its things */
@@ -199,7 +200,7 @@ async function storeLogo(root) {
 }
 
 /* ---------- bookmarks ---------- */
-const link = (url, name) => ({ url, name: String(name || '') });
+const link = (url, name) => ({ url, name: unread.old(String(name || ''), url) });
 const chromeTree = (n) => (n?.children || []).map((c) => (c.type === 'url' ? link(c.url, c.name) : { name: String(c.name || ''), kids: chromeTree(c) }));
 
 async function chromeMarks(at) {
@@ -265,7 +266,7 @@ const best = (n, typed, t) => `ORDER BY min(${n}, 20) + min(${typed}, 5) * 3 + m
 const T = 'last_visit_time / 1000 - 11644473600000'; // Chromium counts from 1601
 const chromePast = (db) => db.prepare(`SELECT url, title, visit_count AS n, ${T} AS t FROM urls WHERE hidden = 0 AND visit_count > 0 AND url LIKE 'http%' ${best('visit_count', 'typed_count', `(${T})`)}`).all(Date.now());
 const foxPast = (db) => db.prepare(`SELECT url, title, visit_count AS n, last_visit_date / 1000 AS t FROM moz_places WHERE hidden = 0 AND visit_count > 0 AND last_visit_date > 0 AND url LIKE 'http%' ${best('visit_count', 'typed', 'last_visit_date / 1000')}`).all(Date.now());
-const pages = (rows) => rows.filter((x) => isWeb(x.url) && x.url.length < 2000).map((x) => ({ url: x.url, title: String(x.title || '').slice(0, 200), n: x.n, t: Math.min(x.t, Date.now()) }));
+const pages = (rows) => rows.filter((x) => isWeb(x.url) && x.url.length < 2000).map((x) => ({ url: x.url, title: unread.old(String(x.title || ''), x.url).slice(0, 200), n: x.n, t: Math.min(x.t, Date.now()) }));
 
 /** What one profile holds. `held` says its history could not be read, usually because that browser is saving right now. */
 async function read({ kind, at, sidebar }, room) {

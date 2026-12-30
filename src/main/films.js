@@ -59,7 +59,7 @@ class Films {
     this.waits.delete(wc.id);
     if (x) x.used = true;
     if (!x?.film) return null;
-    const { film } = x, id = ++this.n, page = wc.getURL(), title = shortName(wc.getTitle(), page);
+    const { film } = x, id = ++this.n, page = wc.getURL(), title = shortName(this.B.find(this.B.idOf(wc))?.p.title || wc.getTitle(), page);
     const it = { id, wc, ses: wc.session, film, page, name: title || hostOf(page) || 'Video' };
     this.found.clear(); this.found.set(id, it);
     if (isTube(film.page) || isTube(page) || isTube(film.src)) return { id, no: YOUTUBE };

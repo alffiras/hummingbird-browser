@@ -2,6 +2,7 @@
 const path = require('path');
 const { Menu, WebContentsView, app, dialog } = require('electron');
 const { isWeb, hostOf } = require('./address');
+const unread = require('./unread');
 const { actionFor } = require('./keys');
 const { goOn } = require('./naps');
 const { shoot } = require('./shot');
@@ -87,7 +88,22 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
 
   guard(B, wc, run, secret);
 
-  wc.on('page-title-updated', (e, title) => { run.titled = true; p.title = title.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); });
+  /* A number of unread things in front of the name is left out, unless the page itself says that it belongs to the name. Its heading can come after the name, so it is asked twice. */
+  let said = '', asked = '';
+  const called = (title) => {
+    const put = (name) => { p.title = name.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); }, short = unread.bare(title), { url } = p, one = `${url} ${title}`;
+    if (asked === one) return; // a name that blinks
+    said = title; asked = '';
+    if (short === title || unread.inAddress(title, url)) return put(title);
+    if (p.title !== title.slice(0, 200)) put(short);
+    asked = one;
+    const ask = async (last) => {
+      const yes = asked === one && !wc.isDestroyed() && await wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: unread.asks(title) }]).catch(() => false);
+      if (asked === one && !wc.isDestroyed() && (yes || last) && p.title !== (yes ? title : short).slice(0, 200)) put(yes ? title : short);
+    };
+    ask(); setTimeout(ask, 1500, true);
+  };
+  wc.on('page-title-updated', (e, title) => { run.titled = true; called(title); });
   wc.on('did-start-loading', () => { run.loading = true; B.windowOf(p.id).paint(); B.changed(); });
   /* A site in trouble may answer with a number and an empty page. */
   const bare = async () => {
@@ -104,7 +120,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     if (title === null || run.titled || wc.isDestroyed() || run.err || !isWeb(url) || wc.getURL() !== url) return;
     const u = new URL(url); let file = u.pathname.split('/').pop(); try { file = decodeURIComponent(file); } catch {}
     const name = title || (/\.\w{2,5}$/.test(file) ? file : '');
-    if (p.title !== name) { p.title = name.slice(0, 200); B.windowOf(p.id).paint(); B.changed(); }
+    if (p.title !== name) called(name);
   };
   wc.on('dom-ready', () => { named(); setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
   wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.windowOf(p.id).paint(); B.changed(); });
@@ -122,7 +138,7 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     if (p.trail.index >= p.trail.entries.length) p.trail.index = p.trail.entries.length - 1;
     const same = h.getActiveIndex() === place_ && all[place_ - 1]?.url !== was; // it changed its address where it stands, as a map does with every step
     place_ = h.getActiveIndex();
-    if (!secret && !run.rest) B.past.visit(url, wc.getTitle(), same && renamed === was ? was : '');
+    if (!secret && !run.rest) B.past.visit(url, wc.getTitle() === said ? p.title : unread.bare(wc.getTitle()), same && renamed === was ? was : '');
     renamed = same ? url : '';
     B.windowOf(p.id).paint();
     B.changed();
