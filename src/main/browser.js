@@ -6,6 +6,7 @@ const { isWeb, hostOf, siteName, tidy, wayOf } = require('./address');
 const { PageWindow } = require('./window');
 const { openView, idOf } = require('./page');
 const { Naps } = require('./naps');
+const { Film } = require('./film');
 const { Peeks } = require('./peeks');
 const { WORDS } = require('./words');
 
@@ -46,6 +47,7 @@ class Browser extends EventEmitter {
     this.on('changed', () => { for (const W of this.windows.values()) if (W.visible) W.paint(); });
     this.naps = new Naps(this);
     this.peeks = new Peeks(this);
+    this.film = new Film(this);
     this.loads = new Set(); // downloads under way
     this.loaded = null; // the one that finished last, until the person has seen it: when, and how to tell of it again
     this.quitting = false;
@@ -241,6 +243,16 @@ class Browser extends EventEmitter {
     const was = p.w, k = this.pagesIn(r, was).indexOf(p);
     p.w = w;
     this.leave(r, p.id, was, k);
+  }
+
+  /** The person doesn't want to hear page `id`, or does again. It stays so wherever the page goes, and after a restart. */
+  mute(id) {
+    const p = this.find(id)?.p;
+    if (!p) return;
+    if (p.mute) delete p.mute; else p.mute = true;
+    this.live.get(id)?.hush();
+    this.windowOf(id).paint();
+    this.changed(); this.save();
   }
 
   /** The same page once more, right after the first. It waits behind the one on screen and plays nothing until it is opened. */

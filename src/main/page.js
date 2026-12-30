@@ -77,10 +77,11 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   /* Behind the page on screen it is silent, and src/preload/veil.js holds back whatever wants to play, until it is opened. */
   run.fresh = behind && (!rest || rest.fresh); // never opened yet, also if it falls asleep first: then it may play once it is
   run.opened = () => {};
+  run.hush = () => { if (!wc.isDestroyed()) wc.setAudioMuted(!!p.mute || !!run.held); }; // also while the person has it muted
   if (behind) {
-    wc.setAudioMuted(true);
-    run.held = new Promise((done) => { run.opened = () => { run.opened = () => {}; run.held = null; run.fresh = false; if (!wc.isDestroyed()) wc.setAudioMuted(false); done(); }; });
+    run.held = new Promise((done) => { run.opened = () => { run.opened = () => {}; run.held = null; run.fresh = false; run.hush(); done(); }; });
   }
+  run.hush();
 
   const secret = B.secret(p.id), hosts = secret ? {} : B.S.hosts;
 

@@ -2,7 +2,7 @@
 /* Around the pages: a slim strip above each with its arrows, the open pages and the window's buttons, messages for pages that failed, and the grip between two pages. */
 const strip = document.getElementById('strip'), panes = document.getElementById('panes'), grip = document.getElementById('grip');
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', plus: 'M12 6v12M6 12h12', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', open: 'M5.500 10.500h13v9.500h-13zM8.500 10.500V7.500a3.500 3.500 0 0 1 6.800-1.200', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
+const DRAW = { back: 'M14.500 5.500 8 12l6.500 6.500', forward: 'M9.500 5.500 16 12l-6.500 6.500', close: 'M7 7l10 10M17 7 7 17', plus: 'M12 6v12M6 12h12', small: 'M6 12.500h12', large: 'M6.500 6.500h11v11h-11z', less: 'M9 9V5.500h9.500V15H15M5.500 9H15v9.500H5.500z', shut: 'M6 6l12 12M18 6 6 18', open: 'M5.500 10.500h13v9.500h-13zM8.500 10.500V7.500a3.500 3.500 0 0 1 6.800-1.200', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', mute: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5', swap: 'M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19' };
 const draw = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DRAW[n]}"/></svg>`;
 function button(what, label, id = 0) {
   const b = make('button', what);
@@ -37,8 +37,8 @@ let last = null, press = null;
 const wide = (t) => { gauge.font = `600 12.5px Onest, "Segoe UI", sans-serif`; return Math.ceil(gauge.measureText(t).width); };
 function tabOf(id) {
   if (tabs.has(id)) return tabs.get(id);
-  const el = make('div', 'tab'), face = make('i'), name = make('b'), x = button('close', 'Close this page', id), note = make('u', 'note'), bare = make('u', 'bare'), t = { id, el, face, name, x, key: null };
-  note.innerHTML = draw('sound'); bare.innerHTML = draw('open');
+  const el = make('div', 'tab'), face = make('i'), name = make('b'), x = button('close', 'Close this page', id), note = make('u', 'note'), bare = make('u', 'bare'), t = { id, el, face, name, x, note, key: null };
+  bare.innerHTML = draw('open');
   el.dataset.id = id; el.tabIndex = 0; el.setAttribute('role', 'tab'); name.dir = 'auto'; el.style.width = '0px';
   el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); window.shell.act('show', id); } });
   el.append(face, note, bare, name, x);
@@ -47,11 +47,12 @@ function tabOf(id) {
 }
 function dress(t, p, s) {
   const on = s.panes.some((q) => q.id === t.id), pic = pics[p.icon], letter = p.letter, key = pic ? p.icon : `~${letter}`;
-  t.el.classList.toggle('on', on); t.el.classList.toggle('now', t.id === s.now); t.el.classList.toggle('busy', p.load); t.el.classList.toggle('duo', p.duo); t.el.classList.toggle('sound', p.sound); t.el.classList.toggle('open', p.open);
-  t.el.setAttribute('aria-selected', t.id === s.now); t.el.setAttribute('aria-label', `${p.name}${p.open ? ', not secure' : ''}${p.sound ? ', playing sound' : ''}`);
+  t.el.classList.toggle('on', on); t.el.classList.toggle('now', t.id === s.now); t.el.classList.toggle('busy', p.load); t.el.classList.toggle('duo', p.duo); t.el.classList.toggle('sound', p.sound || p.mute); t.el.classList.toggle('open', p.open);
+  t.el.setAttribute('aria-selected', t.id === s.now); t.el.setAttribute('aria-label', `${p.name}${p.open ? ', not secure' : ''}${p.mute ? ', muted' : p.sound ? ', playing sound' : ''}`);
+  if (t.hush !== p.mute) { t.hush = p.mute; t.note.innerHTML = draw(p.mute ? 'mute' : 'sound'); }
   if (t.name.textContent !== p.name) { t.name.textContent = p.name; t.wide = 0; }
   t.wide ||= wide(p.name);
-  t.need = Math.max(SHORT, 38 + t.wide + (on ? 18 : 0) + (p.sound ? 18 : 0) + (p.open ? 18 : 0)); t.on = on;
+  t.need = Math.max(SHORT, 38 + t.wide + (on ? 18 : 0) + (p.sound || p.mute ? 18 : 0) + (p.open ? 18 : 0)); t.on = on;
   if (t.key === key) return;
   t.key = key;
   if (!pic) { t.face.className = ''; t.face.textContent = letter; return; }
@@ -109,7 +110,12 @@ strip.addEventListener('pointerover', (e) => {
 strip.addEventListener('pointerleave', () => { if (!press) { quiet = null; rest(); } });
 
 /* Dragged along the strip a page changes places; pulled out of it, the bar carries it on: to its pins and notes, to the strip of
-   another window, or anywhere else, where it gets a window of its own. Whatever takes the pointer away ends it. */
+   another window, or anywhere else, where it gets a window of its own. Whatever takes the pointer away ends it.
+   Held still, a page gets a few round icons in a curve around the pointer, which the bar draws as it does the rooms. The pointer is moved onto one and let
+   go there. Moved along the strip instead, or on past the icons, the page is dragged as ever. */
+const HOLD = 320, PAST = 215, ALONG = 60; // ms; and how far from the press, any way and along the strip
+const hold = () => { if (!press || press.way) return; press.way = 'hold'; window.shell.tab('hold', press.id, press.x, press.y); };
+const strays = (e) => { const x = Math.abs(e.clientX - press.x), y = Math.abs(e.clientY - press.y); return Math.hypot(x, y) > PAST || (y < 14 && x > ALONG); };
 const tell = (what, e) => window.shell.tab(what, press.id, e.clientX, e.clientY);
 const inside = (e) => e.clientY > -10 && e.clientY < strip.clientHeight + 8 && e.clientX > -20 && e.clientX < innerWidth + 20;
 function slide(e) {
@@ -120,6 +126,7 @@ function slide(e) {
   el.style.translate = `${Math.max(box.scrollLeft, Math.min(x - press.grab, box.scrollLeft + box.clientWidth - el.offsetWidth)) - el.offsetLeft}px 0`; // it stays among the others
 }
 function letGo() {
+  clearTimeout(press.wait);
   const { el } = press, from = el.style.translate;
   el.classList.remove('held', 'away'); el.style.translate = '';
   if (from) el.animate([{ translate: from }, { translate: '0 0' }], { duration: 120, easing: 'ease-out' });
@@ -135,12 +142,14 @@ strip.addEventListener('pointerdown', (e) => {
   if (e.button === 1) e.preventDefault();
   if (e.button || e.target.closest('button')) return;
   press = { id: +el.dataset.id, el, x: e.clientX, y: e.clientY, grab: e.clientX - el.getBoundingClientRect().left, way: '' };
+  press.wait = setTimeout(hold, HOLD);
   strip.setPointerCapture(e.pointerId);
 });
 strip.addEventListener('pointermove', (e) => {
   if (!press) return;
   if (!(e.buttons & 1)) return drop(); // let go where nobody told this window
-  if (!press.way) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 7) return; press.way = 'slide'; press.el.classList.add('held'); }
+  if (press.way === 'hold') { if (!strays(e)) return tell('over', e); tell('unhold', e); press.way = ''; }
+  if (!press.way) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 7) return; clearTimeout(press.wait); press.way = 'slide'; press.el.classList.add('held'); }
   if (press.way === 'slide') { if (inside(e)) return slide(e); press.way = 'out'; press.el.style.translate = ''; press.el.classList.add('away'); arrange(last); tell('lift', e); }
   if (inside(e)) { tell('land', e); press.way = 'slide'; press.el.classList.remove('away'); return slide(e); }
   tell('move', e);
@@ -149,11 +158,13 @@ strip.addEventListener('pointerup', (e) => {
   if (!press) return;
   const { id, el, way } = press;
   if (way === 'out') tell('drop', e); else quiet = { id, x: e.clientX, y: e.clientY };
+  if (way === 'hold') tell('pick', e);
   if (way === 'slide') window.shell.tab('sort', id, +el.nextElementSibling?.dataset.id || 0);
   letGo();
+  if (way === 'hold') arrange(last); // what changed meanwhile
   if (!way) window.shell.act('show', id);
 });
-const drop = () => { if (!press) return; if (press.way === 'out') window.shell.tab('land', press.id, 0, 0); letGo(); arrange(last); };
+const drop = () => { if (!press) return; if (press.way === 'out') window.shell.tab('land', press.id, 0, 0); if (press.way === 'hold') window.shell.tab('unhold', press.id, 0, 0); letGo(); arrange(last); };
 for (const k of ['pointercancel', 'lostpointercapture']) strip.addEventListener(k, drop);
 addEventListener('keydown', (e) => { if (e.key === 'Escape') drop(); });
 window.shell.onDrop(drop);
