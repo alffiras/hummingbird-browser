@@ -1928,11 +1928,12 @@ const puckAt = () => { const r = puck.getBoundingClientRect(); return [r.left + 
 const worn = (on) => { $('link[href="settings/settings.css"]').disabled = !on; };
 /* What lies over the bar has no menu of its own: there is nothing in it that a click does not do. */
 const deskMenu = () => {}, deskMenuOff = () => { closeCtx(); app.style.zIndex = ''; };
-async function openSettings() {
+/** `at`: they stood open in the process before this one, and do again as if nothing had been. */
+async function openSettings(at) {
   if (coach) await tryOff();
   if (desk) return;
   desk = { news() {} }; // so a second press while it loads does nothing
-  shutAll(); drawBar(); ask('focusBar');
+  shutAll(); drawBar(); if (!at) ask('focusBar');
   for (const f of ['settings.css', 'bird.js', 'cloth.js', 'settings.js']) await load(`settings/${f}`);
   worn(true);
   const about = await ask('about');
@@ -1941,7 +1942,7 @@ async function openSettings() {
     about, ask, get S() { return S; }, home: puckAt, pic: (x) => pic(x) || `<u class="lt">${letter(x)}</u>`, name: nameOf, chip,
     /** Changes a setting here at once and keeps it a moment later, so a slider can be pulled freely. */
     set(k, v) { S[k] = v; if (k === 'size') place(); if (k === 'rest' && v === 'stay') { mini = home = false; drawBar(); } if (k !== 'size' && k !== 'text') return ask('pref', k, v); clearTimeout(asked); return new Promise((done) => { asked = setTimeout(() => ask('pref', k, v).then(done), 90); }); },
-    opened: () => { app.classList.add('flown'); bar.inert = true; /* Tab stays in the settings */ ask('focusBar'); }, // a second click in the menu may have given the page the keyboard
+    opened: () => { app.classList.add('flown'); bar.inert = true; /* Tab stays in the settings */ if (!at) ask('focusBar'); }, // a second click in the menu may have given the page the keyboard
     closed: () => { const { after } = desk; desk = null; deskMenuOff(); bar.inert = false; worn(false); app.classList.remove('flown'); place(); ask('settled'); if (after) after(); else giveBack(); },
     /** Its window goes, and the other browsers of this PC come out. How many there are. */
     news(st) { desk.after = () => openNews(true); st.close(); },
@@ -1949,8 +1950,9 @@ async function openSettings() {
     update(st) { desk.after = () => (S.tell?.is === 'update' && tell.press ? tell.press() : ask('updateNow')); st.close(); },
     async move(st) { const l = await others(); if (l.length && st.on) { desk.after = () => moveIn(l); st.close(); } return l.length; },
   });
-  await desk.open();
+  await desk.open(at);
 }
+addEventListener('fresh', () => desk?.fresh?.()); // there is a new graphics process
 
 /* ---------- what is new after an update: a screen that opens out of the circle (news/news.js) ---------- */
 /** By itself after something big, or as one page with what was fixed (news/fixed.js); from the button beside the circle, or `again` from the settings: then the guide, without its intro. As '1.11' it is the guide of that version. */
@@ -2404,9 +2406,12 @@ const NEWS = {
     snapped.b.classList.add('gone'); $('em', snapped.b).textContent = 'Pasted'; snapped.rest(900);
   },
 };
-/* While nothing is open and nobody uses it, the bar may get a new process (main/anew.js). This is where it is and how it stands, which the new one takes over. */
+/* While nothing is open and nobody uses it, the bar may get a new process (main/anew.js). This is where it is and how it stands, which the new one takes over.
+   The settings may be open, as long as nobody touches them. They darken the whole screen, so then it is all of it. */
 function stance() {
-  if (solid || busy || late || room || tool || notes || noting || desk || coach || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || spin || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running')) return null;
+  const at = desk?.rests?.();
+  if ((desk ? !at : solid) || busy || late || room || tool || notes || noting || coach || sel || picking || drag || linkDrag || lifted || mover || drawing || snapped || ringOn || spin || ctxOn() || posting?.draft || S.full || !S.hinted || cards.childElementCount || tip.classList.contains('on') || $('#tell:is(.says,.busy)') || document.getAnimations().some((a) => a.playState === 'running' && !(at && a.effect.target.closest?.('#st')))) return null; // the numbers on the Memory page move every 2 seconds
+  if (at) return { mini, home, met: tell?.met, desk: at, solid, x: 0, y: 0, w: innerWidth, h: innerHeight };
   const l = [bar, ...$$('i', dots), ...$$('#tell.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width), m = 44, x = Math.min(...l.map((r) => r.left)) - m, y = Math.min(...l.map((r) => r.top)) - m; // m: its shadow
   return { mini, home, met: tell?.met, x, y, w: Math.max(...l.map((r) => r.right)) + m - x, h: Math.max(...l.map((r) => r.bottom)) + m - y };
 }
@@ -2422,10 +2427,10 @@ async function shown() {
 
 ask('ready').then((s) => {
   icons = s.icons; S = s;
-  if (s.as) { ({ mini, home } = born = s.as); document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
+  if (s.as) { ({ mini, home } = born = s.as); solid = !!s.as.solid; document.body.style.opacity = 0; setTimeout(() => { document.body.style.opacity = ''; }, 2000); } // under its picture until all is there, and never for long
   drawBar();
   (async () => { for (const [k, i] of Object.entries(icons)) if (!i.kind) await drawIcon(k, [i.png]); })(); // kept from before icons were cut out
-  const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); if (s.as) shown(); };
+  const go = () => { place(); setTimeout(() => bar.classList.remove('still'), 60); if (s.as?.desk) openSettings(s.as.desk).then(shown); else if (s.as) shown(); };
   document.fonts.ready.then(go);
   new ResizeObserver(place).observe(inn);
   addEventListener('resize', () => { closeCtx(); held = null; drawBar(); if (mover && !mover.busy) mover.draw(); });

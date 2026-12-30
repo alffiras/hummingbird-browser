@@ -127,7 +127,7 @@ server.listen(0, async () => {
   await renew(500, 20000); await wait(300); ok('nor while something is open in the bar', await pid() === pid0);
   await main((f) => { f.quiet = {}; }); await renew(500, 20000); const pid1 = await until(async () => { const p = await pid(); return p !== pid0 && p; }); ok('a graphics process that kept a lot from what is closed is renewed', !!pid1, [pid0, pid1]);
   ok('the bar draws on', await L.bar.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r(true))); })) && await L.bar.isVisible('#puck'));
-  await open('/last'); await renew(500, 40000); await main((f) => f.does.sweep()); await renew(500, 60000); await renew(500, 80000); await wait(300); ok('and not again soon', await pid() === pid1);
+  await main((f) => { f.B.naps.lost.n = 2; }); await open('/last'); await renew(500, 40000); await main((f) => f.does.sweep()); await renew(500, 60000); await renew(500, 80000); await wait(300); ok('and not a third time in a row', await pid() === pid1);
   await renew(50, 90000, 500); ok('the bar\'s own is renewed when it kept a lot', await main((f) => f.anew) === 1);
   const seen = (js) => main((f, x) => f.over.webContents.executeJavaScript(x), js), again = () => main((f) => f.B.naps.afresh.run(() => true)), its = () => main((f) => f.over.webContents.getOSProcessId());
   await L.bar.evaluate(() => document.querySelectorAll('.card').forEach((c) => c.remove())); await L.bar.mouse.move(700, 400); await L.bar.click('#puck'); await L.bar.mouse.move(700, 400); await wait(1200);

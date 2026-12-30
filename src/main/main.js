@@ -484,6 +484,7 @@ function start() {
   let died = 0;
   over.webContents.on('render-process-gone', () => {
     if (anew.as) return; // meant to; anew.js has it drawn again
+    B.naps.desk = false;
     if (solid) { solid = B.naps.touched = false; over.setIgnoreMouseEvents(true); }
     does.seeking(false); endPull();
     for (const f of [...cards.values()]) f(-1);

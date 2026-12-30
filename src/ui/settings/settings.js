@@ -58,7 +58,7 @@ window.Settings = (() => {
       this.tab = ''; this.on = false; this.scale = 0.2; this.turnTo = -Math.PI / 2; this.want = 0; this.pointer = null; this.at = new Map(); this.sizes = new Map(); this.spots = [];
       this.adding = false; this.hearing = ''; this.clash = ''; this.query = ''; this.mem = null; this.news_ = null; this.over = 0; this.told = '';
       $$('nav button', box).forEach((b, i) => { const s = Cloth.seat(i, TABS.length); b.style.left = `${s.x}px`; b.style.top = `${s.y}px`; b.q = s.q; });
-      this.wire();
+      this.stirred = performance.now(); this.wire(); this.heal();
     }
     get S() { return this.D.S; }
     /* ---------- where it is and how it opens ---------- */
@@ -73,13 +73,38 @@ window.Settings = (() => {
       this.bird.go(this.ox, this.oy + (this.tab ? -256 : -14) * this.k, (this.tab ? 122 : 366) * this.k);
       Object.assign(this.nest.style, this.tab ? { width: '120px', height: '104px', top: `${Cloth.CY - 306}px` } : { width: '340px', height: '320px', top: `${Cloth.CY - 174}px` });
     }
-    async open() {
+    async open(at) {
       await Bird.ready(this.S.tint);
       if (this.on) return;
+      if (at) return this.stand(at);
       this.on = true; this.place(); this.dress(); this.box.classList.add('on'); this.scale = 0.06;
       this.bird.jump(...this.D.home()); this.home(true); this.bloom.focus({ preventScroll: true });
       this.last = this.born = performance.now(); requestAnimationFrame((t) => this.frame(t)); this.D.opened();
     }
+    /** Where they stand, when nobody has touched them for a moment and nothing in them is on its way. Otherwise nothing. */
+    rests() {
+      if (!this.on || this.leaving || this.adding || this.hearing || this.query || this.want !== this.v.open || this.scale < 0.998 || Math.hypot(this.bird.vx, this.bird.vy, this.bird.vs) > 6 || performance.now() - this.stirred < 2500) return null;
+      const { x, y, size, face, look, turn, t, blinkAt, shut } = this.bird;
+      return { tab: this.tab, lined: !!this.lined, at: [...this.at], sizes: [...this.sizes], spots: this.spots, pointer: this.pointer, bird: { x, y, size, face, look, turn, t, blinkAt, shut } };
+    }
+    /** Open at once, as they stood in the bar's process before this one. Only the Memory page is ever open then. */
+    async stand({ tab, lined, at, sizes, spots, pointer, bird }) {
+      const { v } = this;
+      this.on = true; this.place(); this.dress(); this.box.classList.add('on'); this.scale = 1;
+      Object.assign(this, { tab, lined, at: new Map(at), sizes: new Map(sizes), spots, pointer, want: 1 });
+      this.mark(); this.turnTo = v.side = $(`[data-tab=${tab}]`, this.box).q; v.open = v.lift = 1;
+      this.bloom.classList.add('deep'); this.perch(); Object.assign(this.bird, bird);
+      this.bloom.focus({ preventScroll: true }); this.last = this.born = performance.now(); requestAnimationFrame((t) => this.frame(t)); this.D.opened();
+      await this.weigh(true); this.draw(); this.leaf.classList.add('in');
+      this.beat = setInterval(() => this.weigh(), 2000);
+    }
+    /** What is painted goes with the graphics process, and the engine only gives the empty sheets back, later. So new ones are taken at once. */
+    fresh() {
+      if (!this.on) return;
+      for (const o of [this, this.bird]) { const n = o.cv.cloneNode(); o.cv.replaceWith(n); o.cv = n; }
+      this.heal(); Cloth.rest(); this.drawn = '';
+    }
+    heal() { for (const o of [this, this.bird]) o.cv.addEventListener('contextrestored', () => this.fresh(), { once: true }); }
     close() {
       if (!this.on || this.leaving) return;
       this.leaving = performance.now(); this.box.classList.remove('on'); this.hearing = ''; clearInterval(this.beat); this.D.leaving?.();
@@ -396,6 +421,7 @@ window.Settings = (() => {
     wire() {
       const { box, leaf } = this, nav = $('nav', box), { signal } = this.end;
       addEventListener('pointermove', (e) => { this.pointer = [e.clientX, e.clientY]; }, { signal });
+      for (const ev of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel']) addEventListener(ev, () => { this.stirred = performance.now(); }, { signal, capture: true, passive: true });
       addEventListener('resize', () => { if (this.on) { this.place(); this.perch(); } }, { signal });
       addEventListener('keydown', (e) => this.key(e), { signal, capture: true });
       addEventListener('keyup', (e) => { if (this.on && !this.leaving) e.stopImmediatePropagation(); }, { signal });

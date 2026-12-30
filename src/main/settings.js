@@ -307,7 +307,7 @@ class Settings {
   get does() {
     return {
       held: () => this.held(), folders: () => this.folders(), roomFolder: (id, back) => this.roomFolder(String(id), !!back),
-      about: () => this.about(), pref: (k, v) => this.set(k, v), addWord: (w, s) => this.addWord(w, s), forget: (w) => this.forget(w), unallow: (s) => this.unallow(String(s)), memory: () => this.memory(), napPage: (id) => this.nap(id), keepAwake: (id) => this.keepAwake(id),
+      about: () => { this.B.naps.desk = true; return this.about(); }, pref: (k, v) => this.set(k, v), addWord: (w, s) => this.addWord(w, s), forget: (w) => this.forget(w), unallow: (s) => this.unallow(String(s)), memory: () => this.memory(), napPage: (id) => this.nap(id), keepAwake: (id) => this.keepAwake(id),
       pickFolder: () => this.pickFolder(), saveSetup: () => this.save(), bringSetup: () => this.bring(), checkNew: async () => { const said = await this.update.look(); return this.update.ready ? 'ready' : said; }, makeMain: () => offer().catch(() => false), isMain,
       settled: () => { this.trim(); this.B.naps.clear(); },
     };

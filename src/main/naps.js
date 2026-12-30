@@ -11,10 +11,14 @@ const AWAY = 0.4; // the same page when the whole window is minimised or put awa
 const OTHERS = 0.3;
 const MANY = 100; // drawings of the bar and the strip
 const EXTRA = { bar: 8, gpu: 15 }; // MB that a process may keep from what is closed
+const DESK = { bar: 25, gpu: 70 }; // the same while the settings are open, which take 15 and 35 themselves
 const LEAST = { bar: 28, gpu: 100 }; // MB they take for the bar alone on Windows, until that was measured
 const STILL = 15000; // nothing moved in the pages for this long: they are being read or watched
 const TIDY = 3 * 60000; // between two times that a page is tidied, or that unpacked pictures are let go though nobody used a page
-const REST = 10 * 60000; // between two new graphics processes; the engine takes several in a few minutes for a fault
+/* The engine counts how often the graphics process was lost, and takes one off for every 5 minutes since the last time. At the
+   third it takes the graphics for broken and draws without them until the next start. So it is ended at most twice in a row,
+   and once when it was lost by itself before. */
+const FORGET = 5 * 60000 + 5000;
 
 /** Tidies the browser's own scripts, in some 7 ms. */
 let gc = null;
@@ -27,6 +31,8 @@ class Naps {
     this.bar = null; // the bar's own page, through which background workers are reached
     this.stale = false; // a page went, and may have left its worker behind
     this.touched = false; // the pointer is on the bar
+    this.desk = false; // the settings are open
+    this.lost = { n: 0, at: 0 }; // graphics processes, as the engine counts them
     this.parts = {}; // the processes that stay when nothing is open, and how much they took before they were used
     this.anew = null; // starts a new process for the bar
     this.used = Date.now(); // when a page or the bar was last used
@@ -37,6 +43,7 @@ class Naps {
     B.on('page-gone', () => { this.gone(); this.mark(); });
     B.on('page-left', () => this.gone());
     for (const e of ['page-arrived', 'page-gone']) B.on(e, () => this.stir());
+    app.on('child-process-gone', (e, { type, reason }) => { if (type !== 'GPU' || reason === 'clean-exit') return; if (this.ending) this.ending = false; else this.lose(2); });
     setTimeout(() => this.renew().catch(() => {}), 4000); // what they take before anything was opened
     setInterval(() => { this.round(); this.renew().catch(() => {}); this.relieve().catch(() => {}); this.gather().catch(() => {}); if (this.stale || this.drawn > MANY) this.gone(); }, 10000);
   }
@@ -47,7 +54,7 @@ class Naps {
   gone() { this.stale = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.sweep().catch(() => {}), 1500); }
 
   /** The settings were drawn in the bar, and leave some 100 MB behind when they close. */
-  clear() { this.drawn = MANY + 1; this.stir(); this.gone(); this.mark(); }
+  clear() { this.desk = false; this.drawn = MANY + 1; this.stir(); this.gone(); this.mark(); }
 
   /** The processes that stay were used for more than the bar. */
   mark() { this.tidy = false; for (const part of Object.values(this.parts)) Object.assign(part, { used: true, bare: 0 }); }
@@ -117,18 +124,24 @@ class Naps {
     B.tidy();
   }
 
+  /** How many losses of the graphics process the engine still remembers, and `n` more of them. */
+  losses(now = Date.now()) { return Math.max(0, this.lost.n - Math.floor((now - this.lost.at) / FORGET)); }
+  lose(n, now = Date.now()) { this.lost = { n: this.losses(now) + n, at: now }; }
+
   /** What pages, the settings and notes drew leaves its mark on two processes that stay: the bar's keeps pieces of it, some
       20 MB, and the driver in the graphics process some 40 after the settings and 75 after YouTube. Neither gives it back. So
-      once nothing is open and the bar is at rest, each that kept much is ended, and a new one starts at once. */
+      once nothing is open and the bar is at rest, each that kept much is ended, and a new one starts at once. The
+      settings may stand open meanwhile; the bar says whether they are being used. */
   async renew(now = Date.now()) {
+    const held = () => this.touched && !this.desk;
     const bar = this.spent('bar', this.process((m) => m.pid === this.barPid()), now), gpu = this.spent('gpu', this.graphics(), now);
-    if (this.parts.gpu?.bare && now - this.parts.gpu.bare >= 8000 && !this.touched) this.quiet();
-    if (this.touched || this.renewing || !(bar || gpu)) return;
+    if (this.parts.gpu?.bare && now - this.parts.gpu.bare >= 8000 && !held()) this.quiet();
+    if (held() || this.renewing || !(bar || gpu)) return;
     this.renewing = true;
     try {
-      const still = () => !this.touched && !this.B.live.size;
-      if (bar) await this.anew?.run(still); // the graphics process has its turn once the bar let go of it
-      else if (now - (this.ended || 0) >= REST) await this.anew?.graphics(still, () => { this.ended = now; process.kill(gpu.pid); });
+      const still = () => !held() && !this.B.live.size;
+      if (bar && await this.anew?.run(still)) return; // the graphics process has its turn once the bar let go of it
+      if (gpu && this.losses(now) < 2) await this.anew?.graphics(still, () => { this.lose(1, now); this.ending = true; process.kill(gpu.pid); });
     } catch {} finally { this.renewing = false; }
   }
 
@@ -146,11 +159,11 @@ class Naps {
   spent(name, x, now) {
     const { B } = this, part = this.parts[name] ||= {};
     if (!x) return null;
-    if (part.pid !== x.pid) Object.assign(part, { pid: x.pid, used: false, least: 0, bare: 0 });
+    if (part.pid !== x.pid) Object.assign(part, { pid: x.pid, used: false, bare: 0 });
     if (B.live.size || [...B.windows.values()].some((W) => W.win)) { part.used = true; part.bare = 0; return null; }
-    if (!part.used) { if (!this.touched) part.least = Math.min(part.least || Infinity, x.mb); return null; }
+    if (!part.used) { if (!this.touched && !this.desk) part.least = Math.min(part.least || Infinity, x.mb); return null; }
     part.bare ||= now;
-    return now - part.bare >= 8000 && x.mb > (part.least || LEAST[name]) + EXTRA[name] ? x : null;
+    return now - part.bare >= 8000 && x.mb > (part.least || LEAST[name]) + (this.desk ? DESK : EXTRA)[name] ? x : null;
   }
 
   process(is) { const x = app.getAppMetrics().find(is); return x && { pid: x.pid, mb: Math.min(x.memory.workingSetSize, x.memory.privateBytes || Infinity) / 1024 }; }
