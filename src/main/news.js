@@ -85,6 +85,7 @@ const HABITS = [
 const W = '1.11.5-test.1', BEFORE = '1.11.4'; // 1.11.5 was tried as 1.12.0-test.1 to 4; who comes from one of those is told all that came after BEFORE
 const FIXES = [
   { in: W, fresh: [
+    'Scroll on the circle to switch pages',
     'Hold a page’s name for quick round icons',
     'A film can play in a small window on top',
     'Mute one page, a crossed speaker marks it',
@@ -106,6 +107,11 @@ const FIXES = [
   ] },
 ];
 const MORE = [
+  { in: W, icon: 'pages', name: 'Scroll on the circle', lines: [
+    ['Rest the pointer on the closed circle and scroll up', 'The page you were on before minimizing comes back'],
+    ['Keep scrolling', 'The next pages. The circle and a small picture show which one, and it opens when you stop'],
+    ['Scroll down', 'Goes back. After the first page, everything is minimized'],
+  ] },
   { in: W, icon: 'song', name: 'Download a video', lines: [
     ['Right-click a video, Download video', 'Pick one of its resolutions, or Audio only. The size stands beside each'],
     ['While it comes in', 'It is in the list of downloads like any file, and you can pause it there'],
