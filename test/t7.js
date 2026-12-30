@@ -5,9 +5,9 @@ const { Links, clean } = require('../src/main/links');
 const { moved, own } = require('../src/main/move');
 const { newer } = require('../src/main/version'), { choose } = require('../build/engine');
 const body = crypto.randomBytes(3e6), sum = crypto.createHash('sha256').update(body).digest('hex');
-let pace = '', release = { version: '99.0.0', digest: `sha256:${sum}` };
+let fetched = 0, pace = '', release = { version: '99.0.0', digest: `sha256:${sum}` };
 const server = http.createServer((q, r) => {
-  if (q.url.endsWith('.exe')) { if (!pace) return r.end(body); r.write(body.subarray(0, 1e6)); if (pace === 'slow') setTimeout(() => { r.write(body.subarray(1e6, 2e6)); setTimeout(() => r.end(body.subarray(2e6)), 700); }, 700); return; } // or it stays silent after a third
+  if (q.url.endsWith('.exe')) { fetched++; if (!pace) return r.end(body); r.write(body.subarray(0, 1e6)); if (pace === 'slow') setTimeout(() => { r.write(body.subarray(1e6, 2e6)); setTimeout(() => r.end(body.subarray(2e6)), 700); }, 700); return; } // or it stays silent after a third
   if (q.url.endsWith('/latest') && pace === 'none') { r.statusCode = 503; return r.end(); }
   if (q.url.endsWith('.page')) { r.setHeader('content-type', 'text/html'); return r.end('<title>Letter</title><textarea></textarea>'); }
   r.end(JSON.stringify({ name: release.name, tag_name: `v${release.version}`, assets: [{ name: `Hummingbird-Browser-Setup-${release.version}.exe`, digest: release.digest, size: body.length, browser_download_url: `http://127.0.0.1:${server.address().port}/x.exe` }] }));
@@ -95,5 +95,12 @@ server.listen(0, '127.0.0.1', async () => {
   await main((f, node) => { delete f.update.run; f.update.run(node, ['-e', '0']); }, process.execPath); // an installer that ends without closing the browser
   ok('one that could not be put in place is said so, and offered again later', await says('The update could not be put in place') && await main((f) => !f.update.ready && !f.update.started && !f.update.told) && await until(() => bar.evaluate(() => !document.querySelector('#tell.on'))));
   ok('no errors', !errors.length, errors);
-  await wait(100); await app.close(); server.close(); done();
+  await wait(100); await app.close();
+
+  /* the PC was only shut down, so the browser never quit and the update is still waiting */
+  const file = path.join(data, 'updates', 'Hummingbird-Browser-Setup-99.0.0.exe'), again = async () => { fetched = 0; const n = await launch(data), got = await n.main(async (f) => { await f.update.look(); while (f.update.busy) await new Promise((r) => setTimeout(r, 30)); return f.update.ready?.version; }); await n.app.close(); return `${got} ${fetched}`; };
+  let r = await again(); ok('after a restart it is taken from the disk, not fetched again', r === '99.0.0 0', r);
+  const b = fs.readFileSync(file); b[5] ^= 1; fs.writeFileSync(file, b); r = await again(); ok('but not when it is no longer what was fetched', r === '99.0.0 1' && fs.readFileSync(file).equals(body), r);
+  release.version = '99.1.0'; r = await again(); ok('nor when there is a newer one, which takes its place', r === '99.1.0 1' && fs.readdirSync(path.dirname(file)).filter((f) => f.endsWith('.exe')).join() === 'Hummingbird-Browser-Setup-99.1.0.exe', r);
+  server.close(); done();
 });

@@ -109,6 +109,10 @@ const fs = require('fs'), path = require('path');
   await ask('folderOut', 'k1', { url: 'https://late.example/' }); ok('one can be taken out', (await F('k1')).sites.length === 1);
   await ask('folderKeep', 'k1', 'pins', 0); ok('and the folder can move', (await F('k1')).in === 'pins');
   ok('no errors', !errors.length, errors);
+  const before = await F('k1'); await app.close();
+  /* 10. The notes are not read at the start when nothing touched their file: the folders know all the bar needs. */
+  ({ app, bar, errors, main } = await launch(dir));
+  ok('the notes stay on the disk at the start', await main(({ notes }) => !notes.store)); ok('and the folder is as it was', JSON.stringify(await F('k1')) === JSON.stringify(before) && before.n > 0, [before, await F('k1')]);
   await app.close();
   done();
 })().catch((e) => { console.error(e); process.exit(1); });
