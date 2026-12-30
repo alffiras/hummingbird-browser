@@ -144,6 +144,7 @@ const NEWS = [
 ];
 const HABITS = [
   { in: X, was: 'Notes had collections', now: 'They are folders now, with all that was in them. Their list in Notes is called Folders' },
+  { in: X, was: '“Find on page” was in the menu on selected text', now: 'Press Ctrl + F while the text is selected. The menu has Translate and your folders now' },
   { in: X, was: '“Add site” in the rooms window', now: 'It says Add. Then choose Site or Folder' },
   { in: W, was: 'The tools were in every right-click menu', now: 'Right-click the circle or the bar for them' },
   { in: W, was: '“Report a bug or idea” was the last line of a menu', now: 'It is the speech bubble at the top of the menu' },

@@ -178,7 +178,7 @@ function put(el, html, fresh) {
 }
 /* what is popped out: 'room' for the rooms, 'more' for tools that did not fit */
 const theRoom = () => (room === 'more' ? { ...room_(), name: 'More pinned tools' } : room ? room_() : null);
-const state = () => (sel ? 'sel' : tool && !quick ? 'drill' : mini ? 'mini' : S.mode);
+const state = () => (tool && !quick ? 'drill' : mini ? 'mini' : S.mode);
 const slot = `<span class="pslot">${ic('pin')}</span>`;
 const pinBtn = (x, w) => (x.sites ? `<button class="t ${room === 'folder' && inFold === x.id ? 'open' : ''}" data-src="${w}" data-folder="${x.id}" aria-label="${esc(x.name)}" aria-description="Folder, ${foldSays(x)}"><i class="pin fo">${foldIcon(x)}</i></button>` : `<button class="t" data-src="${w}" data-url="${esc(x.url)}" aria-label="${esc(x.name)}"${x.phone ? ' aria-description="Opens as a phone"' : ''}>${face2(x)}${x.phone ? '<u class="ph"></u>' : ''}</button>`);
 const roomGrid = () => `<div class="rooms">${S.rooms.map((o) => `<button data-enter="${o.id}" class="${o.id === S.cur ? 'now' : ''}" ${o.id === S.cur ? 'aria-current="true"' : ''}>${chip(o)}${loud(o) ? SND : ''}<span dir="auto">${esc(o.name)}</span></button>`).join('')}<button data-newroom="1"><span class="rm plus">${ic('plus')}</span><span>New room</span></button></div>`;
@@ -192,7 +192,7 @@ const LEAST = 30, MOST = 70; // percent, for how solid the glass is and so for h
 const bodyOf = (o) => Math.max(LEAST, Math.min(MOST, o.glass ?? (o.clear ? LEAST : MOST)));
 let glass = '';
 function paintGlass(o, st, live_) {
-  const deep = /^(menu|drill|sel)$/.test(st), a = bodyOf(o), hue = o.clear ? '' : o.color;
+  const deep = /^(menu|drill)$/.test(st), a = bodyOf(o), hue = o.clear ? '' : o.color;
   const dark = !o.clear && ink(o.color) !== '#ffffff', df = dark ? '#161616' : '#ffffff', dk = o.clear ? '#161616' : dark ? o.color : blend(o.color, '#000000', 0.55);
   const thin = o.clear ? `rgb(0 0 0/${a / 100})` : `color-mix(in srgb,${o.color} ${a}%,transparent)`, full = o.clear ? '#0e0f10' : o.color, rise = (k, l) => (o.clear ? k : blend(o.color, dark ? '#ffffff' : '#000000', l)); // what holds words is solid, or the page's words would be read through it
   /* on thin glass what is behind decides, so the icons are white there with a dark edge */
@@ -252,7 +252,7 @@ function drawBar() {
   paintGlass(tool === 'room' && ed ? ed : r, st);
   app.style.display = S.full && tool !== 'go' ? 'none' : ''; // a film has the screen to itself, until search is asked for
   if (!bar.classList.contains(st)) bar.dataset.from = bar.dataset.o || ''; // how it lay before: icons that leave a standing bar fade where they are
-  bar.classList.remove('mini', 'rail', 'menu', 'drill', 'sel', 'wide', 'seek', 'decked');
+  bar.classList.remove('mini', 'rail', 'menu', 'drill', 'wide', 'seek', 'decked');
   bar.classList.add(st);
   if (st === 'menu' || st === 'drill') bar.classList.add('wide');
   if (tool === 'go') { bar.classList.add('seek'); bar.classList.toggle('decked', deck.length > 0); bar.style.setProperty('--cols', deck.length === 4 || deck.length > 6 ? 4 : 3); }
@@ -265,8 +265,7 @@ function drawBar() {
   put(ttl, st === 'drill' ? `<b dir="auto">${esc(tool === 'room' ? ed?.name || 'New room' : staying ? 'Clip settings' : ALL[tool])}</b><small>${SUB[tool]?.() || ''}</small>${tool === 'clip' && !staying ? `<button id="stay" aria-label="Clip settings" title="Clip settings">${ic('gear')}</button>` : ''}` : st === 'menu' ? `<b dir="auto">${esc(p ? nameOf(p) : r.name)}</b>${p && nameOf(p) === hostOf(p.url) ? '' : `<small>${p ? esc(hostOf(p.url)) : 'Nothing on screen'}</small>`}` : '');
   const keep = [track.scrollLeft, track.scrollTop];
   const tb = (t) => `<button class="t" data-t="${t}" aria-label="${ALL[t]}" aria-pressed="${tool === t || isOn(t)}">${toolIcon(t)}${has(t) ? '<em></em>' : ''}</button>`;
-  put(track, sel ? [['copy', 'Copy'], ['go', 'Search'], ['note', 'Add to Notes'], ['find', 'Find on page']].map(([i, l]) => `<button class="t w" data-sel="${i}">${ic(i)}${l}</button>`).join('')
-    : `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${among('pins').length ? '' : 'none'}" role="group" aria-label="Pinned sites">${among('pins').map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
+  put(track, `<button class="t ${room === 'room' ? 'open' : ''}" data-pop="room" aria-expanded="${room === 'room'}" aria-label="Room: ${esc(r.name)}">${chip(r)}</button><hr><div class="pz ${among('pins').length ? '' : 'none'}" role="group" aria-label="Pinned sites">${among('pins').map((x) => pinBtn(x, 'pins')).join('')}${slot}</div>${S.tools.length ? '<hr>' : ''}<div class="tl">${S.tools.map(tb).join('')}</div><button class="t mo ${room === 'more' ? 'open' : ''}" data-pop="more" aria-expanded="${room === 'more'}" aria-label="More pinned tools">${ic('more')}</button>`); // kept while a panel hides it, so it is there at once afterwards
   track.scrollLeft = keep[0]; track.scrollTop = keep[1];
   drawPanel(st);
   drawCover();
@@ -625,10 +624,10 @@ function cardsOff() {
 function place() {
   const W = app.clientWidth, H = app.clientHeight, st = state(), wide = st === 'menu' || st === 'drill', m = EDGE, K = big();
   if (!W) { if (cards.childElementCount) { cards.style.left = `${Math.max(12, (innerWidth - cards.offsetWidth) / 2)}px`; cards.style.top = '24px'; } return; } // over a film there is no bar to stand beside
-  const side = float ? ((float.sel ? float.y > 90 : float.y > H * 0.5) ? 'bottom' : 'top') : drag ? 'bottom' : S.dock.e, along = side === 'top' || side === 'bottom';
+  const side = float ? (float.y > H * 0.5 ? 'bottom' : 'top') : drag ? 'bottom' : S.dock.e, along = side === 'top' || side === 'bottom';
   bar.dataset.side = side;
   inn.style.zoom = K === 1 ? '' : K; bar.style.setProperty('--half', `${HALF * K}px`);
-  const O = bar.dataset.o = wide ? 'w' : st === 'sel' || along ? 'h' : 'v', free = !!(float || drag);
+  const O = bar.dataset.o = wide ? 'w' : along ? 'h' : 'v', free = !!(float || drag);
   const at = [track.scrollLeft, track.scrollTop]; // measuring lets the track go, and it would jump back to its first icon
   const need = st === 'rail' ? natural() * K : 0, [cx, cy] = spot(S.dock), across = O === 'h', c = across ? cx : cy, all = across ? W : H;
   let rev = false, most = all - 2 * m, gx = 'c', gy = side === 'bottom' ? 'b' : 't';
@@ -646,7 +645,7 @@ function place() {
   const w = Math.round(inn.offsetWidth * K), h = Math.round(inn.offsetHeight * K), half = HALF * K, round = !(float && !drag); // `round`: it hangs on its circle
   let x, y;
   if (drag) { x = Math.round(drag.x - w / 2); y = Math.round(drag.y - h / 2); }
-  else if (float) { x = Math.round(clamp(float.x - w / 2, m, W - w - m)); y = Math.round(clamp(side === 'bottom' ? float.y - h - 14 : (float.sel || float.y) + 14, m, H - h - m)); }
+  else if (float) { x = Math.round(clamp(float.x - w / 2, m, W - w - m)); y = Math.round(clamp(side === 'bottom' ? float.y - h - 14 : float.y + 14, m, H - h - m)); }
   else { x = gx === 'r' ? cx + half - w : cx - half; y = gy === 'b' ? cy + half - h : cy - half; }
   sit({ x, y, w, h, c: round ? [gx === 'r' && !drag ? x + w - half : x + half, gy === 'b' && !drag ? y + h - half : y + half] : null });
   R = { x, y, w, h, side: O === 'v' ? side : 'bottom' };
@@ -833,7 +832,7 @@ bar.addEventListener('pointerenter', () => { if (spin) spin.left = false; });
 bar.addEventListener('pointerleave', () => { if (!spin) return; spin.left = true; if (spin.done) { spinOff(); drawBar(); } });
 
 /* ---------- doing things ---------- */
-function shutAll() { mover?.end(); notesOff(); room = null; leaves = false; folds?.shut(); adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
+function shutAll() { if (sel) closeCtx(); mover?.end(); notesOff(); room = null; leaves = false; folds?.shut(); adding = false; tool = null; staying = quick = false; float = null; sel = ''; picking = false; unbox?.(); }
 function dismiss() { if (notes || room || tool || float || sel || picking) { shutAll(); drawBar(); } }
 /* Whatever took the keyboard is done with it: the page has it again, or the next letters would be lost and the numbers would open tools. */
 function giveBack() { if (S.open && document.hasFocus() && !(room || tool || notes || noting || desk || drawing || mover || drag || sel || ctxOn() || $('.card input:focus'))) ask('giveBack'); } // nor while a name and password are written, when the bar goes back to its circle by itself
@@ -970,7 +969,7 @@ function act(k) {
   if (n) { const o = S.rooms[n[1] - 1]; if (o) { enter(o.id); say(o.name); } return; }
   if (k === 'up') return landed();
   if (k === 'seek') return seek();
-  if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } return use('find'); }
+  if (k === 'find') { if (!page()) return say('Open a page first'); if (tool === 'find') { $('#findin')?.focus(); return $('#findin')?.select(); } const t = sel.split('\n')[0].trim().slice(0, 80); closeCtx(); use('find'); if (t) { $('#findin').value = t; find(); } return; } // words that are selected are looked for at once, one line of them, as a page is searched line by line
   if (k === 'close') { if (page()) ask('close', page().id); return; }
   if (k === 'reopen') return ask('reopen');
   if (k === 'clip') { if (S.full) return; if (!page() || !S.open) return say('Open a page first'); if (room_().panes.every((id) => S.live[id]?.err)) return say(BARE); const again = quick; unsnap(); hush(); shutAll(); if (!again) { tool = 'clip'; quick = true; say('Draw a box around anything', 0); } return drawBar(); } // pressed again, it is put away
@@ -992,12 +991,6 @@ track.addEventListener('click', (e) => {
   if (d.folder) return void openFolder(d.folder).then(() => { if (keyed && room) ($('.app,.it,textarea', pop))?.focus({ preventScroll: true }); });
   if (d.url) return visit(d.url);
   if (d.t) return use(d.t);
-  const t = sel, p = page();
-  shutAll();
-  if (d.sel === 'copy') { copy(t, 'Text'); ask('focusPage'); return drawBar(); }
-  if (d.sel === 'note' && p) { drawBar(); giveBack(); return keepNote(ask('noteWords', t), 'Those words could not be kept'); }
-  if (d.sel === 'go') return seek(t.replace(/\s+/g, ' ').trim().slice(0, 200)); // words from several lines go into one
-  if (d.sel === 'find') { tool = 'find'; drawBar(); $('#findin').value = t.split('\n')[0].trim().slice(0, 80); return find(); } // a page is searched line by line
 });
 bar.addEventListener('pointermove', (e) => {
   if (!lies) return;
@@ -1576,7 +1569,7 @@ bar.addEventListener('drop', (e) => {
    Nothing in it repeats what a click, a drag or the bar already does; a tool is either pinned in the bar or listed here. ---------- */
 let acts = [], ctxAt = [0, 0], shutOnly = false, blurred = 0; // shutOnly: this right-click closed a menu, so it opens none
 const ctxOn = () => ctx.classList.contains('on');
-function closeCtx() { if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; unname(); app.style.zIndex = ''; cardsOff(); }
+function closeCtx() { sel = ''; if (!ctx.classList.contains('on')) return; ctx.className = ''; ctx.innerHTML = ''; acts = []; unname(); app.style.zIndex = ''; cardsOff(); }
 /* Closed by a key the menu gives the keyboard back to what had it: a button reached with the keys, a field, or the page. */
 let ctxOf = null;
 const deepest = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e; };
@@ -1590,6 +1583,12 @@ const lately = () => [...S.folders].sort((a, b) => b.used - a.used);
 const inOut = (a, f) => () => (a.has?.(f) ? ask('folderOut', f.id, a.out) : ask('folderPut', f.id, a.fold));
 const newIn = (a) => openMake(null, { what: a.fold, says: '1 item', peek: a.out?.url ? peeks([{ url: a.out.url, icon: forNotes.iconOf(hostOf(a.out.url)) }]) : [{}] });
 const foldList = (a) => [{ who: `<span>Put in a folder${room_().secret ? '<small>It stays there when you leave this room</small>' : ''}</span>` }, ...lately().map((f) => ['', f.name, inOut(a, f), { on: !!a.has?.(f), pic: `<i class="fo">${foldIcon(f)}</i>` }]), '-', ['plus', 'New folder', () => newIn(a)]];
+/* One line to choose a folder in: the three used last, a tick on one that has it already, and the + for the others or a new one. `a` is { fold, has, out }, as for a `fold` line; `act` keeps what a button does and gives its number. */
+const foldLine = (a, act) => {
+  const l = lately(), more = l.length > 3;
+  if (!l.length) return `<div class="to fd"><span>Save to</span><button class="mi" tabindex="-1" role="menuitem" data-a="${act(() => newIn(a))}">${ic('plus')}<span>New folder</span></button></div>`;
+  return `<div class="to in"><span>Save to</span><div>${l.slice(0, 3).map((f) => { const has = !!a.has?.(f); return `<button role="menuitemcheckbox" aria-checked="${has}" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act(inOut(a, f))}" aria-label="${has ? 'Remove from' : 'Put in'} ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i>${has ? ic('tick') : ''}</button>`; }).join('')}<button role="menuitem" tabindex="-1" class="nf" data-a="${act(() => (more ? swap(foldList(a)) : newIn(a)))}" aria-label="${more ? 'More folders' : 'New folder'}">${ic('plus')}</button></div></div>`;
+};
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
 /* the question before something is gone for good, in the menu's own place */
 const askFirst = (items) => { const t = performance.now(); swap(bare(items)); spare = t; };
@@ -1621,6 +1620,8 @@ const CTX = {
     ...Object.keys(TOOLS).map((t) => ({ tool: t, on: running(t), go: () => toggle(t), pinned: S.tools.includes(t), pin: () => { setTools(S.tools.includes(t) ? S.tools.filter((x) => x !== t) : [...S.tools, t]); again(t, true); } })),
     '-', { row: [['gear', 'Settings', openSettings], ['report', 'Report', () => report(aimed_), 'Report a bug or idea'], ['shut', 'Quit', () => ask('quit'), 'Quit Hummingbird Browser']] }],
   link: (d) => { const x = { url: d.link, name: d.linkName, icon: '' }; return [{ who: `${ic('link')}<span>${esc(d.linkName || hostOf(d.link))}${d.linkName ? `<small>${esc(hostOf(d.link))}</small>` : ''}</span>` }, ['newp', 'Open in a new page', () => { ask('quiet', d.link); say('Waiting at the top'); }], ...siteRows(x, noteLink(x)), ...(d.image ? ['-', ...pictureRows(d)] : [])]; },
+  /* words that are selected. They go into Notes or a folder with their place on the page */
+  words: (t) => [{ row: [['copy', 'Copy', () => { copy(t, 'Text'); ask('focusPage'); }], ['go', 'Search', () => seek(t.replace(/\s+/g, ' ').trim().slice(0, 200)), 'Search the web'], ['note', 'Notes', () => keepNote(ask('noteWords', t), 'Those words could not be kept'), 'Add to Notes'], ['lang', 'Translate', () => ask('translate', t).then((all) => all || say('Only the first part fits in one go', 4000)), 'Translate with Google']] }, '-', { into: { fold: { words: t } } }],
   field: (d, does = (what, word) => ask('edit', what, word, d.phone?.id)) => bare([...d.fix.map((w) => ['tick', w, () => does('fix', w)]), '-', { row: [['cut', 'Cut', () => does('cut'), 'Cut', !d.can.canCut], ['copy', 'Copy', () => does('copy'), 'Copy', !d.can.canCopy], ['paste', 'Paste', () => does('paste')], ['whole', 'Select all', () => does('selectAll')]] }]),
   open: (id, film) => { const p = pages().find((x) => x.id === id), c = room_().closed.at(-1); return [...pageTop(p), '-', ['reload', 'Reload', () => ask('phoneReload', p.id)], ...moreOf(p), '-', muteRow(p), smallRow(p, film), '-', c && ['undo', `Reopen ${(c.title || hostOf(c.url)).slice(0, 28)}`, () => ask('reopen')], pages().filter((q) => q.w === p.w).length > 1 && ['less', 'Close other pages', () => ask('closeOthers', id)]]; },
   /* a saved site, or one that search found */
@@ -1675,7 +1676,9 @@ async function report(t) {
   openReport();
 }
 function openReport() { hush(); used(); shutAll(); tool = 'post'; drawn = ''; drawBar(); }
-function openCtx(items, x, y, calm) {
+/* The menu of selected words comes by itself, above them (`foot`: where they end) or below when there is no room, and leaves the keyboard with the page. By a right-click it is a menu like the others. */
+function wordsMenu(d, x, y, foot) { openCtx(CTX.words(d.text), x, y, false, foot); sel = d.text; selOn = d.id; }
+function openCtx(items, x, y, calm, foot) {
   unsnap(true);
   acts = [];
   const act_ = (f) => acts.push(f) - 1;
@@ -1686,21 +1689,23 @@ function openCtx(items, x, y, calm) {
   if (!items.length) return;
   const told = !items.bare && items.find((a) => a?.who && !a.bar); // the name that has the button for reporting
   acts = [];
-  items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && i < l.length - 1));
+  items = items.filter(Boolean).filter((a, i, l) => a !== '-' || (i && l[i - 1] !== '-' && !l[i - 1].who && l.slice(i).some((b) => b !== '-'))); // a line only between two things
   ctx.innerHTML = items.map((a) => (a === '-' ? '<hr>' : a.who ? `<div class="who">${a.who}${a === told ? `<button class="rp" tabindex="-1" data-a="${act_(() => report(aimed_))}" role="menuitem" aria-label="Report a bug or idea">${ic('report')}</button>` : ''}</div>`
     : a.row ? `<div class="rw">${a.row.map(([i, t, f, long = t, off]) => `<button role="menuitem" tabindex="-1" data-a="${act_(f)}" aria-label="${long}" title="${long}" ${off ? 'disabled' : ''}>${ic(i)}<span>${t}</span></button>`).join('')}</div>`
     : a.to ? `<div class="to"><span>Save to</span><div>${a.to.map((o) => { const has = a.f ? a.f.in === o.id : o.sites.find((y) => same(y, a.x)), does = `${has ? 'Remove from' : 'Save to'} ${esc(o.name)}`; return `<button role="menuitem" tabindex="-1" class="${has ? 'has' : ''}" data-a="${act_(() => { if (a.f) return ask('folderKeep', a.f.id, has ? '' : o.id); if (has) return ask('takeOut', o.id, has.url); ask('keep', o.id, a.x); say(`Saved to ${apart(o.name)}`); })}" aria-label="${does}">${chip(o)}${has ? ic('tick') : ''}</button>`; }).join('')}</div></div>`
+    : a.into ? foldLine(a.into, act_)
     : a.fold ? (([f]) => (f ? `<div class="to fd"><span>Folder</span><button class="mi" tabindex="-1" role="menuitemcheckbox" aria-checked="${!!a.has?.(f)}" data-a="${act_(inOut(a, f))}" title="${a.has?.(f) ? 'Remove from' : 'Put in'} ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i><span dir="auto">${esc(f.name)}</span>${a.has?.(f) ? ic('tick').replace('"ic"', '"ic tk"') : ''}</button><button class="pb" tabindex="-1" role="menuitem" data-a="${act_(() => swap(foldList(a)))}" aria-label="All folders" title="All folders">${ic('chev')}</button></div>` : `<div class="to fd"><span>Folder</span><button class="mi" tabindex="-1" role="menuitem" data-a="${act_(() => newIn(a))}">${ic('plus')}<span>New folder</span></button></div>`))(lately())
     : a.tool ? `<div class="tr ${a.on ? 'lit' : ''}"><button class="mi" tabindex="-1" data-row="${a.tool}" data-a="${act_(a.go)}" role="menuitemcheckbox" aria-checked="${a.on}">${toolIcon(a.tool)}<span>${ALL[a.tool]}</span>${a.on ? '<small>On</small>' : ''}</button><button class="pb" tabindex="-1" data-a="${act_(a.pin)}" aria-pressed="${a.pinned}" aria-label="${a.pinned ? 'Unpin' : 'Pin'} ${ALL[a.tool]}" title="${a.pinned ? 'Unpin from the bar' : 'Pin to the bar'}">${ic('pin')}</button></div>`
     : a[3]?.flip ? `<div class="tr"><button class="mi fw" tabindex="-1" data-row="${a[3].id}" data-flip="${act_(a[3].flip.set)}" role="menuitemcheckbox" aria-checked="${a[3].flip.on}">${ic(a[0])}<span>${esc(a[1])}</span><u class="fl"><i></i></u></button></div>`
     : `<button class="mi" tabindex="-1" ${a[3]?.id ? `data-row="${a[3].id}"` : ''} data-a="${act_(a[2])}" ${a[3] && 'on' in a[3] ? `role="menuitemcheckbox" aria-checked="${!!a[3].on}"` : 'role="menuitem"'}>${a[3]?.pic || ic(a[0])}<span dir="auto">${esc(a[1])}</span>${a[3]?.on ? ic('tick').replace('"ic"', '"ic tk"') : a[3]?.more ? ic('chev').replace('"ic"', '"ic tk"') : ''}</button>`)).join('');
-  ctx.className = calm ? 'on still' : 'on';
+  ctx.className = calm ? 'on still' : foot ? 'on by' : 'on';
   const w = ctx.offsetWidth, h = ctx.offsetHeight, W = app.clientWidth, H = app.clientHeight, b = bar.getBoundingClientRect(), slim = !bar.classList.contains('wide') && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom && S.dock.e;
   /* beside the thin bar, never across its icons */
-  const L = clamp(slim === 'left' ? b.right + 8 : slim === 'right' ? b.left - w - 8 : x + w + 14 > W ? x - w - 2 : x + 2, 12, W - w - 12), T = clamp(slim === 'top' ? b.bottom + 8 : slim === 'bottom' ? b.top - h - 8 : y + h + 14 > H ? y - h - 2 : y + 2, 12, H - h - 12);
+  const L = foot ? clamp(x - w / 2, 12, W - w - 12) : clamp(slim === 'left' ? b.right + 8 : slim === 'right' ? b.left - w - 8 : x + w + 14 > W ? x - w - 2 : x + 2, 12, W - w - 12), T = foot ? clamp(y - h - 14 < 12 ? foot + 14 : y - h - 14, 12, H - h - 12) : clamp(slim === 'top' ? b.bottom + 8 : slim === 'bottom' ? b.top - h - 8 : y + h + 14 > H ? y - h - 2 : y + 2, 12, H - h - 12);
   ctx.style.left = `${L}px`; ctx.style.top = `${T}px`; ctx.style.setProperty('--ox', `${x - L}px`); ctx.style.setProperty('--oy', `${y - T}px`);
+  if (foot) ctxAt = [L - 2, T - 2]; // what it leads to opens in its place
   ctx.scrollTop = 0; cardsOff();
-  ctx.focus({ preventScroll: true });
+  if (!foot) ctx.focus({ preventScroll: true });
 }
 app.addEventListener('contextmenu', (e) => {
   const t = e.target;
@@ -2191,7 +2196,7 @@ function fromStrip(what, id, x, y, more) {
 
 /* ---------- news from the main process ---------- */
 const NEWS = {
-  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) { sel = ''; float = null; } desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); if (room === 'folder') foldSoon(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
+  state: (s) => { S = s; if (picking && !page()) picking = false; if (!page() && /^(find|zoom)$/.test(tool)) tool = null; if (sel && !(S.open && room_().panes.includes(selOn)) && !S.floats?.includes(selOn)) closeCtx(); desk?.news(); spinNews(); if (tool === 'room' && ed?.id) { const r = S.rooms.find((o) => o.id === ed.id); if (!r) { tool = null; ed = null; } else ed.sites = r.sites; } drawBar(); if (room === 'folder') foldSoon(); relook(); if (heldId && (S.full || !pages().some((p) => p.id === heldId))) closeRing(false); },
   'icon-raw': drawIcon,
   icon: (key, icon) => { icons[key] = icon; if (S) drawBar(); },
   pointer: (x, y) => { if (linkDrag) linkOver(x, y); else probe(x, y); },
@@ -2207,15 +2212,15 @@ const NEWS = {
   downs: drawDowns,
   'card-gone': (id) => { $(`.card[data-id="${id}"]`, cards)?.remove(); place(); },
   scroll: (id, v) => { if (S.live[id]) S.live[id].scroll = v; if (id === page()?.id) puck.style.setProperty('--pr', v); if (sel) dismiss(); },
-  select: (d) => { if (tool === 'clip' || picking) return; hush(); shutAll(); sel = d.text; selOn = d.id; float = { x: d.x + d.w / 2, y: d.y, sel: d.y + d.h }; drawBar(); },
-  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return giveBack(); } if (!d.field && !d.link && d.text) { sel = d.text; selOn = d.id; float = { x: d.x, y: d.y - 8, sel: d.y + 8 }; return drawBar(); } openCtx(d.strip ? CTX.field(d, (what) => ask('editStrip', what)) : CTX[d.field ? 'field' : d.link ? 'link' : d.phone ? 'phone' : 'page'](d), d.x, d.y); },
+  select: (d) => { if (tool === 'clip' || picking) return; hush(); if (tool || room || notes || float) { shutAll(); drawBar(); } wordsMenu(d, d.x + d.w / 2, d.y, d.y + d.h); },
+  menu: (d) => { dismiss(); if (shutOnly) { shutOnly = false; return giveBack(); } if (!d.field && !d.link && d.text) return wordsMenu(d, d.x, d.y); openCtx(d.strip ? CTX.field(d, (what) => ask('editStrip', what)) : CTX[d.field ? 'field' : d.link ? 'link' : d.phone ? 'phone' : 'page'](d), d.x, d.y); },
   found: ({ n, i }) => { const c = $('#fcount'); if (c) c.textContent = n ? `${i} of ${n}` : 'Not on this page'; },
   /* the plus behind the open pages. Pressed while search is open it closes it: the press has done that already */
   plus: () => { const was = performance.now() - sought < 1500; sought = -1e4; if (was) return ask('leave'); if (!desk && !drawing && !mover && !drag) seek(); },
-  'page-down': (right) => { if (tool === 'go') sought = performance.now(); linkOff(); shutOnly = right && (ctxOn() || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
+  'page-down': (right) => { if (tool === 'go') sought = performance.now(); linkOff(); shutOnly = right && ((ctxOn() && !ctx.classList.contains('by')) || performance.now() - blurred < 400); closeCtx(); if (tool !== 'clip' && !picking) dismiss(); if (!solid) goHome(300); },
   'page-left': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (id === last()?.id) palettePage = 0; if (sel) dismiss(); },
   'page-gone': (id) => { if (linkDrag?.id === id) linkOff(); thumbs.delete(id); if (lookId === id) lookOff(); },
-  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn()) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (room === 'folder' || room === 'make' ? !within(pop.getBoundingClientRect(), ...near_, 0) : adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
+  blur: () => { if (tool === 'go') sought = performance.now(); busy = false; keyed = ''; if (notes?.all) { notesOff(); late = true; } drawing?.close?.(); if (late) { late = false; drawBar(); } if (!solid) goHome(300); if (ctxOn() && !ctx.classList.contains('by')) blurred = performance.now(); closeCtx(); if (ringOn) closeRing(false); if (tool === 'go' || (room && (room === 'folder' || room === 'make' ? !within(pop.getBoundingClientRect(), ...near_, 0) : adding || !been))) dismiss(); }, // the rooms window under the pointer stays: closing a page in it hands the keyboard to the next one
   resting: () => ask('resting', stance()),
   'note-seen': (l) => notes?.seen(l),
   'update-at': (at) => desk?.coming?.(at),

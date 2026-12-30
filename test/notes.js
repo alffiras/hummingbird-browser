@@ -55,7 +55,7 @@ const watch = {};
   // words, a picture, and a page pulled onto the icon
   const pb = await page.locator('#p').boundingBox();
   await page.mouse.move(pb.x + 1, pb.y + 8); await page.mouse.down(); await page.mouse.move(pb.x + 380, pb.y + 8, { steps: 4 }); await page.mouse.up();
-  await bar.waitForSelector('[data-sel=note]'); await bar.click('[data-sel=note]'); c = await until(async () => { const n = await newest(); return n.k === 'words' && n; });
+  await bar.waitForSelector('#ctx.by'); await bar.click('#ctx [aria-label="Add to Notes"]'); c = await until(async () => { const n = await newest(); return n.k === 'words' && n; });
   ok('selected words are a card with their place', c && /^The long/.test(c.x) && c.box.y > 200 && c.hold.t === c.x, c);
   await bar.locator('#kept .addt').waitFor({ timeout: 25000 }); await bar.locator('#kept .addt').fill('stair'); await bar.keyboard.press('Enter'); ok('it can be given a tag at once', await until(async () => (await newest()).tags.includes('stair'))); await bar.keyboard.type('room 12'); await bar.keyboard.press('Enter'); ok('also one with a number, which opens no tool', await until(async () => (await newest()).tags.includes('room 12'), 1500) && !(await bar.$('#bar.drill')), (await newest()).tags); await shot('kept');
   await main(({ over }, [i, src]) => { over.webContents.send('bar', 'link-drag', { url: '', name: 'Red wall', image: src, id: i }); }, [id, RED]); await wait(200);

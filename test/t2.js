@@ -9,12 +9,12 @@ const { launch, fresh, ok, wait, until, sites, done } = require('./kit');
   ok('the site sees nothing of the browser', await uni.evaluate(() => typeof require === 'undefined' && !window.bar && !window.shell && !window.process));
   // selection menu
   await uni.evaluate(() => getSelection().selectAllChildren(document.querySelector('#p')));
-  await uni.dispatchEvent('#p', 'mouseup'); await wait(200); ok('a made-up mouse event is ignored', !(await bar.$('[data-sel]')));
+  await uni.dispatchEvent('#p', 'mouseup'); await wait(200); ok('a made-up mouse event is ignored', !(await bar.$('#ctx.on')));
   await uni.click('#h', { clickCount: 3 });
-  ok('selecting text opens its menu', await until(() => bar.$('[data-sel=copy]')));
-  await wait(500); const at = await (await bar.$('#bar')).boundingBox(), r = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y + 34]; });
+  ok('selecting text opens its menu', await until(() => bar.$('#ctx.by [aria-label=Copy]')));
+  await wait(500); const at = await (await bar.$('#ctx')).boundingBox(), r = await main(({ B, over }) => { const w = B.window.win.getContentBounds(), o = over.getBounds(); return [w.x - o.x, w.y - o.y + 34]; });
   ok('next to the words', Math.abs(at.y - (r[1] + 180)) < 160, [at, r]);
-  await bar.screenshot({ path: '/tmp/s1.png' }); await bar.click('[data-sel=note]'); await wait(200);
+  await bar.screenshot({ path: '/tmp/s1.png' }); await bar.click('#ctx [aria-label="Add to Notes"]'); await wait(200);
   ok('adds to notes', await until(() => main(({ B, notes }) => notes.data.cards.length === 1 && notes.data.cards[0].x === 'University' && Object.keys(B.S.noted).length === 1)) && await until(() => bar.$('#kept')));
   await bar.click('#track [data-t=note]'); await bar.locator('#notes #col .card').waitFor(); await uni.click('#p'); ok('clicking the page closes the notes', await until(async () => !(await bar.$('#notes'))));
   // find

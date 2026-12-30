@@ -28,6 +28,7 @@ const { Update } = require('./update');
 const { Report } = require('./report');
 const { Flick } = require('./flick');
 const { said } = require('./version');
+const { translation } = require('./translate');
 const { arrive } = require('./arrive');
 const { plainAgent } = require('./agent');
 const { moved, own } = require('./move');
@@ -378,6 +379,7 @@ function start() {
     visit: (url, been) => B.visit(url, !!been),
     go: (text) => { const [url, typed] = leads(text); B.open(url, { typed }); },
     search: (text) => B.open(searchFor(S.engine, text)), // as it stands, also when it begins with a short word
+    translate: (text) => { const [url, all] = translation(String(text), [...app.getPreferredSystemLanguages(), app.getLocaleCountryCode()]); B.open(url); return all; },
     quiet: (url) => B.open(url, { quiet: true }),
     phone: (id) => B.phones.take(id), phoneSite: (url) => { if (isWeb(url)) B.phones.site(url); }, alwaysPhone: (url, on) => B.alwaysPhone(String(url), !!on), phoneBack: (id) => B.phones.back(id), phoneReload: (id) => B.reload(false, id), barAt: (r) => { barR = r; barAt(); },
     show: (id) => B.show(id), close: (id) => B.close(id), closeOthers: (id) => B.closeOthers(id), apart: (id) => B.apart(id), copyPage: (id) => B.copy(id), mute: (id) => B.mute(id), film: (id) => B.film.turn(id), filmIn: (id) => B.film.of(id), pull: (id) => B.apart(id, spot), join: (id, w) => B.join(id, w), reopen: () => B.reopen(), put: (what, zone) => B.put(what, zone),

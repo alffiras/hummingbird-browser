@@ -145,7 +145,7 @@ ${mk.all ? `<label class="es">${ic('go')}<input id="eseek" type="text" dir="auto
     : `<div class="ems" role="group" aria-label="Sticker">${mk.four.map(btn).join('')}<button type="button" class="more" data-more="1" aria-pressed="${other}" aria-label="All emojis" title="All emojis">${other ? mk.e : ic('plus')}</button></div><hr><div class="fcs" role="group" aria-label="Colour">${COLOURS.map((c) => `<button type="button" data-fc="${c}" style="--c:${Fold.COL[c][0]}" aria-pressed="${mk.c === c}" aria-label="${NAMES[c]}" title="${NAMES[c]}"></button>`).join('')}</div>`}
 <button class="b hot">${mk.all ? 'Back' : mk.id ? 'Done' : 'Create folder'}</button></div></form>`;
   }
-  const fits = () => { clearTimeout(wait); wait = setTimeout(async () => { const m = mk, l = await ask('emojiFits', m.name); if (m !== mk) return; m.four = l; if (!m.own) m.e = l[0]; D.draw(); }, 90); };
+  const fits = () => { clearTimeout(wait); wait = setTimeout(async () => { const m = mk; if (!m) return; const l = await ask('emojiFits', m.name); if (m !== mk) return; m.four = l; if (!m.own) m.e = l[0]; D.draw(); }, 90); };
   const seek = async () => { const m = mk, t = m.seek, l = await ask('emojiAll', t); if (m === mk && t === m.seek) { m.list = l; m.most = 160; D.draw(); const a = $('.alls'); if (a) a.scrollTop = 0; } };
   async function done() {
     const m = mk, { id, name, c, e } = m;

@@ -21,7 +21,7 @@ const PAGES = {
   const at = async (page, s, dx) => { const b = await page.locator(s).first().boundingBox(), w = await main(({ B }) => { const c = B.window.win.getContentBounds(), r = B.window.rects().find((q) => q.id === B.page().id); return [c.x + r.x, c.y + r.y]; }); return [Math.round(w[0] + b.x + (dx ?? b.width / 2)), Math.round(w[1] + b.y + b.height / 2)]; };
   const click = async (p, b = 1) => { x('mousemove', ...p); await wait(80); x('click', b); await wait(400); }, key = async (...k) => { x('key', ...k); await wait(350); };
   const text = (s) => bar.evaluate((q) => document.querySelector(q)?.textContent || '', s), shown = (s) => bar.evaluate((q) => !!document.querySelector(q), s), typing = () => main(({ B }) => !!B.live.get(B.page().id)?.wc.isFocused());
-  const select = async (a, b) => { x('mousemove', ...a); x('mousedown', 1); await wait(80); x('mousemove', b[0] - 20, b[1]); await wait(80); x('mousemove', ...b); x('mouseup', 1); return until(() => shown('[data-sel=copy]'), 2500); };
+  const select = async (a, b) => { x('mousemove', ...a); x('mousedown', 1); await wait(80); x('mousemove', b[0] - 20, b[1]); await wait(80); x('mousemove', ...b); x('mouseup', 1); return until(() => shown('#ctx.by'), 2500); };
   const run = (f) => main(f), reads = () => main(({ B }) => !!B.live.get(B.page().id).reading), far = () => main(({ B }) => B.live.get(B.page().id).scroll);
 
   // finding, and where the keyboard is afterwards
@@ -33,10 +33,10 @@ const PAGES = {
   await click(await at(plain, '#f')); x('click', 3); await until(() => shown('#ctx.on')); await key('Escape'); x('type', '1 is typed'); await wait(300); ok('also after Escape in its right-click menu', await plain.inputValue('#f') === '1 is typed' && !(await shown('#bar.drill')), await plain.inputValue('#f'));
 
   // selected words
-  ok('selecting shows the menu', await select(await at(plain, '#a', 2), await at(plain, '#b', 60))); ok('no words shine through it', /^(#|rgb\()/.test(await bar.evaluate(() => document.querySelector('#bar').style.getPropertyValue('--new'))));
-  await bar.click('[data-sel=go]'); ok('two lines can be looked up', await until(async () => /^first line second/.test(await bar.inputValue('#goin'))), await bar.inputValue('#goin').catch(() => '')); await key('Escape');
-  await click(await at(plain, '#h')); await select(await at(plain, '#a', 2), await at(plain, '#b', 60)); await bar.click('[data-sel=find]'); ok('and found', await until(async () => await n() === '1 of 1'), await n()); await key('Escape');
-  await click(await at(plain, '#h')); await select(await at(plain, '#a', 2), await at(plain, '#b', 60)); await key('ctrl+w'); ok('the menu goes with its page', await until(async () => !(await shown('[data-sel]'))));
+  ok('selecting shows the menu', await select(await at(plain, '#a', 2), await at(plain, '#b', 60))); ok('no words shine through it', /^(#|rgb\()/.test(await bar.evaluate(() => getComputedStyle(document.querySelector('#app')).getPropertyValue('--deep').trim())));
+  await bar.click('#ctx [aria-label="Search the web"]'); ok('two lines can be looked up', await until(async () => /^first line second/.test(await bar.inputValue('#goin'))), await bar.inputValue('#goin').catch(() => '')); await key('Escape');
+  await click(await at(plain, '#h')); await select(await at(plain, '#a', 2), await at(plain, '#b', 60)); await key('ctrl+f'); ok('and found', await until(async () => await n() === '1 of 1'), await n()); await key('Escape');
+  await click(await at(plain, '#h')); await select(await at(plain, '#a', 2), await at(plain, '#b', 60)); await key('ctrl+w'); ok('the menu goes with its page', await until(async () => !(await shown('#ctx.on'))));
 
   // the reading view
   const page = await open(u('/story')), views = () => page.evaluate(() => document.querySelectorAll('#hummingbird-reader').length);
