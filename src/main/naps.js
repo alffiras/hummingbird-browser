@@ -7,8 +7,7 @@ const { app, session } = require('electron');
 const { isWeb, hostOf } = require('./address');
 
 /* Parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
-const AWAY = 0.4; // the same page when the whole window is minimised or put away
-const OTHERS = 0.3;
+const OTHERS = 0.3; // and this for the ones before it. While every window is minimised or put away another time counts, the same for all pages
 const LOT = 600; // MB. When the pages out of sight take more than this together, those left longest ago don't wait for their time
 const SOON = 20000; // but no page goes sooner than this
 const MANY = 100; // drawings of the bar and the strip
@@ -33,6 +32,7 @@ class Naps {
     this.bar = null; // the bar's own page, through which background workers are reached
     this.stale = false; // a page went, and may have left its worker behind
     this.touched = false; // the pointer is on the bar
+    this.down = 0; // since when no window of pages shows
     this.desk = false; // the settings are open
     this.lost = { n: 0, at: 0 }; // graphics processes, as the engine counts them
     this.parts = {}; // the processes that stay when nothing is open, and how much they took before they were used
@@ -41,7 +41,7 @@ class Naps {
     this.eased = Date.now(); // when that was last let go
     this.stirred = 0; // when a page or the bar was last used, unless what that left behind was let go since
     this.drawn = 0; // how often the bar drew itself since what that left behind was cleared away
-    B.on('changed', () => { this.drawn++; });
+    B.on('changed', () => { this.drawn++; this.sink(); });
     B.on('page-gone', () => { this.gone(); this.mark(); });
     B.on('page-left', () => this.gone());
     for (const e of ['page-arrived', 'page-gone']) B.on(e, () => this.stir());
@@ -117,12 +117,24 @@ class Naps {
     }
   }
 
+  /** No window of pages shows any more, or one does again. The pages go right when their time is over. */
+  sink(now = Date.now()) {
+    const { B } = this;
+    if (B.shows) { this.down = 0; clearTimeout(this.sinking); return; }
+    if (this.down) return;
+    this.down = now;
+    clearTimeout(this.sinking);
+    if (B.S.low) this.sinking = setTimeout(() => this.round(), B.S.low * 1000 + 100);
+  }
+
   round(now = Date.now()) {
     const { B } = this;
+    this.sink(now);
     for (const [id, r] of B.live) if (!r.seen || B.onScreen(id)) r.seen = now;
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
-    const last = B.S.nap * 60000; // 0 is never
-    if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : B.shows ? 1 : AWAY) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
+    const last = this.down ? 0 : B.S.nap * 60000, low = this.down ? B.S.low * 1000 : 0; // 0 is never
+    if (low) for (const [id, r] of away) if (now - Math.max(this.down, r.seen) >= low && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {});
+    if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : 1) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
     if (last) this.lighten(away.slice(1), now);
     B.tidy();
   }
@@ -158,7 +170,7 @@ class Naps {
     if (held() || this.renewing || !(bar || gpu)) return;
     this.renewing = true;
     try {
-      const still = () => !held() && !this.B.live.size;
+      const still = () => !held() && !this.B.live.size && !this.B.shows;
       if (bar && await this.anew?.run(still)) return; // the graphics process has its turn once the bar let go of it
       if (gpu && this.losses(now) < 2) await this.anew?.graphics(still, () => { this.lose(1, now); this.ending = true; process.kill(gpu.pid); });
     } catch {} finally { this.renewing = false; }
@@ -179,7 +191,7 @@ class Naps {
     const { B } = this, part = this.parts[name] ||= {};
     if (!x) return null;
     if (part.pid !== x.pid) Object.assign(part, { pid: x.pid, used: false, bare: 0 });
-    if (B.live.size || [...B.windows.values()].some((W) => W.win)) { part.used = true; part.bare = 0; return null; }
+    if (B.live.size || [...B.windows.values()].some((W) => W.visible)) { part.used = true; part.bare = 0; return null; }
     if (!part.used) { if (!this.touched && !this.desk) part.least = Math.min(part.least || Infinity, x.mb); return null; }
     part.bare ||= now;
     return now - part.bare >= 8000 && x.mb > (part.least || LEAST[name]) + (this.desk ? DESK : EXTRA)[name] ? x : null;

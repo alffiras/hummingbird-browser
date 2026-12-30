@@ -51,6 +51,8 @@ class PageWindow {
     this.max = !!(this.w ? this.view : S.win)?.max; this.all = false; this.lined = this.barred = '';
     const moved = () => { this.layout(); this.remember(); this.browser.changed(); };
     for (const e of ['resize', 'move', 'restore', 'minimize', 'show', 'hide']) win.on(e, moved);
+    const redraw = () => { if (this.win === win && this.visible && win.webContents.isCrashed()) win.webContents.reload(); }; // never while it is minimised: that would bring it up
+    for (const e of ['restore', 'show']) win.on(e, redraw);
     win.on('minimize', () => this.browser.lowered(this));
     win.on('restore', () => { this.sunk = false; this.browser.toFront(this.w); this.browser.raised(this); });
     /* However it came to fill the screen: its button, a drag to the top, the Windows key with an arrow, or a double click on the strip. */
@@ -75,7 +77,7 @@ class PageWindow {
       if (act !== 'esc' && act !== 'up') e.preventDefault();
       this.browser.emit('key', act);
     });
-    win.webContents.on('render-process-gone', () => setTimeout(() => { if (this.win === win && win.webContents.isCrashed()) win.webContents.reload(); }, 300)); // it shares the bar's process, and the strip is drawn again as well
+    win.webContents.on('render-process-gone', () => setTimeout(redraw, 300)); // it shares the bar's process, and the strip is drawn again as well
     win.webContents.on('context-menu', (e, d) => { if (d.isEditable) this.browser.emit('strip-menu', this, d); });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

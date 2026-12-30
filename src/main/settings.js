@@ -20,7 +20,7 @@ const num = (a, z) => (v) => (Number.isFinite(v) ? Math.max(a, Math.min(z, Math.
 const PREFS = {
   tint: ['red', one(...TINTS)], size: [60, num(44, 84)], rest: ['stay', one('stay', 'circle')], nightBy: ['me', one('me', 'sun', 'win')],
   engine: ['google', one('google', 'duck', 'brave')], hints: [true, one(true, false)], words: [WORDS, words],
-  history: [-1, one(0, 7, 90, -1)], nap: [5, one(2, 5, 15, 0)], folder: ['', (v) => (typeof v === 'string' && (!v || path.isAbsolute(v)) ? v : undefined)], byroom: [false, one(true, false)], ask: [false, one(true, false)],
+  history: [-1, one(0, 7, 90, -1)], nap: [5, one(2, 5, 15, 0)], low: [20, one(20, 60, 300, 0)], folder: ['', (v) => (typeof v === 'string' && (!v || path.isAbsolute(v)) ? v : undefined)], byroom: [false, one(true, false)], ask: [false, one(true, false)],
   keys: [{}, (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, c]) => Object.hasOwn(USUAL, k) && typeof c === 'string' && c.length < 40)) : undefined)], text: [100, num(80, 150)],
 };
 const START = Object.fromEntries(Object.entries(PREFS).map(([k, [v]]) => [k, structuredClone(v)]));
@@ -32,6 +32,7 @@ class Settings {
     this.weight = new Weight();
     B.S.since ||= Date.now();
     B.past.off = () => B.S.history === 0;
+    B.S.low ??= B.S.nap ? 20 : 0; // who said that pages never sleep meant this too, before it could be chosen by itself
     this.trim();
     this.dress();
     /* Until 1.11 search had one shortcut inside the browser and the bar another for every app. Now it is one, for both, and

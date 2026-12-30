@@ -26,7 +26,7 @@ window.Settings = (() => {
   const petal = (t) => { const { o, m, d } = TINTS[t]; return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="${m}" stroke="${mix(m, '#ffffff', 0.6)}" stroke-width="1.300" stroke-dasharray="3 2.600" stroke-linecap="round">${[0, 72, 144, 216, 288].map((a) => `<path stroke="none" d="M32 32C20 25 20 5 32 3c12 2 12 22 0 29z" transform="rotate(${a} 32 32)"/><path fill="none" d="M32 26C24.500 21 25 9.500 32 7.500c7 2 7.500 13.500 0 18.500" transform="rotate(${a} 32 32)"/>`).join('')}</g><circle stroke="none" cx="32" cy="32" r="7.500" fill="${d}"/><circle stroke="none" cx="32" cy="31" r="4.200" fill="${o}"/></svg>`; };
 
   /* Circles that lie together without touching, in a box w by h. `size` is how big each wants to be, `was` keeps each near its last place. */
-  const BOX = [560, 176];
+  const BOX = [560, 140];
   const sizeOf = (p) => (p.nap || p.mb === null ? 34 : Math.min(BOX[1] / 2 - 2, 25 + Math.sqrt(p.mb) * 2.5));
   function pack(list, size, was) {
     const [w, h] = BOX;
@@ -196,7 +196,8 @@ window.Settings = (() => {
         memory: () => `<div class="count"><b id="mb">${this.mem.total ?? '…'}</b><span>MB in use</span><button class="do" data-lines="1" aria-pressed="${!!this.lined}">${this.lined ? 'Only pages' : 'Every part'}</button></div>
           <div class="parts"><div><i></i><i></i><i></i></div>${['Pages', 'Graphics', 'The browser itself'].map((l) => `<span><u></u>${l}<b></b></span>`).join('')}</div>
           <div class="bubs">${this.mem.pages.length || this.lined ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
-          ${line('Pages out of sight sleep after', this.pick('nap', PICK.nap, 'Pages out of sight sleep after'), 'Those you left earlier go sooner')}`,
+          ${line('Sleep when all is minimised', this.pick('low', PICK.low, 'Sleep when all is minimised'), 'Every page, after this time')}
+          ${line('Sleep while I browse', this.pick('nap', PICK.nap, 'Sleep while I browse'), 'Only pages out of sight, the oldest first')}`,
         files: () => `${S.byroom ? this.roomFolders() : this.path()}
           ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
           ${line('A folder for each room', this.pick('byroom', ON, 'A folder for each room'), S.byroom ? 'Click a room to choose its folder' : 'Now all rooms use the same one')}

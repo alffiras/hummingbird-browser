@@ -175,6 +175,8 @@ const HABITS = [
 ];
 const FIXES = [
   { in: A, fresh: [
+    'Minimise everything: every page sleeps in 20 sec',
+    'Choose that time in Settings, Memory',
     'A folder has a + for sites',
     'A pinned folder stays in its room too',
   ], lines: [
