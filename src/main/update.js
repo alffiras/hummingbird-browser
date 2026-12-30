@@ -19,13 +19,37 @@ class Update {
     this.dir = path.join(app.getPath('userData'), 'updates');
     const was = B.S.version, now = app.getVersion();
     if (was !== now) { B.S.version = now; B.save(); if (was && newer(now, was) && !news.waiting) this.whenSeen(() => toast(`Updated to ${said(now)}`)); } // with something new to see, a button beside the circle offers it (news.js)
-    try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch {} // the one that brought this version; still open for a moment, it goes next time
+    this.held = this.here(); // fetched before, and not in place yet: whoever only shuts the PC down never quits the browser, and it would be fetched at every start
+    if (!this.held) try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch {} // the one that brought this version; still open for a moment, it goes next time
     if (!app.isPackaged || process.platform !== 'win32') return;
     setTimeout(() => this.look(), 60000);
-    setInterval(() => { this.tries = 0; this.look(); }, 4 * HOUR);
+    setInterval(() => { this.tries = 0; if (Date.now() > (this.later || 0)) this.look(); }, 4 * HOUR);
     setInterval(() => { if (this.ready && this.free()) this.install(true); }, 60000);
     app.on('quit', () => { if (this.ready) this.install(false); });
   }
+
+  /** What was fetched and is newer than this version: { version, name, file, sum, size }, or null. */
+  here() {
+    try {
+      const x = JSON.parse(fs.readFileSync(path.join(this.dir, 'ready.json'), 'utf8')), file = path.join(this.dir, path.basename(String(x.file)));
+      return /^\d+\.\d+\.\d+$/.test(x.version) && newer(x.version, app.getVersion()) && /^[0-9a-f]{64}$/.test(x.sum) && fs.statSync(file).size === x.size ? { version: x.version, name: String(x.name).slice(0, 40), file, sum: x.sum, size: x.size, bad: +x.bad || 0 } : null;
+    } catch { return null; }
+  }
+  /** Takes that one, when it is still what was asked for to the last byte. `sum`: what the release says it has to be. */
+  async take(sum) {
+    const x = this.held;
+    this.held = null;
+    if (!x || x.sum !== sum) return false;
+    try { const hash = crypto.createHash('sha256'); for await (const part of fs.createReadStream(x.file)) hash.update(part); if (hash.digest('hex') !== x.sum) return false; } catch { return false; }
+    this.got(x);
+    return true;
+  }
+  got(x) {
+    this.ready = x; this.tries = 0;
+    this.tell({ is: 'ready', version: x.name });
+    this.whenSeen(() => { if (this.ready?.version === x.version) { this.told = true; this.B.changed(); } });
+  }
+  note(x) { try { fs.writeFileSync(path.join(this.dir, 'ready.json'), JSON.stringify({ ...x, file: path.basename(x.file) })); } catch {} }
 
   /** Waits until the person is using the browser, so nothing appears over a game or a film. */
   whenSeen(f) { if (BrowserWindow.getFocusedWindow()) f(); else app.once('browser-window-focus', () => setTimeout(f, 800)); }
@@ -44,6 +68,7 @@ class Update {
       if (!version || !newer(version, this.ready?.version || app.getVersion())) return 'same';
       const file = assets.find((a) => a.name === `Hummingbird-Browser-Setup-${version}.exe`), sum = /^sha256:([0-9a-f]{64})$/.exec(file?.digest || '')?.[1];
       if (!sum) return 'same';
+      if (this.held?.version === version && await this.take(sum)) return 'new';
       this.fetch(version, file, sum, get, /^Hummingbird Browser (\d+\.\d+(?:\.\d+)?)$/.exec(name)?.[1] || said(version)); // the release's title is what people call it
       return 'new';
     } catch { return 'off'; } // offline: it looks again later
@@ -61,9 +86,9 @@ class Update {
       const hash = crypto.createHash('sha256'), seen = (n) => { alive(); had += n; const part = all ? Math.min(1, had / all) : 0; if (Math.floor(part * 100) > said_) { said_ = Math.floor(part * 100); this.tell({ is: 'coming', version: name, part }); } };
       await pipeline(Readable.fromWeb(got.body), async function* (parts) { for await (const p of parts) { seen(p.length); hash.update(p); yield p; } }, fs.createWriteStream(to), { signal: stop.signal });
       if (hash.digest('hex') !== sum) throw new Error('cut short or changed on the way');
-      this.ready = { version, name, file: to }; this.tries = 0;
-      this.tell({ is: 'ready', version: name });
-      this.whenSeen(() => { if (this.ready?.version === version) { this.told = true; this.B.changed(); } });
+      const x = { version, name, file: to, sum, size: fs.statSync(to).size, bad: 0 };
+      for (const f of fs.readdirSync(this.dir)) if (f !== file.name) fs.rmSync(path.join(this.dir, f), { force: true }); // an older one that never got its turn
+      this.note(x); this.got(x);
     } catch {
       fs.rmSync(to, { force: true });
       this.tell({ is: 'failed', version: name });
@@ -85,7 +110,7 @@ class Update {
 
   /** The installer unpacks first, then closes the browser, so it is away for only a moment. */
   run(file, args) {
-    const back = () => { if (!this.started) return; this.started = this.told = false; this.ready = this.at = null; this.B.changed(); }; // gone, blocked, or no room on the disk: it is fetched again later
+    const x = this.ready, back = () => { if (!this.started) return; this.started = this.told = false; this.ready = this.at = null; if (x && ++x.bad < 4) { this.held = x; this.later = Date.now() + 3 * HOUR; this.note(x); } this.B.changed(); }; // blocked, or no room on the disk: the same file is tried again later, and only after some times fetched anew
     spawn(file, args, { detached: true, stdio: 'ignore', cwd: this.dir /* not the folder that is about to be replaced */ }).on('error', back).on('exit', () => { if (this.started && !this.B.quitting) { back(); this.toast('The update could not be put in place. It will be tried again later'); } }).unref(); // one that works closes the browser before it is done
   }
 }

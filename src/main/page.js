@@ -111,9 +111,9 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
   guard(B, wc, run, secret);
 
   /* A number of unread things in front of the name is left out, unless the page itself says that it belongs to the name. Its heading can come after the name, so it is asked twice. */
-  let said = '', asked = '';
+  let said = '', asked = '', titled = '';
   const called = (title) => {
-    const put = (name) => { p.title = name.slice(0, 200); if (!secret) B.past.name(p.url, p.title); B.windowOf(p.id).paint(); B.changed(); }, short = unread.bare(title), { url } = p, one = `${url} ${title}`;
+    const put = (name) => { const late = titled === p.url ? 30000 : undefined; /* a clock or a song in the title would have everything written to the disk each second */ titled = p.url; p.title = name.slice(0, 200); if (!secret) B.past.name(p.url, p.title, late); B.windowOf(p.id).paint(); B.changed(late); }, short = unread.bare(title), { url } = p, one = `${url} ${title}`;
     if (asked === one) return; // a name that blinks
     said = title; asked = '';
     if (short === title || unread.inAddress(title, url)) return put(title);

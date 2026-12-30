@@ -46,6 +46,7 @@ class Shield {
     this.file = path.join(app.getPath('userData'), 'block.bin');
     this.secret = crypto.randomBytes(16); // new at every start, so nothing made from it lasts
     this.links = new Links();
+    this.goal = new WeakMap(); // page -> the address it is on its way to
     this.shut = new Set(); // sites with the protection off in the private room, forgotten with it
     this.cover(B.S.fonts || []);
     this.met = new Set(); // sites the person has been on
@@ -126,7 +127,7 @@ class Shield {
     net.onBeforeRequest(all, (d, done) => {
       let answer = {};
       try {
-        if (d.resourceType === 'mainFrame') { if (!this.lists) setImmediate(() => this.engine); const run = this.B.live.get(this.B.idOf(d.webContents)); if (run) run.posted = d.method === 'POST'; const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
+        if (d.resourceType === 'mainFrame') { if (!this.lists) setImmediate(() => this.engine); const run = this.B.live.get(this.B.idOf(d.webContents)); if (run) run.posted = d.method === 'POST'; if (d.webContents) this.goal.set(d.webContents, d.url); /* where it is on its way to now */ const redirectURL = this.route(d); if (redirectURL) answer = { redirectURL }; }
         else {
           const page = topOf(d) || d.referrer, site = siteOf(page); // a site's background worker has no frame, only a referrer
           if (site && !this.off(site) && !isAlone(site)) {
@@ -183,7 +184,7 @@ class Shield {
     if (d.method !== 'GET' || this.off(siteOf(d.url))) return '';
     const to = this.links.better(d.url, siteOf(d.referrer) === siteOf(d.url));
     if (to === d.url) return '';
-    this.links.lifted(d.url, to, (plain) => { const wc = webContents.fromId(d.webContentsId); if (wc?.isLoadingMainFrame()) wc.loadURL(plain).catch(() => {}); });
+    this.links.lifted(d.url, to, (plain) => { const wc = webContents.fromId(d.webContentsId); if (wc?.isLoadingMainFrame() && this.goal.get(wc) === new URL(to).href) wc.loadURL(plain).catch(() => {}); });
     return to;
   }
 

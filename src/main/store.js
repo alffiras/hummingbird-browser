@@ -5,7 +5,7 @@ const fs = require('fs');
 function read(file) {
   for (let n = 0; ; n++) {
     try { return fs.readFileSync(file, 'utf8').replace(/^\ufeff/, ''); } catch (e) {
-      if (e.code === 'ENOENT' || n >= 15) throw e;
+      if (e.code === 'ENOENT' || n >= 60) throw e; // 12 s: a late start is better than one without rooms and sites
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
     }
   }
@@ -29,8 +29,12 @@ class Store {
   /** While something still holds that file, nothing takes its place. */
   away() { if (!this.aside) return; if (fs.existsSync(this.file)) fs.renameSync(this.file, this.aside); this.aside = ''; }
 
-  save() {
-    if (!this.timer) this.timer = setTimeout(() => this.flush(), 400);
+  /** `ms`: how long it may wait. */
+  save(ms = 400) {
+    const by = Date.now() + ms;
+    if (this.timer && this.by <= by) return;
+    clearTimeout(this.timer); this.by = by;
+    this.timer = setTimeout(() => this.flush(), ms);
   }
 
   /** Whether it is on the disk now. When it can't be saved, because the disk is full or another program holds the file, it is tried again. */
@@ -46,7 +50,7 @@ class Store {
       return true;
     } catch (e) {
       console.error('Could not save', this.file, e.message);
-      this.timer = setTimeout(() => this.flush(), 5000);
+      this.by = Date.now() + 5000; this.timer = setTimeout(() => this.flush(), 5000);
       return false;
     }
   }

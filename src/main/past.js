@@ -21,7 +21,7 @@ class Past {
     this.store.save();
   }
 
-  name(url, title) { const x = this.list.slice(0, 60).find((y) => tidy(y.url) === tidy(url)); if (x && title) { x.title = title; this.store.save(); } }
+  name(url, title, ms) { const x = this.list.slice(0, 60).find((y) => tidy(y.url) === tidy(url)); if (x && title) { x.title = title; this.store.save(ms); } }
 
   /** Best matches first: the address starts with it, then visited often and lately. */
   match(text, n = 5) {

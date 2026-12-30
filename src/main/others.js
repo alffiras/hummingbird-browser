@@ -229,7 +229,7 @@ async function arcMarks(file) {
 
 function foxMarks(db) {
   const rows = db.prepare('SELECT b.id, b.type, b.parent, b.title, b.guid, p.url FROM moz_bookmarks b LEFT JOIN moz_places p ON p.id = b.fk ORDER BY b.position').all(), under = new Map();
-  for (const r of rows) under.set(r.parent, [...(under.get(r.parent) || []), r]);
+  for (const r of rows) if (under.has(r.parent)) under.get(r.parent).push(r); else under.set(r.parent, [r]);
   const own = (x) => /^https?:\/\/(www|support)\.mozilla\.org\//.test(x.url); // the links Firefox puts there itself
   const tree = (id, deep = 0) => (deep > 40 ? [] : (under.get(id) || []).flatMap((r) => (r.type === 1 ? [link(r.url, r.title)] : r.type === 2 ? [{ name: String(r.title || ''), kids: tree(r.id, deep + 1) }] : [])));
   return ['toolbar_____', 'menu________', 'unfiled_____', 'mobile______'].flatMap((g) => tree(rows.find((r) => r.guid === g)?.id))
