@@ -102,6 +102,12 @@ const fs = require('fs'), path = require('path');
   ok('a name changed there is taken over, the place and the sites stay', k1.name === 'Japan 2027' && k1.in === 'home' && k1.sites.length === 1, k1);
   ok('one made there is a folder', (await F('k9'))?.name === 'Made there' && (await F('k9')).n === 1);
   ok('one that is missing there is still here, with its sites', (await F(id))?.sites.length === 1 && await main(({ notes }, n) => notes.data.cols.length === n, kept + 1));
+  /* 9. A minute after notes were used they are put away. The sites of a folder can still be changed. */
+  await until(() => main(({ notes }) => { notes.inUse = false; notes.leave(); return !notes.store; }));
+  await ask('folderPut', 'k1', { url: 'https://late.example/', name: 'Late' }, true); ok('a site goes in while the notes are put away', (await F('k1')).sites.length === 2);
+  await ask('folderSort', 'k1', { sites: ['https://late.example/'] }); ok('they can be sorted', (await F('k1')).sites[0].name === 'Late', (await F('k1')).sites);
+  await ask('folderOut', 'k1', { url: 'https://late.example/' }); ok('one can be taken out', (await F('k1')).sites.length === 1);
+  await ask('folderKeep', 'k1', 'pins', 0); ok('and the folder can move', (await F('k1')).in === 'pins');
   ok('no errors', !errors.length, errors);
   await app.close();
   done();

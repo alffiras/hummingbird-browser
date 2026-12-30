@@ -78,7 +78,7 @@ class Folders {
   }
   /** `ref` comes to the top, and everything else stays where it is. */
   top(f, ref) { f.order = [ref, ...this.stream(f).map((x) => x.ref).filter((r) => r !== ref)]; }
-  changed(f) { if (f) f.used = Date.now(); this.notes.store.save(); this.count(); this.B.changed(); }
+  changed(f) { if (f) f.used = Date.now(); if (this.notes.store) { this.notes.store.save(); this.count(); } /* the notes are put away a minute after they were used */ this.B.changed(); }
 
   /* ---------- the folder itself ---------- */
   fits(name) { let tags = null; try { tags = this.notes.sight.words; } catch {} return fits(clean(name, 28), tags); }
