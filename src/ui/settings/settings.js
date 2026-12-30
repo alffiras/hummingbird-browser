@@ -85,7 +85,7 @@ window.Settings = (() => {
       this.leaving = performance.now(); this.box.classList.remove('on'); this.hearing = ''; clearInterval(this.beat); this.D.leaving?.();
       this.bird.sleepy = false; this.bird.busy++; this.bird.aim = 0; this.want = 0; this.bird.go(...this.D.home(), 1.7);
     }
-    gone() { this.on = false; this.end.abort(); clearTimeout(this.soon); this.box.remove(); Cloth.rest(); Bird.rest(); this.D.closed(); }
+    gone() { this.on = false; this.end.abort(); clearTimeout(this.soon); clearInterval(this.beat); this.box.remove(); Cloth.rest(); Bird.rest(); this.D.closed(); }
     /** Colours for the chosen flower, by day or by night. */
     dress(t = this.S.tint) {
       const s = this.box.style, night = this.S.night, paper = paperOf(t, night);
@@ -129,7 +129,7 @@ window.Settings = (() => {
       this.bird.busy++; this.bird.aim = 0; this.bird.sleepy = false; this.bloom.classList.add('deep'); this.perch(); this.leaf.classList.remove('in'); this.leaf.inert = false; clearTimeout(this.soon);
       this.soon = setTimeout(async () => {
         if (k === 'memory') await this.weigh(true);
-        if (this.tab !== k) return;
+        if (this.tab !== k || !this.on || this.leaving) return;
         this.draw(); this.leaf.classList.add('in');
         if (k === 'memory') this.beat = setInterval(() => this.weigh(), 2000);
         if (row) { const r = $(`[data-row="${row}"]`, this.leaf); r?.classList.add('here'); $('button,input,[tabindex]', r || this.leaf)?.focus({ preventScroll: true }); }
@@ -385,7 +385,7 @@ window.Settings = (() => {
       if (d.folder) { const name = await D.ask('pickFolder'); if (name) { this.about.folderName = name; this.about.folders = await D.ask('folders'); this.draw(); } return; }
       if (d.room || d.unroom) { this.about.folders = await D.ask('roomFolder', d.room || d.unroom, !!d.unroom); return this.tab === 'files' && this.draw(); }
       if (d.unhear) { this.hearing = d.unhear; return this.bind(''); }
-      if (d.main) { await D.ask('makeMain'); clearInterval(this.beat); this.beat = setInterval(async () => { if (await D.ask('isMain')) { clearInterval(this.beat); this.about.main = true; this.draw(); } }, 2000); return; }
+      if (d.main) { await D.ask('makeMain'); clearInterval(this.beat); if (!this.on) return; this.beat = setInterval(async () => { if (await D.ask('isMain')) { clearInterval(this.beat); this.about.main = true; this.draw(); } }, 2000); return; }
       if (d.move) return wait('Looking', D.move(this).then((some) => (some ? '' : 'None found on this PC')));
       if (d.save) return wait('Saving', D.ask('saveSetup'));
       if (d.bring) { const said = await D.ask('bringSetup'); this.about = await D.ask('about'); /* its rooms too, and by then the bar knows them */ const { tint } = this.S; this.v.tint === tint || (await Bird.ready(tint), Object.assign(this.v, { was: this.v.tint, tint, wash: 0 }), this.bird.tint = tint, this.dress()); this.grow(); if (said) await wait(said, Promise.resolve(said)); return; }

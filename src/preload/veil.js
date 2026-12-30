@@ -92,6 +92,17 @@ function veil(seed, mute, agent, phone) {
     ];
     for (const G of [win.WebGLRenderingContext, win.WebGL2RenderingContext]) method(G?.prototype, 'getParameter', (call, self, args) => { const v = call(); return args[0] === 37446 && typeof v === 'string' ? cards.find(([maker]) => maker.test(v))?.[1] || v : v; });
 
+    /* ---------- the stand-ins for this PC's own fonts (shield.js) are no fonts of the page, and their names are not told ---------- */
+    const F = win.FontFaceSet?.prototype, own = (l) => l.filter((f) => f.unicodeRange !== 'U+10FFFD');
+    if (F) {
+      const { values } = F, all = (set) => { const l = []; const i = apply(values, set, []); for (let x = i.next(); !x.done; x = i.next()) l.push(x.value); return own(l); };
+      getter(F, 'size', (call, self) => { call(); return all(self).length; });
+      method(F, 'values', (call, self) => all(self).values()); method(F, 'keys', (call, self) => all(self).values()); method(F, win.Symbol.iterator, (call, self) => all(self).values());
+      method(F, 'entries', (call, self) => all(self).map((f) => [f, f]).values());
+      method(F, 'forEach', (call, self, [f, me]) => { for (const x of all(self)) apply(f, me, [x, x, self]); });
+      for (const n of ['check', 'load']) { const real = F[n]; method(F, n, (call, self, args) => (args.length > 1 ? apply(real, self, [args[0], String(args[1]).replaceAll('\u{10FFFD}', '') || ' ']) : call())); }
+    }
+
     /* ---------- pictures: a few points on the edges of shapes change by one step, too little to see ---------- */
     const stir = (d, w) => {
       let x = (seed ^ (d.length * 2654435761)) >>> 0 || 1;

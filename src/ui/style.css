@@ -319,7 +319,6 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 #bar.lit.rail #glass::after{opacity:1}#track,#head{position:relative;z-index:1}
 .rail #track .t:hover{scale:1.1}
 /* what lies under a window that popped out is softened */
-#pop,#ctx{backdrop-filter:blur(5px)}
 .wide .pins .pin{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .pin{translate:0 -4px;scale:1.12}.wide .pins .ph{transition:translate .22s cubic-bezier(.3,1.8,.5,1)}.wide .pins .t:hover .ph{translate:1px -3px}
 .rooms .rm{transition:translate .22s cubic-bezier(.3,1.8,.5,1),scale .22s cubic-bezier(.3,1.8,.5,1)}.rooms button:hover,.rooms button.open{background:none}.rooms button:hover .rm{translate:0 -4px;scale:1.08}
 /* a tool in use, or an open window, has a light at the edge of the bar */

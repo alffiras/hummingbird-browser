@@ -323,7 +323,14 @@ const downRow = (d) => {
     on ? `<u class="${d.size ? '' : 'wait'} ${d.is === 'held' ? 'rests' : 'going'}"><s style="width:${d.size ? Math.min(100, d.got / d.size * 100).toFixed(1) : 30}%"></s></u>` : ''}</div>`;
 };
 const downList = () => { let day = ''; return downs.slice(0, downMost).map((d) => { const x = dayOf(d.at), h = x === day ? '' : `<div class="lab">${x}</div>`; day = x; return h + downRow(d); }).join(''); };
-const drawDowns = (l) => { if (!l) return; downs = l; if (tool === 'down') drawBar(); };
+const downKey = (l) => l.map((d) => `${d.id} ${d.is} ${d.name} ${!!d.gone} ${!!d.size} ${d.runs}`).join('\n');
+const drawDowns = (l) => {
+  if (!l) return;
+  const same_ = downKey(l) === downKey(downs); downs = l;
+  if (tool !== 'down') return;
+  if (!same_ || drawn !== 'down') return drawBar();
+  for (const d of downs.slice(0, downMost)) if (d.is === 'going') { const e = $(`[data-down="${d.id}"]`, panel); if (!e) continue; $('small', e).innerHTML = saysOf(d); if (d.size) $('u s', e).style.width = `${Math.min(100, d.got / d.size * 100).toFixed(1)}%`; }
+};
 
 /* how much longer a clip that isn't pasted stays */
 const leftOf = (c) => { if (!c.at) return 'Stays here'; const m = Math.max(1, Math.round((c.at + S.clipStay * 36e5 - Date.now()) / 6e4)); return m < 60 ? `${plural(m, 'minute')} left` : `${plural(Math.round(m / 60), 'hour')} left`; };
@@ -878,10 +885,10 @@ look.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || carried) return;
   if (b.dataset.link) {
-    const o = $('small', look), before = o.textContent;
+    const o = $('small', look);
     ask('copy', b.dataset.link);
     b.innerHTML = ic('tick'); o.textContent = 'Link copied';
-    clearTimeout(ct); ct = setTimeout(() => { if (b.isConnected) { b.innerHTML = ic('link'); o.textContent = before; } }, 1600);
+    clearTimeout(ct); ct = setTimeout(() => { if (b.isConnected) { b.innerHTML = ic('link'); if (o.isConnected) o.parentElement.innerHTML = look.said; } }, 1600);
     return;
   }
   if (b.dataset.close) { ask('close', +b.dataset.close); lookOff(); } else show(+b.dataset.show);
@@ -2258,7 +2265,7 @@ async function notesOn() {
   if (!noting) return n.off(); // something else was opened meanwhile
   noting = false; notes = n; drawBar();
 }
-function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; n.off(); if (back && S.open && document.hasFocus()) ask('giveBack'); }
+function notesOff(back) { noting = false; document.getElementById('kept')?.remove(); if (!notes) return; const n = notes; notes = null; aimed_ = ctxOf = null; /* what was right-clicked in it would keep all of it in memory */ n.off(); if (back && S.open && document.hasFocus()) ask('giveBack'); }
 /* something was sent to Notes from outside them: it shows a moment beside the icon, where it can be given tags */
 async function keepNote(card_, fail) {
   saving++;
@@ -2292,7 +2299,7 @@ function card({ id, text, buttons, stay, fields = [], front, site }) {
   if (buttons.length) { const row = document.createElement('div'); buttons.forEach((b, i) => { const n = document.createElement('button'); n.textContent = b; if (!i) n.className = 'hot'; n.addEventListener('click', () => { if (!site || performance.now() - since > 600) { done(i); giveBack(); } }); /* a page can have its question appear right under a double click */ row.append(n); }); c.append(row); }
   const back = buttons[0] === 'Undo'; // the way back after a shake keeps its time, whatever other news comes meanwhile
   c.classList.toggle('back', back);
-  if (!stay) { for (const o of $$(back ? '.card:not(.stay)' : '.card:not(.stay,.back)', cards)) o.remove(); setTimeout(() => done(-1), buttons.length ? 9000 : 3500); } else c.classList.add('stay');
+  if (!stay) { for (const o of $$(back ? '.card:not(.stay)' : '.card:not(.stay,.back)', cards)) { o.remove(); ask('answer', +o.dataset.id, -1); } /* or what Undo would bring back is kept for good */ setTimeout(() => done(-1), buttons.length ? 9000 : 3500); } else c.classList.add('stay');
   cards.append(c);
   place();
   if (front && lines[0]) { lines[0].focus(); lines[0].select(); }

@@ -247,7 +247,11 @@ function ease() {
   };
   const moved = () => { if (soon || !laid.size) return; soon = setTimeout(() => { soon = 0; still(); }, 250); clearTimeout(last); last = setTimeout(still, 1500); /* and once it has glided there */ };
   let last = 0;
+  let ranAt = -1e9, later = 0; // it looks at many places of the page, so not more often than every 1.5 s
   const over = () => {
+    if (later) return;
+    const rest = ranAt + 1500 - performance.now();
+    if (rest > 0) return void (later = setTimeout(() => { later = 0; if (active()) over(); }, rest));
     for (const i of [...document.images].slice(0, 200)) {
       const b = i.getBoundingClientRect(); if (b.width < 260 || b.height < 100 || b.bottom < 0 || b.top > innerHeight || !i.complete || !i.naturalWidth) continue;
       for (let n = 0; n < 24; n++) {
@@ -255,6 +259,7 @@ function ease() {
         for (const e of l.slice(0, Math.max(0, k))) { const s = getComputedStyle(e); if (paints(s) || s.backgroundImage !== 'none') break; if (!e.hasAttribute('data-night') && !/only|dark/.test(s.colorScheme) && [...e.childNodes].some((t) => t.nodeType === 3 && t.data.trim()) && luma(nums(s.color)) < WORDS) { if (!lies(e, i)) continue; laid.set(e, i); put_(e, [keep()]); put_(i, [keep()]); } }
       }
     }
+    ranAt = performance.now();
   };
 
   const go = () => {

@@ -50,6 +50,7 @@ const Cloth = (() => {
   function draw(cv, v) {
     const d = v.d, c = cv.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+    if (v.wash >= 1) for (const t in base) if (t !== v.tint) delete base[t]; // 4 to 16 MB for each colour that was tried
     if (v.wash < 1) { c.drawImage(ground(v.was, d), 0, 0); c.save(); c.beginPath(); c.arc(v.from[0] * d, v.from[1] * d, v.wash * 1000 * d, 0, 7); c.clip(); c.clearRect(0, 0, cv.width, cv.height); c.drawImage(ground(v.tint, d), 0, 0); c.restore(); } else c.drawImage(ground(v.tint, d), 0, 0);
     if (v.open > .01) { const k = v.open; c.setTransform(d, 0, 0, d, 0, 0); c.globalAlpha = Math.min(1, k * 4); sheet(c, paper(v), v.paper, { shade: .3, blur: 20, drop: 7, wool: .3 }); c.globalAlpha = 1; if (k > .4) nest(c, v, (k - .4) / .6); }
   }

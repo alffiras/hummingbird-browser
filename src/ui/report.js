@@ -116,7 +116,7 @@ window.Report = class {
     this.going = true; this.wrong = ''; this.box.querySelector('.no').hidden = true; this.can();
     const is = await this.D.ask('sendReport', { part: t.part, text: this.text, from: this.from, about: this.how, page: this.url ? t.url : '', picture: this.picture }).catch(() => 'off');
     this.going = false;
-    if (is === 'sent' || is === 'kept') { this.text = ''; return this.D.done(this.t === t, is === 'kept'); }
+    if (is === 'sent' || is === 'kept') { this.text = ''; if (this.t === t) this.pic = this.plain = this.page = ''; return this.D.done(this.t === t, is === 'kept'); }
     this.wrong = is === 'refused' ? 'This could not be taken. Try it without the picture' : 'It could not be sent. Are you online?';
     if (this.box.isConnected) this.draw(); else this.D.say(this.wrong);
   }

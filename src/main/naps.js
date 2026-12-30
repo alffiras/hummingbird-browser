@@ -101,9 +101,10 @@ class Naps {
     for (const run of this.B.live.values()) {
       const { wc } = run;
       run.tidied ??= now;
-      if (now - run.tidied < TIDY || run.loading || run.napping || wc.isDestroyed() || wc.isDevToolsOpened() || (wc.debugger.isAttached() && !run.sessions)) continue;
+      if (now - run.tidied < TIDY || run.loading || run.napping || wc.isDestroyed() || wc.isDevToolsOpened() || (wc.debugger.isAttached() && !run.sessions && !run.frames)) continue;
+      const held = wc.debugger.isAttached();
       run.tidied = now;
-      try { if (!run.sessions) wc.debugger.attach(); await wc.debugger.sendCommand('HeapProfiler.collectGarbage'); } catch {} finally { if (!run.sessions && !wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach(); } // it may close meanwhile
+      try { if (!held) wc.debugger.attach(); await wc.debugger.sendCommand('HeapProfiler.collectGarbage'); } catch {} finally { if (!held && !this.B.S.night && !wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach(); } // it may close meanwhile
     }
   }
 
