@@ -126,6 +126,12 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
   await bar.click(`#track [data-folder="${japan}"]`, { button: 'right' }); await wait(250); await bar.click('#ctx .mi:has-text("Delete folder")'); await wait(400);
   s = await look(); ok('deleted, its sites are in the room', !s.F.some((f) => f.id === japan) && s.room.includes('taxi') && s.room.includes('Shop'), s);
   await bar.click('.card button:has-text("Undo") >> nth=-1'); await wait(400); s = await look(); ok('Undo brings all of it back', s.F.find((f) => f.id === japan)?.sites.length === 3 && !s.room.includes('taxi') && s.pins.includes('Tokyo'), s);
+  { // a gap opens in the bar and pushes the folder on: where it stood is still meant for it
+    await bar.keyboard.press('Escape'); await bar.click('#track [data-pop=room]'); await wait(500);
+    const [x, y] = await mid(tile('News')), [fx, fy, f] = await mid(`#track [data-folder="${japan}"]`), m = bar.mouse, top = async () => (await mid(`#track [data-folder="${japan}"]`))[2].y; await m.move(x, y); await m.down(); await m.move(x + 9, y + 9, { steps: 2 }); await wait(200);
+    const lent = await mid(`#track [data-folder="${japan}"]`); await m.move(lent[0], lent[2].y - 4, { steps: 8 }); await wait(150); const pushed = await top(); await m.move(lent[0], lent[1], { steps: 1 }); await wait(150); const back = await top(); await m.up(); await wait(400);
+    s = await look(); ok('a site carried to a pinned folder from above goes in', pushed > lent[2].y + 20 && Math.abs(back - lent[2].y) < 3 && s.F.find((q) => q.id === japan).sites.includes('News') && !s.pins.includes('News'), [f.y, lent[2].y, pushed, back, s]);
+  }
   ok('nothing went wrong on the way', errors.filter((e) => !/ERR_|net::/.test(e)).length === 0, errors);
   done();
 })().catch((e) => { console.error(e); process.exit(1); });

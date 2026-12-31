@@ -1583,8 +1583,10 @@ for (const box of [panel, pop, track, look]) box.addEventListener('pointerdown',
 function take(it, sx, sy, strip = false) {
   carried = false;
   const { x } = it, label = apart(nameOf(it.p || x)), since = performance.now(); // a quick click that slipped a little is still a click
-  let on = false, back = false, z = null, at = 0, zone = null, into_, to_ = null, line = null;
+  let on = false, back = false, z = null, at = 0, zone = null, into_, to_ = null, line = null, rest_ = null;
   const lineAt = (el, side) => { if (line !== el || !el?.classList.contains(side)) { line?.classList.remove('before', 'after'); line = el || null; if (el) el.classList.add(side); } };
+  /* The gap that opens in the bar pushes a folder on. Where it stood is still meant for it: the gap goes to its other side, and it is under the pointer again. */
+  const stood = (x_, y_, not) => { const id = rest_?.find(([f, r]) => f !== not && within(r, x_, y_, -9))?.[0], e = id && $(`[data-folder="${id}"]`, zone); if (!e) return null; e.after($('.pslot', zone)); return overFold(x_, y_, not, -9); };
   const dress = (small) => { small ||= !it.p; carry.className = small ? 'face' : ''; carry.innerHTML = it.f ? `<i class="fo">${foldIcon(it.f)}</i>` : small ? face(x) : thumb(it.p); };
   const mv = (m, free) => {
     if (m.buttons === 0) return end(); // let go where nobody told the bar
@@ -1594,7 +1596,7 @@ function take(it, sx, sy, strip = false) {
     carry.style.left = `${X_}px`; carry.style.top = `${Y}px`;
     atRoom(X_, Y); lend(X_, Y);
     /* among saved sites and on folders */
-    const had = to_, on_ = !it.f && overFold(X_, Y, folder_(it.where)?.id, -9), l = on_ ? { into: on_ } : spotIn(it, X_, Y);
+    const own = folder_(it.where)?.id, had = to_, on_ = !it.f && (overFold(X_, Y, own, -9) || stood(X_, Y, own)), l = on_ ? { into: on_ } : spotIn(it, X_, Y);
     to_ = l;
     lineAt(l?.side && l.el, l?.side); if (had?.el !== l?.el || had?.make !== l?.make) { had?.el?.classList.remove('onto'); if (l?.make) l.el.classList.add('onto'); }
     if (l) {
@@ -1607,6 +1609,7 @@ function take(it, sx, sy, strip = false) {
     if (z === 'fold') { z = null; hush(); carry.style.scale = ''; dress(); }
     if (zone && within(zone.getBoundingClientRect(), X_, Y, 12)) {
       const way = getComputedStyle(zone).flexDirection, h = way.startsWith('row'), back_ = way.endsWith('reverse'), els = $$('.t', zone), sl = $('.pslot', zone);
+      rest_ ||= $$('[data-folder]', zone).map((e) => [e.dataset.folder, e.getBoundingClientRect()]);
       at = els.findIndex((t) => { const c = t.getBoundingClientRect(); return back_ !== (h ? X_ < c.left + c.width / 2 : Y < c.top + c.height / 2); });
       if (at < 0) at = els.length;
       if (els[at] ? els[at].previousElementSibling !== sl : sl.nextElementSibling?.matches('.t')) zone.insertBefore(sl, els[at] || $('.nopin', zone));

@@ -49,6 +49,9 @@ const PAGE = `<!doctype html><title>Boats</title><body style="font:18px sans-ser
   await pick('mid'); ok('of many the three used last', (await names()).slice(4).join() === 'Put in Travel,Put in Garden,Put in Recipes,More folders', await names()); await shot('many');
   await press('More folders'); ok('and the + has all of them, and New folder', await until(async () => /Travel.*Garden.*Recipes.*Work.*Boats.*New folder/s.test(await bar.textContent('#ctx')))); await shot('list'); await bar.click('#ctx .mi >> text=Work'); ok('one from there takes it too', await until(() => main(({ B }) => B.S.folders.find((o) => o.name === 'Work').n === 1))); await wait(300); await clear();
 
+  // over the same text once more
+  await pick('mid'); await wait(300); await key('Escape'); await off(); ok('going over text that is still selected opens the menu again', await pick('mid')); await wait(300); await key('Escape'); await off(); await clear();
+
   // a right-click on it
   await pick('mid'); await wait(300); b = await box('mid'); x('mousemove', b.x + 60, b.y + 10); await wait(60); x('click', 3); await wait(500); m = await menu(); ok('a right-click on the text opens the same menu at the pointer', await on() && (await names())[3] === 'Translate with Google' && Math.abs(m.y - (b.y - b.o[1] + 12)) < 8, [m, b, await names()]);
   await bar.keyboard.press('ArrowRight'); ok('with the arrow keys in it', await bar.evaluate(() => document.activeElement.closest('#ctx') && document.activeElement.ariaLabel === 'Copy')); await key('Escape'); await off(); await clear();

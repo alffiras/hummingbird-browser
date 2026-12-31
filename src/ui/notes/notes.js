@@ -714,6 +714,7 @@ window.Notes = {
       }
       if (!c.length && !put) return say(!other.length ? 'That picture could not be opened' : into ? 'That file could not be put here' : 'Files are kept in folders. Open one first');
       if (S.all) shows(c, c.length + (put ? other.length : 0)); else D.kept(c[0]);
+      if (other.length && !put) say(`${c.length > 1 ? `${c.length} pictures are` : 'The picture is'} saved. ${into ? `The other ${other.length > 1 ? 'files' : 'file'} could not be put here` : 'Other files are kept in folders: open one first'}`);
       D.bump();
     }
     /** New cards in the large window: at the top, whatever was searched for before. */

@@ -391,15 +391,13 @@ function start() {
   let down = 0;
   addEventListener('mousedown', (e) => { down = e.clientY; }, true);
 
-  addEventListener('mouseup', (e) => {
-    if (!e.isTrusted || e.button) return;
-    setTimeout(() => {
-      const g = getSelection(), text = g ? g.toString().trim() : '';
-      if (!text || !g.rangeCount || typing(document.activeElement)) return;
-      const r = reader() ? new DOMRect(e.clientX - 1, Math.min(down, e.clientY) - 14, 2, Math.abs(e.clientY - down) + 28) : g.getRangeAt(0).getBoundingClientRect();
-      if (r.width) ipcRenderer.send('page:select', { text: text.slice(0, 5000), x: r.x, y: r.y, w: r.width, h: r.height });
-    }, 10);
-  }, true);
+  const marked = (e) => setTimeout(() => {
+    const g = getSelection(), text = g ? g.toString().trim() : '';
+    if (!text || !g.rangeCount || typing(document.activeElement)) return;
+    const r = reader() ? new DOMRect(e.clientX - 1, Math.min(down, e.clientY) - 14, 2, Math.abs(e.clientY - down) + 28) : g.getRangeAt(0).getBoundingClientRect();
+    if (r.width) ipcRenderer.send('page:select', { text: text.slice(0, 5000), x: r.x, y: r.y, w: r.width, h: r.height });
+  }, 10);
+  addEventListener('mouseup', (e) => { if (e.isTrusted && !e.button) marked(e); }, true);
 
   /* a link dragged out of the page can be let go on the bar or at one side of the window, a picture on Notes */
   addEventListener('dragstart', (e) => {
@@ -410,7 +408,12 @@ function start() {
     const free = (m) => { if (m.buttons & 1) return; quit(); ipcRenderer.send('page:drop', 'lost'); }, quit = () => { removeEventListener('mousemove', free, true); removeEventListener('dragend', quit, true); };
     addEventListener('mousemove', free, true); addEventListener('dragend', quit, true);
   }, true);
-  addEventListener('dragend', (e) => { if (e.isTrusted) ipcRenderer.send('page:drop', e.dataTransfer.dropEffect !== 'none'); }, true);
+  addEventListener('dragend', (e) => {
+    if (!e.isTrusted) return;
+    const none = e.dataTransfer.dropEffect === 'none';
+    ipcRenderer.send('page:drop', !none);
+    if (none && e.target.nodeType === 3) marked(e); // text that is still selected was gone over once more: the page takes that for a drag, and the menu belongs there again
+  }, true);
 
   let waiting = false;
   addEventListener('scroll', (e) => {
