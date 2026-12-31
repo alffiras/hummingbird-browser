@@ -211,6 +211,10 @@ const FIXES = [
   ] },
 ];
 const MORE = [
+  { in: '1.13.0-test.6', icon: 'note', name: 'Notes', lines: [
+    ['Ctrl+V in a room or folder', 'What you copied is saved right there: text, a picture, a link or a file'],
+    ['Remove all', 'The button beside Newest clears the place you are in. In Removed it deletes everything at once'],
+  ] },
   { in: '1.13.0-test.5', icon: 'note', name: 'Tags know names', lines: [
     ['Save a clip or a page', 'Its tags say what it is called, such as #forza horizon, and where it is from, such as #steam'],
     ['From a shop', 'It gets #shopping and the maker’s name'],

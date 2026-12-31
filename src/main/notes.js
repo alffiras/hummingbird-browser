@@ -416,7 +416,7 @@ class Notes {
       noteDraft: (t) => { if (this.B.room().secret) { this.hushed = text(t, LONGEST); return; } this.data.draft = text(t, LONGEST); this.store.save(); },
       noteKeep: (o) => { const web = o.k === 'page' && isWeb(o.url); return this.put({ ...o, file: undefined, small: undefined, ...(web && { bare: 1 }) }, web && ((c) => tidy(c.url) === tidy(o.url))); }, noteEdit: (id, o) => this.edit(id, o), noteCols: (l) => this.cols(l),
       noteGo: (ids) => { for (const c of list(ids)) c.gone = Date.now(); this.save(); }, noteBack: (ids) => { for (const c of list(ids)) delete c.gone; this.save(); },
-      noteEmpty: () => { void this.data; this.empty((c) => c.gone); },
+      noteEmpty: (ids) => { void this.data; const l = Array.isArray(ids) && new Set(ids); this.empty((c) => c.gone && (!l || l.has(c.id))); },
       noteClip: (id) => this.fromClip(String(id)), noteFile: (from, name) => this.fromFile(String(from), name), notePicture: (id, src) => this.fromPicture(id, String(src)), noteLink: (url, name) => this.fromLink(String(url), name), noteWords: (t) => this.fromWords(t), notePage: (id) => this.fromPage(id), noteColours: (l) => this.fromColours(l),
       noteVisit: (id) => this.visit(id),
       noteCopy: (id) => { const c = this.get(id); return c?.file ? this.clips.paste.put(`note-${c.id}`, this.file(c.file)) : false; },

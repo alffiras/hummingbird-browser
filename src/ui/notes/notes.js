@@ -82,10 +82,16 @@ window.Notes = {
     /* ---------- the sheet to write on ---------- */
     const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.tags ||= []; C.push(c); L.unlearn(); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
     async function keep(g) {
-      const { say: _, ...o } = g, at = S.all && S.place.t === 'room' ? S.place.id : undefined, c = took(await ask('noteKeep', at === undefined ? o : { ...o, r: at }));
-      if (S.all && S.place.t === 'col' && col_(S.place.id)) await putIn(S.place.id, [c]);
+      const { say: _, ...o } = g, at = S.place;
+      return here(took(await ask('noteKeep', o)), at);
+    }
+    /** What was just kept belongs where one stands in the large window: in that room, or in that folder. */
+    async function here(c, { t, id }) {
+      if (S.all && t === 'room' && c.r !== id) { c.r = id; change(c, 'r'); }
+      if (S.all && t === 'col' && col_(id)) await putIn(id, [c]);
       return c;
     }
+    const named = () => (S.place.t === 'room' ? rooms().find((r) => r.id === S.place.id)?.name : S.place.t === 'col' ? col_(S.place.id)?.t : '') || 'Notes';
     function sheet(site) {
       const e = document.createElement('div'), p = site && D.page(), had = p && C.some((c) => D.same(c, p) && !c.far && ['page', 'video', 'book', 'recipe', 'thing'].includes(c.k));
       e.className = 'sheet';
@@ -325,7 +331,7 @@ window.Notes = {
     function pull(k) { pulled = k; facets(); }
     function facets() {
       const line = $('#facets'), P = pool(), T = terms();
-      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('folder')}Make a folder</button>` : ''}<button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>`;
+      line.innerHTML = `${Object.keys(FACET).filter((k) => k !== 'text').map((k) => `<button class="fc" data-f="${k}" aria-expanded="${pulled === k}">${ic(FACET[k].i)}${FACET[k].t}${ic('turn')}</button>`).join('')}<span id="count" aria-live="polite">${T.length ? `${P.filter((c) => match(c, T)).length} of ${P.length}` : ''}${T.filter((t) => L.means.get(t.v)?.meant).map((t) => `, for “${esc(L.means.get(t.v).meant)}”`).join('')}</span>${T.length && S.place.t !== 'gone' ? `<button class="fc hot" id="ckeep">${ic('folder')}Make a folder</button>` : ''}<span class="ends_"><button class="fc by" data-f="by" aria-expanded="${pulled === 'by'}">${BY[S.by]}${ic('turn')}</button>${hits().length ? `<button class="fc" id="rid" title="${S.place.t === 'gone' ? 'Delete all forever' : 'Remove all'}">${ic('bin')}<span>${S.place.t === 'gone' ? 'Delete all forever' : 'Remove all'}</span></button>` : ''}</span>`;
       const many = Object.create(null), on = new Set(T.filter((t) => t.f === 'tag' && !t.not).map((t) => t.v));
       for (const c of P) if (match(c, T, on.size ? '' : 'tag')) for (const t of c.tags) many[t] = (many[t] || 0) + 1;
       $('#often').innerHTML = [...on, ...Object.keys(many).filter((t) => !on.has(t)).sort((a, b) => many[b] - many[a] || a.localeCompare(b))].map((t) => `<button data-tag="${esc(t)}" aria-pressed="${on.has(t)}"><span dir="auto">#${esc(t)}</span>${on.has(t) ? ic('shut') : `<b>${many[t]}</b>`}</button>`).join('');
@@ -345,7 +351,14 @@ window.Notes = {
       const a = $(`[data-f="${pulled}"]`, line).getBoundingClientRect(), m = $('#main').getBoundingClientRect();
       d.style.top = `${a.bottom - m.top + 8}px`; d.style.left = `${Math.max(0, Math.min(a.left - m.left, m.width - d.offsetWidth))}px`; d.scrollTop = y;
     }
-    $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) make([], terms()); };
+    $('#facets').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) return pull(pulled === b.dataset.f ? '' : b.dataset.f); if (e.target.closest('#ckeep')) make([], terms()); const r = e.target.closest('#rid'); if (r) rid(r.getBoundingClientRect()); };
+    /** Everything that is shown goes: to the removed cards, and from there for good. With a search or a filter on that is only what it found. */
+    function rid(r) {
+      const l = hits(), n = plural(l.length, 'card'), gone = S.place.t === 'gone', them = l.length > 1 ? 'them' : 'it', found_ = terms().length ? 'Found in ' : '';
+      const go_ = gone ? () => { GONE = GONE.filter((c) => !l.includes(c)); ask('noteEmpty', l.map((c) => c.id)); draw(); say(`${n} deleted forever`); } : () => { S.pick.clear(); letGo(...l); draw(); };
+      pull('');
+      D.sure([{ who: `<span dir="auto">${found_}${gone ? 'Removed' : S.place.t === 'all' ? 'Everything' : esc(named())}</span>` }, ['bin', gone ? `Delete ${n} forever` : `Remove ${n}`, go_], ['back', `Keep ${them}`, () => {}]], r.left, r.bottom + 6);
+    }
     const withTag = (v) => { const x = { f: 'tag', v }, i = S.f.findIndex((y) => same(x, y)); if (i < 0) S.f.push(x); else S.f.splice(i, 1); most = MORE; draw(); };
     $('#often').onclick = (e) => { const b = e.target.closest('[data-tag]'); if (b) withTag(b.dataset.tag); };
     $('#oftmore').onclick = () => { S.tags = !S.tags; facets(); };
@@ -386,7 +399,7 @@ window.Notes = {
       blank.classList.toggle('off', busy || gone || !['new', 'day'].includes(S.by));
       const none = $('#none');
       none.hidden = h.length + pins.length > 0 || !$('#kin').hidden || (!busy && !gone && S.place.t === 'all');
-      none.innerHTML = busy ? 'Nothing like that here<small>Take a filter off, or press Esc to see everything.</small>' : gone ? 'Nothing here<small>Cards you remove wait here for 30 days.</small>' : S.place.t === 'col' ? 'Nothing in here yet<small>Drag cards onto its name on the left.</small>' : 'Nothing here yet';
+      none.innerHTML = busy ? 'Nothing like that here<small>Take a filter off, or press Esc to see everything.</small>' : gone ? 'Nothing here<small>Cards you remove wait here for 30 days.</small>' : S.place.t === 'col' ? 'Nothing in here yet<small>Drag cards onto its name on the left, or paste with Ctrl+V.</small>' : 'Nothing here yet<small>Write something, or paste with Ctrl+V.</small>';
       $('#fine').textContent = gone && h.length ? 'Click a card to take it back. After 30 days they are gone for good.' : '';
       facets(); chosen(); place(h);
       const Q = q.value;
@@ -656,7 +669,6 @@ window.Notes = {
       const t = e.target, el = t.closest('#grid .card,#col .card,.mini'), tag = pulled === 'tag' && t.closest('#drop [data-v]')?.dataset.v, kl = t.closest('[data-go^="col:"]'), [x, y] = [e.clientX, e.clientY];
       if (t.closest('input,textarea')) return;
       e.preventDefault(); e.stopPropagation();
-      if (t.closest('[data-go="gone:"]') && GONE.length) return D.menu([{ who: '<span>Removed cards</span>' }, ['bin', 'Delete forever', () => { const n = GONE.length; D.sure([{ who: '<span>Removed cards</span>' }, ['bin', n > 1 ? `Delete ${n} cards forever` : 'Delete 1 card forever', () => { GONE = []; ask('noteEmpty'); draw(); say('Gone for good'); }], ['back', n > 1 ? 'Keep them' : 'Keep it', () => {}]]); }]], x, y);
       if (tag) {
         const all = (n) => { for (const c of C) if (c.tags.includes(tag)) { c.tags = [...new Set(c.tags.flatMap((v) => (v !== tag ? [v] : n ? [n] : [])))]; change(c, 'tags'); } for (const k of COLS) k.F = k.F.flatMap((f) => (f.f !== 'tag' || f.v !== tag ? [f] : n ? [{ ...f, v: n }] : [])); saveCols(); S.f = S.f.filter((f) => f.f !== 'tag' || f.v !== tag); };
         return D.menu([{ who: `<span dir="auto">#${esc(tag)}</span>` }, ['pen', 'Rename', () => rename(x, y, tag, (n) => { if (tagOf(n)) all(tagOf(n)); })], ['shut', 'Remove from all cards', () => { const back = wayBack(tag), n = C.filter((c) => c.tags.includes(tag)).length; all(); draw(); say(`\u2068#${tag}\u2069 removed from ${n} card${n === 1 ? '' : 's'}`, 'Undo', back); }]], x, y);
@@ -678,6 +690,7 @@ window.Notes = {
         return;
       }
       if (S.all && !S.open && !past && e.code === 'KeyF' && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); e.stopPropagation(); q.focus(); return q.select(); }
+      if (e.repeat && !typing && e.code === 'KeyV' && (e.ctrlKey || e.metaKey)) return e.preventDefault(); // held down it is one paste, not twenty
       if (!plain) return;
       e.stopPropagation(); // the bar has a tool on every number
       if (past) { if (e.key === 'ArrowLeft') past.step(-1); if (e.key === 'ArrowRight') past.step(1); return; }
@@ -691,16 +704,37 @@ window.Notes = {
     const stray = (e) => { if (document.activeElement === document.body) press(e); }; // what had the keyboard was drawn anew
     host.addEventListener('keydown', press); addEventListener('keydown', stray, true);
     async function files(l) {
-      const c = [];
+      const c = [], other = l.filter((f) => !/^image\//.test(f.type)).map((f) => ({ path: D.pathOf(f) })).filter((f) => f.path), into = S.all && S.place.t === 'col' && S.place.id;
+      const put = into && other.length ? await ask('folderPut', into, other.reverse(), true) : false; // other files stay where they are, and stand in the folder
+      if (S.all && S.place.t === 'gone') go({ t: 'all' });
+      const at = S.place;
       for (const f of l) if (/^image\//.test(f.type)) {
         const where = D.pathOf(f), src = where || await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(''); r.readAsDataURL(f); });
-        const n = src && await ask('noteFile', src, f.name); if (n) { c.push(took(n)); if (S.all) ask('noteLook', n.id).then((m) => m && seen([m])); }
+        const n = src && await ask('noteFile', src, f.name); if (n) { c.push(await here(took(n), at)); if (S.all) ask('noteLook', n.id).then((m) => m && seen([m])); }
       }
-      if (!c.length) return say('That picture could not be opened');
-      if (S.all) { S.f = []; q.value = ''; draw(); c.forEach(fresh); } else D.kept(c[0]);
+      if (!c.length && !put) return say(!other.length ? 'That picture could not be opened' : into ? 'That file could not be put here' : 'Files are kept in folders. Open one first');
+      if (S.all) shows(c, c.length + (put ? other.length : 0)); else D.kept(c[0]);
       D.bump();
     }
-    host.addEventListener('paste', (e) => { const l = [...e.clipboardData.files], writing = e.composedPath()[0].matches?.('input,textarea') && e.clipboardData.getData('text/plain').trim(); if (l.length && !writing) { e.preventDefault(); files(l); } });
+    /** New cards in the large window: at the top, whatever was searched for before. */
+    function shows(c, n = 1) { S.f = []; q.value = ''; draw(); page_.scrollTo({ top: 0 }); c.forEach(fresh); say(n > 1 ? `${n} saved in ${named()}` : c[0]?.again ? `Already in ${named()}, now at the front` : `Saved in ${named()}`); }
+    /** Text becomes what it would be when it is written on the sheet: a note, a list, a page, colours. */
+    async function words(t) {
+      const g = guess(t);
+      if (!g) return;
+      if (S.place.t === 'gone') go({ t: 'all' });
+      const c = await keep(g);
+      shows([c]); D.bump();
+      if (c.k !== 'colour') ask('noteLook', c.id).then((n) => n && seen([n]));
+    }
+    /* A copied picture often brings its address as text, and copied cells of a table a picture of themselves: of those the text counts. */
+    function pasted(e) {
+      const l = [...e.clipboardData.files], t = e.clipboardData.getData('text/plain').trim(), typing = e.composedPath()[0].matches?.('input,textarea');
+      if (typing ? t : S.open || past) return;
+      if (l.length && (!t || /^[a-z]+:\S+$/i.test(t) || l.some((f) => D.pathOf(f)))) { e.preventDefault(); files(l); } else if (t && S.all) { e.preventDefault(); words(t); }
+    }
+    const paste = (e) => { if (e.composedPath().includes(host) || document.activeElement === document.body) pasted(e); }; // after a click on a room nothing has the keyboard: its line was drawn anew
+    addEventListener('paste', paste);
     host.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
     host.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); files([...e.dataTransfer.files]); } else if (!e.composedPath()[0].matches?.('input,textarea')) e.preventDefault(); });
 
@@ -721,7 +755,7 @@ window.Notes = {
       /** The bar was drawn anew: it may have moved, or the page is another one. */
       news() { sync(); if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck.fan') && !$('#cq')?.value) seat(); this.at = k; },
       span: () => { const r = (S.all ? win : col).getBoundingClientRect(), p = S.all ? 0 : 30; return [r.left + p, r.top, r.right - p, r.bottom]; }, // where it stands; the column has 30 px of nothing at its sides
-      off() { if (!draft.trim()) D.into = ''; drop_?.(); whole(); removeEventListener('keydown', stray, true); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
+      off() { if (!draft.trim()) D.into = ''; drop_?.(); whole(); removeEventListener('keydown', stray, true); removeEventListener('paste', paste); sized.disconnect(); clearTimeout(say.t); clearTimeout(seen.t); host.remove(); ask('notesShut'); },
     };
   },
 };

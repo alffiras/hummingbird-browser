@@ -1771,7 +1771,7 @@ const foldLine = (a, act, name = 'Save to') => {
 };
 const swap = (items, i) => { openCtx(items, ...ctxAt, true); if (i >= 0) $$('button', ctx)[i]?.focus({ preventScroll: true }); };
 /* the question before something is gone for good, in the menu's own place */
-const askFirst = (items) => { const t = performance.now(); swap(bare(items)); spare = t; };
+const askFirst = (items, x = ctxAt[0], y = ctxAt[1]) => { const t = performance.now(); ctxAt = [x, y]; swap(bare(items)); spare = t; };
 const setTools = (l) => { S.tools = l; ask('set', 'tools', l); drawBar(); };
 const again = (id, pin_) => { openCtx(CTX.tools(), ...ctxAt, true); $(`[data-row="${id}"]${pin_ ? '+.pb' : ''}`, ctx)?.focus({ preventScroll: true }); };
 const running = (t) => tool === t || isOn(t);

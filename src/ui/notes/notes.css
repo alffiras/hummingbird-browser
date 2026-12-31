@@ -70,13 +70,13 @@ span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:vi
 #look{width:44px;height:44px;border-radius:50%;flex:none}#look img{width:44px;height:44px;display:block;transition:rotate .3s,scale .3s cubic-bezier(.3,1.6,.5,1)}#look:hover img{rotate:-10deg;scale:1.12}
 #facets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
 .fc{height:38px;padding:0 9px 0 12px;border-radius:19px;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;background:var(--gone)}.fc:hover,.fc[aria-expanded=true]{background:var(--paper)}
-.fc .ic{width:17px;height:17px}.fc .ic:last-child{width:14px;height:14px;stroke-width:2.4}.fc.hot{background:var(--hot);color:var(--warm);padding-right:15px}.fc.hot .ic{width:17px;height:17px;stroke-width:1.8}.fc.by{margin-left:auto}
+.fc .ic{width:17px;height:17px}.fc .ic:last-child{width:14px;height:14px;stroke-width:2.4}.fc.hot{background:var(--hot);color:var(--warm);padding-right:15px}.fc.hot .ic{width:17px;height:17px;stroke-width:1.8}.ends_{margin-left:auto;display:flex;gap:inherit}#rid{padding-right:14px}
 /* the tags that are used most, to pick from */
 #often{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;max-height:70px;overflow:hidden}#often:empty{display:none}#often.whole{max-height:min(300px,40cqh);overflow:auto;scrollbar-width:thin}
 #oftmore{height:32px;margin-top:6px;padding:0 11px;border-radius:16px;font-size:14px;font-weight:600;color:var(--soft);display:flex;align-items:center;gap:6px}#oftmore:hover{background:var(--gone);color:var(--ink)}#oftmore .ic{width:14px;height:14px;stroke-width:2.4}#oftmore[aria-expanded=true] .ic{rotate:180deg}
 #often button{height:32px;padding:0 11px;border-radius:16px;flex:none;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:550;background:var(--gone);white-space:nowrap}#often button:hover{background:var(--paper)}#often b{font-weight:500;color:var(--soft);font-size:13px}
 #often [aria-pressed=true],#often [aria-pressed=true]:hover{background:var(--ink);color:var(--paper)}#often .ic{width:12px;height:12px;stroke-width:2.6}
-#count{font-size:15px;font-weight:500;padding:0 8px}
+#count{font-size:15px;font-weight:500;padding:0 8px}#count:empty{display:none}
 #ways,#drop{position:absolute;z-index:8;background:var(--paper);border-radius:22px;padding:8px;box-shadow:0 24px 50px -14px rgb(60 30 20/.55);display:grid}
 #ways{left:0;width:min(440px,100%);top:calc(100% + 8px)}#drop{width:244px;max-height:min(392px,62cqh);overflow:auto;scrollbar-width:thin}
 #ways button,#drop button{display:flex;align-items:center;gap:10px;height:42px;padding:0 12px 0 10px;border-radius:14px;font-size:15px;font-weight:500;text-align:start}
@@ -157,9 +157,10 @@ span.row[data-drop]{visibility:hidden}.lifting span.row[data-drop]{visibility:vi
 #pile .card{position:absolute;left:0;right:0;top:50%;translate:0 -50%;max-height:100%;cursor:grab;touch-action:none;transition:transform .35s var(--ease),opacity .3s}
 #pile .card:nth-last-child(2){transform:rotate(4deg) translate(14px,6px)}#pile .card:nth-last-child(3){transform:rotate(-5deg) translate(-14px,8px)}#pile .card:nth-last-child(n+4){opacity:0}
 .duo{display:flex;gap:12px}.duo button{height:52px;padding:0 24px;border-radius:26px;background:var(--paper);font-weight:650;box-shadow:0 10px 24px -12px rgb(60 30 20/.5)}.duo button:last-child{background:var(--hot);color:var(--warm)}
-@container win (max-width:1020px){#facets{gap:4px}.fc{font-size:14px;padding:0 7px 0 12px;gap:4px}.fc:not(.hot,.by)>.ic:first-child{display:none}.fc.hot{padding:0 13px 0 9px}#count{padding:0 4px;font-size:14px}}
+@container win (max-width:1020px){#facets{gap:4px}.fc{font-size:14px;padding:0 7px 0 12px;gap:4px}.fc:not(.hot,.by,#rid)>.ic:first-child{display:none}.fc.hot{padding:0 13px 0 9px}#count{padding:0 4px;font-size:14px}}
 @container win (max-width:900px){#all{grid-template-columns:168px minmax(0,1fr);gap:0 14px;padding:0 18px 60px 22px}}
-@container win (max-width:760px){#all{grid-template-columns:152px minmax(0,1fr);gap:0 10px;padding:0 10px 60px 16px}#side{margin:0 -10px;padding:20px 10px 24px}#side .row{gap:7px;padding:0 8px 0 5px;font-size:13.5px}#side .row :is(i,.rm){width:26px;height:26px}#side h3{margin-left:8px}#facets{gap:3px}.fc{font-size:13px;padding:0 5px 0 9px;gap:2px}.big{grid-template-columns:minmax(0,1fr);overflow:auto}.lft,.rgt{height:auto;overflow:visible}.lft{min-height:240px;max-height:60cqh}}
+@container win (max-width:760px){#all{grid-template-columns:152px minmax(0,1fr);gap:0 10px;padding:0 10px 60px 16px}#side{margin:0 -10px;padding:20px 10px 24px}#side .row{gap:7px;padding:0 8px 0 5px;font-size:13.5px}#side .row :is(i,.rm){width:26px;height:26px}#side h3{margin-left:8px}#facets{gap:3px}#in:not(.gone) #rid{padding:0;width:36px;justify-content:center}#in:not(.gone) #rid span{position:absolute;opacity:0;pointer-events:none}.fc{font-size:13px;padding:0 5px 0 9px;gap:2px}.big{grid-template-columns:minmax(0,1fr);overflow:auto}.lft,.rgt{height:auto;overflow:visible}.lft{min-height:240px;max-height:60cqh}}
+@container win (max-width:640px){.fc{padding-left:7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* each line of a text runs its own way, as in the box it was written in, and a name below it stands on its side */
 :is(.b,.read,.lft.quote) :is(p,small){unicode-bidi:plaintext}
