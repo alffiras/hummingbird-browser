@@ -12,3 +12,4 @@ p.t{margin:0 0 26px;font-size:clamp(28px,5.4vh,54px);font-weight:620;letter-spac
 p{margin:0;font-size:clamp(17px,2.3vh,22px)}
 video,.pic{display:block;max-width:min(100%,1400px);max-height:88%;border-radius:22px;box-shadow:0 24px 50px -20px rgb(20 5 20/.5)}
 video{width:min(100%,150vh)}
+.let{display:flex;width:min(100%,130vh,1100px);border-radius:22px;overflow:hidden;background:#fff6dd;color:#161616;text-align:left;box-shadow:0 24px 50px -20px rgb(20 5 20/.5)}.let div{flex:1.6;padding:4.5vh 0 4.5vh 4.5vh}.let h2{margin:0 0 1.2vh;font-size:clamp(24px,4.6vh,46px);font-weight:700;letter-spacing:-.025em}.let p{font-size:clamp(18px,3.4vh,34px);line-height:1.6}.let img{flex:1;width:0;object-fit:cover}

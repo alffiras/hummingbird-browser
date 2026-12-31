@@ -13,24 +13,24 @@ const TYPES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webm': 'video/webm'
 /** Name in the strip, colour, what is on it. */
 const PAGES = {
   page: ['Practice page', 'red'], one: ['Page one', 'red', 'One'], two: ['Page two', 'honey', 'Two'], three: ['Page three', 'mint', 'Three'],
-  film: ['Practice film', 'blue'], people: ['Practice picture', 'mint'], boat: ['Sailing boat', 'blue'], words: ['Practice text', 'honey'],
+  film: ['Practice film', 'blue'], letter: ['Practice letter', 'mint'], boat: ['Sailing boat', 'blue'], words: ['Practice text', 'honey'],
 };
 const COLOURS = { red: ['#ff9688', '#f7605e', '#3c141d'], honey: ['#ffdc80', '#ffb744', '#42250d'], mint: ['#9ce3c3', '#4fbf98', '#102521'], blue: ['#93c6ff', '#5596f7', '#131c33'] };
 /** The pages of each try; the first one is shown. None: it needs no page. */
-const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'], folders: [], answers: [], text: ['words'], keep: ['boat'], paste: [], rest: ['page'] };
+const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['letter'], tags: ['boat'], folders: [], answers: [], text: ['words'], keep: ['boat'], paste: [], rest: ['page'] };
 /** Those that need a folder to put something in. */
 const INTO = ['text', 'keep', 'paste'];
 
 function html(name) {
   const [title, tint, word] = PAGES[name], [o, m, ink] = COLOURS[tint];
-  const body = name === 'words' ? '<p class="t">The first train leaves at ten past six.</p><p>Try things here. All of it is removed afterwards.</p>' : name === 'film' ? '<video src="/film.webm" autoplay loop muted playsinline></video>' : name === 'people' || name === 'boat' ? `<img class="pic" src="/${name}.jpg" alt="${name === 'boat' ? 'A sailing boat on the sea' : 'Three people'}">`
+  const body = name === 'words' ? '<p class="t">The first train leaves at ten past six.</p><p>Try things here. All of it is removed afterwards.</p>' : name === 'film' ? '<video src="/film.webm" autoplay loop muted playsinline></video>' : name === 'boat' ? '<img class="pic" src="/boat.jpg" alt="A sailing boat on the sea">' : name === 'letter' ? '<div class="let"><div><h2>Your parcel</h2><p>It is for <span>Sara Ahmed</span>, on Monday<br>12 Palm Street, Riyadh<br>Order 4471 902</p></div><img src="/boat.jpg" alt="A sailing boat on the sea"></div>'
     : word ? `<h1 class="n">${word}</h1>` : `<img class="b" src="/${tint}.png" alt="" draggable="false"><h1>Practice page</h1><p>Try things here. All of it is removed afterwards.</p>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="only light"><link rel="icon" href="/red.png"><link rel="stylesheet" href="/page.css"></head><body style="--o:${o};--m:${m};--ink:${ink}"><svg class="sky" viewBox="0 0 1180 620" preserveAspectRatio="none" aria-hidden="true"><path d="M-40-60h1260v430c-120 120-300 60-470 96s-330 60-520-10C80 400-10 420-40 380z"/></svg><main>${body}</main></body></html>`;
 }
 function serve(q, r) {
   const { pathname } = new URL(q.url, 'http://x'), name = pathname.slice(1), type = TYPES[path.extname(name)];
   if (Object.hasOwn(PAGES, name)) { r.setHeader('content-type', 'text/html; charset=utf-8'); return r.end(html(name)); }
-  const file = name === 'onest.woff2' ? FONT : /^(red|honey|mint|blue)\.png$/.test(name) ? path.join(BIRDS, name) : /^(page\.css|film\.webm|(boat|people)\.jpg)$/.test(name) ? path.join(DIR, name) : '';
+  const file = name === 'onest.woff2' ? FONT : /^(red|honey|mint|blue)\.png$/.test(name) ? path.join(BIRDS, name) : /^(page\.css|film\.webm|boat\.jpg)$/.test(name) ? path.join(DIR, name) : '';
   if (!file) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', type); r.setHeader('cache-control', 'no-store'); r.end(fs.readFileSync(file)); // read whole, as it may lie inside the app's archive
 }

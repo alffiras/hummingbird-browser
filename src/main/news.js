@@ -41,13 +41,14 @@ const NEWS = [
     ['The icon beside a web search', 'The search engine you use. Choose another one in Settings, Search'],
     ['Is it sent anywhere?', 'No. What has an answer is worked out on your PC'],
   ] },
-  { id: 'text', in: Y, intro: 1, name: 'Select text', title: 'Select text, and put it in a folder', text: 'A menu opens above it by itself. It can also copy, search and translate.', lines: [
-    ['Select text on a page', 'Hold the left button and drag over it, or double-click a word'],
-    ['Save to', 'The three folders you used last. The + has the others, or makes a new one'],
-    ['Search', 'Your text stands in the search. Press Enter to look it up'],
-    ['Translate', 'Opens Google Translate with your text. Nothing is sent before you click it'],
-    ['Ctrl + F', 'Finds the selected text on the whole page'],
-    ['You don’t need the menu?', 'Click on the page or scroll, and it is gone'],
+  { id: 'hide', in: W, intro: 1, name: 'Blur', title: 'Blur exactly what you want', text: 'Point at it and scroll. Up takes more, down takes less. Then click, and it is hidden.', lines: [
+    ['Press Clip in the bar, and draw a box', 'Then click its small picture, and the drop under it'],
+    ['Scroll on a text', 'A name, its line, the whole text, then all that is around it'],
+    ['Scroll on a picture', 'One thing, more of it, then the whole picture'],
+    ['Click it again', 'It is no longer hidden'],
+    ['Names, numbers, dates and amounts', 'Each is found by itself inside a text, in English and Arabic'],
+    ['Faces', 'They are found by themselves too, and one button hides all of them'],
+    ['Your pictures', 'They never leave your PC'],
   ] },
   { id: 'rest', in: '1.13.0-test.7', intro: 1, name: 'Memory', title: 'Pages go to sleep by themselves', text: 'Auto decides when, so the browser needs less memory. Minimise everything, and all of them sleep.', lines: [
     ['While you browse', 'Pages you are done with sleep soon, heavy ones first. The ones you use often stay awake longer'],
@@ -88,6 +89,14 @@ const NEWS = [
     ['Any page', 'Hold its name to copy its link or save it in Notes, without opening it'],
     ['The line button', 'Hides the video at the side. It plays on behind a small arrow'],
   ] },
+  { id: 'text', in: Y, name: 'Select text', title: 'Select text, and put it in a folder', text: 'A menu opens above it by itself. It can also copy, search and translate.', lines: [
+    ['Select text on a page', 'Hold the left button and drag over it, or double-click a word'],
+    ['Save to', 'The three folders you used last. The + has the others, or makes a new one'],
+    ['Search', 'Your text stands in the search. Press Enter to look it up'],
+    ['Translate', 'Opens Google Translate with your text. Nothing is sent before you click it'],
+    ['Ctrl + F', 'Finds the selected text on the whole page'],
+    ['You don’t need the menu?', 'Click on the page or scroll, and it is gone'],
+  ] },
   { id: 'keep', in: N, name: 'Clips', title: 'Put a clip in a folder with one click', text: 'Your folders wait beside every new clip. There it is a note, and you can still paste it.', lines: [
     ['Press Clip in the bar, and draw a box', 'Its small picture comes to the circle, with your folders beside it'],
     ['The round button', 'Keeps it in Notes, in no folder'],
@@ -117,13 +126,6 @@ const NEWS = [
     ['A closed lock beside the address', 'The connection is private. It does not say that the site is honest'],
     ['“Not secure”', 'Others on the way could read what you type there'],
     ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
-  ] },
-  { id: 'hide', in: W, name: 'Blur', title: 'Blur finds faces by itself', text: 'Point at a face, a person, a thing or a text in a clip, and click to hide it.', lines: [
-    ['Press Clip in the bar, and draw a box', 'Then click its small picture, and the drop under it'],
-    ['Scroll while you point', 'Up takes more, such as the whole person. Down takes less'],
-    ['Your pictures', 'They never leave your PC'],
-    ['Click it again', 'It is no longer hidden'],
-    ['Names, numbers, dates and amounts', 'Each is found by itself inside a text, in English and Arabic'],
   ] },
   { id: 'tags', in: W, name: 'Notes', title: 'Notes understands what you save', text: 'Everything you save gets tags, so one word finds it again.', lines: [
     ['Save a picture', 'Right-click it and choose Notes'],

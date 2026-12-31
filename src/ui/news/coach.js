@@ -34,12 +34,13 @@ window.Coach = class {
       { say: 'Right-click the circle', b: 'right', at: (s) => s.circle, ok: (s) => s.menu && q('#ctx [data-row="down"]') },
       { say: 'Choose Downloads', b: 'left', at: () => q('#ctx [data-row="down"]'), by: () => q('#ctx'), ok: (s) => s.tool === 'down', off: (s) => !s.menu },
     ] },
-    hide: { end: 'It finds words and objects too', steps: [
+    hide: { end: 'Turn the wheel down, and it takes less', steps: [
       { say: 'Press Clip', b: 'left', clip: true, at: () => q('#track [data-t="clip"]'), ok: (s) => s.tool === 'clip' || s.snap },
-      { say: 'Hold, and draw a frame around the people', b: 'left', on: true, clip: true, ok: (s) => s.snap || s.draw },
+      { say: 'Hold, and draw a frame around the letter', b: 'left', on: true, clip: true, ok: (s) => s.snap || s.draw },
       { say: 'Press your clip', b: 'left', at: () => q('#snap .pc'), by: () => all('#snap,#snapnote'), ok: (s) => s.draw, off: (s) => !s.snap && !s.opening },
       { say: 'Press Blur, the drop below', b: 'left', at: () => q('#draw [data-tool="blur"]'), ok: (s) => s.draw?.tool === 'blur', off: (s) => !s.draw },
-      { say: 'Point at a face, and click', b: 'left', by: () => q('#draw .board'), ok: (s) => s.draw?.marks.some((m) => m.t === 'blur'), off: (s) => !s.draw },
+      { say: 'Point at the name, and turn the wheel up', b: 'up', by: () => q('#draw .board'), ok: (s) => s.draw?.up > 0 || s.draw?.marks.some((m) => m.t === 'blur'), off: (s) => !s.draw },
+      { say: 'Now it takes more. Click to hide it', b: 'left', by: () => q('#draw .board'), ok: (s) => s.draw?.marks.some((m) => m.t === 'blur'), off: (s) => !s.draw },
     ] },
     tags: { end: 'Later, a word such as “boat” finds it in Notes', see: (s) => s.kept?.box, steps: [
       { say: 'Right-click the boat', b: 'right', on: true, ok: (s) => s.menu && q('#ctx [aria-label="Add to Notes"]') },

@@ -48,7 +48,7 @@ const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/h
   const best = async (ids, brief) => { const len = await run(ids, brief), long = () => Object.keys(len).filter((id) => len[id][0] + 420 > len[id][1]); for (let i = 0; i < 4 && long().length; i++) for (const id of long()) { const [a] = (await run([id], brief))[id]; if (a < len[id][0]) len[id][0] = a; } return len; }; // a busy computer is slower: what counts is the best of a few times
   const len = await best(), short = await best(intro.map((x) => x.id), true);
   ok('every new thing has its scene', all.items.every((x) => len[x.id]), Object.keys(len));
-  ok('the whole intro takes about a minute', intro.reduce((t, x) => t + short[x.id][1], 3600) < 67000 && intro.every((x) => short[x.id][1] < len[x.id][1]), short);
+  ok('the whole intro takes about a minute', intro.reduce((t, x) => t + short[x.id][1], 3600) < 70000 && intro.every((x) => short[x.id][1] < len[x.id][1]), short);
   ok('no scene is cut short, and none waits long at its end', [...Object.values(len), ...Object.values(short)].every(([a, z]) => a + 420 <= z && z - a < 2500), [len, short]);
   ok('once the person leads, nothing goes on by itself', await now() === 'Video');
   /* ---------- closed too early ---------- */
