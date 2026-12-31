@@ -2,14 +2,18 @@
 /* A page that is out of sight for a while is put to sleep: its process ends and its memory goes back to the PC. Where it was,
    its history, what was filled in and how far a video had played are kept, and it comes back like that when it is shown. */
 const v8 = require('v8');
+const os = require('os');
 const vm = require('vm');
-const { app, session } = require('electron');
+const { app, powerMonitor, session } = require('electron');
+const { Habits } = require('./habits');
 const { isWeb, hostOf } = require('./address');
 
-/* Parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
+/* With Auto the browser weighs each page by itself, see habits.js. Otherwise these are parts of the time chosen in the settings (5 minutes unless changed), which is for the page left most recently: it is likely wanted again. */
 const OTHERS = 0.3; // and this for the ones before it. While every window is minimised or put away another time counts, the same for all pages
 const LOT = 600; // MB. When the pages out of sight take more than this together, those left longest ago don't wait for their time
 const SOON = 20000; // but no page goes sooner than this
+const UNSEEN = 3 * 60000; // nor one that was opened behind the others and is still to be looked at
+const IDLE = 120; // seconds without the mouse or a key: nobody is there to go back to a page, so nothing is learned from it
 const MANY = 100; // drawings of the bar and the strip
 const EXTRA = { bar: 8, gpu: 15 }; // MB that a process may keep from what is closed
 const DESK = { bar: 25, gpu: 70 }; // the same while the settings are open, which take 15 and 35 themselves
@@ -33,6 +37,10 @@ class Naps {
     this.stale = false; // a page went, and may have left its worker behind
     this.touched = false; // the pointer is on the bar
     this.down = 0; // since when no window of pages shows
+    this.habits = new Habits(B.S.habits);
+    this.left = new Map(); // page id -> how long it was out of sight while others showed, in minutes, and when it was left
+    this.back = new Map(); // page id -> how often somebody went back to it
+    this.looked = 0; // when that was last counted
     this.desk = false; // the settings are open
     this.lost = { n: 0, at: 0 }; // graphics processes, as the engine counts them
     this.parts = {}; // the processes that stay when nothing is open, and how much they took before they were used
@@ -124,7 +132,52 @@ class Naps {
     if (this.down) return;
     this.down = now;
     clearTimeout(this.sinking);
-    if (B.S.low) this.sinking = setTimeout(() => this.round(), B.S.low * 1000 + 100);
+    if (this.low) this.sinking = setTimeout(() => this.round(), this.low + 100);
+  }
+
+  /** ms until every page sleeps while no window shows. 0 is never. */
+  get low() { return this.B.S.auto ? SOON : this.B.S.low * 1000; }
+
+  /** Which pages were left and which were gone back to since the last time. Every page counts, also one that sleeps. */
+  learn(now) {
+    const { B, left, back, habits } = this, min = Math.max(0, Math.min(now - this.looked, 30000)) / 60000, all = B.S.rooms.flatMap((r) => r.pages), ids = new Set(all.map((p) => p.id));
+    this.looked = now;
+    if (this.down) return;
+    for (const id of [...left.keys(), ...back.keys()]) if (!ids.has(id)) { left.delete(id); back.delete(id); }
+    const there = powerMonitor.getSystemIdleTime() < IDLE, order = [...left].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].at - a[1].at).map(([id]) => id), again = [...left].filter(([id]) => B.onScreen(id));
+    for (const [id, x] of again) {
+      const n = back.get(id);
+      if (n !== undefined && x.age) { habits.returned(x.age, [...left].filter(([i, y]) => i !== id && y.at > x.at).length, n); back.set(id, n + 1); }
+      left.delete(id);
+    }
+    for (const { id } of all) {
+      if (B.onScreen(id)) { if (!back.has(id)) back.set(id, 0); continue; }
+      const x = left.get(id);
+      if (!x) { if (back.has(id) || B.live.has(id)) left.set(id, { age: 0, at: now }); continue; } // one from last time that was not looked at yet says nothing
+      if (there && back.has(id)) habits.stayed(x.age, order.indexOf(id), back.get(id), min);
+      x.age += min;
+    }
+    B.S.habits = habits.kept;
+  }
+
+  /** The pages that are not worth their memory any more. When the PC itself runs short of it, that is sooner. */
+  weigh(away, now) {
+    const { B } = this, mb = this.sizes(away), free = os.freemem() / os.totalmem(), short = free < 0.12 ? 4 : free < 0.25 ? 2 : 1;
+    away.forEach(([id, r]) => {
+      const age = now - r.seen, x = this.left.get(id), n = this.back.get(id), rank = x ? [...this.left].filter(([i, y]) => i !== id && !B.onScreen(i) && y.at > x.at).length : 0;
+      if (age < (n === undefined ? UNSEEN : SOON) || this.keeps(B.find(id)?.p)) return;
+      if (!this.habits.worth(x ? x.age : age / 60000, rank, n || 0, Math.max(15, mb.get(id)), Math.max(1, Math.min(6, r.took || 2)), short)) this.sleep(id).catch(() => {});
+    });
+  }
+
+  /** What each of these pages takes, in MB. A process they share is split between them, and one that a page on screen needs counts for nothing. */
+  sizes(away) {
+    const { B } = this, size = new Map(app.getAppMetrics().map((m) => [m.pid, Math.min(m.memory.workingSetSize, m.memory.privateBytes || Infinity) / 1024])), seen = new Set(), by = new Map();
+    const pids = (r) => (r.wc.isDestroyed() ? [] : [...new Set(r.wc.mainFrame.framesInSubtree.map((f) => f.osProcessId))]);
+    for (const [id, r] of B.live) if (B.onScreen(id)) pids(r).forEach((p) => seen.add(p)); // these stay whatever sleeps
+    const of = new Map(away.map(([id, r]) => [id, pids(r).filter((p) => !seen.has(p))]));
+    for (const l of of.values()) for (const p of l) by.set(p, (by.get(p) || 0) + 1);
+    return new Map([...of].map(([id, l]) => [id, l.reduce((a, p) => a + (size.get(p) || 0) / by.get(p), 0)]));
   }
 
   round(now = Date.now()) {
@@ -132,10 +185,12 @@ class Naps {
     this.sink(now);
     for (const [id, r] of B.live) if (!r.seen || B.onScreen(id)) r.seen = now;
     const away = [...B.live].filter(([id]) => !B.onScreen(id)).sort((a, b) => b[1].seen - a[1].seen);
-    const last = this.down ? 0 : B.S.nap * 60000, low = this.down ? B.S.low * 1000 : 0; // 0 is never
+    this.learn(now);
+    const last = this.down || B.S.auto ? 0 : B.S.nap * 60000, low = this.down ? this.low : 0; // 0 is never
     if (low) for (const [id, r] of away) if (now - Math.max(this.down, r.seen) >= low && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {});
     if (last) away.forEach(([id, r], i) => { if (now - r.seen >= last * (i ? OTHERS : 1) && !this.keeps(B.find(id)?.p)) this.sleep(id).catch(() => {}); });
-    if (last) this.lighten(away.slice(1), now);
+    if (B.S.auto && !this.down) this.weigh(away, now);
+    if (last || (B.S.auto && !this.down)) this.lighten(away.slice(1), now);
     B.tidy();
   }
 
@@ -146,11 +201,8 @@ class Naps {
   /** Puts pages to sleep before their time while the pages out of sight are heavy: the one left longest ago first, and no more
       than it takes. `away` are those pages, but for the one left last. */
   lighten(away, now) {
-    const { B } = this, size = new Map(app.getAppMetrics().map((m) => [m.pid, Math.min(m.memory.workingSetSize, m.memory.privateBytes || Infinity) / 1024])), seen = new Set(), mb = new Map();
-    const pids = (r) => (r.wc.isDestroyed() ? [] : [...new Set(r.wc.mainFrame.framesInSubtree.map((f) => f.osProcessId))]);
-    for (const [id, r] of B.live) if (B.onScreen(id)) pids(r).forEach((p) => seen.add(p)); // these stay whatever sleeps
-    let sum = 0;
-    for (const [id, r] of away) { let own = 0; for (const p of pids(r)) if (!seen.has(p)) { seen.add(p); own += size.get(p) || 0; } mb.set(id, own); sum += own; }
+    const { B } = this, mb = this.sizes(away);
+    let sum = [...mb.values()].reduce((a, v) => a + v, 0);
     for (const [id, r] of [...away].reverse()) {
       if (sum <= LOT) return;
       if (now - r.seen < SOON || this.keeps(B.find(id)?.p)) continue;

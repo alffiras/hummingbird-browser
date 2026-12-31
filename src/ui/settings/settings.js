@@ -26,7 +26,7 @@ window.Settings = (() => {
   const petal = (t) => { const { o, m, d } = TINTS[t]; return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="${m}" stroke="${mix(m, '#ffffff', 0.6)}" stroke-width="1.300" stroke-dasharray="3 2.600" stroke-linecap="round">${[0, 72, 144, 216, 288].map((a) => `<path stroke="none" d="M32 32C20 25 20 5 32 3c12 2 12 22 0 29z" transform="rotate(${a} 32 32)"/><path fill="none" d="M32 26C24.500 21 25 9.500 32 7.500c7 2 7.500 13.500 0 18.500" transform="rotate(${a} 32 32)"/>`).join('')}</g><circle stroke="none" cx="32" cy="32" r="7.500" fill="${d}"/><circle stroke="none" cx="32" cy="31" r="4.200" fill="${o}"/></svg>`; };
 
   /* Circles that lie together without touching, in a box w by h. `size` is how big each wants to be, `was` keeps each near its last place. */
-  const BOX = [560, 140];
+  const BOX = [560, 140], LESS = 76; // lower when the times are below them
   const sizeOf = (p) => (p.nap || p.mb === null ? 34 : Math.min(BOX[1] / 2 - 2, 25 + Math.sqrt(p.mb) * 2.5));
   function pack(list, size, was) {
     const [w, h] = BOX;
@@ -155,6 +155,7 @@ window.Settings = (() => {
       this.soon = setTimeout(async () => {
         if (k === 'memory') await this.weigh(true);
         if (this.tab !== k || !this.on || this.leaving) return;
+        if (/^Sleep /.test(row)) { this.lined = false; if (this.S.auto) row = 'When pages sleep'; } // the times only show without Auto
         this.draw(); this.leaf.classList.add('in');
         if (k === 'memory') this.beat = setInterval(() => this.weigh(), 2000);
         if (row) { const r = $(`[data-row="${row}"]`, this.leaf); r?.classList.add('here'); $('button,input,[tabindex]', r || this.leaf)?.focus({ preventScroll: true }); }
@@ -181,6 +182,7 @@ window.Settings = (() => {
     keepNote() { const n = this.about.kept; return this.S.history === -1 ? `${n.toLocaleString('en')} ${n === 1 ? 'page' : 'pages'} kept so far` : this.S.history ? 'Older pages go when you close this' : 'What is kept now goes when you close this'; }
     leafOf() {
       const { S, about } = this, full = S.words.length > 11; // no room for another short word
+      BOX[1] = S.auto ? 140 : LESS;
       return {
         look: () => `<div class="flowers" data-row="Colour" role="radiogroup" aria-label="Colour">${Object.keys(TINTS).map((t) => `<button role="radio" data-tint="${t}" aria-checked="${S.tint === t}" aria-label="${TINTS[t].name}" title="${TINTS[t].name}">${petal(t)}</button>`).join('')}</div>
           ${line('Size of the bar', this.slider('size', 'Size of the bar'), 'Its circle, as big as it will be')}
@@ -195,9 +197,8 @@ window.Settings = (() => {
           <div class="ln top" data-row="What sites may do"><span>What sites may do<small>The cross makes them ask again</small></span><div class="yes">${about.allowed.length ? about.allowed.map((a) => `<span class="wd"><b title="${esc(a.site)}">${esc(a.site)}</b><span class="may">${esc([a.can, a.not && `no ${a.not}`].filter(Boolean).join(', '))}</span><button data-unallow="${esc(a.site)}" aria-label="Make ${esc(a.site)} ask again">${g('x')}</button></span>`).join('') : '<em>No site asked for anything yet</em>'}</div></div>`,
         memory: () => `<div class="count"><b id="mb">${this.mem.total ?? '…'}</b><span>MB in use</span><button class="do" data-lines="1" aria-pressed="${!!this.lined}">${this.lined ? 'Only pages' : 'Every part'}</button></div>
           <div class="parts"><div><i></i><i></i><i></i></div>${['Pages', 'Graphics', 'The browser itself'].map((l) => `<span><u></u>${l}<b></b></span>`).join('')}</div>
-          <div class="bubs">${this.mem.pages.length || this.lined ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
-          ${line('Sleep when all is minimised', this.pick('low', PICK.low, 'Sleep when all is minimised'), 'Every page, after this time')}
-          ${line('Sleep while I browse', this.pick('nap', PICK.nap, 'Sleep while I browse'), 'Only pages out of sight, the oldest first')}`,
+          <div class="bubs" style="height:${this.lined ? 203 : BOX[1]}px">${this.mem.pages.length || this.lined ? '' : '<em>No pages are open. Each one shows up here as a circle, as big as the memory it uses.</em>'}</div><p class="tip" id="about"></p>
+          ${this.sleeps()}`,
         files: () => `${S.byroom ? this.roomFolders() : this.path()}
           ${line('Save to', '<button class="do" data-folder="1">Change</button>', esc(about.folderName))}
           ${line('A folder for each room', this.pick('byroom', ON, 'A folder for each room'), S.byroom ? 'Click a room to choose its folder' : 'Now all rooms use the same one')}
@@ -210,6 +211,13 @@ window.Settings = (() => {
           ${line('My setup', '<span class="two"><button class="do" data-save="1">Save to a file</button><button class="do" data-bring="1">Bring one in</button></span>', 'Rooms, pins, tools and settings')}
           ${line('Another browser', '<button class="do" data-move="1">Bring my things</button>', 'Its bookmarks and history')}`,
       }[this.tab]();
+    }
+    /** Who decides when pages sleep. With Auto it says how, otherwise there are the times. The list of every part needs the room for itself. */
+    sleeps() {
+      const { auto } = this.S, why = (d, a, b) => `<div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${a}<small>${b}</small></span></div>`;
+      return line('When pages sleep', this.pick('auto', PICK.auto, 'When pages sleep'), auto ? 'The browser decides for you' : 'After the times you choose') + (this.lined ? '' : auto
+        ? `<div class="why">${why('M12 5v10M7.500 11l4.500 4.500 4.500-4.500M5 20h14', 'All minimised', 'asleep in 20 sec')}${why('M7 9h10l2.500 11h-15zM12 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', 'Heavy pages', 'sleep sooner')}${why('M9 6 4.500 10.500 9 15M5 10.500h9a5 5 0 0 1 0 10h-2', 'Ones you go back to', 'stay awake longer')}</div>`
+        : `${line('Sleep when all is minimised', this.pick('low', PICK.low, 'Sleep when all is minimised'), 'Every page, after this time')}${line('Sleep while I browse', this.pick('nap', PICK.nap, 'Sleep while I browse'), 'Only pages out of sight, the oldest first')}`);
     }
     /** Every room and where its downloads go. A folder chosen for a room can be given up again. */
     roomFolders() {
@@ -337,6 +345,7 @@ window.Settings = (() => {
       if (k === 'nightBy') put('#dusk', this.nightNote());
       if (k === 'history') put('#kept', this.keepNote());
       if (k === 'byroom') { this.about.folders = await this.D.ask('folders'); if (this.tab === 'files') this.draw(); }
+      if (k === 'auto' && this.tab === 'memory') { this.sizes = new Map(); this.draw(); $('[data-set=auto][aria-checked=true]', leaf)?.focus({ preventScroll: true }); }
       if (k === 'ask') { const p = $('.path', leaf); if (p) p.outerHTML = this.path(); }
     }
     async listen(e) {

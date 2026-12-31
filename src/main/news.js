@@ -175,6 +175,10 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
+  { in: '1.13.0-test.7', fresh: [
+    'Auto decides by itself when each page sleeps',
+    'Your own times are under Settings, Memory',
+  ], lines: [] },
   { in: A, fresh: [
     'Minimise everything: every page sleeps in 20 sec',
     'Choose that time in Settings, Memory',

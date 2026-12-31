@@ -144,9 +144,9 @@ function openView(B, p, { typed = false, behind = false, webContents } = {}) {
     const name = title || (/\.\w{2,5}$/.test(file) ? file : '');
     if (p.title !== name) called(name);
   };
-  wc.on('dom-ready', () => { named(); setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
+  wc.on('dom-ready', () => { if (run.since) { run.took = (Date.now() - run.since) / 1000; run.since = 0; } named(); setTimeout(() => B.windowOf(p.id).look(p.id), 250); run.drawn = false; B.peeks.want(p.id); });
   wc.on('audio-state-changed', (e) => { run.sound = e.audible; B.windowOf(p.id).paint(); B.changed(); });
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { run.fail(null); run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { run.since = Date.now(); run.fail(null); run.reading = false; run.scroll = 0; B.emit('page-left', p.id); } });
   let place_ = -1, renamed = ''; // where in its history the page is, and the address it last gave itself there
   const arrived = (url) => {
     if (!isWeb(url)) return;

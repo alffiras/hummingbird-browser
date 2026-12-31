@@ -22,7 +22,7 @@ server.listen(0, async () => {
   /** As if `min` minutes had gone by with the pages as they are now. */
   const pass = async (min) => { await main((f, m) => { f.late ??= 0; f.B.naps.round(Date.now() + f.late); f.late += m * 60000; f.B.naps.round(Date.now() + f.late); }, min); await wait(500); };
 
-  await main((f) => { f.B.naps.shared = () => false; }); // the test itself looks at every page, which counts as sharing it
+  await main((f) => { f.B.naps.shared = () => false; f.B.S.auto = false; }); // the test itself looks at every page, which counts as sharing it
   const a = await open('/a');
   await a.evaluate(() => { sessionStorage.setItem('k', 'kept'); location.hash = 'here'; scrollTo(0, 2400); }); await wait(300);
   const small = async (w, h) => main(async (f, b) => { const v = f.B.live.get(f.B.page().id).view, was = v.getBounds(); v.setBounds({ ...was, width: b[0], height: b[1] }); await new Promise((r) => setTimeout(r, 400)); const t = await f.B.live.get(f.B.page().id).snap(); v.setBounds(was); return t; }, [w, h]);

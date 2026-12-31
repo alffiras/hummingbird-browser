@@ -23,7 +23,7 @@ const FRESH = {
   ],
   notes: {}, folders: [], clips: [], clipStay: 24, picked: [], phones: [], phoneAt: null, filmAt: null, zoom: {}, allowed: {}, icons: {}, hosts: {},
   /* what the settings change; settings.js says what each may be */
-  tint: 'red', size: 60, rest: 'stay', nightBy: 'me', engine: 'google', hints: true, words: WORDS, history: -1, nap: 5, low: null, folder: '', byroom: false, ask: false, keys: {}, text: 100, awake: {}, stopped: 0,
+  tint: 'red', size: 60, rest: 'stay', nightBy: 'me', engine: 'google', hints: true, words: WORDS, history: -1, nap: 5, low: null, auto: null, habits: null, folder: '', byroom: false, ask: false, keys: {}, text: 100, awake: {}, stopped: 0,
 };
 
 const body = (v) => (Number.isFinite(v) ? Math.max(30, Math.min(70, Math.round(v))) : undefined); // how solid a room's glass is; left out, it is the usual

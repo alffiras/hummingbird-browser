@@ -30,7 +30,7 @@ const server = https.createServer({ key: fs.readFileSync(file('k')), cert: fs.re
 server.listen(0, '127.0.0.1', async () => {
   process.env.HUMMINGBIRD_RULES = `MAP *:443 127.0.0.1:${server.address().port}`;
   const L = await launch(fresh()), { main, app } = L, YT = 'https://www.youtube.com', S = 'https://film.example';
-  await main((f) => { f.B.naps.shared = () => false; }); // the test itself looks at every page, which counts as sharing it
+  await main((f) => { f.B.naps.shared = () => false; f.B.S.auto = false; }); // the test itself looks at every page, which counts as sharing it
   const view = (u) => until(() => app.windows().find((w) => w.url() === u)), id = (u) => main((f, x) => f.B.S.rooms.flatMap((r) => r.pages).find((p) => p.url === x)?.id, u);
   const go = async (u) => { await main((f, x) => f.does.go(x), u); return view(u); }, quiet = async (u) => { await main((f, x) => f.does.quiet(x), u); const w = await view(u); await wait(1500); return w; };
   const show = async (u) => main((f, i) => f.does.show(i), await id(u)), muted = async (u) => main((f, i) => f.B.live.get(i).wc.isAudioMuted(), await id(u)), audible = async (u) => main((f, i) => f.B.live.get(i).wc.isCurrentlyAudible(), await id(u));
