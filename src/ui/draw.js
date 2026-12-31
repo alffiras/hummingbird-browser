@@ -474,6 +474,7 @@ window.Draw = class Draw {
       const text = this.groups.filter((g) => g.words?.includes(i)), whole = text.at(-1);
       if (whole?.rects.length > 1) { const line = whole.rects.find((r) => Draw.has(r, p, 2)); if (line) put({ rects: [line], words: whole.words.filter((n) => { const [x, y, w, h] = words[n].r; return Draw.has(line, [x + w / 2, y + h / 2]); }) }); }
       for (const g of text) { const n = put(g); if (first < 0) first = n; }
+      const main = out[first]; out.sort((a, b) => size(a) - size(b)); first = out.indexOf(main); // a link or a name in a line is smaller than the line
     }
     const pic = this.groups.find((g) => g.image && at(g, 0));
     if (i < 0) { // no word of the page: a line of text in the picture, a face, or whatever else is there
@@ -485,7 +486,7 @@ window.Draw = class Draw {
     }
     if (pic) { const n = put(pic); if (first < 0) first = n; }
     const near = this.boxes.filter((g) => at(g, 0)), room = this.clip.w * this.clip.h * 0.4;
-    if (first < 0) { const next = this.beside(p); if (next && !near.some((o) => o.drawn && o.area < next.list[0].area)) return next; const g = near.find((o) => o.area < (o.drawn ? room : room / 2)) || this.look().find((o) => at(o, 3) && !this.holds(o)); if (g) first = put(g); }
+    if (first < 0) { const next = this.beside(p); if (next && !near.some((o) => o.drawn && o.area < next.list[next.first].area)) return next; const g = near.find((o) => o.area < (o.drawn ? room : room / 2)) || this.look().find((o) => at(o, 3) && !this.holds(o)); if (g) first = put(g); }
     for (const g of near) put(g);
     const main = out[first], list = i < 0 ? out.sort((a, b) => size(a) - size(b)) : out;
     if (!list.length || first < 0) return this.beside(p);
@@ -494,11 +495,13 @@ window.Draw = class Draw {
   }
   /** Places with much contrast that are only the page's own texts once more. */
   holds(o) { return this.clip.words.some(({ r: [x, y, w, h] }) => Draw.has(o.rects[0], [x + w / 2, y + h / 2])); }
-  /** Just beside something is meant for it. */
+  /** Just beside something is meant for it. Between two words the wheel goes on as it does on them. */
   beside(p) {
     let best = null, d = 18 / this.z;
     for (const g of [...this.groups, ...this.seen.lines, ...this.seen.faces, ...this.look().filter((o) => !this.holds(o))]) for (const [x, y, w, h] of g.rects) { const o = Math.hypot(Math.max(x - p[0], 0, p[0] - x - w), Math.max(y - p[1], 0, p[1] - y - h)); if (o < d) { d = o; best = g; } }
-    return best && { list: [best], first: 0 };
+    if (!best) return null;
+    const w = (this.groups.includes(best) ? best.words || [] : []).map((n) => this.clip.words[n].r).map(([x, y, w, h]) => [Math.max(x, Math.min(x + w, p[0])), Math.max(y, Math.min(y + h, p[1]))]).sort((a, b) => Math.hypot(a[0] - p[0], a[1] - p[1]) - Math.hypot(b[0] - p[0], b[1] - p[1]))[0], s = w && !(w[0] === p[0] && w[1] === p[1]) && this.steps(w), n = s ? s.list.findIndex((g) => g.rects.length === best.rects.length && g.rects.every((r, i) => r.every((v, q) => Math.abs(v - best.rects[i][q]) < 4))) : -1;
+    return n < 0 ? { list: [best], first: 0 } : { list: s.list.map((g, i) => (i === n ? best : g)), first: n };
   }
   /** What a click at this point would blur, or bring back. The wheel moves it up and down the steps, as long as the pointer stays on the same thing. */
   find(p) {
