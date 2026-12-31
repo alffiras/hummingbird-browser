@@ -89,7 +89,7 @@ const { launch, fresh, wait, ok, until, sites, done } = require('./kit'), fs = r
   /* ---------- opening ---------- */
   await bar.click(tile('Shop')); await until(() => main(({ B }) => B.room().pages.some((p) => p.url.includes('shop')))); ok('a site opens beside it and the window stays under the pointer', !!(await bar.$('#pop.folder')));
   await bar.mouse.move(1200, 700); await wait(900); ok('and goes once the pointer has left', !(await bar.$('#pop.folder')));
-  await bar.click(`#track [data-folder="${japan}"]`); await wait(400); ok('nothing opens all of it at once: Firas did not like that', !(await bar.evaluate(() => /open all/i.test(document.querySelector('#pop.folder').innerText)))); await bar.keyboard.press('Escape'); await wait(300);
+  await bar.click(`#track [data-folder="${japan}"]`); await wait(400); ok('nothing opens all of it at once', !(await bar.evaluate(() => /open all/i.test(document.querySelector('#pop.folder').innerText)))); await bar.keyboard.press('Escape'); await wait(300);
 
   /* ---------- right-click, and search ---------- */
   await bar.click('[data-pop=room]'); await wait(400); await bar.click(tile('News'), { button: 'right' }); await wait(250);
