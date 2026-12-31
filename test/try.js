@@ -37,16 +37,15 @@ const start = async (d, more = {}) => { if (d) fs.writeFileSync(path.join(d, 'br
   // from the films of the intro: afterwards it is at the same film again, and waits for the person
   const trial = () => bar.evaluate(() => { const b = document.querySelector('#nw .go .try'); return b.hidden || b.closest('[inert]') ? '' : b.textContent; }), film = () => bar.evaluate(() => document.querySelector('#nw .line button[aria-current]')?.textContent);
   ok('the hello has nothing to try', await trial() === '', await trial());
-  const FILMS = [['folders', 'Folders'], ['answers', 'Search'], ['text', 'Selected text'], ['keep', 'Clips'], ['paste', 'Paste'], ['rest', 'Memory'], ['flick', 'Right-click'], ['scroll', 'Circle'], ['phone', 'Phone'], ['video', 'Video'], ['plus', 'New page'], ['files', 'Downloads'], ['hide', 'Blur'], ['tags', 'Notes']]; for (const [n, [k, name]] of FILMS.entries()) { if (!KINDS.includes(k)) continue;
-    if (n > 5 && !(await bar.$('#nw .line.two'))) { await bar.click('#nw .line button:has-text("8 more")'); await wait(900); if (k === 'flick') ok('  the page between has the eight from before', (await bar.$$('#nw .tl_ button')).length === 8); await bar.click('#nw .tl_ button:first-child'); }
+  const FILMS = [['folders', 'Folders'], ['answers', 'Search'], ['text', 'Select text'], ['rest', 'Memory'], ['scroll', 'Circle'], ['flick', 'Right-click'], ['phone', 'Phone'], ['video', 'Video']]; for (const [n, [k, name]] of FILMS.entries()) { if (!KINDS.includes(k)) continue;
     await bar.click(`#nw .line button:has-text("${name}")`); await wait(500); ok(`intro, ${name}: it can be tried`, await trial() === 'Try it', await trial());
     if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}.png`, omitBackground: true });
     await bar.click('#nw .go .try'); await bar.waitForSelector('#coach'); await until(says); await wait(300); top(); await DO[k](); ok('  done', await over(k === 'tags' ? 25000 : 8000), await says()); await back();
-    const next = k === 'rest' ? '8 more' : FILMS[n + 1]?.[1], tall = () => bar.evaluate(() => document.querySelector('#nw').matches('.tall') && document.querySelector('#nw .roll').scrollTop < 5); ok(next ? '  on to the next film' : '  after the last one, the details from their top', next ? await film() === next : await tall(), [await film(), next]); ok('  nothing of it stays', await stays() === 0);
+    const next = FILMS[n + 1]?.[1], tall = () => bar.evaluate(() => document.querySelector('#nw').matches('.tall') && document.querySelector('#nw .roll').scrollTop < 5); ok(next ? '  on to the next film' : '  after the last one, the details from their top', next ? await film() === next : await tall(), [await film(), next]); ok('  nothing of it stays', await stays() === 0);
     if (process.env.PICS) await bar.screenshot({ path: `${process.env.PICS}/intro-${k}-back.png`, omitBackground: true });
   }
   if (!(await bar.$('#nw.tall'))) await bar.click('#nw .line button:last-child'); await wait(900); ok('the guide has the button on its cards only', await trial() === '', await trial());
-  const can = await bar.$$eval('#nw .guide [data-try]', (l) => l.map((e) => e.dataset.try).join()); ok('every new thing can be tried', can === 'folders,answers,text,keep,paste,rest,flick,scroll,phone,video,plus,files,hide,tags', can);
+  const can = await bar.$$eval('#nw .guide [data-try]', (l) => l.map((e) => e.dataset.try).join()); ok('every new thing can be tried', can === 'folders,answers,text,rest,scroll,flick,phone,video,keep,paste,files,plus,hide,tags', can);
   await app.evaluate(({ clipboard }) => clipboard.writeText('mine'));
   for (const k of KINDS) { // with nothing open
     await begin(k); await DO[k](); ok(`${k}: done, with nothing open`, await over(k === 'tags' ? 25000 : 8000), await says());

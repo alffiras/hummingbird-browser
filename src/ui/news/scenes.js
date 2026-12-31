@@ -1,6 +1,6 @@
 'use strict';
 /* The small scenes of the news screen, one for each id in src/main/news.js. A scene has a colour, how long it takes, what stands
-   there (`html`) and what happens (`play`). They are drawn on a sheet of 1180 by 470. In the guide they are its pictures.
+   there (`html`) and what happens (`play`). With `short` it is shorter in the intro (w.brief); the guide plays all of it. They are drawn on a sheet of 1180 by 470. In the guide they are its pictures.
    `w` is the hand that plays them (news.js). w.best() marks the moment that says most: the guide shows that one until it is pointed at. */
 window.NewsScenes = (() => {
   const ic = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`, tag = (l, c, k = '#fff') => `<i style="background:${c};color:${k}">${l}</i>`;
@@ -51,13 +51,11 @@ window.NewsScenes = (() => {
   const folds = () => THREE.map((f, i) => `<i data-fo="${i}">${window.Fold.small(f, i ? [] : ['#d9ecfb', '#ffe1dd'])}</i>`).join('') + PLUS;
   const COME = [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], AWAY = [{ opacity: 1 }, { opacity: 0 }], RISE = [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], BUMP = [{ scale: 1 }, { scale: 1.28 }, { scale: 1 }];
   const told = (style) => `<div class="pill told_" style="${style}">${window.Fold.small(TRIP, ['#d9ecfb', '#ffe1dd'])}It is in Trip to Japan<em>Undo</em></div>`;
-  /* the eight of the first 1.12, each with its sign */
-  const SIGN = { flick: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M12 10h6"/>', scroll: '<circle cx="9.500" cy="12" r="6"/><path d="M19.500 6v12M17 8.500l2.500-2.500L22 8.500M17 15.500l2.500 2.500 2.500-2.500"/>', phone: I.phone, video: I.play, plus: I.plus, files: I.down, hide: DRAW.blur, tags: I.note };
 
   return {
     /* ---------- the newest of 1.12 ---------- */
     folders: {
-      tint: 'lavender', time: 12600,
+      tint: 'lavender', time: 12200, short: 9100,
       html: () => `<div class="rw" style="left:330px;top:34px"><b>${room('home', '#0e0f10')}Home</b><div>${SITES.map((s) => site(s)).join('')}<span><i class="add_">${ic(I.plus)}</i>Add</span></div></div>
         <div class="mw" style="left:170px;top:34px"><div class="pv_">${window.Fold.big({ name: ' ', c: 'yellow', e: ' ' }, PAPERS, '2 items')}</div><div><p><span></span><u></u></p><div class="em_">${['✈️', '🏯', '🧳', '🗾'].map((e) => `<i data-e="${e}">${e}</i>`).join('')}<i class="add_">${ic(I.plus)}</i></div><div class="co_">${Object.entries(window.Fold.COL).map(([n, [c]]) => `<i class="${n === 'yellow' ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div><em>Create folder</em></div></div>
         <div class="fw" style="left:290px;top:22px"><header>${window.Fold.small(TRIP, ['#d9ecfb', '#ffe1dd'])}<span>Trip to Japan<small>2 sites, 3 notes, 1 file</small></span></header><div class="fs_">${SITES.slice(0, 2).map((s) => site(s)).join('')}</div>
@@ -66,20 +64,20 @@ window.NewsScenes = (() => {
         const rw = w.$('.rw'), mw = w.$('.mw'), fw = w.$('.fw'), S = (n) => rw.querySelector(`[data-s=${n}]`), icon = S('Hotels').firstChild, onto = S('Flights'), out = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], come = [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], drag = 'cubic-bezier(.45,0,.2,1)';
         const paint = (f) => { mw.firstChild.innerHTML = window.Fold.big({ name: ' ', c: 'yellow', e: ' ', ...f }, PAPERS, '2 items'); }, name = mw.querySelector('p span'), car = mw.querySelector('p u'), emo = [...mw.querySelectorAll('.em_ [data-e]')], castle = emo[1], make = mw.querySelector('em');
         /* one saved site on another */
-        w.mouse(760, 370); w.do(rw, come, 260, IN); w.say('Drop one saved site on another', 'left'); await w.wait(450); const from = w.mid(icon), to = w.mid(onto.firstChild); await w.to(...from, 640); await w.wait(200); await w.press1();
+        w.mouse(760, 370); w.do(rw, come, 260, IN); w.say('Drop one saved site on another', 'left'); await w.wait(350); const from = w.mid(icon), to = w.mid(onto.firstChild); await w.to(...from, 640); await w.wait(200); await w.press1();
         icon.style.zIndex = 3; w.do(icon, [{ transform: 'none' }, { transform: `translate(${to[0] - from[0]}px,${to[1] - from[1] + 8}px) scale(.62)` }], 760, drag); await w.to(to[0], to[1] + 8, 760, drag); onto.classList.add('onto_'); await w.wait(750); w.up(); await w.wait(120);
         /* its name, and a sticker */
-        w.do(rw, out, 180); w.do(mw, come, 300, IN); w.say('Type a name, and emojis that fit show up'); w.to(520, 380, 500); await w.wait(500); await w.type(name, TRIP.name, 60); paint({ name: TRIP.name }); emo.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], 300, POP, i * 80)); await w.wait(600);
-        w.say('Choose one: it becomes a sticker', 'left'); await w.to(...w.mid(castle), 620); castle.classList.add('lit'); await w.wait(180); await w.click(); paint(TRIP); const st = mw.querySelector('.foldbig image:last-of-type'); st.style.transformBox = 'fill-box'; st.style.transformOrigin = '50% 50%'; w.do(st, [{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1 }], 300, POP); await w.wait(800);
+        w.do(rw, out, 180); w.do(mw, come, 300, IN); w.say('Type a name, and emojis that fit show up'); w.to(520, 380, 500); await w.wait(350); await w.type(name, TRIP.name, 50); paint({ name: TRIP.name }); emo.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], 300, POP, i * 80)); await w.wait(600);
+        w.say('Choose one: it becomes a sticker', 'left'); await w.to(...w.mid(castle), 620); castle.classList.add('lit'); await w.wait(180); await w.click(); paint(TRIP); const st = mw.querySelector('.foldbig image:last-of-type'); st.style.transformBox = 'fill-box'; st.style.transformOrigin = '50% 50%'; w.do(st, [{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1 }], 300, POP); await w.wait(550);
         car.style.opacity = 0; await w.to(...w.mid(make), 520); await w.wait(150); await w.click();
         /* what it holds */
-        w.do(mw, out, 180); w.do(fw, come, 320, IN); [...fw.querySelectorAll('.fs_ span,.fc_')].forEach((e, i) => w.do(e, [{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], 320, IN, 120 + i * 60)); w.say('Sites, notes and files, all in one place'); w.to(1010, 330, 700); w.best(); await w.wait(1700);
+        w.do(mw, out, 180); w.do(fw, come, 320, IN); [...fw.querySelectorAll('.fs_ span,.fc_')].forEach((e, i) => w.do(e, [{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], 320, IN, 120 + i * 60)); w.say('Sites, notes and files, all in one place'); w.to(1010, 330, 700); w.best(); await w.wait(1600); if (w.brief) return;
         w.say('Drag them into the order you like', 'left'); const a = fw.querySelector('[data-c=a]'), b = fw.querySelector('[data-c=b]'); await w.to(...w.mid(b), 700); await w.press1(); b.style.zIndex = 3; w.do(b, [{ transform: 'none' }, { transform: 'translate(-90px,-14px) rotate(-2deg)', offset: 0.5 }, { transform: 'translate(-194px,0)' }], 800, drag); w.do(a, [{ transform: 'none' }, { transform: 'translate(194px,0)' }], 320, IN, 420); const [x, y] = w.mid(a); await w.to(x, y, 800, drag); w.up(); await w.wait(900);
       },
     },
 
     answers: {
-      tint: 'mint', time: 12200,
+      tint: 'mint', time: 11800, short: 8700,
       html: (w) => `${win('house', ['house', 'lamp'], 'left:90px;top:8px;width:1000px;height:392px')}
         <div class="find ans_" style="left:250px;top:26px"><div class="fi"><span><span class="typed"></span><u></u></span>${w.keys.seek ? `<em>${w.keys.seek.replace(/ /g, ' + ')}</em>` : ''}</div>
           ${[['1 + 1 =', '2', '', []], ['35 USD, today’s rate', '131.25', 'SAR', [['32.76', 'Euro'], ['27.38', 'British pound'], ['128.54', 'UAE dirham']]], ['43 centimetres', '430', 'mm', [['0.43', 'Metres'], ['16.93', 'Inches'], ['1.41', 'Feet']]]].map(([a, v, n, l]) => `<div class="sum_"><p>${a}<b>${v}<small>${n}</small></b><em class="copy_">Copy${ic(I.ret)}</em></p>${l.length ? `<div>${l.map(([x, y]) => `<span>${x}<small>${y}</small></span>`).join('')}</div>` : ''}</div>`).join('')}
@@ -89,23 +87,23 @@ window.NewsScenes = (() => {
         const find = w.$('.find'), typed = w.$('.typed'), [one, money, size, look] = w.$$('.sum_'), out = [{ opacity: 1 }, { opacity: 0 }], come = [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], tall = (n, m) => w.do(find, [{ height: `${n}px` }, { height: `${m}px` }], 240, IN);
         let on = null, h = 86;
         const show = (e, m) => { w.do(e, come, 220, IN); tall(h, m); h = m; on = e; }, clear = async () => { w.do(on, out, 140); tall(h, 86); h = 86; typed.textContent = ''; await w.wait(260); };
-        w.say('Type a sum in the search'); await w.wait(300); await w.do(find, [{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(300); await w.type(typed, '1+1', 130); show(one, 212); await w.wait(1150);
-        await clear(); w.say('Type an amount: it shows your own money, at today’s rate'); await w.type(typed, '35$', 130); show(money, 294); w.best(); await w.wait(1900);
-        await clear(); w.say('Sizes and weights too'); await w.type(typed, '43cm to mm', 70); show(size, 294); await w.wait(1200);
-        w.say('Click Copy, or press Enter'); const k = w.add('keys', '<kbd>Enter</kbd>', 'left:488px;top:300px'); await w.press(k); await w.wait(500);
+        w.say('Type a sum in the search'); await w.wait(300); await w.do(find, [{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(300); await w.type(typed, '1+1', 130); show(one, 212); await w.wait(950);
+        await clear(); w.say('Type an amount: it shows your own money, at today’s rate'); await w.type(typed, '35$', 130); show(money, 294); w.best(); await w.wait(1700);
+        await clear(); w.say('Sizes and weights too'); await w.type(typed, '43cm to mm', 70); show(size, 294); await w.wait(1100);
+        w.say('Click Copy, or press Enter'); const k = w.add('keys', '<kbd>Enter</kbd>', 'left:488px;top:300px'); await w.press(k); await w.wait(500); if (w.brief) return;
         await clear(); w.say('For a word, Enter searches the web. Your own things stand below'); await w.type(typed, 'chair', 90); show(look, 358); await w.wait(2100);
       },
     },
 
     text: {
-      tint: 'pink', time: 9500,
+      tint: 'pink', time: 9500, short: 6900,
       html: () => `<div class="wn" style="left:130px;top:14px;width:920px;height:376px"><div class="st" style="background:#eef1f8">${tab('hill', true).replace('Night walks', 'Kyoto').replace('>N<', '>K<')}${BTN}</div><div class="paper read_"><h2>Three days in Kyoto</h2><p>The hills are best before the city wakes up.<br><span class="hl_">The first train leaves at 6:10 in the morning.</span><br>Bring a warm coat, and coins for the bus.</p></div></div>
         <div class="menu four wm_" style="left:300px;top:44px"><div><span>${ic(I.copy)}Copy</span><span>${ic(I.go)}Search</span><span>${ic(I.note)}Notes</span><span data-m="lang">${ic(I.lang)}Translate</span></div><p>Save to${folds()}</p></div>${told('left:640px;top:104px')}`,
       async play(w) {
         const hl = w.$('.hl_'), menu = w.$('.wm_'), f = w.$('[data-fo="0"]'), msg = w.$('.told_'), l = hl.getBoundingClientRect(), z = l.width ? w.lay.getBoundingClientRect().width / 1180 : 1, [mx, my] = w.mid(hl), half = l.width / z / 2;
         w.mouse(760, 350); w.say('Select some text', 'left'); await w.wait(500); await w.to(mx - half, my, 620); await w.wait(150); await w.press1(); w.do(hl, [{ backgroundSize: '0 100%' }, { backgroundSize: '100% 100%' }], 760, 'cubic-bezier(.45,0,.2,1)'); await w.to(mx + half, my, 760); w.up(); await w.wait(120);
         w.do(menu, COME, 220, IN); w.say('This menu opens by itself'); await w.wait(1300);
-        w.say('Click a folder, and the text is kept in it', 'left'); await w.to(...w.mid(f), 700); f.classList.add('lit'); w.best(); await w.wait(450); await w.click(); w.do(f, BUMP, 320, POP); await w.wait(350); w.do(menu, AWAY, 140); w.do(msg, RISE, 260, IN); await w.wait(1200);
+        w.say('Click a folder, and the text is kept in it', 'left'); await w.to(...w.mid(f), 700); f.classList.add('lit'); w.best(); await w.wait(450); await w.click(); w.do(f, BUMP, 320, POP); await w.wait(350); w.do(menu, AWAY, 140); w.do(msg, RISE, 260, IN); await w.wait(1200); if (w.brief) return;
         w.say('It can also copy, search and translate'); w.do(msg, AWAY, 160); f.classList.remove('lit'); w.do(menu, COME, 220, IN); const L = w.$$('.wm_ div span'); for (const n of [0, 1, 3]) { w.to(...w.mid(L[n]), 330); await w.wait(330); L.forEach((e) => e.classList.toggle('lit', e === L[n])); await w.wait(200); } await w.wait(700);
       },
     },
@@ -146,33 +144,26 @@ window.NewsScenes = (() => {
     },
 
     rest: {
-      tint: 'lavender', time: 12700,
+      tint: 'blue', time: 11700, short: 8500,
       html: (w) => `<div class="hub" style="position:absolute;left:150px;top:196px;z-index:6">${puck(w, 'left:0;top:0;width:150px;height:150px', 'solo')}<svg class="wait_" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="93" pathLength="1"/></svg><div class="dots right_">${[1, 0, -1].map((n) => `<b style="rotate:${90 + n * 14}deg"></b>`).join('')}</div><i class="z_">z</i><i class="z_">z</i><i class="z_">z</i></div>
         ${win('soup', ROW, 'left:330px;top:14px;width:740px;height:274px')}<div class="peek" style="left:290px;top:84px;transform-origin:-20% 50%"><div>${svg(ART.soup)}</div><b>${PAGES.soup[0]}</b></div>
         <div class="ram_"><b>Memory the browser uses</b><span><i></i></span></div>`,
       async play(w) {
         const wn = w.$('.wn'), min = w.$('.wb .ic'), ring = w.$('.wait_'), arc = ring.firstChild, dots = w.$$('.dots b'), z = w.$$('.z_'), ram = w.$('.ram_ i'), peek = w.$('.peek'), use = (a, b, ms, d = 0) => w.do(ram, [{ width: `${a}%` }, { width: `${b}%` }], ms, 'cubic-bezier(.45,0,.2,1)', d);
         const T = (n) => w.$(`[data-tb=${n}]`), doze = (e, i, d = 0) => w.do(e, [{ opacity: 0, transform: 'translate(0,0) scale(.5)' }, { opacity: 1, offset: 0.3 }, { opacity: 0, transform: 'translate(-40px,34px) scale(1.15)' }], 1400, 'ease-out', d + i * 280);
-        w.mouse(760, 250); w.say('Pages you are done with go to sleep'); await w.wait(900); const [lx, ly] = w.mid(T('lamp')); w.do(T('lamp'), [{ opacity: 1 }, { opacity: 0.35 }], 400); for (const i of [0, 1]) doze(w.add('zz_', 'z', `left:${lx - 44}px;top:${ly + 8}px`), i); use(84, 58, 700); await w.wait(1500);
-        w.say('The ones you use often stay awake longer'); T('house').classList.add('wake_'); w.do(T('house'), [{ scale: 1 }, { scale: 1.09 }, { scale: 1 }], 420, POP); await w.wait(1700); T('house').classList.remove('wake_');
+        w.mouse(760, 250); w.say('Pages you are done with go to sleep'); await w.wait(600); const [lx, ly] = w.mid(T('lamp')); w.do(T('lamp'), [{ opacity: 1 }, { opacity: 0.35 }], 400); for (const i of [0, 1]) doze(w.add('zz_', 'z', `left:${lx - 44}px;top:${ly + 8}px`), i); use(84, 58, 700); await w.wait(1300);
+        w.say('The ones you use often stay awake longer'); T('house').classList.add('wake_'); w.do(T('house'), [{ scale: 1 }, { scale: 1.09 }, { scale: 1 }], 420, POP); await w.wait(1500); T('house').classList.remove('wake_');
         w.say('Minimise everything, and all of them sleep', 'left'); await w.to(...w.mid(min), 700); min.parentNode.classList.add('at_'); await w.wait(250); await w.click();
-        w.do(wn, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate(-550px,30px) scale(.12)' }], 420, OUT); await w.wait(380); w.say('It takes 20 seconds'); w.to(620, 200, 700); w.do(ring, [{ opacity: 0 }, { opacity: 1 }], 160); await w.do(arc, [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], 1300, 'linear');
+        w.do(wn, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate(-550px,30px) scale(.12)' }], 420, OUT); await w.wait(380); w.say('It takes 20 seconds'); w.to(620, 200, 700); w.do(ring, [{ opacity: 0 }, { opacity: 1 }], 160); await w.do(arc, [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], 1000, 'linear');
         w.do(ring, AWAY, 160); dots.forEach((d) => { d.style.opacity = 0.45; }); z.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'translate(0,0) scale(.5)' }, { opacity: 1, offset: 0.3 }, { opacity: 0, transform: 'translate(46px,-74px) scale(1.25)' }], 1700, 'ease-out', i * 420)); use(58, 13, 900); await w.wait(600);
-        w.say('Your desktop is clean, and the memory is free'); await w.wait(600); w.best(); await w.wait(1200);
+        w.say('Your desktop is clean, and the memory is free'); await w.wait(600); w.best(); await w.wait(900); if (w.brief) return; // the next film goes on from here
         w.say('Scroll on the circle, and your page is back', 'up'); await w.to(172, 214, 620); await w.wait(250); w.spin(); dots.forEach((d, i) => { d.style.opacity = i ? 0.45 : 1; }); w.do(peek, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], 200, IN); await w.wait(650); w.do(peek, AWAY, 160); w.do(wn, [{ opacity: 0, transform: 'translate(-300px,10px) scale(.5)' }, { opacity: 1, transform: 'none' }], 420, IN); use(13, 34, 500); await w.wait(1100);
       },
     },
 
-    /* between the newest things and the eight of the first 1.12: a click on one goes to its film */
-    half: {
-      tint: 'red', time: 5200, stays: true,
-      html: (w) => `<div class="tl_">${(w.early || []).map((x) => `<button data-i="${x.i}" tabindex="-1" style="--t:${TINTS[window.NewsScenes[x.id].tint].o};--u:${inkOf(window.NewsScenes[x.id].tint)}"><i>${ic(SIGN[x.id] || I.plus)}</i><b>${x.name}</b></button>`).join('')}</div>`,
-      async play(w) { w.$$('.tl_ button').forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'translateY(26px) scale(.9)' }, { opacity: 1, transform: 'none' }], 420, POP, i * 55)); await w.wait(1200); w.best(); await w.wait(2900); },
-    },
-
     /* ---------- the first 1.12 ---------- */
     scroll: {
-      tint: 'lavender', time: 10700,
+      tint: 'lavender', time: 10200, short: 8600,
       html: (w) => `<div class="hub" style="position:absolute;left:176px;top:204px;z-index:6">${puck(w, 'left:0;top:0;width:150px;height:150px', 'solo')}<i class="face"></i><div class="dots right_">${[1, 0, -1].map((n) => `<b style="rotate:${90 + n * 14}deg"></b>`).join('')}</div></div>
         ${ROW.map((n) => win(n, ROW, 'left:330px;top:26px;width:740px;height:360px;opacity:0')).join('')}<div class="peek" style="left:310px;top:94px;transform-origin:-20% 50%"><div></div><b></b></div>`,
       async play(w) {
@@ -181,15 +172,15 @@ window.NewsScenes = (() => {
         const turn = (n) => { const [name, l, c] = PAGES[n]; w.spin(); peek.firstChild.innerHTML = svg(ART[n]); peek.lastChild.textContent = name; face.textContent = l; face.style.cssText = `background:${c};color:${n === 'hill' ? '#14213f' : '#fff'};opacity:1`; dots.forEach((d, i) => d.classList.toggle('big_', ROW[i] === n)); if (!shows) { shows = true; w.do(peek, pop, 220, IN); } w.do(face, [{ transform: 'scale(.7)' }, { transform: 'none' }], 200, POP); };
         const rest = async (n) => { if (on && on !== n) w.do(W(on), out, 160); shows = false; w.do(peek, out, 160); on = n; await w.do(W(n), [{ opacity: 0, transform: 'translate(-300px,10px) scale(.5)' }, { opacity: 1, transform: 'none' }], 420, IN); };
         dots.forEach((d, i) => w.do(d, [{ opacity: 0 }, { opacity: 1 }], 200, 'ease-out', i * 80)); w.mouse(560, 340); w.say('Rest the mouse on the closed circle'); await w.wait(500); await w.to(196, 224, 640); await w.wait(400);
-        w.say('Scroll up: your open pages come one by one', 'up'); await w.wait(500); for (const n of ['house', 'lamp', 'soup']) { turn(n); await w.wait(n === 'soup' ? 450 : 700); }
-        w.best(); w.say('Stop, and the page opens'); await w.wait(400); await rest('soup'); await w.wait(1000);
-        w.say('Scroll down: the page before it', 'down'); await w.wait(300); turn('lamp'); await w.wait(600); await rest('lamp'); await w.wait(700);
-        w.say('Keep scrolling down: every page is minimised', 'down'); await w.wait(400); turn('house'); await w.wait(550); w.spin(); w.do(peek, out, 160); dots.forEach((d) => d.classList.remove('big_')); face.style.opacity = 0; await w.do(W('lamp'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate(-520px,0) scale(.12)' }], 380, OUT); await w.wait(1000);
+        w.say('Scroll up: your open pages come one by one', 'up'); await w.wait(350); for (const n of ['house', 'lamp', 'soup']) { turn(n); await w.wait(n === 'soup' ? 450 : 550); }
+        w.best(); w.say('Stop, and the page opens'); await w.wait(400); await rest('soup'); await w.wait(w.brief ? 800 : 1000);
+        if (w.brief) { w.say('Scroll all the way down: every page is minimised', 'down'); await w.wait(500); turn('lamp'); await w.wait(400); } else { w.say('Scroll down: the page before it', 'down'); await w.wait(300); turn('lamp'); await w.wait(600); await rest('lamp'); await w.wait(700); w.say('Keep scrolling down: every page is minimised', 'down'); await w.wait(400); }
+        turn('house'); await w.wait(550); w.spin(); w.do(peek, out, 160); dots.forEach((d) => d.classList.remove('big_')); face.style.opacity = 0; await w.do(W(on), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate(-520px,0) scale(.12)' }], 380, OUT); await w.wait(1000);
       },
     },
 
     flick: {
-      tint: 'mint', time: 9700,
+      tint: 'mint', time: 9700, short: 6300,
       html: (w) => `${win('house', ['house', 'lamp'], 'left:90px;top:22px;width:1000px;height:370px')}<div class="ring_" style="left:420px;top:222px">${[['up', 'link', 'Copy link'], ['right', 'note', 'Notes'], ['down', 'pin', 'Pin'], ['left', 'phone', 'Phone']].map(([at, i, n]) => `<span data-r="${at}"><i>${ic(I[i])}</i><b>${n}</b></span>`).join('')}</div>
         <div class="pill msg" style="left:330px;top:312px">Link copied</div>${pageMenu('house', 720, 60)}`,
       async play(w) {
@@ -197,19 +188,19 @@ window.NewsScenes = (() => {
         w.mouse(620, 350); w.say('Hold the right button, on a page or a link', 'right'); await w.wait(500); await w.to(420, 222, 620); await w.wait(300); await w.press1();
         w.do(ring, [{ opacity: 1 }, { opacity: 1 }], 1); w.$$('.ring_ span').forEach((e, i) => { const [x, y] = [[0, 40], [-40, 0], [0, -40], [40, 0]][i]; w.do(e, [{ opacity: 0, translate: `${x}px ${y}px`, scale: 0.6 }, { opacity: 1, translate: '0 0', scale: 1 }], 240, IN, i * 25); }); await w.wait(1100); w.best();
         w.say('Move a little towards one, still holding', 'right', true); await w.wait(500); await w.to(422, 146, 420); ring.classList.add('one_'); up.classList.add('lit'); await w.wait(800);
-        w.say('Let go: the link is copied', 'right'); w.up(); await w.wait(120); w.do(ring, out, 160); w.do(msg, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(1200); w.do(msg, out, 200); await w.wait(200);
+        w.say('Let go: the link is copied', 'right'); w.up(); await w.wait(120); w.do(ring, out, 160); w.do(msg, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(1200); if (w.brief) return; w.do(msg, out, 200); await w.wait(200);
         w.say('A quick right-click opens the whole menu', 'right'); await w.to(716, 64, 700); await w.wait(300); await w.click(); await w.do(menu, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 200, IN); await w.wait(400); await w.to(860, 200, 560); await w.wait(900);
       },
     },
 
     phone: {
-      tint: 'pink', time: 11700,
+      tint: 'pink', time: 11700, short: 6500,
       html: () => `${win('lamp', ['house', 'lamp'], 'left:330px;top:22px;width:740px;height:370px')}${pageMenu('lamp', 600, 46)}
         <div class="ph" style="left:90px;top:44px"><s></s><div><header><i>L</i>Red lamp</header><p>${['#e5484d', '#ffd24a', '#2f6b4f', '#8fb0ea', '#ec5fa0'].map((c) => `<u style="background:${c}"></u>`).join('')}</p>${svg(ART.lamp)}<em></em><em style="width:58%"></em>${svg(ART.house)}</div></div><div class="edge_">${ic(I.fwd)}</div>`,
       async play(w) {
         const menu = w.$('.menu'), item = w.$('[data-m=phone]'), ph = w.$('.ph'), line = w.$('.ph s'), tab_ = w.$('.edge_'), out = [{ opacity: 1 }, { opacity: 0 }], drag = 'cubic-bezier(.45,0,.2,1)';
         w.mouse(820, 330); w.say('Right-click a page or its name', 'right'); await w.wait(500); await w.to(596, 50, 700); await w.click(); await w.do(menu, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 200, IN); await w.wait(500); w.say('Choose Phone', 'left'); await w.wait(250); await w.to(...w.mid(item), 620); item.classList.add('lit'); await w.wait(500); await w.click('left'); w.do(menu, out, 120); const wn = w.$('.wn'), [, , , c, k] = PAGES.house; wn.style.setProperty('--c', c); wn.style.setProperty('--k', k); w.$('[data-tb=lamp]').style.display = 'none'; w.$('[data-tb=house]').classList.add('on'); w.$('[data-pg=lamp]').classList.remove('on'); w.$('[data-pg=house]').classList.add('on');
-        await w.do(ph, [{ opacity: 0, transform: 'translate(560px,-40px) scale(.4)' }, { opacity: 1, transform: 'translate(500px,0)' }], 460, IN); w.say('It stays on top, while you use other pages'); w.best(); await w.wait(1400);
+        await w.do(ph, [{ opacity: 0, transform: 'translate(560px,-40px) scale(.4)' }, { opacity: 1, transform: 'translate(500px,0)' }], 460, IN); w.say('It stays on top, while you use other pages'); w.best(); await w.wait(w.brief ? 1900 : 1400); if (w.brief) return;
         w.say('Pull the line above it to the edge, and it hides', 'left'); w.do(line, [{ opacity: 0 }, { opacity: 1 }], 200); await w.to(688, 32, 620); await w.press1(); line.classList.add('held_'); await w.wait(350);
         w.do(ph, [{ transform: 'translate(500px,0)' }, { transform: 'translate(-160px,0)' }], 900, drag); await w.to(28, 32, 900, drag); w.up(); line.classList.remove('held_'); w.do(ph, [{ transform: 'translate(-160px,0)' }, { transform: 'translate(-320px,0)' }], 220, OUT); await w.do(tab_, [{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], 240, IN, 160); await w.wait(500);
         w.say('Click the small arrow, and it is back', 'left'); await w.wait(450); await w.to(...w.mid(tab_), 520); await w.wait(250); await w.click(); w.do(tab_, out, 120); await w.do(ph, [{ transform: 'translate(-320px,0)' }, { transform: 'translate(500px,0)' }], 380, IN); w.to(900, 330, 600); await w.wait(1000);
@@ -217,7 +208,7 @@ window.NewsScenes = (() => {
     },
 
     video: {
-      tint: 'red', time: 10500,
+      tint: 'red', time: 10500, short: 6900,
       html: () => `<div class="wn doc" style="left:110px;top:22px;width:900px;height:370px;padding:66px 76px;opacity:0"><div class="prog"><b>My letter</b>${['File', 'Edit', 'View'].map((t) => `<span>${t}</span>`).join('')}${BTN}</div><h2>The stair as a room</h2>${[96, 100, 92, 97, 60, 0, 98].map((n) => `<s style="width:${n}%"></s>`).join('')}</div>
         ${win('boat', ['boat', 'lamp', 'soup'], 'left:110px;top:22px;width:900px;height:370px')}
         <div class="vid" style="left:110px;top:72px;width:900px;height:320px">${FILM}<span class="ctl"><i class="far"><u></u></i><b>${ic(I.sound)}</b><i class="loud"><u></u></i></span><span class="shut_">${['<path d="M6 12h12"/>', I.big, I.shut].map(ic).join('')}</span></div>
@@ -228,7 +219,7 @@ window.NewsScenes = (() => {
         fan.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'translate(20px,-40px) scale(.4)' }, { opacity: 1, transform: 'none' }], 260, IN, i * 35)); await w.wait(650);
         w.say('Slide to “Picture in picture”, and let go', 'left', true); await w.to(...w.mid(pip), 620); pip.classList.add('lit'); w.do(label, [{ opacity: 0 }, { opacity: 1 }], 140); await w.wait(650); w.up(); for (const e of [...fan, label]) w.do(e, out, 120);
         vid.classList.add('off_'); wn.insertAdjacentHTML('beforeend', '<div class="gap_">Playing in picture in picture</div>'); await w.do(vid, [{ ...to(110, 72, 900, 320), borderRadius: '0 0 20px 20px' }, { ...to(810, 200, 330, 186), borderRadius: '20px' }], 620, 'cubic-bezier(.5,0,.15,1)'); await w.wait(400);
-        w.say('It plays on top of everything, in other apps too'); w.do(doc, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 320, IN); w.do(wn, out, 200, 'ease-out', 120); w.best(); await w.wait(1400);
+        w.say('It plays on top of everything, in other apps too'); w.do(doc, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 320, IN); w.do(wn, out, 200, 'ease-out', 120); w.best(); await w.wait(w.brief ? 1800 : 1400); if (w.brief) return;
         w.say('Point at it, and its buttons show'); await w.to(960, 300, 520); vid.classList.add('at'); await w.wait(1000); w.say('Drag it anywhere', 'left'); await w.wait(300); await w.press1(); await w.wait(120); w.do(vid, [to(810, 200, 330, 186), to(40, 200, 330, 186)], 900, drag); await w.to(190, 300, 900, drag); w.up(); await w.wait(900);
       },
     },
@@ -407,7 +398,7 @@ window.NewsScenes = (() => {
     },
 
     clips: {
-      tint: 'red', time: 14300,
+      tint: 'red', time: 14600,
       html: (w) => {
         const words = `<h2>Your order is here</h2><p>Dear <span class="who">Sara Ahmed</span>, the lamp waits for you<br>at the shop until Friday. Bring the number.</p><p style="margin-top:10px;font-weight:650">Order <span class="num">2048<svg viewBox="0 0 80 46" preserveAspectRatio="none"><ellipse pathLength="1" cx="40" cy="23" rx="37" ry="20"/></svg><i class="grip">${'<b></b>'.repeat(4)}<u>${ic(I.shut)}</u></i></span></p>`;
         const T = { Draw: DRAW.pen, Arrow: DRAW.arrow, Shapes: DRAW.box, Text: DRAW.text, Blur: DRAW.blur };

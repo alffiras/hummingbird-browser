@@ -9,7 +9,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
   const clear = () => bar.evaluate(() => { const h = document.querySelector('#coach .hint.on')?.getBoundingClientRect(), p = document.querySelector('#bar').getBoundingClientRect(); return !!h && (h.right < p.left || h.left > p.right || h.bottom < p.top || h.top > p.bottom); });
   await app.evaluate(({ clipboard }) => clipboard.writeText('mine'));
   await bar.waitForSelector('#nw.on'); await wait(700);
-  ok('it opens by itself, with what came since', await bar.evaluate(() => [...document.querySelectorAll('#nw .line button')].map((e) => e.textContent).join()) === 'Search,Selected text,All details', await bar.evaluate(() => document.querySelector('#nw').innerText.slice(0, 300)));
+  ok('it opens by itself, with what came since', await bar.evaluate(() => [...document.querySelectorAll('#nw .line button')].map((e) => e.textContent).join()) === 'Search,Select text,All details', await bar.evaluate(() => document.querySelector('#nw').innerText.slice(0, 300)));
   await bar.click('#nw .line button:first-child');
   if (process.env.PICS) for (const [i, ms] of [2300, 3600, 3300, 1400, 2700].entries()) { await wait(ms); await pic(`film${i + 1}`); }
   await wait(300); await bar.click('#nw .line button:first-child'); await wait(400); await bar.click('#nw .go .try'); await bar.waitForSelector('#coach');

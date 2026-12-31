@@ -2,6 +2,7 @@
 /* What is new. After a version with something in NEWS the screen (src/ui/news/news.js) opens by itself once; after one with only something in FIXES
    one page opens instead, with its number and what was fixed (src/ui/news/fixed.js), and after one with only something in MORE a button beside the circle offers it (src/ui/tell.js). A change people can see gets a line here, with the version it came in:
    NEWS   the big ones. `title` and `text` stand under its film in the intro (src/ui/news/scenes.js, by its id), `lines` are its card in the guide after it.
+          Those with `intro` are the intro, in this order; without any it takes all of its version. The others have their film in the guide only.
    HABITS what no longer works as it did: before, now. Only what someone would try in vain.
    MORE   cards without a film.
    FIXES  what was wrong and no longer is, each in one short sentence. They are said as they are: no intro, no "what's new".
@@ -15,9 +16,9 @@ const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const N = '1.13.0-test.6', SAME = { 1.13: '1.12' }; // what was made as 1.13 came out as 1.12, so both are one release to people
-const ANEW = '1.13.0-test.7', GREW = '1.13.0-test.0', FIRST = W; // who knows an earlier 1.12 is told all of it once more: what came after GREW first, and then what was there from FIRST on
+const ANEW = '1.13.0-test.7'; // who knows an earlier 1.12 is told all of it once more
 const NEWS = [
-  { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
+  { id: 'folders', in: X, intro: 1, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
     ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
     ['Click a folder', 'Its sites, notes and files open beside the bar. The + in it adds a site'],
     ['Put something in', 'Drag it onto the folder, or right-click it and click one of your folders'],
@@ -29,7 +30,7 @@ const NEWS = [
     ['The search', 'Click a folder there and it opens below your sites. What you type then is searched only in it'],
     ['Delete a folder', 'Its sites go back to the room. Its notes and files are kept'],
   ] },
-  { id: 'answers', in: Y, name: 'Search', title: 'The search gives answers', text: 'Type a sum, an amount of money or a size, and the answer is there. Click Copy, or press Enter.', lines: [
+  { id: 'answers', in: Y, intro: 1, name: 'Search', title: 'The search gives answers', text: 'Type a sum, an amount of money or a size, and the answer is there. Click Copy, or press Enter.', lines: [
     ['Open the search with {seek}', 'Type 1+1, or 15% of 240'],
     ['Money', '35$ shows it in your own money. “35$ to euro” asks for another one'],
     ['Sizes, weights and more', '43cm to mm, 5 kg to lb, 30 c to f'],
@@ -40,13 +41,52 @@ const NEWS = [
     ['The icon beside a web search', 'The search engine you use. Choose another one in Settings, Search'],
     ['Is it sent anywhere?', 'No. What has an answer is worked out on your PC'],
   ] },
-  { id: 'text', in: Y, name: 'Selected text', title: 'Select text, and put it in a folder', text: 'A menu opens above it by itself. It can also copy, search and translate.', lines: [
+  { id: 'text', in: Y, intro: 1, name: 'Select text', title: 'Select text, and put it in a folder', text: 'A menu opens above it by itself. It can also copy, search and translate.', lines: [
     ['Select text on a page', 'Hold the left button and drag over it, or double-click a word'],
     ['Save to', 'The three folders you used last. The + has the others, or makes a new one'],
     ['Search', 'Your text stands in the search. Press Enter to look it up'],
     ['Translate', 'Opens Google Translate with your text. Nothing is sent before you click it'],
     ['Ctrl + F', 'Finds the selected text on the whole page'],
     ['You don’t need the menu?', 'Click on the page or scroll, and it is gone'],
+  ] },
+  { id: 'rest', in: '1.13.0-test.7', intro: 1, name: 'Memory', title: 'Pages go to sleep by themselves', text: 'Auto decides when, so the browser needs less memory. Minimise everything, and all of them sleep.', lines: [
+    ['While you browse', 'Pages you are done with sleep soon, heavy ones first. The ones you use often stay awake longer'],
+    ['Everything is minimised', 'Every page sleeps after 20 seconds, and the browser gives back what they used'],
+    ['Go back to a page', 'It loads again. The others go on sleeping until you click them'],
+    ['These stay awake', 'A page that plays sound, one you are writing in, and sites you let send notifications'],
+    ['Settings, Memory', 'Choose “I choose” to set the times yourself, also to never'],
+    ['What Auto learns', 'Only numbers, without the names of your sites. They stay on your PC'],
+  ] },
+  { id: 'scroll', in: W, intro: 1, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel.', lines: [
+    ['Scroll up', 'The page you used last, then the others'],
+    ['Scroll down', 'The page before it. Past the first one, every page is minimised'],
+    ['The dots around the circle', 'Your open pages. The large dot is the one you are at'],
+  ] },
+  { id: 'flick', in: W, intro: 1, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
+    ['Not sure which one?', 'Let go in the middle, and the menu opens'],
+    ['On a picture', 'Copy it, keep it in Notes or Clips, or download it'],
+    ['A quick right-click', 'The menu, now shorter and always in the same order'],
+    ['“Save to”', 'All your rooms in one line. A tick shows where the site is saved. Press that room to take it out'],
+    ['The speech bubble beside the name', 'Report a bug or an idea'],
+    ['On a site that needs the right button itself', 'Maps and games keep it. There the menu opens as before'],
+  ] },
+  { id: 'phone', in: W, intro: 1, name: 'Phone', title: 'See a site as on a phone', text: 'It opens in a small window on your PC, on top of everything.', lines: [
+    ['Right-click a page', 'Choose Phone'],
+    ['“Always open as phone”', 'Right-click a site in the bar or in a room, and it always opens this way'],
+    ['In the way?', 'Push it to the edge of the screen. A small arrow brings it back'],
+    ['Point at the phone', 'Close, full page, back and volume stand beside it'],
+    ['Its volume', 'Press it to mute only this phone, or point at it and pull the line'],
+    ['Go near a corner', 'An arc shows there. Pull it to make the phone larger or smaller'],
+    ['A row such as stories', 'Hold it and push it to the side, as with a finger'],
+    ['The small arrow at the side', 'Drag it up or down if it is in the way'],
+  ] },
+  { id: 'video', in: W, intro: 1, name: 'Video', title: 'Keep watching while you work', text: 'A video goes on in a small window, on top of every app.', lines: [
+    ['Hold the left button on the page’s name', 'Slide to “Picture in picture” and let go'],
+    ['Its corners', 'Pull one to make the video larger or smaller'],
+    ['Back to the page', 'The button beside the x, or hold the page’s name again'],
+    ['Mute', 'Also there when you hold the name of a page that plays sound'],
+    ['Any page', 'Hold its name to copy its link or save it in Notes, without opening it'],
+    ['The line button', 'Hides the video at the side. It plays on behind a small arrow'],
   ] },
   { id: 'keep', in: N, name: 'Clips', title: 'Put a clip in a folder with one click', text: 'Your folders wait beside every new clip. There it is a note, and you can still paste it.', lines: [
     ['Press Clip in the bar, and draw a box', 'Its small picture comes to the circle, with your folders beside it'],
@@ -62,52 +102,6 @@ const NEWS = [
     ['Remove all', 'The button beside Newest clears the place you are in. Undo brings it back'],
     ['In Removed it is “Delete all forever”', 'It is all gone at once, without waiting 30 days'],
   ] },
-  { id: 'rest', in: '1.13.0-test.7', name: 'Memory', title: 'Pages go to sleep by themselves', text: 'Auto decides when, so the browser needs less memory. Minimise everything, and all of them sleep.', lines: [
-    ['While you browse', 'Pages you are done with sleep soon, heavy ones first. The ones you use often stay awake longer'],
-    ['Everything is minimised', 'Every page sleeps after 20 seconds, and the browser gives back what they used'],
-    ['Go back to a page', 'It loads again. The others go on sleeping until you click them'],
-    ['These stay awake', 'A page that plays sound, one you are writing in, and sites you let send notifications'],
-    ['Settings, Memory', 'Choose “I choose” to set the times yourself, also to never'],
-    ['What Auto learns', 'Only numbers, without the names of your sites. They stay on your PC'],
-  ] },
-  { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
-    ['Not sure which one?', 'Let go in the middle, and the menu opens'],
-    ['On a picture', 'Copy it, keep it in Notes or Clips, or download it'],
-    ['A quick right-click', 'The menu, now shorter and always in the same order'],
-    ['“Save to”', 'All your rooms in one line. A tick shows where the site is saved. Press that room to take it out'],
-    ['The speech bubble beside the name', 'Report a bug or an idea'],
-    ['On a site that needs the right button itself', 'Maps and games keep it. There the menu opens as before'],
-  ] },
-  { id: 'scroll', in: W, name: 'Circle', title: 'Scroll on the circle to switch pages', text: 'Rest the mouse on the closed circle and turn the wheel.', lines: [
-    ['Scroll up', 'The page you used last, then the others'],
-    ['Scroll down', 'The page before it. Past the first one, every page is minimised'],
-    ['The dots around the circle', 'Your open pages. The large dot is the one you are at'],
-  ] },
-  { id: 'phone', in: W, name: 'Phone', title: 'See a site as on a phone', text: 'It opens in a small window on your PC, on top of everything.', lines: [
-    ['Right-click a page', 'Choose Phone'],
-    ['“Always open as phone”', 'Right-click a site in the bar or in a room, and it always opens this way'],
-    ['In the way?', 'Push it to the edge of the screen. A small arrow brings it back'],
-    ['Point at the phone', 'Close, full page, back and volume stand beside it'],
-    ['Its volume', 'Press it to mute only this phone, or point at it and pull the line'],
-    ['Go near a corner', 'An arc shows there. Pull it to make the phone larger or smaller'],
-    ['A row such as stories', 'Hold it and push it to the side, as with a finger'],
-    ['The small arrow at the side', 'Drag it up or down if it is in the way'],
-  ] },
-  { id: 'video', in: W, name: 'Video', title: 'Keep watching while you work', text: 'A video goes on in a small window, on top of every app.', lines: [
-    ['Hold the left button on the page’s name', 'Slide to “Picture in picture” and let go'],
-    ['Its corners', 'Pull one to make the video larger or smaller'],
-    ['Back to the page', 'The button beside the x, or hold the page’s name again'],
-    ['Mute', 'Also there when you hold the name of a page that plays sound'],
-    ['Any page', 'Hold its name to copy its link or save it in Notes, without opening it'],
-    ['The line button', 'Hides the video at the side. It plays on behind a small arrow'],
-  ] },
-  { id: 'plus', in: W, name: 'New page', title: 'Press +, or double-click a name', text: 'The + opens a new page. A double click on a page’s name changes its address.', lines: [
-    ['After the +', 'Type, or click a site you saved in this room'],
-    ['Rest the mouse on a page’s name', 'A small picture shows, with the address under it'],
-    ['A closed lock beside the address', 'The connection is private. It does not say that the site is honest'],
-    ['“Not secure”', 'Others on the way could read what you type there'],
-    ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
-  ] },
   { id: 'files', in: W, name: 'Downloads', title: 'All your downloads in one list', text: 'Everything you downloaded in the last 30 days.', lines: [
     ['Right-click the circle', 'Choose Downloads. The pin beside it keeps the list in the bar'],
     ['A file', 'Click it to open it, or drag it into any app'],
@@ -116,6 +110,13 @@ const NEWS = [
     ['A picture with only a number for a name', 'It is saved under a proper one, from the page or from what is on it'],
     ['A program', 'It is only shown in its folder, and never started from here'],
     ['The x', 'Takes a file off the list, but never deletes it'],
+  ] },
+  { id: 'plus', in: W, name: 'New page', title: 'Press +, or double-click a name', text: 'The + opens a new page. A double click on a page’s name changes its address.', lines: [
+    ['After the +', 'Type, or click a site you saved in this room'],
+    ['Rest the mouse on a page’s name', 'A small picture shows, with the address under it'],
+    ['A closed lock beside the address', 'The connection is private. It does not say that the site is honest'],
+    ['“Not secure”', 'Others on the way could read what you type there'],
+    ['While you type', 'The search finds the sites of this room, the pinned ones and pages you visited before'],
   ] },
   { id: 'hide', in: W, name: 'Blur', title: 'Blur finds faces by itself', text: 'Point at a face, a person, a thing or a text in a clip, and click to hide it.', lines: [
     ['Press Clip in the bar, and draw a box', 'Then click its small picture, and the drop under it'],
@@ -279,7 +280,6 @@ class News {
     Object.assign(this, { B, now });
     /* someone who only knows an older big version, or a test of this one, is told all of it: `told` is where they stopped */
     const { told } = B.S, start = `${part(now)}.0-test.0`, tried = /-test/.test(told) && !/-test/.test(now), anew = told && newer(told, start) && ((newer(ANEW, told) && !newer(ANEW, now)) || (tried && newer(now, told))); // who tried it sees it once more when it is out
-    this.knew = !!told && !newer(FIRST, told);
     this.from = (told && newer(told, now) ? BEFORE : anew ? start : told) || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
     if (!this.waiting) this.told();
@@ -303,10 +303,9 @@ class News {
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
     const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), start = `${last}.0-test.0`, from = again || newer(start, this.from) ? start : this.from, pick = (l) => this.since(from, l).filter((x) => !big || part(x.in) === big);
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
-    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: label(x), first: !newer(GREW, x.in), ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
+    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: label(x), ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: big || said(again ? top : this.now), again, knew: this.knew, // the first 1.12, seen before
-      old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: label(x), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))).reduce((l, x) => { const same = x.fixed && l.find((y) => y.fixed && y.in === x.in); if (same) same.fixed = [...same.fixed, ...x.fixed]; else l.push(x); return l; }, []), // one card for all that was fixed under one name
+      version: big || said(again ? top : this.now), again, old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: label(x), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))).reduce((l, x) => { const same = x.fixed && l.find((y) => y.fixed && y.in === x.in); if (same) same.fixed = [...same.fixed, ...x.fixed]; else l.push(x); return l; }, []), // one card for all that was fixed under one name
       habits: pick(HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
