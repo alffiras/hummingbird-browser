@@ -13,15 +13,17 @@ const TYPES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webm': 'video/webm'
 /** Name in the strip, colour, what is on it. */
 const PAGES = {
   page: ['Practice page', 'red'], one: ['Page one', 'red', 'One'], two: ['Page two', 'honey', 'Two'], three: ['Page three', 'mint', 'Three'],
-  film: ['Practice film', 'blue'], people: ['Practice picture', 'mint'], boat: ['Sailing boat', 'blue'],
+  film: ['Practice film', 'blue'], people: ['Practice picture', 'mint'], boat: ['Sailing boat', 'blue'], words: ['Practice text', 'honey'],
 };
 const COLOURS = { red: ['#ff9688', '#f7605e', '#3c141d'], honey: ['#ffdc80', '#ffb744', '#42250d'], mint: ['#9ce3c3', '#4fbf98', '#102521'], blue: ['#93c6ff', '#5596f7', '#131c33'] };
 /** The pages of each try; the first one is shown. None: it needs no page. */
-const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'], folders: [], answers: [] };
+const NEEDS = { flick: ['page'], scroll: ['one', 'two', 'three'], phone: ['page'], video: ['film'], plus: ['page'], files: [], hide: ['people'], tags: ['boat'], folders: [], answers: [], text: ['words'], keep: ['boat'], paste: [], rest: ['page'] };
+/** Those that need a folder to put something in. */
+const INTO = ['text', 'keep', 'paste'];
 
 function html(name) {
   const [title, tint, word] = PAGES[name], [o, m, ink] = COLOURS[tint];
-  const body = name === 'film' ? '<video src="/film.webm" autoplay loop muted playsinline></video>' : name === 'people' || name === 'boat' ? `<img class="pic" src="/${name}.jpg" alt="${name === 'boat' ? 'A sailing boat on the sea' : 'Three people'}">`
+  const body = name === 'words' ? '<p class="t">The first train leaves at ten past six.</p><p>Try things here. All of it is removed afterwards.</p>' : name === 'film' ? '<video src="/film.webm" autoplay loop muted playsinline></video>' : name === 'people' || name === 'boat' ? `<img class="pic" src="/${name}.jpg" alt="${name === 'boat' ? 'A sailing boat on the sea' : 'Three people'}">`
     : word ? `<h1 class="n">${word}</h1>` : `<img class="b" src="/${tint}.png" alt="" draggable="false"><h1>Practice page</h1><p>Try things here. All of it is removed afterwards.</p>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="only light"><link rel="icon" href="/red.png"><link rel="stylesheet" href="/page.css"></head><body style="--o:${o};--m:${m};--ink:${ink}"><svg class="sky" viewBox="0 0 1180 620" preserveAspectRatio="none" aria-hidden="true"><path d="M-40-60h1260v430c-120 120-300 60-470 96s-330 60-520-10C80 400-10 420-40 380z"/></svg><main>${body}</main></body></html>`;
 }
@@ -34,8 +36,8 @@ function serve(q, r) {
 }
 
 class Practice {
-  constructor(B, { clips, notes, over, refit }) {
-    Object.assign(this, { B, clips, notes, over, refit });
+  constructor(B, { clips, notes, folders, over, refit }) {
+    Object.assign(this, { B, clips, notes, folders, over, refit });
     this.on = null; this.server = null;
     if (B.S.practising) this.wipe(); // it was closed in the middle of a try
   }
@@ -57,10 +59,15 @@ class Practice {
       return true;
     }
     if (kind === 'scroll' && B.pagesIn(r).length + r.behind.length > 1) { if (!B.shows) B.present(); names = []; } // the person's own pages are better
-    if (!names.length) return true;
+    if (INTO.includes(kind)) {
+      if (r.secret) return false; // nothing is kept from there
+      B.S.practising = B.S.folders.map((f) => f.id);
+      if (!await this.folders().make({ name: 'Practice', c: 'green', e: '🐦', in: r.id })) return false; // there are as many as there can be
+    }
+    if (!names.length) return this.on === on;
     const port = await this.port();
     if (!port || this.on !== on) return false;
-    B.S.practising = true;
+    B.S.practising ||= true;
     const [first] = names.map((n, i) => { const p = B.open(`http://${HOST}:${port}/${n}`, { quiet: i > 0, title: PAGES[n][0] }); if (p) delete p.by; return p; });
     on.id = first?.id;
     if (!first) return false;
@@ -75,12 +82,12 @@ class Practice {
   async sees() {
     const { B, on } = this;
     if (!on) return null;
-    const p = on.id ? B.find(on.id)?.p : B.page(), W = B.window, win = W.win, o = this.over.getBounds(), out = { film: !!B.film.on?.small, phone: B.S.phones.some((x) => isPractice(x.url)), naming: !!W.naming, shows: B.shows, gone: !!on.id && !p };
+    const p = on.id ? B.find(on.id)?.p : B.page(), W = B.window, win = W.win, o = this.over.getBounds(), out = { film: !!B.film.on?.small, phone: B.S.phones.some((x) => isPractice(x.url)), naming: !!W.naming, shows: B.shows, gone: !!on.id && !p, got: INTO.includes(on.kind) && this.notes.data.cards.some((x) => isPractice(x.url)) };
     out.above = [B.film.on?.small, ...B.S.phones.filter((x) => isPractice(x.url)).map((x) => B.phones.get(x.id))].filter((x) => x?.box).map(({ box: b }) => ({ x: b.x - o.x, y: b.y - o.y, w: b.width, h: b.height })); // they lie over the bar
     if (!p || p.phone || !win || !B.onScreen(p.id)) return out;
     const c = win.getContentBounds(), dx = c.x - o.x, dy = c.y - o.y, r = W.rects().find((x) => x.id === p.id);
     out.page = r && { x: dx + r.x, y: dy + r.y, w: r.width, h: r.height };
-    const l = await win.webContents.executeJavaScript(`[...document.querySelectorAll('[data-id="${+p.id}"][role=tab],#strip .plus,#strip [aria-label^="Search or open"]')].map((e)=>{const r=e.getBoundingClientRect();return [e.getAttribute('role')==='tab'?'name':'plus',r.x,r.y,r.width,r.height]})`).catch(() => []);
+    const l = await win.webContents.executeJavaScript(`[...document.querySelectorAll('[data-id="${+p.id}"][role=tab],#strip .plus,#strip [aria-label^="Search or open"],.small[aria-label="Minimise"]')].map((e)=>{const r=e.getBoundingClientRect();return [e.getAttribute('role')==='tab'?'name':e.matches('.small')?'mini':'plus',r.x,r.y,r.width,r.height]})`).catch(() => []);
     for (const [k, x, y, w, h] of l) if (w && !out[k]) out[k] = { x: dx + x, y: dy + y, w, h };
     return out;
   }
@@ -105,14 +112,14 @@ class Practice {
     for (const p of [...S.phones.filter(ours), ...S.rooms.flatMap((r) => r.pages.filter(ours))]) B.close(p.id);
     for (const r of S.rooms) { r.closed = r.closed.filter((x) => !ours(x)); r.sites = r.sites.filter((x) => !ours(x)); }
     S.pins = S.pins.filter((x) => !ours(x));
-    const { cols } = this.notes.data, was = Array.isArray(S.practising) && S.practising;
+    void this.notes.data; this.notes.empty(ours);
+    const { cols, cards } = this.notes.data, was = Array.isArray(S.practising) && S.practising;
     for (const f of [...S.folders]) {
-      const had = f.sites.some(ours), k = cols.findIndex((c) => c.id === f.id);
+      const k = cols.findIndex((c) => c.id === f.id);
       f.sites = f.sites.filter((x) => !ours(x));
-      if (had && was && !was.includes(f.id) && !f.sites.length && !f.files.length && !cols[k]?.ids.length) { S.folders = S.folders.filter((x) => x !== f); if (k >= 0) cols.splice(k, 1); this.notes.store.save(); } // made while trying, with nothing of theirs in it
+      if (was && !was.includes(f.id) && !f.sites.length && !f.files.length && !cards.some((c) => cols[k]?.ids.includes(c.id))) { S.folders = S.folders.filter((x) => x !== f); if (k >= 0) cols.splice(k, 1); this.notes.store.save(); } // made while trying, with nothing of theirs in it
     }
     for (const c of S.clips.filter(ours)) this.clips.drop(c.id);
-    this.notes.empty(ours);
     for (const k of Object.keys(S.hosts)) if (k.startsWith(HOST)) { B.icons.drop(S.hosts[k]); delete S.hosts[k]; }
     delete S.practising;
     B.changed();

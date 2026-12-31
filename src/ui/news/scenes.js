@@ -46,10 +46,18 @@ window.NewsScenes = (() => {
   const site = (s, more = '') => `<span data-s="${s[0]}" ${more}><i style="background:${s[2]};color:${s[3] || '#fff'}">${s[1]}</i>${s[0]}</span>`;
   const TRIP = { name: 'Trip to Japan', c: 'yellow', e: '🏯' }, PAPERS = [{ c: '#d9ecfb', img: letter(SITES[0]) }, { c: '#ffe1dd', img: letter(SITES[1]) }];
 
+  /* ---------- for the other films of the newest things ---------- */
+  const COOK = { name: 'Recipes', c: 'orange', e: '🍋' }, UNI = { name: 'Uni', c: 'blue', e: '🎓' }, THREE = [TRIP, COOK, UNI], PLUS = `<i class="add_">${ic(I.plus)}</i>`;
+  const folds = () => THREE.map((f, i) => `<i data-fo="${i}">${window.Fold.small(f, i ? [] : ['#d9ecfb', '#ffe1dd'])}</i>`).join('') + PLUS;
+  const COME = [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], AWAY = [{ opacity: 1 }, { opacity: 0 }], RISE = [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], BUMP = [{ scale: 1 }, { scale: 1.28 }, { scale: 1 }];
+  const told = (style) => `<div class="pill told_" style="${style}">${window.Fold.small(TRIP, ['#d9ecfb', '#ffe1dd'])}It is in Trip to Japan<em>Undo</em></div>`;
+  /* the eight of the first 1.12, each with its sign */
+  const SIGN = { flick: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M12 10h6"/>', scroll: '<circle cx="9.500" cy="12" r="6"/><path d="M19.500 6v12M17 8.500l2.500-2.500L22 8.500M17 15.500l2.500 2.500 2.500-2.500"/>', phone: I.phone, video: I.play, plus: I.plus, files: I.down, hide: DRAW.blur, tags: I.note };
+
   return {
-    /* ---------- 1.13 ---------- */
+    /* ---------- the newest of 1.12 ---------- */
     folders: {
-      tint: 'lavender', time: 14600,
+      tint: 'lavender', time: 12600,
       html: () => `<div class="rw" style="left:330px;top:34px"><b>${room('home', '#0e0f10')}Home</b><div>${SITES.map((s) => site(s)).join('')}<span><i class="add_">${ic(I.plus)}</i>Add</span></div></div>
         <div class="mw" style="left:170px;top:34px"><div class="pv_">${window.Fold.big({ name: ' ', c: 'yellow', e: ' ' }, PAPERS, '2 items')}</div><div><p><span></span><u></u></p><div class="em_">${['✈️', '🏯', '🧳', '🗾'].map((e) => `<i data-e="${e}">${e}</i>`).join('')}<i class="add_">${ic(I.plus)}</i></div><div class="co_">${Object.entries(window.Fold.COL).map(([n, [c]]) => `<i class="${n === 'yellow' ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div><em>Create folder</em></div></div>
         <div class="fw" style="left:290px;top:22px"><header>${window.Fold.small(TRIP, ['#d9ecfb', '#ffe1dd'])}<span>Trip to Japan<small>2 sites, 3 notes, 1 file</small></span></header><div class="fs_">${SITES.slice(0, 2).map((s) => site(s)).join('')}</div>
@@ -58,20 +66,20 @@ window.NewsScenes = (() => {
         const rw = w.$('.rw'), mw = w.$('.mw'), fw = w.$('.fw'), S = (n) => rw.querySelector(`[data-s=${n}]`), icon = S('Hotels').firstChild, onto = S('Flights'), out = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], come = [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], drag = 'cubic-bezier(.45,0,.2,1)';
         const paint = (f) => { mw.firstChild.innerHTML = window.Fold.big({ name: ' ', c: 'yellow', e: ' ', ...f }, PAPERS, '2 items'); }, name = mw.querySelector('p span'), car = mw.querySelector('p u'), emo = [...mw.querySelectorAll('.em_ [data-e]')], castle = emo[1], make = mw.querySelector('em');
         /* one saved site on another */
-        w.mouse(760, 370); w.do(rw, come, 260, IN); w.say('Drop one saved site on another', 'left'); await w.wait(700); const from = w.mid(icon), to = w.mid(onto.firstChild); await w.to(...from, 640); await w.wait(200); await w.press1();
+        w.mouse(760, 370); w.do(rw, come, 260, IN); w.say('Drop one saved site on another', 'left'); await w.wait(450); const from = w.mid(icon), to = w.mid(onto.firstChild); await w.to(...from, 640); await w.wait(200); await w.press1();
         icon.style.zIndex = 3; w.do(icon, [{ transform: 'none' }, { transform: `translate(${to[0] - from[0]}px,${to[1] - from[1] + 8}px) scale(.62)` }], 760, drag); await w.to(to[0], to[1] + 8, 760, drag); onto.classList.add('onto_'); await w.wait(750); w.up(); await w.wait(120);
         /* its name, and a sticker */
-        w.do(rw, out, 180); w.do(mw, come, 300, IN); w.say('Type a name, and emojis that fit show up'); w.to(520, 380, 500); await w.wait(500); await w.type(name, TRIP.name, 60); paint({ name: TRIP.name }); emo.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], 300, POP, i * 80)); await w.wait(900);
-        w.say('Choose one: it becomes a sticker', 'left'); await w.to(...w.mid(castle), 620); castle.classList.add('lit'); await w.wait(180); await w.click(); paint(TRIP); const st = mw.querySelector('.foldbig image:last-of-type'); st.style.transformBox = 'fill-box'; st.style.transformOrigin = '50% 50%'; w.do(st, [{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1 }], 300, POP); await w.wait(1100);
+        w.do(rw, out, 180); w.do(mw, come, 300, IN); w.say('Type a name, and emojis that fit show up'); w.to(520, 380, 500); await w.wait(500); await w.type(name, TRIP.name, 60); paint({ name: TRIP.name }); emo.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], 300, POP, i * 80)); await w.wait(600);
+        w.say('Choose one: it becomes a sticker', 'left'); await w.to(...w.mid(castle), 620); castle.classList.add('lit'); await w.wait(180); await w.click(); paint(TRIP); const st = mw.querySelector('.foldbig image:last-of-type'); st.style.transformBox = 'fill-box'; st.style.transformOrigin = '50% 50%'; w.do(st, [{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1 }], 300, POP); await w.wait(800);
         car.style.opacity = 0; await w.to(...w.mid(make), 520); await w.wait(150); await w.click();
         /* what it holds */
-        w.do(mw, out, 180); w.do(fw, come, 320, IN); [...fw.querySelectorAll('.fs_ span,.fc_')].forEach((e, i) => w.do(e, [{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], 320, IN, 120 + i * 60)); w.say('Sites, notes and files, all in one place'); w.to(1010, 330, 700); w.best(); await w.wait(2300);
-        w.say('Drag them into the order you like', 'left'); const a = fw.querySelector('[data-c=a]'), b = fw.querySelector('[data-c=b]'); await w.to(...w.mid(b), 700); await w.press1(); b.style.zIndex = 3; w.do(b, [{ transform: 'none' }, { transform: 'translate(-90px,-14px) rotate(-2deg)', offset: 0.5 }, { transform: 'translate(-194px,0)' }], 800, drag); w.do(a, [{ transform: 'none' }, { transform: 'translate(194px,0)' }], 320, IN, 420); const [x, y] = w.mid(a); await w.to(x, y, 800, drag); w.up(); await w.wait(1300);
+        w.do(mw, out, 180); w.do(fw, come, 320, IN); [...fw.querySelectorAll('.fs_ span,.fc_')].forEach((e, i) => w.do(e, [{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], 320, IN, 120 + i * 60)); w.say('Sites, notes and files, all in one place'); w.to(1010, 330, 700); w.best(); await w.wait(1700);
+        w.say('Drag them into the order you like', 'left'); const a = fw.querySelector('[data-c=a]'), b = fw.querySelector('[data-c=b]'); await w.to(...w.mid(b), 700); await w.press1(); b.style.zIndex = 3; w.do(b, [{ transform: 'none' }, { transform: 'translate(-90px,-14px) rotate(-2deg)', offset: 0.5 }, { transform: 'translate(-194px,0)' }], 800, drag); w.do(a, [{ transform: 'none' }, { transform: 'translate(194px,0)' }], 320, IN, 420); const [x, y] = w.mid(a); await w.to(x, y, 800, drag); w.up(); await w.wait(900);
       },
     },
 
     answers: {
-      tint: 'mint', time: 13900,
+      tint: 'mint', time: 12200,
       html: (w) => `${win('house', ['house', 'lamp'], 'left:90px;top:8px;width:1000px;height:392px')}
         <div class="find ans_" style="left:250px;top:26px"><div class="fi"><span><span class="typed"></span><u></u></span>${w.keys.seek ? `<em>${w.keys.seek.replace(/ /g, ' + ')}</em>` : ''}</div>
           ${[['1 + 1 =', '2', '', []], ['35 USD, today’s rate', '131.25', 'SAR', [['32.76', 'Euro'], ['27.38', 'British pound'], ['128.54', 'UAE dirham']]], ['43 centimetres', '430', 'mm', [['0.43', 'Metres'], ['16.93', 'Inches'], ['1.41', 'Feet']]]].map(([a, v, n, l]) => `<div class="sum_"><p>${a}<b>${v}<small>${n}</small></b><em class="copy_">Copy${ic(I.ret)}</em></p>${l.length ? `<div>${l.map(([x, y]) => `<span>${x}<small>${y}</small></span>`).join('')}</div>` : ''}</div>`).join('')}
@@ -81,15 +89,88 @@ window.NewsScenes = (() => {
         const find = w.$('.find'), typed = w.$('.typed'), [one, money, size, look] = w.$$('.sum_'), out = [{ opacity: 1 }, { opacity: 0 }], come = [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], tall = (n, m) => w.do(find, [{ height: `${n}px` }, { height: `${m}px` }], 240, IN);
         let on = null, h = 86;
         const show = (e, m) => { w.do(e, come, 220, IN); tall(h, m); h = m; on = e; }, clear = async () => { w.do(on, out, 140); tall(h, 86); h = 86; typed.textContent = ''; await w.wait(260); };
-        w.say('Type a sum in the search'); await w.wait(300); await w.do(find, [{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(300); await w.type(typed, '1+1', 130); show(one, 212); await w.wait(1500);
-        await clear(); w.say('Type an amount: it shows your own money, at today’s rate'); await w.type(typed, '35$', 130); show(money, 294); w.best(); await w.wait(2300);
-        await clear(); w.say('Sizes and weights too'); await w.type(typed, '43cm to mm', 70); show(size, 294); await w.wait(1500);
+        w.say('Type a sum in the search'); await w.wait(300); await w.do(find, [{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], 260, IN); await w.wait(300); await w.type(typed, '1+1', 130); show(one, 212); await w.wait(1150);
+        await clear(); w.say('Type an amount: it shows your own money, at today’s rate'); await w.type(typed, '35$', 130); show(money, 294); w.best(); await w.wait(1900);
+        await clear(); w.say('Sizes and weights too'); await w.type(typed, '43cm to mm', 70); show(size, 294); await w.wait(1200);
         w.say('Click Copy, or press Enter'); const k = w.add('keys', '<kbd>Enter</kbd>', 'left:488px;top:300px'); await w.press(k); await w.wait(500);
-        await clear(); w.say('For a word, Enter searches the web. Your own things stand below'); await w.type(typed, 'chair', 90); show(look, 358); await w.wait(2600);
+        await clear(); w.say('For a word, Enter searches the web. Your own things stand below'); await w.type(typed, 'chair', 90); show(look, 358); await w.wait(2100);
       },
     },
 
-    /* ---------- 1.12 ---------- */
+    text: {
+      tint: 'pink', time: 9500,
+      html: () => `<div class="wn" style="left:130px;top:14px;width:920px;height:376px"><div class="st" style="background:#eef1f8">${tab('hill', true).replace('Night walks', 'Kyoto').replace('>N<', '>K<')}${BTN}</div><div class="paper read_"><h2>Three days in Kyoto</h2><p>The hills are best before the city wakes up.<br><span class="hl_">The first train leaves at 6:10 in the morning.</span><br>Bring a warm coat, and coins for the bus.</p></div></div>
+        <div class="menu four wm_" style="left:300px;top:44px"><div><span>${ic(I.copy)}Copy</span><span>${ic(I.go)}Search</span><span>${ic(I.note)}Notes</span><span data-m="lang">${ic(I.lang)}Translate</span></div><p>Save to${folds()}</p></div>${told('left:640px;top:104px')}`,
+      async play(w) {
+        const hl = w.$('.hl_'), menu = w.$('.wm_'), f = w.$('[data-fo="0"]'), msg = w.$('.told_'), l = hl.getBoundingClientRect(), z = l.width ? w.lay.getBoundingClientRect().width / 1180 : 1, [mx, my] = w.mid(hl), half = l.width / z / 2;
+        w.mouse(760, 350); w.say('Select some text', 'left'); await w.wait(500); await w.to(mx - half, my, 620); await w.wait(150); await w.press1(); w.do(hl, [{ backgroundSize: '0 100%' }, { backgroundSize: '100% 100%' }], 760, 'cubic-bezier(.45,0,.2,1)'); await w.to(mx + half, my, 760); w.up(); await w.wait(120);
+        w.do(menu, COME, 220, IN); w.say('This menu opens by itself'); await w.wait(1300);
+        w.say('Click a folder, and the text is kept in it', 'left'); await w.to(...w.mid(f), 700); f.classList.add('lit'); w.best(); await w.wait(450); await w.click(); w.do(f, BUMP, 320, POP); await w.wait(350); w.do(menu, AWAY, 140); w.do(msg, RISE, 260, IN); await w.wait(1200);
+        w.say('It can also copy, search and translate'); w.do(msg, AWAY, 160); f.classList.remove('lit'); w.do(menu, COME, 220, IN); const L = w.$$('.wm_ div span'); for (const n of [0, 1, 3]) { w.to(...w.mid(L[n]), 330); await w.wait(330); L.forEach((e) => e.classList.toggle('lit', e === L[n])); await w.wait(200); } await w.wait(700);
+      },
+    },
+
+    keep: {
+      tint: 'honey', time: 9400,
+      html: (w) => `${win('hill', ['hill', 'house'], 'left:200px;top:14px;width:900px;height:376px')}${puck(w, 'left:92px;top:160px;width:104px;height:104px;z-index:5', 'solo')}
+        <div class="cut_">${svg(ART.hill)}</div><div class="rd_">${ic(I.note)}</div><div class="fp_">${folds()}</div><div class="tip tn_">Keep it in Trip to Japan</div>
+        <div class="fw" style="left:390px;top:30px;width:560px;height:350px"><header>${window.Fold.small(TRIP, ['#d9ecfb', '#ffe1dd'])}<span>Trip to Japan<small>2 sites, 4 notes, 1 file</small></span></header>
+          <div class="fc_ pic_" data-c="new" style="left:18px;top:104px;width:254px;height:226px">${svg(ART.hill, 'high_')}<b>Night walks</b></div><div class="fc_" style="left:288px;top:104px;width:254px;height:128px"><b>To pack</b><label>Passport</label><label>Umbrella</label></div><div class="fc_ file" style="left:288px;top:248px;width:254px;height:82px"><i>PDF</i><b>Tickets</b></div></div>`,
+      async play(w) {
+        const wn = w.$('.wn'), box = Object.assign(document.createElement('div'), { className: 'box' }), cut = w.$('.cut_'), rd = w.$('.rd_'), fp = w.$('.fp_'), tn = w.$('.tn_'), f = w.$('[data-fo="0"]'), fw = w.$('.fw'), small = 'translate(-196px,-14px) scale(.5)', drag = 'cubic-bezier(.45,0,.3,1)', pop = [{ opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1 }];
+        wn.append(box); w.mouse(300, 330); w.say('Press Clip, and draw a box', 'left'); await w.wait(500); await w.to(380, 118, 560); await w.press1(); Object.assign(box.style, { left: '180px', top: '104px', opacity: 1 });
+        w.do(box, [{ width: '0', height: '0' }, { width: '440px', height: '220px' }], 700, drag); await w.to(820, 338, 700, drag); w.up(); await w.wait(150);
+        box.style.opacity = 0; await w.do(cut, [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: small }], 520, 'cubic-bezier(.5,0,.2,1)'); w.do(rd, pop, 300, POP); w.do(fp, pop, 300, POP, 70); w.say('Your folders are beside the clip'); await w.wait(1300);
+        w.say('One click, and it is a note in that folder', 'left'); await w.to(...w.mid(f), 700); f.classList.add('lit'); w.do(tn, AWAY.toReversed(), 120); await w.wait(700); await w.click(); w.do(tn, AWAY, 100); const [x, y] = w.mid(f);
+        w.do(cut, [{ opacity: 1, transform: small }, { opacity: 0, transform: `translate(${x - 600}px,${y - 228}px) scale(.06)` }], 380, 'cubic-bezier(.5,0,.7,.4)'); await w.wait(330); await w.do(f, BUMP, 320, POP); await w.wait(250);
+        for (const e of [rd, fp]) w.do(e, AWAY, 160); w.do(wn, [{ opacity: 1 }, { opacity: 0.35 }], 260); w.do(fw, COME, 300, IN); w.do(w.$('[data-c=new]'), [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], 380, POP, 160); w.to(1010, 350, 600); w.best(); await w.wait(2100);
+      },
+    },
+
+    paste: {
+      tint: 'blue', time: 9900,
+      html: () => {
+        const at = (icon, n, c = '') => `<span class="${c}" data-at="${n}"><i>${icon}</i>${n}</span>`, F = (f) => `<span data-at="${f.name}"><i class="fi_">${window.Fold.small(f)}</i>${f.name}</span>`;
+        return `<div class="wn" style="left:210px;top:30px;width:760px;height:330px"><div class="st" style="background:#eef1f8">${tab('boat', true)}${BTN}</div><div class="paper read_"><h2>Sailing home</h2><p>Leave with the tide, an hour before noon.<br><span class="hl_">The lighthouse is open on Fridays.</span></p></div></div><div class="keys" data-k1 style="left:680px;top:112px;opacity:0">${caps('Ctrl C')}</div>
+          <div class="nb nb_" style="left:90px;top:14px;width:1000px;height:378px"><div class="side_">${at(ic(I.pages), 'Everything', 'lit')}<small>Rooms</small>${at(ic(RI.home[1]), 'Home')}<small>Folders</small>${THREE.map(F).join('')}</div>
+            <div class="seekbar"><span class="hintt" style="margin-left:14px">Search a word, a colour, a day</span>${ic(I.shut)}</div>
+            <div class="cds" style="top:98px">${[['a', 0, '<div class="in"><b>To pack</b><label>Passport</label><label>Umbrella</label></div>', 128], ['b', 242, `<div style="height:112px">${svg(ART.hill)}</div><div class="in"><b>Night walks</b></div>`, 162], ['t', 0, '<div class="in">The lighthouse is open on Fridays.</div>', 82], ['p', 242, `<div style="height:112px">${svg(ART.boat)}</div>`, 112], ['f', 484, '<div class="in pdf_"><i>PDF</i><b>Tickets</b></div>', 74]].map(([c, x, inside, h]) => `<div class="cd" data-c="${c}" style="left:${x}px;height:${h}px;opacity:0">${inside}</div>`).join('')}</div></div><div class="keys" data-k2 style="left:640px;top:276px;opacity:0">${caps('Ctrl V')}</div>`;
+      },
+      async play(w) {
+        const hl = w.$('.hl_'), wn = w.$('.wn'), nb = w.$('.nb_'), trip = w.$('[data-at="Trip to Japan"]'), all = w.$('[data-at=Everything]'), c = (n) => w.$(`[data-c=${n}]`), move = (e, x, y, x2, y2) => w.do(e, [{ opacity: 1, transform: `translate(${x}px,${y}px)` }, { opacity: 1, transform: `translate(${x2}px,${y2}px)` }], 340, IN), pop = (e) => w.do(e, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], 360, POP);
+        w.do(hl, [{ backgroundSize: '0 100%' }, { backgroundSize: '100% 100%' }], 420, 'ease-out', 250); w.say('Copy something, anywhere on your PC'); await w.wait(700); await w.press(w.$('[data-k1]')); await w.wait(350);
+        w.do(wn, AWAY, 200); w.do(nb, COME, 320, IN); w.mouse(700, 330); w.say('In Notes, click a room or a folder', 'left'); await w.wait(550); await w.to(...w.mid(trip), 640); await w.wait(150); await w.click(); all.classList.remove('lit'); trip.classList.add('lit'); w.do(c('a'), RISE, 260, IN); w.do(c('b'), RISE, 260, IN, 60); await w.wait(700);
+        w.say('Press Ctrl + V, and it is saved there'); w.to(960, 360, 500); await w.press(w.$('[data-k2]')); move(c('a'), 0, 0, 242, 0); move(c('b'), 0, 0, 242, 0); await pop(c('t')); await w.wait(1100);
+        w.say('It works with pictures, links and files too'); w.do(c('t'), [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'translate(0,90px)' }], 320, IN); w.do(c('a'), [{ opacity: 1, transform: 'translate(242px,0)' }, { opacity: 1, transform: 'translate(242px,128px)' }], 320, IN); await w.wait(120); pop(c('p')); await w.wait(350); c('f').style.left = '0px'; pop(c('f')); w.best(); await w.wait(2100);
+      },
+    },
+
+    rest: {
+      tint: 'lavender', time: 12700,
+      html: (w) => `<div class="hub" style="position:absolute;left:150px;top:196px;z-index:6">${puck(w, 'left:0;top:0;width:150px;height:150px', 'solo')}<svg class="wait_" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="93" pathLength="1"/></svg><div class="dots right_">${[1, 0, -1].map((n) => `<b style="rotate:${90 + n * 14}deg"></b>`).join('')}</div><i class="z_">z</i><i class="z_">z</i><i class="z_">z</i></div>
+        ${win('soup', ROW, 'left:330px;top:14px;width:740px;height:274px')}<div class="peek" style="left:290px;top:84px;transform-origin:-20% 50%"><div>${svg(ART.soup)}</div><b>${PAGES.soup[0]}</b></div>
+        <div class="ram_"><b>Memory the browser uses</b><span><i></i></span></div>`,
+      async play(w) {
+        const wn = w.$('.wn'), min = w.$('.wb .ic'), ring = w.$('.wait_'), arc = ring.firstChild, dots = w.$$('.dots b'), z = w.$$('.z_'), ram = w.$('.ram_ i'), peek = w.$('.peek'), use = (a, b, ms, d = 0) => w.do(ram, [{ width: `${a}%` }, { width: `${b}%` }], ms, 'cubic-bezier(.45,0,.2,1)', d);
+        const T = (n) => w.$(`[data-tb=${n}]`), doze = (e, i, d = 0) => w.do(e, [{ opacity: 0, transform: 'translate(0,0) scale(.5)' }, { opacity: 1, offset: 0.3 }, { opacity: 0, transform: 'translate(-40px,34px) scale(1.15)' }], 1400, 'ease-out', d + i * 280);
+        w.mouse(760, 250); w.say('Pages you are done with go to sleep'); await w.wait(900); const [lx, ly] = w.mid(T('lamp')); w.do(T('lamp'), [{ opacity: 1 }, { opacity: 0.35 }], 400); for (const i of [0, 1]) doze(w.add('zz_', 'z', `left:${lx - 44}px;top:${ly + 8}px`), i); use(84, 58, 700); await w.wait(1500);
+        w.say('The ones you use often stay awake longer'); T('house').classList.add('wake_'); w.do(T('house'), [{ scale: 1 }, { scale: 1.09 }, { scale: 1 }], 420, POP); await w.wait(1700); T('house').classList.remove('wake_');
+        w.say('Minimise everything, and all of them sleep', 'left'); await w.to(...w.mid(min), 700); min.parentNode.classList.add('at_'); await w.wait(250); await w.click();
+        w.do(wn, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate(-550px,30px) scale(.12)' }], 420, OUT); await w.wait(380); w.say('It takes 20 seconds'); w.to(620, 200, 700); w.do(ring, [{ opacity: 0 }, { opacity: 1 }], 160); await w.do(arc, [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], 1300, 'linear');
+        w.do(ring, AWAY, 160); dots.forEach((d) => { d.style.opacity = 0.45; }); z.forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'translate(0,0) scale(.5)' }, { opacity: 1, offset: 0.3 }, { opacity: 0, transform: 'translate(46px,-74px) scale(1.25)' }], 1700, 'ease-out', i * 420)); use(58, 13, 900); await w.wait(600);
+        w.say('Your desktop is clean, and the memory is free'); await w.wait(600); w.best(); await w.wait(1200);
+        w.say('Scroll on the circle, and your page is back', 'up'); await w.to(172, 214, 620); await w.wait(250); w.spin(); dots.forEach((d, i) => { d.style.opacity = i ? 0.45 : 1; }); w.do(peek, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], 200, IN); await w.wait(650); w.do(peek, AWAY, 160); w.do(wn, [{ opacity: 0, transform: 'translate(-300px,10px) scale(.5)' }, { opacity: 1, transform: 'none' }], 420, IN); use(13, 34, 500); await w.wait(1100);
+      },
+    },
+
+    /* between the newest things and the eight of the first 1.12: a click on one goes to its film */
+    half: {
+      tint: 'red', time: 5200, stays: true,
+      html: (w) => `<div class="tl_">${(w.early || []).map((x) => `<button data-i="${x.i}" tabindex="-1" style="--t:${TINTS[window.NewsScenes[x.id].tint].o};--u:${inkOf(window.NewsScenes[x.id].tint)}"><i>${ic(SIGN[x.id] || I.plus)}</i><b>${x.name}</b></button>`).join('')}</div>`,
+      async play(w) { w.$$('.tl_ button').forEach((e, i) => w.do(e, [{ opacity: 0, transform: 'translateY(26px) scale(.9)' }, { opacity: 1, transform: 'none' }], 420, POP, i * 55)); await w.wait(1200); w.best(); await w.wait(2900); },
+    },
+
+    /* ---------- the first 1.12 ---------- */
     scroll: {
       tint: 'lavender', time: 10700,
       html: (w) => `<div class="hub" style="position:absolute;left:176px;top:204px;z-index:6">${puck(w, 'left:0;top:0;width:150px;height:150px', 'solo')}<i class="face"></i><div class="dots right_">${[1, 0, -1].map((n) => `<b style="rotate:${90 + n * 14}deg"></b>`).join('')}</div></div>

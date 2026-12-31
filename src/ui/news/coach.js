@@ -57,6 +57,24 @@ window.Coach = class {
       { say: 'Type 1+1', by: (s) => s.panel, ok: (s) => s.sum, off: (s) => s.tool !== 'go', why: 'Once more: press {seek}' },
       { say: 'Click Copy, or press Enter', by: (s) => s.panel, ok: (s) => s.saw.answer, off: (s) => s.tool !== 'go' && !s.saw.answer, why: 'Once more: press {seek}' },
     ] },
+    text: { end: 'It works with the text of every page', steps: [
+      { say: 'Hold the left button, and drag over the text', b: 'left', on: true, away: 'Go to the page', ok: (s) => s.menu && q('#ctx [aria-label="Translate with Google"]') },
+      { say: 'Click this folder', b: 'left', at: () => q('#ctx [aria-label="Put in Practice"]'), by: () => q('#ctx'), ok: (s) => s.got, off: (s) => !s.menu && !s.got },
+    ] },
+    keep: { end: 'Now the clip is a note in that folder', steps: [
+      { say: 'Press Clip', b: 'left', clip: true, at: () => q('#track [data-t="clip"]'), ok: (s) => s.tool === 'clip' || s.snap },
+      { say: 'Hold, and draw a box around the boat', b: 'left', on: true, clip: true, ok: (s) => s.snap },
+      { say: 'Click this folder', b: 'left', at: () => q('#snapfold [aria-label="Keep it in Practice"]'), by: () => all('#snap,#snapnote,#snapfold'), ok: (s) => s.got, off: (s) => !s.snap && !s.got },
+    ] },
+    paste: { end: 'Pictures, links and files work too', see: (s) => s.sheet, steps: [
+      { say: 'Press Notes', b: 'left', at: (s) => s.noteKey, ok: (s) => s.sheet },
+      { say: 'Press this, to see all notes', b: 'left', at: (s) => s.allKey, by: (s) => s.sheet, ok: (s) => s.whole, off: (s) => !s.sheet, why: 'Once more: press Notes' },
+      { say: 'Click the folder “Practice”', b: 'left', at: (s) => s.practice, by: (s) => s.sheet, ok: (s) => s.inIt, off: (s) => !s.sheet, why: 'Once more: press Notes' },
+      { say: 'Press Ctrl + V', by: (s) => s.sheet, ok: (s) => s.got, off: (s) => !s.sheet, why: 'Once more: press Notes' },
+    ] },
+    rest: { end: 'Soon its pages sleep, and the memory is free', steps: [
+      { say: 'Press this, to minimise the window', b: 'left', at: (s) => s.mini, ok: (s) => s.shows === false },
+    ] },
   }))(this);
   static MS = '<svg class="ms" viewBox="0 0 28 42" aria-hidden="true"><path class="l" d="M13 3.200A10.800 10.800 0 0 0 3.200 14v4.500H13z"/><path class="r" d="M15 3.200A10.800 10.800 0 0 1 24.800 14v4.500H15z"/><rect x="3" y="3" width="22" height="36" rx="11"/><path class="w" d="M14 10v6"/></svg>';
   static WAY = '<svg class="way" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';

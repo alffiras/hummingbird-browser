@@ -1,4 +1,4 @@
-// What's new in 1.13, folders: it opens by itself with its film, and “Try it” is done with the real mouse; nothing of it stays, and one's own folders do.
+// What's new with folders: it opens by itself with its film, and “Try it” is done with the real mouse; nothing of it stays, and one's own folders do.
 process.env.HUMMINGBIRD_AS = '1.13.0-test.1';
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), { launch, fresh, ok, wait, until, done } = require('./kit');
 const x = (...a) => execFileSync('xdotool', a.map(String));
@@ -13,7 +13,7 @@ const x = (...a) => execFileSync('xdotool', a.map(String));
   const left = () => main(({ B, notes, practice }) => ({ folders: B.S.folders.map((f) => f.name).join(), cols: notes.data.cols.map((k) => k.t).join(), sites: [...B.S.pins, ...B.S.rooms.flatMap((r) => r.sites), ...B.S.folders.flatMap((f) => f.sites)].filter((s) => /practice/.test(s.url)).length, on: !!(B.S.practising || practice.server) }));
   await main(({ B, folders }) => (folders || B.folders)?.make({ name: 'Mine', in: B.room().id }));
   await bar.waitForSelector('#nw.on'); await wait(700);
-  ok('it opens by itself, with the folders', await bar.evaluate(() => /1\.13/.test(document.querySelector('#nw h1').textContent) && [...document.querySelectorAll('#nw .line button')].map((e) => e.textContent).join() === 'Folders,All details'));
+  ok('it opens by itself, with the folders', await bar.evaluate(() => /1\.12$/.test(document.querySelector('#nw h1').textContent) && [...document.querySelectorAll('#nw .line button')].map((e) => e.textContent).join() === 'Folders,All details'));
   await bar.click('#nw .line button:first-child'); await wait(500); await bar.click('#nw .go .try'); await bar.waitForSelector('#coach'); top();
   ok('first the button of the room', await has('button of your room')); await aim(); await pic('1'); x('click', 1);
   ok('then one site on the other', await has('drop it on')); await wait(300); await pic('2'); ok('  the hint lies on neither', await clear()); await aim(); x('mousedown', 1); await go(px + 20, py + 10); await wait(200); await aim(); await wait(200); await pic('3'); ok('  it is said what will happen', await bar.evaluate(() => /folder with both/.test(document.body.innerText))); x('mouseup', 1);

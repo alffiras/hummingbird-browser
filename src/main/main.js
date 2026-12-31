@@ -201,7 +201,7 @@ function start() {
   const news = new News(B, S.version), behind = new Behind(), update = new Update(B, { toast, news, send });
   const icons = new Icons(B, send);
   const tools = new Tools(B), clips = new Clips(B), notes = new Notes(B, { clips, send, draw: (src) => over.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${redrawn})(${JSON.stringify(src)})` }]).catch(() => null) }), suggest = new Suggest(B, icons);
-  const practice = new Practice(B, { clips, notes, over, refit });
+  const practice = new Practice(B, { clips, notes, folders: () => folders, over, refit });
   icons.tidy();
   const folders = notes.folders = new Folders(B, { notes, clips, toast: (...a) => toast(...a), ask: (o) => settings.choose('showOpenDialog', o) });
   if (!S.uncounted && unread.tidyUp(S, past.list, notes.data.cards)) { store.save(); pastStore.save(); notes.store.save(); }

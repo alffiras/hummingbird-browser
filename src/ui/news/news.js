@@ -14,22 +14,27 @@ window.News = class {
   }
   build() {
     const { D, box, scenes } = this, { what } = D;
-    const { items, old } = what, shown = items.some((x) => x.intro) ? items.filter((x) => x.intro) : items, n = shown.length, many = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n], long = shown.reduce((t, x) => t + scenes[x.id].time, 0);
-    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} ${shown.every((x) => this.D.canTry?.(x.id)) ? 'things to try' : 'big changes'}, in ${long < 45000 ? 'less than a minute' : long < 75000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...shown, { id: 'guide', name: 'All details' }];
-    this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1;
+    const { items, old } = what, shown = items.some((x) => x.intro) ? items.filter((x) => x.intro) : items, n = shown.length, words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen'], cap = (t) => t[0].toUpperCase() + t.slice(1);
+    /* the newest things first; what came earlier under the same name follows after a page of its own (`half`), and who knows that one chooses there */
+    const early = shown.filter((x) => !x.first), two = early.length > 0 && early.length < n, now = two ? shown.filter((x) => x.first) : shown, m = now.length, many = cap(words[m] || String(m)), more_ = words[early.length], long = now.reduce((t, x) => t + scenes[x.id].time, 3600);
+    this.knew = two && what.knew;
+    const half = { id: 'half', name: `${early.length} more`, title: this.knew ? `The ${more_} from before` : `And ${more_} more`, text: this.knew ? 'You have seen these. Click one, play them all again, or go on to all details.' : 'About ten seconds each. Click one to go straight to it.' };
+    this.steps = [...(n ? [{ id: 'hello', title: `What’s new in ${what.version}`, text: n === 1 ? 'Go through it at your own pace.' : `${many} ${two ? 'new ' : ''}${now.every((x) => this.D.canTry?.(x.id)) ? 'things to try' : 'big changes'}, in ${long < 45000 ? 'less than a minute' : long < 78000 ? 'about a minute' : long < 98000 ? 'a minute and a half' : 'about two minutes'}. Press Next to go at your own pace.`, time: 3600 }] : []), ...now, ...(two ? [half, ...early] : []), { id: 'guide', name: 'All details' }];
+    this.named = this.steps.filter((x) => x.name); this.last_ = this.steps.length - 1; this.half = two ? m : -1; this.early = early.map((x) => ({ ...x, i: this.named.indexOf(x) }));
     /* the cards of the guide: the new things first, each with at most three lines (the rest behind “More”), then what no longer works as it did */
     const list = (l) => `<dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`, lines = (l) => (l.length > 4 ? `${list(l.slice(0, 3))}<details><summary>More</summary>${list(l.slice(3))}</details>` : list(l));
     const more = (l) => l.map((x) => ({ name: x.name, in: x.in, html: `<h2>${D.ic(x.icon)}${x.name}${x.in ? `<em>New in ${x.in}</em>` : ''}</h2>${x.fixed ? `<ul>${x.fixed.map((t) => `<li>${t}</li>`).join('')}</ul>` : lines(x.lines)}` })), late = (x) => what.again && x.in; // what came after the big version stands first for who knows that one
-    this.parts = [...more(what.more.filter(late)), 
-      ...items.map((x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div><button class="stay_" aria-label="Pause the film"></button></div><h2>${x.title}${D.canTry?.(x.id) ? `<button class="try ${D.tried.has(x.id) ? 'did' : ''}" data-try="${x.id}">${D.tried.has(x.id) ? `${D.ic('tick')}Try again` : 'Try it'}</button>` : ''}</h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` })),
-      ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []), ...more(what.more.filter((x) => !late(x))), ...(old ? [{ name: `From ${old}`, html: `<h2>What came with ${old}</h2><p>That guide is still here, with all its films. To open these pages later: Settings, This PC.</p><button class="act" data-act="old">Open the guide of ${old}</button>` }] : [])];
+    const newest = what.more.filter((x) => two && x.first && !x.fixed && !late(x)); // the small new things stand with the big ones
+    const film = (x) => ({ name: x.name, scene: x.id, html: `<div class="film"><div class="lay" aria-hidden="true"></div><button class="stay_" aria-label="Pause the film"></button></div><h2>${x.title}${D.canTry?.(x.id) ? `<button class="try ${D.tried.has(x.id) ? 'did' : ''}" data-try="${x.id}">${D.tried.has(x.id) ? `${D.ic('tick')}Try again` : 'Try it'}</button>` : ''}</h2><p>${x.text}</p>${lines(x.lines)}${x.act ? `<button class="act" data-act="${x.act[0]}">${x.act[1]}</button>` : ''}` });
+    this.parts = [...more(what.more.filter(late)), ...(two ? now : items).map(film), ...more(newest), ...(two ? early.map((x, i) => ({ ...film(x), over: i ? '' : 'From before' })) : []),
+      ...(what.habits.length ? [{ name: 'What changed', html: `<h2>What works differently now</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody>${what.habits.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>` }] : []), ...more(what.more.filter((x) => !late(x) && !newest.includes(x))), ...(old ? [{ name: `From ${old}`, html: `<h2>What came with ${old}</h2><p>That guide is still here, with all its films. To open these pages later: Settings, This PC.</p><button class="act" data-act="old">Open the guide of ${old}</button>` }] : [])];
     box.innerHTML = `<div class="dim"></div><div class="big" role="dialog" aria-modal="true" aria-label="What’s new" tabindex="-1"><button class="off" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
       <div class="talk"><div aria-live="polite"><h1></h1><p></p></div><div class="go"><button class="act" hidden></button><div><button class="hold" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M7.500 5.500h2.500v13H7.500zM14 5.500h2.500v13H14z"/><path class="p" d="M8.500 5.500v13l10-6.500z"/></svg></button><button class="try" hidden></button><button class="on1">Next</button></div></div></div>
-      <nav class="line" aria-label="New things">${this.named.map((x, i) => `<button data-i="${i}"><i></i><span>${x.name}</span></button>`).join('')}</nav>
-      <div class="guide" inert><aside><h1>All that is new in ${what.version}</h1><nav aria-label="Parts of the guide">${this.parts.map((x, i) => `<button data-part="${i}">${x.name}</button>`).join('')}</nav>${n ? '<button class="again">Play the intro</button>' : ''}<button class="end">Done</button></aside>
+      <nav class="line" aria-label="New things">${two ? '<button class="b2" data-i="0" aria-label="Back to the newest things"><i style="width:100%"></i><span>Newest</span></button>' : ''}${this.named.map((x, i) => `<button data-i="${i}" class="${!two || i === this.named.length - 1 ? '' : i > m ? 'b2' : 'b1'}"><i></i><span>${x.name}</span></button>`).join('')}</nav>
+      <div class="guide" inert><aside><h1>All that is new in ${what.version}</h1><nav aria-label="Parts of the guide">${this.parts.map((x, i) => `${x.over ? `<small>${x.over}</small>` : ''}<button data-part="${i}">${x.name}</button>`).join('')}</nav>${n ? '<button class="again">Play the intro</button>' : ''}<button class="end">Done</button></aside>
         <div class="roll" tabindex="0" role="region" aria-label="Everything new">${this.parts.map((x, i) => `<section data-n="${i}">${x.html}</section>`).join('')}</div></div></div>`;
     const $ = (q) => box.querySelector(q);
-    this.talk = $('.talk>div'); this.next = $('.on1'); this.stay = $('.hold'); this.also = $('.go .act'); this.trial = $('.go .try'); this.cells = [...box.querySelectorAll('.line button')]; this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
+    this.talk = $('.talk>div'); this.next = $('.on1'); this.stay = $('.hold'); this.also = $('.go .act'); this.trial = $('.go .try'); this.line = $('.line'); this.cells = this.named.map((_, i) => box.querySelector(`.line button[data-i="${i}"]:not([aria-label])`)); this.guide = $('.guide'); this.roll = $('.roll'); this.spots = [...box.querySelectorAll('aside nav button')]; this.cards = [...box.querySelectorAll('section')]; this.part = 0;
   }
 
   /* ---------- where it is, and how it comes and goes ---------- */
@@ -65,7 +70,7 @@ window.News = class {
     const guide = i === this.last_;
     if (this.tall !== guide) this.turn(guide);
     const step = this.steps[i], first = this.at < 0, was = this.hand, scene = this.scenes[step.id], S = this.D.S, tint = scene?.tint || S.tint, named = this.named.indexOf(step);
-    this.at = i; this.done = 0; this.held = false; was?.stop();
+    this.at = i; this.done = 0; this.held = false; was?.stop(); this.line.classList.toggle('two', this.half >= 0 && named > this.half && !guide);
     const sky = document.createElement('div'), old = this.big.querySelectorAll('.sky'); sky.className = 'sky'; sky.innerHTML = News.sky(tint, guide); // sheets lying on each other, as in the icon
     this.off.before(sky);
     for (const c of 'omd') this.big.style.setProperty(`--${c}`, TINTS[tint][c]);
@@ -77,10 +82,11 @@ window.News = class {
     if (guide) return;
     const lay = document.createElement('div'); lay.className = 'lay'; lay.setAttribute('aria-hidden', 'true'); // the words under it say the same
     this.off.before(lay);
-    this.hand = new News.Hand(lay, { tint: S.tint, keys: this.D.what.keys, calm: false });
+    this.hand = new News.Hand(lay, { tint: S.tint, keys: this.D.what.keys, calm: false, early: this.early });
     this.pause(false); this.talk.replaceChildren(Object.assign(document.createElement('h1'), { textContent: step.title }), Object.assign(document.createElement('p'), { textContent: step.text }));
     this.also.hidden = !step.act; if (step.act) { this.also.textContent = step.act[1]; this.also.dataset.act = step.act[0]; }
     this.trial.hidden = !this.D.canTry?.(step.id); if (!this.trial.hidden) { const did = this.D.tried.has(step.id); this.trial.dataset.try = step.id; this.trial.classList.toggle('did', did); this.trial.textContent = did ? 'Try again' : 'Try it'; }
+    const half = step.id === 'half'; if (half) { this.trial.hidden = false; this.trial.dataset.try = ''; this.trial.classList.toggle('did', !this.knew); this.trial.textContent = 'All details'; } this.next.textContent = half && this.knew ? 'Play them again' : 'Next';
     const h1 = this.talk.firstChild; if (h1.offsetHeight > 40) h1.style.fontSize = '24px'; // a long shortcut
     if (!first && !this.calm) this.talk.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 60, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
     this.cells.forEach((c, n) => { c.firstChild.style.width = n < named ? '100%' : '0'; if (n === named) c.setAttribute('aria-current', 'step'); else c.removeAttribute('aria-current'); });
@@ -94,14 +100,14 @@ window.News = class {
         await hand.wait(420);
         await scene.play(hand);
         this.played = true;
-        do await hand.wait(500); while (this.goes); // while it goes on by itself, a scene is played once
+        do await hand.wait(500); while (this.goes || scene.stays); // while it goes on by itself, a scene is played once
         await hand.lay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished;
         hand.lay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
       }
     } catch (e) { if (e !== News.STOP) throw e; } // another step was chosen, or it is closed
   }
   /** It goes on by itself, but waits while the person is in another app: the film is played again until they are back. */
-  get goes() { return this.auto && (document.hasFocus() || !this.met); }
+  get goes() { return this.auto && !(this.knew && this.steps[this.at]?.id === 'half') && (document.hasFocus() || !this.met); }
   /** The film stands still, and goes on where it was. */
   pause(on) { this.held = on; this.stay.setAttribute('aria-pressed', on); this.stay.setAttribute('aria-label', on ? 'Play' : 'Pause'); this.stay.title = on ? 'Play' : 'Pause'; this.hand?.hold(on); this.stay.style.display = this.scenes[this.steps[this.at].id] ? '' : 'none'; }
   /** The person takes the lead: nothing goes on by itself any more. */
@@ -111,7 +117,7 @@ window.News = class {
   /** The window grows into the guide, or back into the intro. Who sees the guide has been told. */
   turn(tall) {
     this.tall = tall; this.box.classList.toggle('tall', tall); this.place();
-    const G = this.guide, T = [this.talk.parentNode, this.cells[0].parentNode];
+    const G = this.guide, T = [this.talk.parentNode, this.line];
     G.inert = !tall; for (const e of T) e.inert = tall;
     if (!tall) { this.film?.stop(); this.big.focus({ preventScroll: true }); return; }
     this.auto = false; this.D.told(); const at = this.D.to && !this.D.intro ? this.parts.findIndex((x) => x.scene === this.D.to) : -1, i = at < 0 ? 0 : Math.min(this.parts.length - 1, at + (this.D.on ? 1 : 0)); this.D.to = ''; this.roll.scrollTop = i ? this.cards[i].offsetTop - 28 : 0; this.mark(i); // back from “Try it”: at the next card when it was done, else at its own
@@ -166,7 +172,7 @@ window.News = class {
     if (i !== this.part) this.mark(Math.max(0, i));
   }
   jump(i) {
-    this.sent = i; this.mark(i); clearTimeout(this.landed); this.landed = setTimeout(() => { this.sent = null; }, 1200);
+    this.sent = i; this.mark(i); clearTimeout(this.landed); this.landed = setTimeout(() => { this.sent = null; }, 1900);
     this.roll.scrollTo({ top: this.cards[i].offsetTop - 28, behavior: this.calm ? 'instant' : 'smooth' });
   }
 
@@ -222,7 +228,7 @@ window.News = class {
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) { if (!e.target.closest('.big')) this.close(); return; }
-      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.stay_')) this.rest(+b.closest('section').dataset.n); else if (b.dataset.try) { this.does = `try:${b.dataset.try}${this.tall ? '' : ':intro'}`; this.close(); }
+      if (b.matches('.off,.end')) this.close(); else if (b === this.next) this.lead(this.at + 1); else if (b === this.stay) this.pause(!this.held); else if (b.dataset.act) { this.does = b.dataset.act; this.close(); } else if (b.dataset.part) { this.jump(+b.dataset.part); if (e.detail) this.roll.focus({ preventScroll: true }); } else if (b.matches('.stay_')) this.rest(+b.closest('section').dataset.n); else if (b.dataset.try === '') this.lead(this.last_); else if (b.dataset.try) { this.does = `try:${b.dataset.try}${this.tall ? '' : ':intro'}`; this.close(); }
       else if (b.matches('.again')) { this.auto = true; this.go(1); } else if (b.dataset.i) this.lead(this.steps.indexOf(this.named[b.dataset.i]));
     });
   }

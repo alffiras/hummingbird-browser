@@ -4,7 +4,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { app, nativeImage, net, session } = require('electron');
 const { Store } = require('./store');
-const { isWeb, hostOf, siteName, shortName, tidy } = require('./address');
+const { isWeb, isPractice, hostOf, siteName, shortName, tidy } = require('./address');
 const unread = require('./unread');
 const { ARTICLE, colours } = require('./tools');
 const { about, beneath, told, chosen, spot, fetched } = require('./about');
@@ -484,7 +484,7 @@ function clean(o) {
   if (Array.isArray(o.tags)) out.tags = [...new Set(o.tags.map((t) => text(t, 28).replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean))].slice(0, 20);
   if (Array.isArray(o.items)) out.items = o.items.slice(0, 500).map((i) => [text(i?.[0], 500), i?.[1] ? 1 : 0]).filter((i) => i[0]);
   for (const k of ['pin', 'bare']) if (o[k]) out[k] = 1;
-  if (url) { out.url = url; out.site = hostOf(url); }
+  if (url) { out.url = url; out.site = isPractice(url) ? 'Practice' : hostOf(url); }
   if (o.box && ['x', 'y', 'w', 'h', 'W'].every((k) => Number.isFinite(o.box[k]))) out.box = Object.fromEntries(['x', 'y', 'w', 'h', 'W'].map((k) => [k, Math.round(o.box[k])]));
   if (o.is && typeof o.is === 'object') { const is = Object.fromEntries([['sort', 40], ['name', 120], ['brand', 60], ['big', 200]].map(([k, n]) => [k, text(o.is[k], n).replace(/\s+/g, ' ').trim()]).concat([['shop', o.is.shop ? 1 : 0]]).filter((x) => x[1])); if (Object.keys(is).length) out.is = is; }
   if (text(o.hold?.t, 400)) out.hold = { t: text(o.hold.t, 400), dx: +o.hold.dx || 0, dy: +o.hold.dy || 0 };

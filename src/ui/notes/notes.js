@@ -719,9 +719,10 @@ window.Notes = {
     /** New cards in the large window: at the top, whatever was searched for before. */
     function shows(c, n = 1) { S.f = []; q.value = ''; draw(); page_.scrollTo({ top: 0 }); c.forEach(fresh); say(n > 1 ? `${n} saved in ${named()}` : c[0]?.again ? `Already in ${named()}, now at the front` : `Saved in ${named()}`); }
     /** Text becomes what it would be when it is written on the sheet: a note, a list, a page, colours. */
-    async function words(t) {
+    async function words(t, more) {
       const g = guess(t);
       if (!g) return;
+      Object.assign(g, more);
       if (S.place.t === 'gone') go({ t: 'all' });
       const c = await keep(g);
       shows([c]); D.bump();
@@ -731,6 +732,7 @@ window.Notes = {
     function pasted(e) {
       const l = [...e.clipboardData.files], t = e.clipboardData.getData('text/plain').trim(), typing = e.composedPath()[0].matches?.('input,textarea');
       if (typing ? t : S.open || past) return;
+      if (S.all && D.trying()) { e.preventDefault(); return void words('The boat to the island leaves at noon', { url: 'http://practice.localhost:1/' }); }
       if (l.length && (!t || /^[a-z]+:\S+$/i.test(t) || l.some((f) => D.pathOf(f)))) { e.preventDefault(); files(l); } else if (t && S.all) { e.preventDefault(); words(t); }
     }
     const paste = (e) => { if (e.composedPath().includes(host) || document.activeElement === document.body) pasted(e); }; // after a click on a room nothing has the keyboard: its line was drawn anew
@@ -752,6 +754,8 @@ window.Notes = {
     if (at_) { COLS = await ask('folderCols'); everything(); if (col_(at_.folder)) go({ t: 'col', id: at_.folder }); if (get(at_.card)) openCard(get(at_.card)); } else column(true);
     return {
       get all() { return S.all; }, seen,
+      /** For “Try it”: where a folder is in the list on the left, and whether one stands in it. */
+      stands(name) { const k = COLS.find((c) => c.t === name), r = k && $(`[data-go="col:${k.id}"]`)?.getBoundingClientRect(); return { inIt: !!k && S.place.t === 'col' && S.place.id === k.id, practice: r?.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null }; },
       /** The bar was drawn anew: it may have moved, or the page is another one. */
       news() { sync(); if (S.all || S.open) return frame(); const p = D.page(), k = `${p?.id} ${p?.url}`; if (this.at !== undefined && this.at !== k && !S.open && !root.activeElement?.value) column(true); else if (!$('.deck.fan') && !$('#cq')?.value) seat(); this.at = k; },
       span: () => { const r = (S.all ? win : col).getBoundingClientRect(), p = S.all ? 0 : 30; return [r.left + p, r.top, r.right - p, r.bottom]; }, // where it stands; the column has 30 px of nothing at its sides

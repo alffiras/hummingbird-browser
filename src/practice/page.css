@@ -8,6 +8,7 @@ main{position:absolute;inset:0;display:flex;flex-direction:column;align-items:ce
 .b{width:clamp(110px,22vh,220px);pointer-events:none;filter:drop-shadow(0 12px 14px rgb(50 5 15/.2))}
 h1{margin:18px 0 6px;font-size:clamp(30px,6vh,60px);font-weight:620;letter-spacing:-.03em;line-height:1.1}
 h1.n{margin:0;font-size:clamp(90px,34vh,340px);letter-spacing:-.05em}
+p.t{margin:0 0 26px;font-size:clamp(28px,5.4vh,54px);font-weight:620;letter-spacing:-.025em;line-height:1.2;user-select:text;cursor:text}p.t::selection{background:#161616;color:#fff}
 p{margin:0;font-size:clamp(17px,2.3vh,22px)}
 video,.pic{display:block;max-width:min(100%,1400px);max-height:88%;border-radius:22px;box-shadow:0 24px 50px -20px rgb(20 5 20/.5)}
 video{width:min(100%,150vh)}

@@ -13,8 +13,9 @@ const { app } = require('electron');
 const { newer, said: named } = require('./version');
 const { keyFor } = require('./keys');
 
-const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', A = '1.13.0-test.5', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
-const ANEW = '1.12.2'; // 1.12 was put right and goes by the same name, so it is one release to people: who knows an earlier 1.12 is told all of it once more
+const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
+const N = '1.13.0-test.6', SAME = { 1.13: '1.12' }; // what was made as 1.13 came out as 1.12, so both are one release to people
+const ANEW = '1.13.0-test.7', GREW = '1.13.0-test.0', FIRST = W; // who knows an earlier 1.12 is told all of it once more: what came after GREW first, and then what was there from FIRST on
 const NEWS = [
   { id: 'folders', in: X, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
     ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
@@ -38,6 +39,36 @@ const NEWS = [
     ['Without a click or an arrow', 'Enter only opens a site or searches the web'],
     ['The icon beside a web search', 'The search engine you use. Choose another one in Settings, Search'],
     ['Is it sent anywhere?', 'No. What has an answer is worked out on your PC'],
+  ] },
+  { id: 'text', in: Y, name: 'Selected text', title: 'Select text, and put it in a folder', text: 'A menu opens above it by itself. It can also copy, search and translate.', lines: [
+    ['Select text on a page', 'Hold the left button and drag over it, or double-click a word'],
+    ['Save to', 'The three folders you used last. The + has the others, or makes a new one'],
+    ['Search', 'Your text stands in the search. Press Enter to look it up'],
+    ['Translate', 'Opens Google Translate with your text. Nothing is sent before you click it'],
+    ['Ctrl + F', 'Finds the selected text on the whole page'],
+    ['You don’t need the menu?', 'Click on the page or scroll, and it is gone'],
+  ] },
+  { id: 'keep', in: N, name: 'Clips', title: 'Put a clip in a folder with one click', text: 'Your folders wait beside every new clip. There it is a note, and you can still paste it.', lines: [
+    ['Press Clip in the bar, and draw a box', 'Its small picture comes to the circle, with your folders beside it'],
+    ['The round button', 'Keeps it in Notes, in no folder'],
+    ['The +', 'Your other folders, or a new one'],
+    ['Draw on it first', 'Click the small picture. The same folders are below it, and what you drew comes along'],
+    ['Something is wrong with the browser?', 'The speech bubble in the upper left corner of the big window sends the clip to us as a report'],
+  ] },
+  { id: 'paste', in: N, name: 'Paste', title: 'Paste anything into Notes', text: 'Press Ctrl + V in a room or a folder, and what you copied is saved right there.', lines: [
+    ['Open Notes and click “See all”', 'Then click a room or a folder on the left, and press Ctrl + V'],
+    ['Text, a picture or a link', 'Each becomes a card, with its tags'],
+    ['Other files', 'Open a folder first. The file stays where it is on your PC'],
+    ['Remove all', 'The button beside Newest clears the place you are in. Undo brings it back'],
+    ['In Removed it is “Delete all forever”', 'It is all gone at once, without waiting 30 days'],
+  ] },
+  { id: 'rest', in: '1.13.0-test.7', name: 'Memory', title: 'Pages go to sleep by themselves', text: 'Auto decides when, so the browser needs less memory. Minimise everything, and all of them sleep.', lines: [
+    ['While you browse', 'Pages you are done with sleep soon, heavy ones first. The ones you use often stay awake longer'],
+    ['Everything is minimised', 'Every page sleeps after 20 seconds, and the browser gives back what they used'],
+    ['Go back to a page', 'It loads again. The others go on sleeping until you click them'],
+    ['These stay awake', 'A page that plays sound, one you are writing in, and sites you let send notifications'],
+    ['Settings, Memory', 'Choose “I choose” to set the times yourself, also to never'],
+    ['What Auto learns', 'Only numbers, without the names of your sites. They stay on your PC'],
   ] },
   { id: 'flick', in: W, name: 'Right-click', title: 'Hold the right button, move, let go', text: 'Copy the link, keep it in Notes, pin it to the bar, or open it in phone size, all without a menu.', lines: [
     ['Not sure which one?', 'Let go in the middle, and the menu opens'],
@@ -175,22 +206,10 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
-  { in: '1.13.0-test.7', fresh: [
-    'Auto decides by itself when each page sleeps',
-    'Your own times are under Settings, Memory',
-  ], lines: [] },
-  { in: A, fresh: [
-    'Minimise everything: every page sleeps in 20 sec',
-    'Choose that time in Settings, Memory',
-    'A folder has a + for sites',
-    'A pinned folder stays in its room too',
-  ], lines: [
-    'A folder opens with every click',
-    'Hold the circle, let go on a folder: it opens',
-  ] },
   { in: Z, lines: [
     'The browser needs less memory, most of all at night',
     'WebP and GIF clips paste into other programs',
+    'A new version stays ready when you shut down',
   ] },
   { in: '1.12.3', lines: [
     'Pop-ups can no longer pass as Windows messages',
@@ -216,15 +235,7 @@ const FIXES = [
   ] },
 ];
 const MORE = [
-  { in: '1.13.0-test.6', icon: 'note', name: 'Notes', lines: [
-    ['Ctrl+V in a room or folder', 'What you copied is saved right there: text, a picture, a link or a file'],
-    ['Remove all', 'The button beside Newest clears the place you are in. In Removed it deletes everything at once'],
-  ] },
-  { in: '1.13.0-test.6', icon: 'clip', name: 'Clips', lines: [
-    ['Into a folder with one click', 'Your folders are beside the small picture, and at the bottom of its big window. What you drew comes along'],
-    ['Report', 'In the big window it is the speech bubble in the upper left corner'],
-  ] },
-  { in: '1.13.0-test.5', icon: 'note', name: 'Tags know names', lines: [
+  { in: '1.13.0-test.5', icon: 'note', name: 'Tags', lines: [
     ['Save a clip or a page', 'Its tags say what it is called, such as #forza horizon, and where it is from, such as #steam'],
     ['From a shop', 'It gets #shopping and the maker’s name'],
   ] },
@@ -259,13 +270,16 @@ const MORE = [
 
 /** A version as people read it: 1.12 for 1.12.0, and for a small one that goes by the same name. */
 const said = (v) => named(v.replace(/-test\.\d+$/, '')).replace(/\.0$/, '');
+/** The big version it belongs to. */
+const part = (v) => { const p = v.split('.').slice(0, 2).join('.'); return SAME[p] || p; };
 
 class News {
   /** `was` is the version that ran here last, empty on a new PC: someone new has seen nothing yet, so nothing is new. */
   constructor(B, was, now = app.getVersion()) {
     Object.assign(this, { B, now });
     /* someone who only knows an older big version, or a test of this one, is told all of it: `told` is where they stopped */
-    const { told } = B.S, start = `${ANEW.split('.').slice(0, 2).join('.')}.0-test.0`, anew = told && newer(told, start) && newer(ANEW, told) && !newer(ANEW, now);
+    const { told } = B.S, start = `${part(now)}.0-test.0`, tried = /-test/.test(told) && !/-test/.test(now), anew = told && newer(told, start) && ((newer(ANEW, told) && !newer(ANEW, now)) || (tried && newer(now, told))); // who tried it sees it once more when it is out
+    this.knew = !!told && !newer(FIRST, told);
     this.from = (told && newer(told, now) ? BEFORE : anew ? start : told) || (was ? was.replace(/-test\.\d+$/, '-test.0') : now);
     this.waiting = this.since(this.from).length > 0;
     if (!this.waiting) this.told();
@@ -283,15 +297,16 @@ class News {
       own guide (`big`, as '1.11'), which a card at the end opens. */
   get(again, big) {
     if (!again && this.fixed) { const l = this.since(this.from, FIXES); return { version: said(this.now), fresh: l.flatMap((x) => x.fresh || []), fixed: l.flatMap((x) => x.lines) }; }
-    again = !!again || (this.waiting && !this.since(this.from, NEWS).length); const part = (v) => v.split('.').slice(0, 2).join('.');
+    again = !!again || (this.waiting && !this.since(this.from, NEWS).length);
     const { keys } = this.B.S, had = [...NEWS, ...HABITS, ...FIXES, ...MORE].filter((x) => !newer(x.in, this.now) && (!big || part(x.in) === big)), newest = (l) => l.reduce((a, x) => (newer(x.in, a) ? x.in : a), '0.0.0'), top = newest(had), last = part(newest(had.filter((x) => NEWS.includes(x)))), old = !big && part(newest(NEWS.filter((x) => !newer(x.in, this.now) && part(x.in) !== last))), label = (x) => (newer(x.in, `${last}.0`) && said(x.in) !== last ? said(x.in) : ''); // a small one may go by the name of the big one
     const say = (n) => (keyFor(n, keys) || '').replace(/ /g, ' + '), seek = say('seek').split(' + '), W = { seek: say('seek'), clip: say('clip'), reopen: say('reopen'), hold: seek.slice(0, -1).join(' + '), last: seek.at(-1) };
     W.save = W.seek === 'Ctrl + S' ? 'So it no longer saves in Word and other apps. ' : '';
     const known = (t) => [...t.matchAll(/\{(\w+)\}/g)].every(([, n]) => n === 'save' || W[n]), fill = (t) => t.replace(/\{(\w+)\}/g, (_, n) => W[n]), start = `${last}.0-test.0`, from = again || newer(start, this.from) ? start : this.from, pick = (l) => this.since(from, l).filter((x) => !big || part(x.in) === big);
     const lines = (x) => x.lines.filter(([a, b, only]) => known(a + b) && (!only || W.save) && !(/Hold Shift/.test(b) && (!W.hold || W.hold.includes('Shift')))).map(([a, b]) => [fill(a), fill(b)]);
-    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: label(x), ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
+    const say2 = (x) => [[x.title, x.text], x.one, x.bare].find((t) => t && known(t.join())).map(fill), card = (x) => ({ ...x, lines: lines(x), one: undefined, bare: undefined, in: label(x), first: !newer(GREW, x.in), ...(x.title && (([title, text]) => ({ title, text }))(say2(x))) });
     return {
-      version: big || said(again ? top : this.now), again, old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: label(x), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))).reduce((l, x) => { const same = x.fixed && l.find((y) => y.fixed && y.in === x.in); if (same) same.fixed = [...same.fixed, ...x.fixed]; else l.push(x); return l; }, []), // one card for all that was fixed under one name
+      version: big || said(again ? top : this.now), again, knew: this.knew, // the first 1.12, seen before
+      old: old && old !== '0.0' ? old : '', items: pick(NEWS).map(card), more: pick([...MORE, ...FIXES]).sort((a, b) => newer(b.in, a.in) - newer(a.in, b.in)).map((x) => (FIXES.includes(x) ? { in: label(x), icon: 'tick', name: 'Fixed', fixed: x.lines } : card(x))).reduce((l, x) => { const same = x.fixed && l.find((y) => y.fixed && y.in === x.in); if (same) same.fixed = [...same.fixed, ...x.fixed]; else l.push(x); return l; }, []), // one card for all that was fixed under one name
       habits: pick(HABITS).filter((x) => known(x.was + x.now) && (x.if !== 'save' || W.save)).map((x) => [fill(x.was), fill(x.now)]), keys: { seek: keyFor('seek', keys), clip: keyFor('clip', keys) },
     };
   }
