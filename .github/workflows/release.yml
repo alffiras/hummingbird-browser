@@ -44,7 +44,7 @@ jobs:
         names:
           - t1 t2 t4 t5 t6 t7 t8 rest sooner low t9 bar tell report icons
           - pages unread plus addr popup hold flick tmove play clip named spot sharp colours news try tags arrive keep downs called where reportover setup
-          - rooms clipdrag windows snap notes folders folderwin shelf foldertry folderdrag folderclick search searchtry words
+          - rooms clipdrag windows snap notes folders folderwin clipfolder shelf foldertry folderdrag folderclick search searchtry words
           - turn fits t3 browse tools dark keys between stuck dots wheel phone phonemove loud small
     steps:
       - uses: actions/checkout@v5

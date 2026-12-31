@@ -27,19 +27,21 @@ window.Draw = class Draw {
     this.was = JSON.stringify(this.marks);
     const box = this.box = Object.assign(document.createElement('div'), { id: 'draw', tabIndex: -1 }), svg = Draw.svg;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Draw on the clip');
-    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" title="Remove this (Del)" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" title="${n} (${key})">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}" title="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${svg('undo')}</button><button data-do="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${svg('redo')}</button></div><div class="end"><button class="ok" data-do="tell" title="Send this clip with a bug or an idea">Report</button><button class="ok" data-do="note" title="Keep it in Notes for good">Add to Notes</button><button class="ok" data-do="save" title="Keep it as a picture file (Ctrl+S)">Save</button><button class="ok" data-do="copy" title="Ready to paste (Ctrl+C)">Copy</button></div></div><div class="post"></div></div><p class="say" role="status"></p><div class="top"><button data-do="leave" aria-label="Leave without keeping this" title="Leave without keeping this">${svg('shut')}</button></div>`;
+    box.innerHTML = `<div class="dim"></div><div class="board"><canvas></canvas><div class="hit"></div><div class="dots"></div><button class="bin" aria-label="Remove this" data-key="Del" hidden>${svg('shut')}</button></div><div class="low"><div class="with" role="group" aria-label="Choices of this tool"></div><div class="kit" role="toolbar" aria-label="Tools"><div>${Object.entries(Draw.TOOLS).map(([k, [n, key]]) => `<button data-tool="${k}" aria-label="${n}" data-key="${key}">${svg(k)}</button>`).join('')}</div><div class="hues" role="group" aria-label="Colour">${Object.entries(Draw.COLOURS).map(([c, n]) => `<button data-hue="${c}" aria-label="${n}"><u style="background:${c}"></u></button>`).join('')}</div><div><button data-do="undo" aria-label="Undo" data-key="Ctrl+Z">${svg('undo')}</button><button data-do="redo" aria-label="Redo" data-key="Ctrl+Y">${svg('redo')}</button></div><div class="fds" role="group" aria-label="Keep it in a folder">${D.folds()}</div><div class="end"><button class="ok" data-do="note">Add to Notes</button><button class="ok rd" data-do="save" aria-label="Download">${D.ic('down')}</button><button class="ok rd" data-do="copy" aria-label="Copy">${D.ic('copy')}</button></div></div><div class="post"></div></div><p class="say" role="status"></p><div class="top"><button data-do="tell" aria-label="Report">${D.ic('report')}</button><button data-do="leave" aria-label="Leave without keeping this">${svg('shut')}</button></div>`;
     [this.dim, this.board, this.low, this.word, this.top] = box.children;
     [this.canvas, this.hit, this.dots, this.bin] = this.board.children;
     [this.with, this.kit, this.post] = this.low.children;
     this.pen = this.canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.keys = (e) => this.key(e); this.fit_ = () => { this.fit(); this.paint(); };
-    for (const l of [this.low, this.top]) l.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b.dataset); });
+    for (const l of [this.low, this.top]) l.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b.dataset, b); });
+    /* the name of what is under the pointer, one at a time and always above it */
+    for (const l of [this.low, this.top, this.bin]) { for (const k of ['pointerover', 'focusin']) l.addEventListener(k, (e) => { const b = e.target.closest('button[aria-label]'); D.name(b && !b.disabled && (k === 'pointerover' || b.matches(':focus-visible')) ? b : null); }); for (const k of ['pointerleave', 'focusout']) l.addEventListener(k, () => D.name(null)); }
     for (const l of [this.with, this.kit.querySelector('.hues')]) l.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // a text being typed goes on
     this.with.addEventListener('input', (e) => this.dial({ v: +e.target.value }, true));
     this.with.addEventListener('change', (e) => this.dial({ v: +e.target.value }));
     this.board.addEventListener('wheel', (e) => { if (Draw.tool !== 'blur' || this.held) return; e.preventDefault(); this.more(e.deltaY < 0 ? 1 : -1, this.at(e)); }, { passive: false });
-    this.bin.addEventListener('pointerdown', (e) => e.preventDefault()); this.bin.addEventListener('click', () => this.drop());
+    this.bin.addEventListener('pointerdown', (e) => e.preventDefault()); this.bin.addEventListener('click', () => { D.name(null); this.drop(); });
     this.board.addEventListener('pointerdown', (e) => this.down(e));
     this.board.addEventListener('pointermove', (e) => { if (!this.held) this.over(e); });
     this.board.addEventListener('pointerleave', () => { this.here = null; this.show(null); });
@@ -99,10 +101,10 @@ window.Draw = class Draw {
     for (const e of [this.dim, this.low, this.word, this.top]) e.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way });
     return this.board.animate(small ? [small, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { ...o, direction: way }).finished.catch(() => {});
   }
-  /** What was drawn is kept, unless `how` is 'leave'. It is 'save' for a file as well, 'copy' to have it ready to paste, 'note' for a card in Notes too, 'sent' when it went out as a report, or nothing. */
-  async close(how) {
+  /** What was drawn is kept, unless `how` is 'leave'. It is 'save' for a file as well, 'copy' to have it ready to paste, 'note' for a card in Notes too, 'fold' for one in the folder `id`, 'new' for one in a folder that is made now, 'sent' when it went out as a report, or nothing. */
+  async close(how, id) {
     if (this.closing) return;
-    this.closing = true;
+    this.closing = true; this.D.name(null);
     this.typed(); this.show(null); this.seen.end();
     if (how === 'leave') this.marks = JSON.parse(this.was);
     removeEventListener('keydown', this.keys, true); removeEventListener('resize', this.fit_);
@@ -111,13 +113,14 @@ window.Draw = class Draw {
     const png = !same && this.marks.length ? this.picture() : '', L = this.marks.filter((m) => m.t === 'blur');
     const hidden = this.clip.words.flatMap(({ r }, i) => (L.some((m) => Draw.touches(m, r)) ? [this.head(i)] : [])); // touched at all counts, so no half-hidden word can be found by a search
     const saved = this.D.save(same ? null : this.marks, png, hidden, how);
-    await this.fly(['save', 'leave', 'sent'].includes(how) ? null : this.D.home(this.clip.w / this.clip.h, how), true); // a saved one is in its folder, so it doesn't go to the circle
+    await this.fly(['save', 'leave', 'sent'].includes(how) ? null : this.D.home(this.clip.w / this.clip.h, how, id), true); // a saved one is in its folder, so it doesn't go to the circle
     this.box.remove();
-    this.D.closed(await saved, how);
+    this.D.closed(await saved, how, id);
   }
 
   /* ---------- tools, colours and going back ---------- */
-  press(d) {
+  press(d, b) {
+    if (d.into !== undefined) return this.D.fold(b, (id) => this.close('fold', id), () => this.close('new'));
     if (d.tool) { this.typed(); this.pick(d.tool); }
     if (d.hue) this.hue(d.hue);
     if (d.shape || d.fill || d.edge) this.wish(d.shape ? { shape: d.shape } : d.fill ? { fill: d.fill === 'on' } : { edge: d.edge === 'on' });
@@ -144,7 +147,7 @@ window.Draw = class Draw {
       const s = this.same(), f = this.shown_().length;
       h = `${two('kind', L.k, ['smooth', 'Smooth'], ['pixel', 'Pixels'], 'Kind of blur')}<label class="how"><span>Strength</span><input type="range" min="0" max="100" value="${L.v}" aria-label="Strength of the blur" style="--v:${L.v}%"></label>${s ? `<button class="same" data-do="same">${s.text.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</button>` : ''}${f ? `<button class="same" data-do="faces">Blur ${f === 1 ? 'the face' : `all ${f} faces`}</button>` : ''}`;
     }
-    if (t === 'box') { const x = m?.t === 'box' && m !== this.fresh ? { shape: m.shape || 'rect', fill: !!m.fill } : L; h = `${Object.entries(Draw.SHAPES).map(([k, n]) => `<button data-shape="${k}" aria-label="${n}" title="${n}" aria-pressed="${k === x.shape}">${Draw.svg(k)}</button>`).join('')}<hr>${two('fill', x.fill ? 'on' : 'off', ['off', 'Line', sw(0)], ['on', 'Filled', sw(1)], 'Line or filled')}`; }
+    if (t === 'box') { const x = m?.t === 'box' && m !== this.fresh ? { shape: m.shape || 'rect', fill: !!m.fill } : L; h = `${Object.entries(Draw.SHAPES).map(([k, n]) => `<button data-shape="${k}" aria-label="${n}" aria-pressed="${k === x.shape}">${Draw.svg(k)}</button>`).join('')}<hr>${two('fill', x.fill ? 'on' : 'off', ['off', 'Line', sw(0)], ['on', 'Filled', sw(1)], 'Line or filled')}`; }
     if (t === 'text') { const on = this.input ? !this.text.bare : m?.t === 'text' ? !m.bare : L.edge; h = two('edge', on ? 'on' : 'off', ['on', 'Outline', '<b class="out">A</b>'], ['off', 'No outline', '<b>A</b>'], 'Outline around the text'); }
     const key = t === 'blur' ? h.replace(/value="\d+"|--v:\d+%/g, '') : h; // the slider itself already stands where it was put
     if (key !== this.opts) {
@@ -220,8 +223,9 @@ window.Draw = class Draw {
     this.typed(); this.telling = true;
     await this.D.report(this.post, { part: 'A clip', shot: () => { this.typed(); return this.picture(); }, back: () => this.tools(), fit: () => { const t = this.post.querySelector('textarea'); this.box.classList.add('tells'); t.style.height = '0'; t.style.height = `${t.scrollHeight}px`; this.fit(); this.paint(); } });
   }
-  tools() { this.telling = false; this.post.replaceChildren(); this.box.classList.remove('tells'); this.fit(); this.refresh(); this.kit.querySelector('[data-do=tell]').focus({ preventScroll: true }); }
+  tools() { this.telling = false; this.post.replaceChildren(); this.box.classList.remove('tells'); this.fit(); this.refresh(); this.top.querySelector('[data-do=tell]').focus({ preventScroll: true }); }
   key(e) {
+    if (this.D.menu()) return; // the list of folders is open
     if (this.post.contains(e.target)) { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); return this.tools(); }
     e.stopImmediatePropagation();
     if (e.target.type === 'range' && /^(Arrow|Home|End|Page)/.test(e.key)) return;

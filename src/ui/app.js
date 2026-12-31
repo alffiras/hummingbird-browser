@@ -1761,7 +1761,15 @@ const siteRows = (x, note, phone, what = { url: x.url, name: x.name }) => [{ row
 const lately = () => [...S.folders].sort((a, b) => b.used - a.used);
 const inOut = (a, f) => () => (a.has?.(f) ? ask('folderOut', f.id, a.out) : ask('folderPut', f.id, a.fold));
 const newIn = (a) => openMake(null, { what: a.fold, says: '1 item', peek: a.out?.url ? peeks([{ url: a.out.url, icon: forNotes.iconOf(hostOf(a.out.url)) }]) : [{}] });
-const foldList = (a) => [{ who: `<span>Put in a folder${room_().secret ? '<small>It stays there when you leave this room</small>' : ''}</span>` }, ...lately().map((f) => ['', f.name, inOut(a, f), { on: !!a.has?.(f), pic: `<i class="fo">${foldIcon(f)}</i>` }]), '-', ['plus', 'New folder', () => newIn(a)]];
+const foldList = (a) => [{ who: `<span>Put in a folder${room_().secret ? '<small>It stays there when you leave this room</small>' : ''}</span>` }, ...lately().map((f) => ['', f.name, a.go ? () => a.go(f.id) : inOut(a, f), { on: !!a.has?.(f), pic: `<i class="fo">${foldIcon(f)}</i>` }]), '-', ['plus', 'New folder', a.make || (() => newIn(a))]];
+/* The same as buttons beside a clip: at its little picture and among the tools of the editor. */
+const foldKeys = () => { const l = lately(); return `${l.slice(0, 3).map((f) => `<button data-into="${f.id}" aria-label="Keep it in ${esc(f.name)}"><i class="fo">${foldIcon(f)}</i></button>`).join('')}<button class="nf" data-into="" aria-label="${l.length > 3 ? 'More folders' : l.length ? 'New folder' : 'Keep it in a new folder'}">${ic('plus')}</button>`; };
+/** What was pressed there. `go` gets the folder, `make` begins a new one. */
+function foldKey(b, go, make) {
+  if (b.dataset.into) return go(b.dataset.into);
+  if (lately().length <= 3) return make();
+  const r = b.getBoundingClientRect(); openCtx(bare(foldList({ go, make })), r.left, r.top);
+}
 /* One line to choose a folder in: the three used last, a tick on one that has it already, and the + for the others or a new one. `a` is { fold, has, out }, as for a `fold` line; `act` keeps what a button does and gives its number. */
 const foldLine = (a, act, name = 'Save to') => {
   const l = lately(), more = l.length > 3, old = a.has && l.slice(3).find((f) => a.has(f)); // an older folder that has it takes the third place
@@ -1827,7 +1835,7 @@ function partAt(x, y) {
   const near = (part) => own(part, [bar, pop, look, $('#tell'), $('#snap')].filter(Boolean)), t = at('[data-t],[data-run]')?.dataset;
   if (at('#pop')) return near(room === 'folder' ? 'A folder' : room === 'make' ? 'Making a folder' : room === 'more' ? 'More pinned tools' : 'Rooms');
   if (at('#look')) return near('Picture of a page');
-  if (at('#snap,#snapnote,#snapshut')) return near('A new clip');
+  if (at('#snap,#snapnote,#snapfold,#snapshut')) return near('A new clip');
   if (at('#tell')) return near('The button beside the circle');
   if (at('#puck')) return near('The circle');
   if (t) return near(ALL[t.t || t.run]);
@@ -2175,20 +2183,28 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
   Object.assign(b.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px` }); pc.style.height = `${to.height}px`;
   if (r && !calm) pc.animate([{ transform: `translate(${r.x - to.left}px,${r.y - to.top}px) scale(${r.w / to.width},${r.h / to.height})` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.4,.1,.2,1)' });
   $('em', b).animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 650 });
-  const n = document.createElement('button'), back = S.dock.e === 'right' || to.left + to.width + 60 > app.clientWidth; // the button for notes stands where there is room
-  n.id = 'snapnote'; n.title = 'Add to Notes'; n.setAttribute('aria-label', 'Add this clip to Notes'); n.innerHTML = ic('note');
+  const n = document.createElement('button'), back = S.dock.e === 'right' || to.left + to.width + 266 > app.clientWidth; // the button for notes and the folders stand where there is room
+  n.id = 'snapnote'; n.setAttribute('aria-label', 'Add to Notes'); n.innerHTML = ic('note');
   Object.assign(n.style, { left: `${back ? to.left - 54 : to.left + to.width + 10}px`, top: `${to.top + to.height / 2 - 22}px` });
+  const g = document.createElement('div'); // and behind it, apart from it, the folders
+  g.id = 'snapfold'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Keep it in a folder'); g.innerHTML = foldKeys();
+  Object.assign(g.style, { [back ? 'right' : 'left']: `${back ? app.clientWidth - to.left + 64 : to.left + to.width + 64}px`, top: `${to.top + to.height / 2 - 26}px` });
   const x = document.createElement('button'); // on the far corner, clear of the one for notes
-  x.id = 'snapshut'; x.title = 'Throw this clip away'; x.setAttribute('aria-label', 'Throw this clip away'); x.innerHTML = X;
+  x.id = 'snapshut'; x.setAttribute('aria-label', 'Throw this clip away'); x.innerHTML = X;
   Object.assign(x.style, { left: `${clamp((back ? to.left + to.width : to.left) - 17, 2, app.clientWidth - 36)}px`, top: `${Math.max(2, to.top - 17)}px` });
-  x.addEventListener('pointerenter', () => clearTimeout(me.wait)); x.addEventListener('pointerleave', () => me.rest(2500));
   x.addEventListener('click', () => { unsnap(); ask('dropClip', c.id); });
-  app.append(n, x);
-  const me = snapped = { id: c.id, b, n, x, beside: open_(), wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (pulling !== c.id) me.wait = setTimeout(() => unsnap(true), ms); } };
+  app.append(n, g, x);
+  const over = () => { if (snapped === me) unsnap(true); }; // one that is gone must not take the next one along
+  const me = snapped = { id: c.id, b, n, g, x, beside: open_(), wait: 0, rest: (ms = REST) => { clearTimeout(me.wait); if (snapped === me && pulling !== c.id) me.wait = setTimeout(over, ms); } };
   me.rest();
   b.addEventListener('pointerenter', () => { clearTimeout(me.wait); $('em', b).textContent = 'Draw, write or blur'; });
   b.addEventListener('pointerleave', () => { $('em', b).textContent = state_; me.rest(2500); });
-  n.addEventListener('pointerenter', () => clearTimeout(me.wait)); n.addEventListener('pointerleave', () => me.rest(2500));
+  for (const e of [n, g, x]) {
+    e.addEventListener('pointerenter', () => clearTimeout(me.wait)); e.addEventListener('pointerleave', () => { unname(); me.rest(2500); });
+    e.addEventListener('focusout', () => { unname(); me.rest(2500); });
+    for (const k of ['pointerover', 'focusin']) e.addEventListener(k, (v) => { const o = v.target.closest('button'); if (o && (k === 'pointerover' || o.matches(':focus-visible'))) { clearTimeout(me.wait); nameTip(o); } });
+  }
+  g.addEventListener('click', (v) => { const o = v.target.closest('button'); if (o) foldKey(o, (id) => { clipIn(id, c.id, img, o); unsnap(); }, () => { unsnap(); newIn({ fold: { clip: c.id } }); }); });
   n.addEventListener('click', () => { clipNote(c.id, img); unsnap(); }); // the card of the note comes in the same place, and under it only the cross of this one was left to press
   b.addEventListener('focus', () => clearTimeout(me.wait)); b.addEventListener('blur', () => me.rest(2500));
   b.addEventListener('click', () => draw(c.id, img.src, img.getBoundingClientRect()));
@@ -2196,8 +2212,8 @@ function snap(c, r, shape = r ? r.w / r.h : 1.5) {
 /* it goes into the circle, or is just gone */
 function unsnap(soft) {
   if (!snapped) return;
-  const { b, n, x, wait } = snapped;
-  snapped = null; n.remove(); x.remove();
+  const { b, n, g, x, wait } = snapped;
+  snapped = null; if ([n, g, x].some((e) => e.matches(':hover'))) unname(); n.remove(); g.remove(); x.remove();
   clearTimeout(wait);
   if (!soft || matchMedia('(prefers-reduced-motion:reduce)').matches) return b.remove();
   b.style.pointerEvents = 'none';
@@ -2218,8 +2234,8 @@ app.addEventListener('dragstart', (e) => {
   if (lug && !pulling) { pulling = `down ${lug}`; busy = false; hush(); drawCover(); docked(true); return void ask('pullDown', lug).catch(() => {}).then(() => { docked(false); pulling = ''; late = false; drawBar(); }); }
   if (!id || pulling) return;
   pulling = id; busy = false; clearTimeout(snapped?.wait); hush(); drawCover(); // the pointer must reach what lies under the bar
-  docked(true);
-  ask('pullClip', id).catch(() => {}).then(() => { docked(false); pulling = ''; late = false; if (snapped?.id === id) snapped.rest(2500); drawBar(); });
+  docked(true); if (snapped) snapped.n.hidden = snapped.g.hidden = true; // the folders stand in the bar's list then
+  ask('pullClip', id).catch(() => {}).then(() => { docked(false); pulling = ''; late = false; if (snapped) snapped.n.hidden = snapped.g.hidden = false; if (snapped?.id === id) snapped.rest(2500); drawBar(); });
 });
 /* While a clip or a download is dragged out of its list, the list hides the pinned folders: they stand beside it, those of the bar first. */
 function docked(on) {
@@ -2239,12 +2255,13 @@ async function draw(id, thumb_, from) {
   const c = await ask('editClip', id);
   let shape = 1.5;
   const e = c && new window.Draw({
-    app,
-    home: (v, how) => { shape = v; if (how === 'note') return forNotes.icon(); return snapAt(Math.max(0.5, Math.min(3, v))); },
+    app, ic,
+    folds: foldKeys, fold: foldKey, menu: ctxOn, name: (b) => (b ? nameTip(b, b.getAttribute('aria-label') + (b.dataset.key ? ` (${b.dataset.key})` : '')) : unname()),
+    home: (v, how, id_) => { shape = v; if (how === 'note' || how === 'new') return forNotes.icon(); if (how === 'fold') return (inBar(id_) || forNotes.icon_()).getBoundingClientRect(); return snapAt(Math.max(0.5, Math.min(3, v))); },
     report: async (box, t) => { const p = await poster(); p.begin(t); await p.open(box); },
     spot: (what, ...a) => ask('spotClip', id, what, ...a),
     save: (marks, png, hidden, how) => ask('clipDone', id, marks, png, hidden, how),
-    closed(now, how) { drawing = null; bar.inert = false; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && !['save', 'leave', 'sent'].includes(how)) snap(now, null, shape); giveBack(); },
+    closed(now, how, id_) { drawing = null; bar.inert = false; if (how === 'copy' && !now?.ready) say('That could not be copied'); if (now && how === 'note') clipNote(id); else if (now && how === 'fold') clipIn(id_, id); else if (now && how === 'new') return void newIn({ fold: { clip: id } }); else if (now && !['save', 'leave', 'sent'].includes(how)) snap(now, null, shape); giveBack(); },
   }, c, from);
   if (e && await e.open()) { if (drawing) { drawing = e; bar.inert = true; /* Tab stays in the editor */ } return; }
   drawing = null; ask('clipDone', id, null);
@@ -2261,7 +2278,7 @@ const forNotes = {
   folderMenu: (id, x, y) => folder_(id) && openCtx(CTX.folder(folder_(id)), x, y), siteMenu: (url, id, x, y) => { const s = folder_(id)?.sites.find((o) => o.url === url); if (s) openCtx(CTX.saved(s, id), x, y); },
   face: (h) => face({ url: `https://${h}/`, name: h, icon: forNotes.faces[h] || '' }).replace(/^<i(?: class="pict")?/, '<i class="fv"'),
   iconOf: (h) => [...pages(), ...S.pins, ...S.rooms.flatMap((r) => r.sites)].find((x) => hostOf(x.url) === h && x.icon)?.icon || '',
-  icon: () => (noteBtn() || (puck.offsetParent ? puck : bar)).getBoundingClientRect(), // what they come out of
+  icon_: () => noteBtn() || (puck.offsetParent ? puck : bar), icon: () => forNotes.icon_().getBoundingClientRect(), // what they come out of
   bar: () => ({ R, side: S.dock.e, W: app.clientWidth, H: app.clientHeight }),
   bump: () => noteBtn()?.animate([{ scale: 1 }, { scale: 1.4 }, { scale: 0.9 }, { scale: 1 }], { duration: 500 }),
   kept: (c) => window.Notes.kept(forNotes, c), close: (back) => { notesOff(back); drawBar(); }, changed: () => drawBar(), done: () => { if (!notes) { ask('notesShut'); giveBack(); } },
@@ -2292,14 +2309,23 @@ async function keepNote(card_, fail) {
 }
 /* a clip goes to Notes: its picture flies into the icon, and the clip itself stays what it was, waiting to be pasted */
 function clipNote(id, from) {
+  flyTo(from, forNotes.icon());
+  return keepNote(ask('noteClip', id), 'That clip could not be saved');
+}
+/* and to a folder: into its icon in the bar, or where it stands no icon there, into the one that was pressed */
+const inBar = (id) => $$(`[data-folder="${id}"]`, S.mode === 'menu' ? panel : track).find((e) => e.offsetParent);
+async function clipIn(folder, id, from, to) {
+  flyTo(from, (inBar(folder) || to)?.getBoundingClientRect());
+  if (!await ask('folderPut', folder, { clip: id })) say('That clip could not be saved'); else giveBack();
+}
+function flyTo(from, n) {
   const r = from?.getBoundingClientRect();
-  if (r && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
-    const i = from.cloneNode(), n = forNotes.icon();
+  if (r && n && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+    const i = from.cloneNode();
     i.removeAttribute('id'); i.style.cssText = `position:absolute;z-index:23;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;object-fit:cover;border-radius:14px`;
     app.append(i);
     i.animate([{ transform: 'none' }, { transform: `translate(${n.left + n.width / 2 - r.left - r.width / 2}px,${n.top + n.height / 2 - r.top - r.height / 2}px) scale(.08)`, opacity: 0.5 }], { duration: 360, easing: 'cubic-bezier(.5,0,.8,.6)' }).finished.finally(() => i.remove());
   }
-  return keepNote(ask('noteClip', id), 'That clip could not be saved');
 }
 
 /* ---------- cards: a site asking for something, or news about a download ---------- */

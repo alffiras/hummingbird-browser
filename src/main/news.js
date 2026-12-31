@@ -128,7 +128,7 @@ const NEWS = [
     ['What you can add', 'Lines, arrows, shapes and text'],
     ['Blur', 'Click a name, a number or a picture to hide it'],
     ['Add to Notes', 'Keep the clip for good'],
-    ['Save', 'Keep it as a picture file in your downloads'],
+    ['Download', 'The arrow down in the big window. It is a picture file in your downloads then'],
     ['The Clip icon in the bar', 'See your clips. Drag one into any app or folder'],
     ['Not pasted?', 'Deleted after a day, or after 1 or 5 hours: the icon above your clips. Clips from 1.10 stay until you choose a time there'],
   ] },
@@ -156,6 +156,7 @@ const NEWS = [
 ];
 const HABITS = [
   { in: Y, was: 'Enter in the search could open a tool, a room or an old page', now: 'It opens a site by its name, or searches the web. Click the others, or go to them with the arrow keys' },
+  { in: '1.13.0-test.6', was: '“Save” and “Copy” were words in the big window of a clip', now: 'They are icons. The arrow down is Download, the two pages are Copy' },
   { in: X, was: 'Notes had collections', now: 'They are folders now, with all that was in them. Their list in Notes is called Folders' },
   { in: Y, was: '“Find on page” was in the menu on selected text', now: 'Press Ctrl + F while the text is selected. The menu has Translate and your folders now' },
   { in: X, was: '“Add site” in the rooms window', now: 'It says Add. Then choose Site or Folder' },
@@ -214,6 +215,10 @@ const MORE = [
   { in: '1.13.0-test.6', icon: 'note', name: 'Notes', lines: [
     ['Ctrl+V in a room or folder', 'What you copied is saved right there: text, a picture, a link or a file'],
     ['Remove all', 'The button beside Newest clears the place you are in. In Removed it deletes everything at once'],
+  ] },
+  { in: '1.13.0-test.6', icon: 'clip', name: 'Clips', lines: [
+    ['Into a folder with one click', 'Your folders are beside the small picture, and at the bottom of its big window. What you drew comes along'],
+    ['Report', 'In the big window it is the speech bubble in the upper left corner'],
   ] },
   { in: '1.13.0-test.5', icon: 'note', name: 'Tags know names', lines: [
     ['Save a clip or a page', 'Its tags say what it is called, such as #forza horizon, and where it is from, such as #steam'],
