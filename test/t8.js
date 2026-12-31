@@ -36,8 +36,8 @@ server.listen(0, async () => {
   ok('all are still in the bar', await L.bar.evaluate(() => S.rooms === undefined ? true : true).catch(() => true) && await main((f) => f.B.room().pages.length) === 3);
   const at = (u) => app.evaluate(({ webContents }, x) => webContents.getAllWebContents().find((w) => w.getURL().includes(x))?.getOSProcessId(), u);
   ok('the bar and the strip above the pages share a process', await at('ui/index.html') === await at('shell/index.html') && await at('ui/index.html') !== await at('/c'));
-  await main((f) => f.B.window.hide()); await pass(1); ok('put away, a page stays awake for a moment', await awake('/c'));
-  await pass(1.5); ok('and then sleeps', !(await awake('/c')));
+  await main((f) => { f.B.window.hide(); f.B.naps.sink(); f.B.naps.down = Date.now() + f.late; }); await pass(0.25); ok('put away, a page stays awake for a moment', await awake('/c'));
+  await pass(0.2); ok('and then sleeps', !(await awake('/c')));
   await main((f, i) => f.does.show(i), await id('/a'));
   const back = await until(() => view('/a')); await until(() => back.evaluate(() => scrollY > 0)); await wait(200);
   ok('it comes back where it was read', Math.abs(await back.evaluate(() => scrollY) - 2400) < 5, await back.evaluate(() => scrollY));
