@@ -16,7 +16,7 @@ const { keyFor } = require('./keys');
 
 const V = '1.11.0-test.9', W = '1.12.0-test.6', X = '1.13.0-test.1', Y = '1.13.0-test.2', Z = '1.13.0-test.4', BEFORE = '1.11.4'; // who tried a higher number than this one is told all that came after BEFORE
 const N = '1.13.0-test.6', SAME = { 1.13: '1.12' }; // what was made as 1.13 came out as 1.12, so both are one release to people
-const ANEW = '1.13.0-test.7'; // who knows an earlier 1.12 is told all of it once more
+const ANEW = '1.13.0-test.8'; // who knows an earlier 1.12 is told all of it once more
 const NEWS = [
   { id: 'folders', in: X, intro: 1, name: 'Folders', title: 'Folders for sites, notes and files', text: 'Everything about one thing in one place, with a sticker you choose.', lines: [
     ['Drop one saved site on another', 'They become a folder. For an empty one, press the + named Add, then Folder'],
