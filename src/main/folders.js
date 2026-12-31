@@ -39,6 +39,10 @@ class Folders {
   agree() {
     const { cols } = this.notes.data, { S } = this.B;
     let on = false, told = false;
+    for (let i = cols.length; i--;) { // one that stands there twice came back after it was deleted
+      const k = cols[i], first = cols.find((o) => o.id === k.id);
+      if (first !== k) { first.ids = [...new Set([...first.ids, ...k.ids])]; if (!first.F.length) first.F = k.F; first.not = [...new Set([...first.not, ...k.not])]; cols.splice(i, 1); told = true; }
+    }
     for (const k of cols) {
       const f = this.get(k.id);
       if (!f) { S.folders.push({ ...this.blank(), id: k.id, name: clean(k.t, 28) || 'Folder', c: nearest(k.c), e: this.fits(k.t)[0], as: k.t }); on = true; } else if (f.as !== undefined && f.as !== k.t) { f.name = clean(k.t, 28) || f.name; f.as = k.t; on = true; } else if (f.as === undefined) { f.as = k.t; on = true; }
@@ -89,8 +93,9 @@ class Folders {
     if (this.list.length >= MOST) { this.B.emit('say', `${MOST} folders is the most there can be`); return null; }
     const { B } = this, title = clean(name, 28) || 'New folder', bar = where === 'pins', to = (B.S.rooms.find((r) => r.id === where && !r.secret) || this.home()).id;
     const f = { ...this.blank(), id: this.id(), name: title, c: COLOURS[c] ? c : 'red', e: emoji(e) || this.fits(title)[0], as: title, used: Date.now() };
+    const { cols } = this.notes.data; // first: when the notes are only read now, what one side lacks is put there
     B.S.folders.push(f);
-    this.notes.data.cols.push({ id: f.id, t: title, c: COLOURS[f.c], F: this.notes.filters(F), ids: [], not: [] });
+    cols.push({ id: f.id, t: title, c: COLOURS[f.c], F: this.notes.filters(F), ids: [], not: [] });
     B.place(f.id, to, bar ? undefined : at);
     if (bar) B.place(f.id, 'pins', at);
     for (const w of [].concat(what)) await this.add(f, w);
@@ -136,7 +141,7 @@ class Folders {
     this.toast(back.length ? `${f.name} is deleted. ${back.length === 1 ? 'Its site is' : 'Its sites are'} in ${room.name}` : `${f.name} is deleted`, ['Undo', () => {
       if (this.get(id)) return;
       if (B.S.rooms.includes(room)) B.settle(room.id, B.mixed(room.id).filter((x) => !back.includes(x)));
-      this.list.push(f); this.notes.data.cols.splice(Math.min(i, this.notes.data.cols.length), 0, k);
+      const { cols } = this.notes.data; this.list.push(f); cols.splice(Math.min(i, cols.length), 0, k);
       if (was[0] && !B.S.rooms.some((r) => r.id === was[0])) { f.in = ''; was[0] = this.home().id; }
       B.place(id, ...was); if (pin >= 0) { delete f.pin; B.place(id, 'pins', pin); }
       this.changed();

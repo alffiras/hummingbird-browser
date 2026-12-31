@@ -113,6 +113,10 @@ const fs = require('fs'), path = require('path');
   await ask('folderSort', 'k1', { sites: ['https://late.example/'] }); ok('they can be sorted', (await F('k1')).sites[0].name === 'Late', (await F('k1')).sites);
   await ask('folderOut', 'k1', { url: 'https://late.example/' }); ok('one can be taken out', (await F('k1')).sites.length === 1);
   await ask('folderKeep', 'k1', 'pins', 0); ok('and the folder can be pinned', (await F('k1')).pin >= 0 && (await F('k1')).in === 'home');
+  const rest_ = () => until(() => main(({ notes }) => { notes.inUse = false; notes.leave(); return !notes.store; })), twins = (n) => main(({ notes }, m) => notes.data.cols.filter((k) => k.t === m).length, n);
+  await rest_(); const f9 = await main(({ folders }) => folders.make({ name: 'Made late', in: 'home', F: [{ f: 'tag', v: 'late' }] })); ok('one made while the notes are put away is written with them once, with what fills it', await twins('Made late') === 1 && await main(({ folders }, i) => folders.col(i).F.length === 1, f9), await twins('Made late'));
+  await ask('folderDel', f9); await rest_(); ok('deleted, it stays away when the notes are read again', await twins('Made late') === 0 && !(await F(f9)));
+  await main(({ notes }) => { const { cols } = notes.data, k = cols.find((x) => x.id === 'k9'); cols.push({ ...k, F: [], ids: [], not: [] }); notes.store.save(); }); await rest_(); ok('one that was written twice before is one again, with its notes', await twins('Made there') === 1 && (await F('k9')).n === 1, [await twins('Made there'), await F('k9')]);
   ok('no errors', !errors.length, errors);
   const before = await F('k1'); await app.close();
   /* 10. The notes are not read at the start when nothing touched their file: the folders know all the bar needs. */
