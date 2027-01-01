@@ -3,9 +3,9 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { launch, fresh, ok, wait, until, done } = require('./kit');
 process.env.TZ = 'Asia/Riyadh';
 const day = new Date().toISOString().slice(0, 10), EUR = { USD: 1.0645, SAR: 3.991875, GBP: 0.83463, AED: 3.9092, EGP: 57.2, KWD: 0.33, QAR: 3.87, BHD: 0.4, OMR: 0.41, JOD: 0.75, TRY: 45, JPY: 165, CNY: 7.7, INR: 96, PKR: 300, CHF: 0.93, CAD: 1.5, AUD: 1.6, KRW: 1500, NOK: 11, SEK: 11, DKK: 7.46 };
-const asked = [], rates = []; let net = false, slow = 0, other = false;
+const asked = [], rates = [], called = []; let net = false, slow = 0, other = false;
 const web = http.createServer((q, r) => {
-  const u = new URL(q.url, 'http://x');
+  const u = new URL(q.url, 'http://x'); called.push(q.url);
   if (u.pathname === '/rates') { rates.push(q.url); return setTimeout(() => (net ? r.end(other ? JSON.stringify({ result: 'success', base_code: 'USD', time_last_update_unix: Math.floor(Date.now() / 1000), rates: Object.fromEntries(Object.entries({ ...EUR, EUR: 1 }).map(([c, x]) => [c, x / EUR.USD])) }) : JSON.stringify(Object.entries(EUR).map(([quote, rate]) => ({ date: day, base: 'EUR', quote, rate })))) : q.socket.destroy()), slow); }
   if (u.pathname === '/complete') { const w = u.searchParams.get('q'); asked.push(w); return setTimeout(() => r.end(JSON.stringify([w, [`${w} ideas`, `${w} near me`, 'https://www.zoomed.example/'], ['', '', 'Zoomed'], [], { 'google:suggesttype': ['QUERY', 'QUERY', 'NAVIGATION'] }])), 60); }
   r.setHeader('content-type', 'text/html'); r.end(`<title>${u.pathname === '/' ? 'Paper shop' : u.pathname.slice(1)}</title><h1>hello</h1>`);
@@ -82,6 +82,13 @@ web.listen(0, '127.0.0.1', async () => {
   await type('shortcuts'); r = await rows(); ok('other settings by name', r.some((x) => / \/ Setting$/.test(x)), r); await bar.click('#golist [data-pref]'); ok('open the settings', await until(() => bar.evaluate(() => !!document.querySelector('#st')))); await shot('settings');
   await wait(300); for (let i = 0; i < 4 && await bar.$('#st'); i++) { await bar.keyboard.press('Escape'); await wait(500); }
   await type('study'); ok('a room', await bar.evaluate(() => !!document.querySelector('#golist .app[data-enter]')), await rows()); await bar.click('#golist .app[data-enter]'); await wait(500); ok('is entered with a click', await main(({ B }) => B.room().name === 'Study'));
+  /* ---------- the private room ---------- */
+  await main(({ B }) => B.enter('private')); await wait(300); called.length = 0; await type('reddit'); await type('lamps for a small room', 700); const shy = await rows();
+  ok('in the private room nothing that is typed is sent anywhere', !called.length && /^\*Search the web/.test(shy[0]) && !shy.some((x) => /near me|zoomed/i.test(x)), [called, shy]);
+  await type('wikipedia'); ok('the well-known sites this browser has with it are still there', /^\*W \/ Wikipedia/.test(await first()) && !called.length, [await rows(), called]); await shot('private');
+  ok('also not when it is asked for another way', await main(async ({ does }, t) => JSON.stringify([await does.suggest(t), await does.siteIcon('reddit.com')]), 'sesame') === '[{"sites":[],"words":[]},null]' && !called.length, called);
+  await bar.fill('#goin', 'paper lanterns'); await main(({ B }) => B.enter(B.S.rooms[0].id)); await wait(500); ok('nor when the room is left a moment later', !called.some((x) => /lantern/.test(x)), called);
+  await bar.keyboard.press('Escape'); await wait(300); await type('lanterns'); ok('outside of it the search completes what is typed', called.some((x) => /complete\?q=lanterns/.test(x)) && (await rows()).join().includes('lanterns near me'), [called, await rows()]);
   await type('a'); ok('one letter does not bring up every note', !(await bar.$('#golist [data-mnote]')), await rows());
   await type('x'.repeat(300), 200); ok('a very long text is still only a search', (await rows()).length >= 1 && /^\*Search/.test(await first()));
   ok('it stays inside the screen', await (async () => { await type('coffee', 600); return bar.evaluate(() => { const b = document.querySelector('#bar').getBoundingClientRect(); return b.bottom <= innerHeight && b.right <= innerWidth && b.left >= 0; }); })());

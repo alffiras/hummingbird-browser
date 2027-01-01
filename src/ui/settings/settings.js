@@ -178,7 +178,7 @@ window.Settings = (() => {
     pick(k, all, label, now = this.S[k]) { return `<div class="pick" role="radiogroup" aria-label="${label}"><i></i>${all.map(([v, l]) => `<button role="radio" tabindex="${now === v ? 0 : -1}" data-set="${k}" data-to='${JSON.stringify(v)}' aria-checked="${now === v}">${l}</button>`).join('')}</div>`; }
     slider(k, label) { const { a, z } = SLIDE[k]; return `<div class="grow ${k === 'text' ? 'text' : ''}" data-slide="${k}" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${a}" aria-valuemax="${z}" aria-valuenow="${this.S[k]}"><i></i><span class="knob">${k === 'text' ? 'Aa' : ''}</span></div>`; }
     nightNote() { const { nightBy } = this.S, { sunset } = this.about; return nightBy === 'sun' ? (sunset ? `Next sunset is at ${sunset}` : 'The sun does not set today') : nightBy === 'win' ? 'Dark when Windows is dark' : 'You switch it in Tools'; }
-    sends() { const { engine, hints } = this.S; return !hints ? 'Nothing is sent before you press Enter' : engine === 'brave' ? 'From what you have used before' : `Sends what you type to ${NAMES[engine]}`; }
+    sends() { const { engine, hints } = this.S; return !hints ? 'Nothing is sent before you press Enter' : engine === 'brave' ? 'From what you have used before' : `Sends what you type to ${NAMES[engine]}, never from the private room`; }
     keepNote() { const n = this.about.kept; return this.S.history === -1 ? `${n.toLocaleString('en')} ${n === 1 ? 'page' : 'pages'} kept so far` : this.S.history ? 'Older pages go when you close this' : 'What is kept now goes when you close this'; }
     leafOf() {
       const { S, about } = this, full = S.words.length > 11; // no room for another short word

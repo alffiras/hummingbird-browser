@@ -411,7 +411,7 @@ async function lookUp() {
   const t = q.trim(), sum = t ? solve(t) : null;
   clearTimeout(asking);
   if (sum?.kind === 'money') getRates();
-  if (t && !sum?.sure) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { tardy = { q: t, ...r }; if (!aimed) lateOnes(); } }, 90); // a question with an answer is not sent to the search
+  if (t && !sum?.sure && !room_().secret) asking = setTimeout(async () => { const r = await ask('suggest', t); if (r && t === q.trim()) { tardy = { q: t, ...r }; if (!aimed) lateOnes(); } }, 90); // a question with an answer is not sent to the search, and nothing from the private room, also not when it is left a moment later
   const r = t ? await ask('lookUp', t) : NONE;
   if (t !== q.trim()) return;
   found = { ...r, q: t };
@@ -422,7 +422,7 @@ async function lookUp() {
 const borrowed = new Set();
 function guess(x) {
   const host = hostOf(x.url), key = icons[x.icon] ? x.icon : `~${host}`;
-  if (!icons[key] && !borrowed.has(host)) { borrowed.add(host); ask('siteIcon', host).then(async (d) => { const i = d && await paintIcon(d); if (i) { icons[key] = i; listAgain(); } }); }
+  if (!icons[key] && !borrowed.has(host) && !room_().secret) { borrowed.add(host); ask('siteIcon', host).then(async (d) => { const i = d && await paintIcon(d); if (i) { icons[key] = i; listAgain(); } }); }
   return { k: 'visit', v: x.url, url: x.url, a: x.name, b: host, i: face({ ...x, icon: key }), exact: x.exact };
 }
 /* what is typed finds a word also without its marks, and whichever way its letters are written: محمد finds مُحَمَّد, as in Notes */

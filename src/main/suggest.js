@@ -4,7 +4,8 @@ const { isWeb, hostOf, siteName, toAddress } = require('./address');
 const { engine } = require('./engines');
 const { popular, byHost } = require('./popular');
 
-/* The chosen search completes what is typed. It is asked from a separate, empty session, so it never sees who is signed in. */
+/* The chosen search completes what is typed. It is asked from a separate, empty session, so it never sees who is signed in.
+   In the private room nobody is asked, neither for words nor for the picture of a site: what is typed there leaves the computer only with Enter. */
 const TRY = !app.isPackaged && process.env.HUMMINGBIRD_SUGGEST; // the tests answer for themselves
 const TEST = { words: `${TRY}/complete?q=`, icon: (host) => `${TRY}/icon?domain=${host}` };
 
@@ -12,6 +13,7 @@ class Suggest {
   constructor(B, icons) { this.B = B; this.icons = icons; this.kept = new Map(); this.pictures = new Map(); }
 
   get from() { return TRY ? TEST : engine(this.B.S.engine); }
+  get quiet() { return !this.B.S.hints || !!this.B.room().secret; }
   get session() { return this.own ||= session.fromPartition('suggestions'); }
   site({ name, url, exact }) { return { name, url, exact: !!exact, icon: this.B.S.hosts[hostOf(url)] || '' }; }
 
@@ -23,7 +25,7 @@ class Suggest {
 
   async ask(text) {
     this.asking?.abort();
-    if (!this.B.S.hints || !this.from.words || this.private(text)) return { sites: [], words: [] };
+    if (this.quiet || !this.from.words || this.private(text)) return { sites: [], words: [] };
     if (this.kept.has(text)) return this.kept.get(text);
     const stop = this.asking = new AbortController();
     try {
@@ -52,7 +54,7 @@ class Suggest {
 
   /** The picture for a site that is only being suggested. It is not kept once the app closes. */
   async icon(host) {
-    if (!this.B.S.hints || !this.from.icon || !/^[a-z\d.-]+$/i.test(host)) return null;
+    if (this.quiet || !this.from.icon || !/^[a-z\d.-]+$/i.test(host)) return null;
     if (!this.pictures.has(host)) this.pictures.set(host, this.icons.fetch(this.from.icon(encodeURIComponent(host)), this.session));
     return this.pictures.get(host);
   }
