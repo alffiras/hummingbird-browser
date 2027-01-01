@@ -209,6 +209,13 @@ const HABITS = [
   { in: V, was: 'Downloads could go to a folder made for each room', now: 'You choose the folder of each room yourself, in Settings, Downloads' },
 ];
 const FIXES = [
+  { in: '1.13.1', lines: [
+    'In the Private room nothing you type is sent before you press Enter',
+    'A card in Notes no longer loses tags when you quickly add one',
+    'Select the same text again and its menu opens again',
+    'A site dragged onto a pinned folder from above goes into it',
+    'Paste a file with a picture in Notes, and it says where the file goes',
+  ] },
   { in: Z, lines: [
     'The browser needs less memory, most of all at night',
     'WebP and GIF clips paste into other programs',
