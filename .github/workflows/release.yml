@@ -56,8 +56,10 @@ jobs:
         run: node build/engine.js && npx install-electron --no
       - name: Tools for the tests
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy xvfb openbox picom xdotool x11-utils ffmpeg imagemagick fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+          for i in 1 2 3; do # now and then GitHub's store of packages stands still; asked again it answers
+            sudo timeout -k 10 240 sh -c 'dpkg --configure -a; apt-get update -q && apt-get install -qy xvfb openbox picom xdotool x11-utils ffmpeg imagemagick fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf' && exit 0
+          done
+          exit 1
       - name: Tests
         run: |
           node build/lists.js
@@ -79,8 +81,10 @@ jobs:
         run: node build/engine.js && npx install-electron --no
       - name: Tools for the installer
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy xvfb ffmpeg imagemagick nsis gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf
+          for i in 1 2 3; do # now and then GitHub's store of packages stands still; asked again it answers
+            sudo timeout -k 10 240 sh -c 'dpkg --configure -a; apt-get update -q && apt-get install -qy xvfb ffmpeg imagemagick nsis gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-freefont-ttf' && exit 0
+          done
+          exit 1
       - name: Installer
         run: sh build/make.sh
       - name: Release
