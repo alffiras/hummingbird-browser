@@ -95,6 +95,13 @@ const watch = {};
   await at(`#grid [data-id=${todo.id}] [data-tick="0"]`).click(); ok('a line is ticked off on the card', await until(async () => (await cards()).find((x) => x.k === 'todo').items[0][1] === 1));
   await at(`#grid [data-id=${clip.id}]`).click({ modifiers: ['Control'] }); await at(`#grid [data-id=${todo.id}]`).click({ modifiers: ['Control'], position: { x: 10, y: 10 } }); await at('#picked .addt').fill('Thursday'); await bar.keyboard.press('Enter');
   ok('several get a tag at once', await until(async () => (await cards()).filter((x) => x.tags.includes('thursday')).length === 2));
+  // a card gets tags by itself while someone writes one on it: both stay, and nobody took the others off
+  const quiet = () => until(() => main(({ notes }) => !notes.held), 60000); await quiet(); await wait(300);
+  await main(({ notes }, i) => { const o = notes.get(i); o.tags = [...o.tags, 'seaside']; o.auto = [...(o.auto || []), 'seaside']; }, todo.id);
+  await at(`#grid [data-id=${todo.id}]`).click({ modifiers: ['Control'], position: { x: 10, y: 10 } }); await at('#picked .addt').fill('Harbour'); await bar.keyboard.press('Enter');
+  const two_ = await until(async () => { const o = (await cards()).find((x) => x.id === todo.id); return o.tags.includes('harbour') && o; }); ok('a tag that came by itself meanwhile stays beside the written one', two_.tags.includes('seaside') && !two_.no?.includes('seaside') && !two_.mark.includes('seaside') && two_.mark.includes('harbour'), two_);
+  ok('and is shown', await until(async () => (await at('#often').textContent()).includes('seaside') || (await bar.evaluate(() => document.querySelector('#notes').shadowRoot.textContent)).includes('seaside')));
+  await main(({ notes }, i) => { const o = notes.get(i); notes.edit(i, { tags: o.tags.filter((t) => !['seaside', 'harbour'].includes(t)) }); delete o.no; notes.send('note-seen', [{ id: i, tags: [...o.tags] }]); }, todo.id); await wait(300);
   const tagged = async () => JSON.stringify((await cards()).map((x) => x.tags)), tags0 = await tagged(), menuOn = () => until(() => bar.$('#ctx.on'));
   await wait(300); if (!(await at('#drop [data-v=thursday]').count())) await at('.fc[data-f=tag]').click(); await at('#drop [data-v=thursday]').click({ button: 'right' }); await menuOn(); await wait(200); await bar.click('#ctx .mi:has-text("Remove from all cards")');
   ok('a tag is taken off every card', await until(async () => !(await cards()).some((x) => x.tags.includes('thursday')))); await at('#say button').click(); ok('and Undo puts it back at its place', await until(async () => await tagged() === tags0), [tags0, await tagged()]); if (await at('.fc[data-f=tag][aria-expanded=true]').count()) await at('.fc[data-f=tag]').click(); await wait(200);
@@ -234,7 +241,9 @@ const watch = {};
   hard.close(); n0 = (await cards()).length;
   // the private room
   await main(({ B, notes }) => { B.S.rooms.push({ id: 'pr', name: 'Private', icon: 'lock', color: '#8e6bf2', sites: [], pages: [], panes: [], focus: 0, closed: [], secret: true }); B.S.cur = 'pr'; notes.put({ k: 'note', x: 'kept on purpose' }); B.S.cur = B.S.rooms[0].id; B.S.rooms.pop(); }); ok('a card from the private room doesn’t name it', (await newest()).r === undefined || (await newest()).r === '');
-  await main(({ notes }) => notes.leave()); ok('the cards leave memory', await until(() => main(({ notes }) => notes.store === null), 20000)); // once the pictures have been looked at
+  await quiet(); await main(({ notes }) => notes.leave()); ok('the cards leave memory', await main(({ notes }) => notes.store === null));
+  // while one is being looked at they wait for that, and go right after it
+  const gone_ = await main(async ({ notes }) => { const o = notes.data.cards[0], see = notes.seen; let go; notes.seen = () => new Promise((done) => { go = done; }); const l = notes.look(o.id); notes.leave(); const during = notes.store !== null; go(); await l; await new Promise((r) => setTimeout(r, 50)); notes.seen = see; return [during, notes.store === null]; }); ok('also when one was still being looked at', gone_.join() === 'true,true', gone_);
   ok('no errors', !errors.length, errors);
   await app.close();
   ({ app, bar, errors, main } = await launch(data)); ok('everything is there after a restart', await main(({ notes }) => notes.data.cards.length) === n0 + 1 && await main(({ notes }) => notes.data.cols[0].t) === 'Stairs');

@@ -38,7 +38,7 @@ class Notes {
     clips.paste.draw = async (file) => (await draw(`data:image/${{ svg: 'svg+xml' }[path.extname(file).slice(1)] || path.extname(file).slice(1)};base64,${(await fs.promises.readFile(file)).toString('base64')}`))?.jpg;
     this.sight = new Sight(); this.looks = new Map(); this.failed = new Set();
     this.dir = path.join(app.getPath('userData'), 'notes');
-    this.store = null; this.inUse = false; this.last = 0;
+    this.store = null; this.inUse = false; this.last = 0; this.soon = false; this.reading = 0;
     B.S.noted ||= {};
     if (Object.keys(B.S.notes || {}).length) this.moveOld();
     this.hushed = ''; B.on('forget', () => { this.hushed = ''; }); // what is half-written in the private room: only in memory, and gone with it
@@ -62,7 +62,10 @@ class Notes {
     if (!this.inUse) this.rest = setTimeout(() => this.leave(), 60000);
     return this.store.data;
   }
-  leave() { if (this.inUse || this.looks.size || this.busy || !this.store) return; clearTimeout(this.rest); if (!this.store.timer || this.store.flush()) { this.mark(); this.store = null; } else this.rest = setTimeout(() => this.leave(), 60000); /* the disk is full: they stay until they are on it */ }
+  leave() { if (this.inUse || !this.store) return; if (this.held) { this.soon = true; return; } this.soon = false; clearTimeout(this.rest); if (!this.store.timer || this.store.flush()) { this.mark(); this.store = null; } else this.rest = setTimeout(() => this.leave(), 60000); /* the disk is full: they stay until they are on it */ }
+  /** Something is being looked at or read, which needs the cards. When it is done and they were to go meanwhile, they go then, not a minute later. */
+  get held() { return this.looks.size > 0 || this.busy || this.reading > 0; }
+  free() { if (this.soon && !this.held) this.leave(); }
   flush() { if (this.store) { if (this.store.timer) this.store.flush(); this.mark(); } }
   /** How the file stood when the browser wrote or read it last. While it is still like that, the folders know all they need of the notes, and those are not read at the start: up to 25 MB for many. */
   get stamp() { try { const s = fs.statSync(this.file('notes.json')); return `${s.size} ${Math.round(s.mtimeMs)}`; } catch { return 'none'; } }
@@ -157,7 +160,7 @@ class Notes {
   look(id) {
     const c = this.get(id);
     if (!c) return null;
-    if (!this.looks.has(id)) this.looks.set(id, this.seen(c).catch(() => {}).then(() => { this.looks.delete(id); return this.get(id) ? face(c) : null; }));
+    if (!this.looks.has(id)) this.looks.set(id, this.seen(c).catch(() => {}).then(() => { this.looks.delete(id); const out = this.get(id) ? face(c) : null; this.free(); return out; }));
     return this.looks.get(id);
   }
   /** A link kept in the private room is only asked for from in there, or the site would hear of it with the cookies of the other rooms. */
@@ -174,7 +177,9 @@ class Notes {
     await this.view(c);
     if (c.a !== EYE) await this.think(c).catch(() => {});
     this.named(c);
-    if (wordless(c)) this.sight.letters([() => this.whole(c)]).then(([t]) => this.spelled(c, t)).then((is) => is && this.send('note-seen', [face(c)])).catch(() => {});
+    if (!wordless(c)) return;
+    this.reading++;
+    this.sight.letters([() => this.whole(c)]).then(([t]) => this.spelled(c, t)).then((is) => is && this.send('note-seen', [face(c)])).catch(() => {}).finally(() => { this.reading--; this.free(); });
   }
   /** The words in a picture are known now: they say what it is about too. */
   async spelled(c, t) {
@@ -191,7 +196,7 @@ class Notes {
 
   /** Cards the eye has not seen yet, or an earlier one has, get their tags too, a few at a time while Notes is open. */
   async lookBack() {
-    if (this.busy) return;
+    if (this.busy || !this.inUse) return;
     const far = (c) => !c.small && PAGES.includes(c.k) && isWeb(c.url), now = (c) => (c.a !== EYE || (far(c) && !c.blind)) && !c.gone && !this.failed.has(c.id) && c.k !== 'colour' && !this.looks.has(c.id) && (!far(c) || (this.mayAsk(c) && net.isOnline()));
     this.busy = true;
     try {
@@ -205,7 +210,7 @@ class Notes {
         for (const [i, c] of p.entries()) if (await this.spelled(c, t[i])) got.push(face(c));
         if (got.length) this.send('note-seen', got);
       }
-    } finally { this.busy = false; if (!this.inUse) this.leave(); }
+    } finally { this.busy = false; if (!this.inUse) this.soon = true; this.free(); }
   }
 
   /** What each typed word means: the cards whose picture shows it, and the tags that are such a thing. */
@@ -222,10 +227,16 @@ class Notes {
     return out;
   }
 
-  edit(id, o) {
+  /** Changes a card, and gives back its tags when those were changed. `had`: the tags it had where they were changed. The card may have got others by itself meanwhile, which nobody took off: they stay. */
+  edit(id, o, had) {
     const c = this.get(id);
-    if (!c) return;
+    if (!c) return undefined;
     const n = clean({ ...c, ...o, k: c.k, file: c.file });
+    if (o.tags && Array.isArray(had) && JSON.stringify(had) !== JSON.stringify(c.tags)) {
+      const l = c.tags.filter((t) => n.tags.includes(t) || !had.includes(t));
+      n.tags.forEach((t, i) => { if (!l.includes(t) && !had.includes(t)) l.splice(Math.min(i, l.length), 0, t); });
+      n.tags = l;
+    }
     if (o.tags) { // what was taken off stays off, what was written is the person's own
       const off = c.tags.filter((t) => !n.tags.includes(t)), on = n.tags.filter((t) => !c.tags.includes(t));
       c.no = [...new Set([...(c.no || []), ...off])].filter((t) => !n.tags.includes(t)); c.mark = [...new Set([...(c.mark || []), ...on])].filter((t) => n.tags.includes(t));
@@ -234,6 +245,7 @@ class Notes {
     for (const k of Object.keys(o)) if (k in n) c[k] = n[k]; else delete c[k];
     if (other && c.a) { delete c.a; clearTimeout(this.again); this.again = setTimeout(() => this.lookBack(), 5000); } // it says something else now
     this.save();
+    return o.tags && [...c.tags];
   }
 
   filters(l) { return (Array.isArray(l) ? l : []).slice(0, 30).map((f) => ({ f: text(f.f, 10), v: text(f.v, 200), ...(f.w ? { w: text(f.w, 40) } : {}), ...(f.not ? { not: 1 } : {}) })); }
@@ -414,7 +426,7 @@ class Notes {
       noteSize: (s) => { this.data.size = [0, 1].map((i) => Math.round(+s?.[i]) || 0); this.store.save(); },
       noteLook: (id) => this.look(String(id)), noteFind: (l) => this.find(l), noteNear: (id) => { const c = this.get(id); return c?.v ? this.sight.near(c.v, this.data.cards.filter((o) => o.v && !o.gone && o !== c)) : []; },
       noteDraft: (t) => { if (this.B.room().secret) { this.hushed = text(t, LONGEST); return; } this.data.draft = text(t, LONGEST); this.store.save(); },
-      noteKeep: (o) => { const web = o.k === 'page' && isWeb(o.url); return this.put({ ...o, file: undefined, small: undefined, ...(web && { bare: 1 }) }, web && ((c) => tidy(c.url) === tidy(o.url))); }, noteEdit: (id, o) => this.edit(id, o), noteCols: (l) => this.cols(l),
+      noteKeep: (o) => { const web = o.k === 'page' && isWeb(o.url); return this.put({ ...o, file: undefined, small: undefined, ...(web && { bare: 1 }) }, web && ((c) => tidy(c.url) === tidy(o.url))); }, noteEdit: (id, o, had) => this.edit(id, o, had), noteCols: (l) => this.cols(l),
       noteGo: (ids) => { for (const c of list(ids)) c.gone = Date.now(); this.save(); }, noteBack: (ids) => { for (const c of list(ids)) delete c.gone; this.save(); },
       noteEmpty: (ids) => { void this.data; const l = Array.isArray(ids) && new Set(ids); this.empty((c) => c.gone && (!l || l.has(c.id))); },
       noteClip: (id) => this.fromClip(String(id)), noteFile: (from, name) => this.fromFile(String(from), name), notePicture: (id, src) => this.fromPicture(id, String(src)), noteLink: (url, name) => this.fromLink(String(url), name), noteWords: (t) => this.fromWords(t), notePage: (id) => this.fromPage(id), noteColours: (l) => this.fromColours(l),

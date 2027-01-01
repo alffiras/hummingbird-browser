@@ -21,12 +21,21 @@ window.Notes = {
     return [host, root];
   },
 
+  /** Tells the browser the tags of a card, with those it had here before, as it may have got more by itself meanwhile. `told` is called when it has others than are shown. */
+  async retag(D, c, told) {
+    const n = c.turn = (c.turn || 0) + 1, had = c.had || c.tags;
+    c.had = [...c.tags];
+    const l = await D.ask('noteEdit', c.id, { tags: c.tags }, had);
+    if (l && c.turn === n && JSON.stringify(l) !== JSON.stringify(c.tags)) { c.tags = l; c.had = [...l]; told(c); }
+  },
+
   /** The tags of a card, each with a cross to take it off, and a line to add one. `pick` is for a click on the tag itself. */
   tags(box, c, D, changed, pick) {
     const { esc, ic } = D, add = Object.assign(document.createElement('input'), { className: 'addt', placeholder: 'Add a tag', maxLength: 28, dir: 'auto' });
     add.setAttribute('aria-label', 'Add a tag');
     const draw = () => { for (const e of box.querySelectorAll('.tag')) e.remove(); add.insertAdjacentHTML('beforebegin', c.tags.map((t) => `<span class="tag">${pick ? `<button class="pick" data-pick="${esc(t)}" title="Show all with this tag"><bdi>#${esc(t)}</bdi></button>` : `<b dir="auto">#${esc(t)}</b>`}<button class="x" data-off="${esc(t)}" title="Remove this tag" aria-label="Remove the tag ${esc(t)}">${ic('shut')}</button></span>`).join('')); };
-    const set = () => { D.ask('noteEdit', c.id, { tags: c.tags }); changed?.(); draw(); };
+    const set = () => { window.Notes.retag(D, c, () => { changed?.(); draw(); }); changed?.(); draw(); };
+    c.had ||= [...c.tags];
     box.replaceChildren(add);
     box.onclick = (e) => { const x = e.target.closest('.x'), p = e.target.closest('.pick'); if (x) { c.tags = c.tags.filter((t) => t !== x.dataset.off); set(); } else if (p) pick(p.dataset.pick); };
     add.onkeydown = (e) => { const v = tagOf(add.value); if (e.key !== 'Enter' || !v) return; if (!c.tags.includes(v)) c.tags.push(v); add.value = ''; set(); };
@@ -53,7 +62,7 @@ window.Notes = {
       const seen = await Promise.race([D.ask('noteLook', c.id), new Promise((r) => setTimeout(r, 25000))]).catch(() => null);
       if (!host.isConnected) return;
       box.classList.remove('looking');
-      if (seen) { Object.assign(c, seen); draw(); root.querySelector('.th').innerHTML = L.thumb(c); seat(); }
+      if (seen) { Object.assign(c, seen); c.had = [...c.tags]; draw(); root.querySelector('.th').innerHTML = L.thumb(c); seat(); }
     }
     wait();
   },
@@ -68,19 +77,19 @@ window.Notes = {
     D.dir = data.dir; D.faces = data.faces;
     const L = window.NoteLook(D), { KIND, HUE, TIME, FACET, cap, names, match, parse, same, nameOf, bg, web, paper, thumb, guess } = L;
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, byTime = (a, b) => b.at - a.at;
-    for (const c of data.cards) c.tags ||= [];
+    for (const c of data.cards) c.had = [...(c.tags ||= [])];
     let C = data.cards.filter((c) => !c.gone), GONE = data.cards.filter((c) => c.gone).sort((a, b) => b.gone - a.gone), COLS = data.cols, draft = data.draft || '';
     /* place: where you stand (everything, a room, a folder, let go); f: the filters on top of it */
     const S = { place: { t: 'all' }, f: [], all: false, open: null, by: 'new', pick: new Set(), size: data.size?.[0] ? data.size : null, at: null };
     const get = (id) => C.find((c) => c.id === id), col_ = (id) => COLS.find((k) => k.id === id);
     const rooms = () => D.rooms().filter((r) => !r.secret), room_ = (c) => rooms().find((r) => r.id === c.r);
-    const change = (c, ...keys) => { L.forget(c); ask('noteEdit', c.id, Object.fromEntries(keys.map((k) => [k, c[k]]))); }, saveCols = () => ask('noteCols', COLS.map(({ order, ...k }) => k));
+    const change = (c, ...keys) => { L.forget(c); if (keys.includes('tags')) window.Notes.retag(D, c, () => seen([{ id: c.id, tags: c.tags }])); else ask('noteEdit', c.id, Object.fromEntries(keys.map((k) => [k, c[k]]))); }, saveCols = () => ask('noteCols', COLS.map(({ order, ...k }) => k));
     /* cards go into a folder at the top, here at once and in the browser (main/folders.js); `from`: out of that one */
     const putIn = (id, cs, from, told) => { const k = col_(id), ids = cs.map((c) => c.id), refs = ids.map((i) => `n:${i}`), o = from && col_(from); k.not = k.not.filter((v) => !ids.includes(v)); k.ids.push(...ids.filter((i) => !k.ids.includes(i))); k.order = [...refs, ...(k.order || []).filter((r) => !refs.includes(r))]; if (o) { o.ids = o.ids.filter((i) => !ids.includes(i)); o.not.push(...ids); } return ask(o ? 'folderMove' : 'folderPut', ...(o ? [from, id, { cards: ids }] : [id, { cards: ids }, !told])); };
     const host_ = () => { const p = D.page(); return p ? D.hostOf(p.url) : ''; }, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
     /* ---------- the sheet to write on ---------- */
-    const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.tags ||= []; C.push(c); L.unlearn(); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
+    const took = (c) => { C = C.filter((x) => x.id !== c.id); GONE = GONE.filter((x) => x.id !== c.id); c.had = [...(c.tags ||= [])]; C.push(c); L.unlearn(); if (c.site) D.faces[c.site] ??= D.page()?.icon || ''; return c; };
     async function keep(g) {
       const { say: _, ...o } = g, at = S.place;
       return here(took(await ask('noteKeep', o)), at);
@@ -745,7 +754,7 @@ window.Notes = {
     function seen(l) {
       let any = false;
       const anew = new Set();
-      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); L.forget(c); late.add(c.id); anew.add(c.id); if (S.open === c.id) op.tags?.(); }
+      for (const n of l) { const c = C.find((o) => o.id === n.id); if (!c) continue; any = true; Object.assign(c, n); c.had = [...c.tags]; L.forget(c); late.add(c.id); anew.add(c.id); if (S.open === c.id) op.tags?.(); }
       if (!any) return;
       if (deck) { $$('.card', deck).forEach((e, i) => { const c = anew.has(e.dataset.id) && get(e.dataset.id); if (!c) return; const n = paper(c); n.append(strip(c, !i)); e.replaceWith(n); }); stack(true); }
       L.unlearn(); clearTimeout(seen.t); seen.t = setTimeout(() => { if (S.all && !box.classList.contains('lifting')) draw(); }, 60);
